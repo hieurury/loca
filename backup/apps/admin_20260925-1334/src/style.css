@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+/* ============================================================
+   ADMIN DESIGN TOKENS — kế thừa từ apps/web, bổ sung tông Admin
+   ============================================================ */
+@theme {
+  /* Kế thừa tông Teal/Coral từ apps/web (dùng chung API token màu nhất quán) */
+  --color-teal-600: #0F6E56;
+  --color-teal-700: #08503E;
+  --color-teal-50: #E6F4F1;
+  --color-coral-400: #D85A30;
+  --color-coral-500: #BF4B24;
+  --color-coral-50: #FBECE8;
+
+  /* Tông màu ADMIN riêng — Indigo/Violet để phân biệt môi trường Admin vs User-facing */
+  --color-admin-600: #4F46E5;
+  --color-admin-700: #4338CA;
+  --color-admin-800: #3730A3;
+  --color-admin-50: #EEF2FF;
+  --color-admin-100: #E0E7FF;
+  --color-admin-200: #C7D2FE;
+
+  /* Primary Admin = Indigo 600 */
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-primary-subtle: #EEF2FF;
+
+  /* Danger/Accent giữ nguyên Coral từ apps/web */
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  /* Design tokens đồng nhất với apps/web */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+/* ============================================================
+   CSS CUSTOM PROPERTIES — Light Mode (default)
+   ============================================================ */
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: light;
+
+  --bg-app: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F8FAFC;
+  --bg-surface-glass: rgba(255, 255, 255, 0.92);
+  --bg-sidebar: #1E1B4B;
+  --bg-sidebar-hover: #312E81;
+  --bg-sidebar-active: #4F46E5;
+  --border-subtle: #E2E8F0;
+  --border-hover: #CBD5E1;
+
+  --text-main: #0F172A;
+  --text-muted: #64748B;
+  --text-disabled: #94A3B8;
+  --text-sidebar: #C7D2FE;
+  --text-sidebar-active: #FFFFFF;
+
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-primary-subtle: #EEF2FF;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  --color-success: #16A34A;
+  --color-success-subtle: #DCFCE7;
+  --color-warning: #D97706;
+  --color-warning-subtle: #FEF3C7;
+  --color-danger: #DC2626;
+  --color-danger-subtle: #FEE2E2;
+  --color-info: #0284C7;
+  --color-info-subtle: #E0F2FE;
+
+  --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 8px 24px -4px rgba(15, 23, 42, 0.12);
+  --shadow-dropdown: 0 10px 25px -3px rgba(15, 23, 42, 0.15), 0 4px 6px -2px rgba(15, 23, 42, 0.05);
+  --shadow-sidebar: 4px 0 24px -4px rgba(15, 23, 42, 0.18);
+}
+
+/* ============================================================
+   CSS CUSTOM PROPERTIES — Dark Mode
+   ============================================================ */
+.dark {
+  color-scheme: dark;
+
+  --bg-app: #0B1120;
+  --bg-surface: #1E293B;
+  --bg-surface-subtle: #0F172A;
+  --bg-surface-glass: rgba(30, 41, 59, 0.92);
+  --bg-sidebar: #13113A;
+  --bg-sidebar-hover: #1E1B4B;
+  --bg-sidebar-active: #4F46E5;
+  --border-subtle: #334155;
+  --border-hover: #475569;
+
+  --text-main: #F8FAFC;
+  --text-muted: #94A3B8;
+  --text-disabled: #64748B;
+  --text-sidebar: #A5B4FC;
+  --text-sidebar-active: #FFFFFF;
+
+  --color-primary: #6366F1;
+  --color-primary-hover: #818CF8;
+  --color-primary-subtle: #1E1B4B;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #E46A42;
+  --color-accent-subtle: #4C1D0E;
+
+  --color-success: #22C55E;
+  --color-success-subtle: #052E16;
+  --color-warning: #F59E0B;
+  --color-warning-subtle: #451A03;
+  --color-danger: #EF4444;
+  --color-danger-subtle: #450A0A;
+  --color-info: #38BDF8;
+  --color-info-subtle: #082F49;
+
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 8px 28px -4px rgba(0, 0, 0, 0.55);
+  --shadow-dropdown: 0 12px 30px -3px rgba(0, 0, 0, 0.6), 0 4px 8px -2px rgba(0, 0, 0, 0.3);
+  --shadow-sidebar: 4px 0 32px -4px rgba(0, 0, 0, 0.7);
+}
+
+/* ============================================================
+   BASE STYLES
+   ============================================================ */
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Tiện ích glassmorphism dùng chung — tương đương apps/web */
+.glass-panel {
+  background-color: var(--bg-surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.glass-panel:hover {
+  border-color: var(--border-hover);
+}
+
+/* Scrollbar tinh giản — Admin sidebar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
+  border-radius: 99px;
+}
+
+/* Transition mượt cho các interactive element */
+.admin-transition {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}

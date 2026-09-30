@@ -1,0 +1,113 @@
+/**
+ * api.ts — Fetch wrapper riêng cho Admin
+ * Tách biệt hoàn toàn với apps/web: token key, interceptor, base URL đều riêng.
+ * Pattern: function-based (không axios), giống apps/web auth.service.ts
+ */
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+const ADMIN_PREFIX = import.meta.env.VITE_API_ADMIN_PREFIX || '/api/v1/admin'
+
+const ADMIN_ACCESS_TOKEN_KEY = 'loca_admin_access_token'
+
+// ============================================================
+// Loại lỗi API chuẩn
+// ============================================================
+export class ApiError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string,
+    public readonly raw?: unknown,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+// ============================================================
+// Helpers nội bộ
+// ============================================================
+function getAdminToken(): string | null {
+  return localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+}
+
+function buildUrl(path: string, useAdminPrefix = true): string {
+  const prefix = useAdminPrefix ? ADMIN_PREFIX : ''
+  return `${API_BASE_URL}${prefix}${path}`
+}
+
+async function parseResponse<T>(res: Response): Promise<T> {
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const message =
+      (data as any)?.message || `HTTP ${res.status}: ${res.statusText}`
+    throw new ApiError(res.status, message, data)
+  }
+  return data as T
+}
+
+// ============================================================
+// Fetch wrapper — Admin API client
+// ============================================================
+export const adminApi = {
+  async get<T>(path: string, opts?: { adminPrefix?: boolean }): Promise<T> {
+    const token = getAdminToken()
+    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+    return parseResponse<T>(res)
+  },
+
+  async post<T>(
+    path: string,
+    body?: unknown,
+    opts?: { adminPrefix?: boolean },
+  ): Promise<T> {
+    const token = getAdminToken()
+    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+    return parseResponse<T>(res)
+  },
+
+  async patch<T>(
+    path: string,
+    body?: unknown,
+    opts?: { adminPrefix?: boolean },
+  ): Promise<T> {
+    const token = getAdminToken()
+    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+    return parseResponse<T>(res)
+  },
+
+  async delete_<T>(
+    path: string,
+    opts?: { adminPrefix?: boolean },
+  ): Promise<T> {
+    const token = getAdminToken()
+    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+    return parseResponse<T>(res)
+  },
+}
+
+export { API_BASE_URL, ADMIN_PREFIX, ADMIN_ACCESS_TOKEN_KEY }

@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+/* ============================================================
+   LOCA DESIGN TOKENS — ĐỒNG BỘ 100% VỚI APPS/WEB
+   Bảng màu nền tảng: Teal 600 (#0F6E56) & Coral 400 (#D85A30)
+   ============================================================ */
+@theme {
+  --color-teal-600: #0F6E56;
+  --color-teal-700: #08503E;
+  --color-teal-50: #E6F4F1;
+  --color-coral-400: #D85A30;
+  --color-coral-500: #BF4B24;
+  --color-coral-50: #FBECE8;
+
+  /* Primary dùng chung nền tảng = Teal 600 */
+  --color-primary: #0F6E56;
+  --color-primary-hover: #08503E;
+  --color-primary-subtle: #E6F4F1;
+
+  /* Accent CTA = Coral 400 */
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  /* Bo góc chuẩn Design Tokens */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+/* ============================================================
+   CSS CUSTOM PROPERTIES — Light Mode (Mặc định)
+   ============================================================ */
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: light;
+
+  /* Nền và bề mặt trung tính nhẹ nhàng */
+  --bg-app: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F1F5F9;
+  --bg-surface-glass: rgba(255, 255, 255, 0.92);
+
+  /* Sidebar Admin trung tính tối giản Slate 900 */
+  --bg-sidebar: #0F172A;
+  --bg-sidebar-surface: #1E293B;
+  --bg-sidebar-hover: #1E293B;
+  --bg-sidebar-active: #0F6E56;
+  --border-sidebar: #1E293B;
+  --text-sidebar: #94A3B8;
+  --text-sidebar-bright: #F8FAFC;
+  --text-sidebar-active: #FFFFFF;
+
+  /* Đường viền */
+  --border-subtle: #E2E8F0;
+  --border-hover: #CBD5E1;
+
+  /* Màu chữ */
+  --text-main: #0F172A;
+  --text-muted: #64748B;
+  --text-disabled: #94A3B8;
+
+  /* Màu thương hiệu & hành động chính */
+  --color-primary: #0F6E56;
+  --color-primary-hover: #08503E;
+  --color-primary-subtle: #E6F4F1;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  /* Trạng thái nghiệp vụ */
+  --color-success: #10B981;
+  --color-success-subtle: #ECFDF5;
+  --color-warning: #F59E0B;
+  --color-warning-subtle: #FFFBEB;
+  --color-danger: #EF4444;
+  --color-danger-subtle: #FEF2F2;
+  --color-info: #0284C7;
+  --color-info-subtle: #F0F9FF;
+
+  /* Đổ bóng nhẹ nhàng phẳng */
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+  --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-dropdown: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+}
+
+/* ============================================================
+   CSS CUSTOM PROPERTIES — Dark Mode
+   ============================================================ */
+.dark {
+  color-scheme: dark;
+
+  --bg-app: #0B1120;
+  --bg-surface: #1E293B;
+  --bg-surface-subtle: #0F172A;
+  --bg-surface-glass: rgba(30, 41, 59, 0.92);
+
+  --bg-sidebar: #080D1A;
+  --bg-sidebar-surface: #0F172A;
+  --bg-sidebar-hover: #1E293B;
+  --bg-sidebar-active: #0F6E56;
+  --border-sidebar: #1E293B;
+  --text-sidebar: #94A3B8;
+  --text-sidebar-bright: #F8FAFC;
+  --text-sidebar-active: #FFFFFF;
+
+  --border-subtle: #334155;
+  --border-hover: #475569;
+
+  --text-main: #F8FAFC;
+  --text-muted: #94A3B8;
+  --text-disabled: #64748B;
+
+  --color-primary: #0F6E56;
+  --color-primary-hover: #148A6D;
+  --color-primary-subtle: #0A3F32;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #E46A42;
+  --color-accent-subtle: #4C1D0E;
+
+  --color-success: #10B981;
+  --color-success-subtle: #064E3B;
+  --color-warning: #F59E0B;
+  --color-warning-subtle: #78350F;
+  --color-danger: #EF4444;
+  --color-danger-subtle: #7F1D1D;
+  --color-info: #38BDF8;
+  --color-info-subtle: #0C4A6E;
+
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px -1px rgba(0, 0, 0, 0.3);
+  --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --shadow-dropdown: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+}
+
+/* ============================================================
+   BASE & UTILITY STYLES
+   ============================================================ */
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Glass panel tinh tế tối giản */
+.glass-panel {
+  background-color: var(--bg-surface-glass);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+/* Thanh cuộn tối giản */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

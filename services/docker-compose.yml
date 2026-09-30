@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: loca-postgres
+    restart: unless-stopped
+    environment:
+      # Bat buoc: thiet lap trong .env truoc khi chay docker compose
+      # KHONG dung gia tri mac dinh trong production
+      POSTGRES_USER: ${POSTGRES_USER:?DATABASE: POSTGRES_USER chua duoc thiet lap trong .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?DATABASE: POSTGRES_PASSWORD chua duoc thiet lap trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:-loca_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Chay init.sql khi khoi tao container lan dau (init-once)
+      - ./apps/api/src/database/schema/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./apps/api/src/database/migrations/20260925_add_service_revisions.sql:/docker-entrypoint-initdb.d/02_migration_20260925.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-loca_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

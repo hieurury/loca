@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@theme {
+  --color-teal-600: #0F6E56;
+  --color-teal-700: #08503E;
+  --color-teal-50: #E6F4F1;
+  --color-coral-400: #D85A30;
+  --color-coral-500: #BF4B24;
+  --color-coral-50: #FBECE8;
+
+  --color-primary: #0F6E56;
+  --color-primary-hover: #08503E;
+  --color-primary-subtle: #E6F4F1;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: light;
+
+  /* Theme Sáng (Light Mode) - Nền sáng nhẹ Neutral */
+  --bg-app: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F1F5F9;
+  --bg-surface-glass: rgba(255, 255, 255, 0.90);
+  --border-subtle: #E2E8F0;
+  --border-hover: #CBD5E1;
+
+  --text-main: #0F172A;
+  --text-muted: #64748B;
+  --text-disabled: #94A3B8;
+
+  --color-primary: #0F6E56;
+  --color-primary-hover: #08503E;
+  --color-primary-subtle: #E6F4F1;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #BF4B24;
+  --color-accent-subtle: #FBECE8;
+
+  --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 8px 24px -4px rgba(15, 23, 42, 0.12);
+  --shadow-dropdown: 0 10px 25px -3px rgba(15, 23, 42, 0.15), 0 4px 6px -2px rgba(15, 23, 42, 0.05);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Theme Tối (Dark Mode) - Neutral nền tối sâu */
+  --bg-app: #0B1120;
+  --bg-surface: #1E293B;
+  --bg-surface-subtle: #334155;
+  --bg-surface-glass: rgba(30, 41, 59, 0.90);
+  --border-subtle: #334155;
+  --border-hover: #475569;
+
+  --text-main: #F8FAFC;
+  --text-muted: #94A3B8;
+  --text-disabled: #64748B;
+
+  --color-primary: #0F6E56;
+  --color-primary-hover: #148A6D;
+  --color-primary-subtle: #0A3F32;
+
+  --color-accent: #D85A30;
+  --color-accent-hover: #E46A42;
+  --color-accent-subtle: #4C1D0E;
+
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 8px 28px -4px rgba(0, 0, 0, 0.55);
+  --shadow-dropdown: 0 12px 30px -3px rgba(0, 0, 0, 0.6), 0 4px 8px -2px rgba(0, 0, 0, 0.3);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Tiện ích glassmorphism dùng chung theo design system */
+.glass-panel {
+  background-color: var(--bg-surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.glass-panel:hover {
+  border-color: var(--border-hover);
+}

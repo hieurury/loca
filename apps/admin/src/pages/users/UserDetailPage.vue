@@ -1,0 +1,226 @@
+<script setup lang="ts">
+/**
+ * UserDetailPage.vue — Chi tiết tài khoản người dùng tối giản
+ * Đồng bộ màu sắc thương hiệu Teal 600 / Coral 400
+ */
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  ArrowLeft,
+  Lock,
+  Unlock,
+  AlertTriangle,
+  Mail,
+  Phone,
+  Calendar,
+} from 'lucide-vue-next'
+import { adminService, type UserItem } from '@/services/admin.service'
+import StatusBadge from '@/ui/components/StatusBadge.vue'
+import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const user = ref<UserItem | null>(null)
+const loading = ref(true)
+const actionLoading = ref(false)
+const error = ref<string | null>(null)
+
+// Dialog states
+const showLockConfirm = ref(false)
+const showUnlockConfirm = ref(false)
+
+onMounted(async () => {
+  try {
+    user.value = await adminService.getUser(route.params.id as string)
+  } catch (err: any) {
+    error.value = err.message || 'Không thể tải thông tin người dùng'
+  } finally {
+    loading.value = false
+  }
+})
+
+const isLocked = computed(() => user.value?.status === 'locked')
+const canLock = computed(() => user.value && user.value.status === 'active' && user.value.role !== 'admin')
+const canUnlock = computed(() => user.value && user.value.status === 'locked')
+
+async function handleLock() {
+  if (!user.value) return
+  actionLoading.value = true
+  try {
+    await adminService.lockUser(user.value.id)
+    user.value = { ...user.value, status: 'locked' }
+  } catch (err: any) {
+    alert(`Lỗi khóa tài khoản: ${err.message}`)
+  } finally {
+    actionLoading.value = false
+    showLockConfirm.value = false
+  }
+}
+
+async function handleUnlock() {
+  if (!user.value) return
+  actionLoading.value = true
+  try {
+    await adminService.unlockUser(user.value.id)
+    user.value = { ...user.value, status: 'active' }
+  } catch (err: any) {
+    alert(`Lỗi mở khóa tài khoản: ${err.message}`)
+  } finally {
+    actionLoading.value = false
+    showUnlockConfirm.value = false
+  }
+}
+
+const userInitial = computed(() => {
+  if (!user.value?.fullName) return 'U'
+  return user.value.fullName.trim().charAt(0).toUpperCase()
+})
+</script>
+
+<template>
+  <div class="space-y-4 max-w-2xl select-none">
+    <!-- NÚT QUAY LẠI -->
+    <div>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
+        @click="router.back()"
+      >
+        <ArrowLeft class="w-3.5 h-3.5 text-[#0F6E56]" />
+        <span>Quay lại danh sách</span>
+      </button>
+    </div>
+
+    <!-- LOADING -->
+    <div v-if="loading" class="space-y-3">
+      <div class="h-6 w-48 bg-[var(--bg-surface-subtle)] rounded animate-pulse" />
+      <div class="h-48 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl animate-pulse" />
+    </div>
+
+    <!-- ERROR -->
+    <div
+      v-else-if="error"
+      class="flex items-center gap-2 p-3 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 text-xs"
+    >
+      <AlertTriangle class="w-4 h-4 shrink-0" />
+      <span>{{ error }}</span>
+    </div>
+
+    <!-- CHI TIẾT TÀI KHOẢN -->
+    <template v-else-if="user">
+      <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+        <!-- Banner nhẹ nhàng -->
+        <div class="relative h-24 w-full bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] px-6 flex items-end">
+          <div class="absolute top-3 right-3 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+            <Calendar class="w-3.5 h-3.5 text-[#0F6E56]" />
+            <span>Ngày tạo {{ new Date(user.createdAt).toLocaleDateString('vi-VN') }}</span>
+          </div>
+        </div>
+
+        <div class="px-6 pb-6">
+          <!-- Avatar tròn gối góc dưới banner -->
+          <div class="flex items-end justify-between gap-3 -mt-10 mb-3">
+            <div class="w-20 h-20 rounded-full border-3 border-[var(--bg-surface)] bg-[#0F6E56] text-white flex items-center justify-center font-bold text-2xl shrink-0 select-none">
+              {{ userInitial }}
+            </div>
+
+            <div class="flex items-center gap-1.5 pb-1">
+              <StatusBadge :status="user.role" size="md" />
+              <StatusBadge :status="user.status" size="md" />
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <h2 class="text-lg font-bold text-[var(--text-main)]">
+              {{ user.fullName }}
+            </h2>
+            <p class="text-xs font-mono text-[var(--text-muted)] mt-0.5">
+              Mã: {{ user.id }}
+            </p>
+          </div>
+
+          <!-- Thông tin liên hệ -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 py-3 border-t border-[var(--border-subtle)] text-xs sm:text-sm">
+            <div>
+              <span class="text-xs text-[var(--text-muted)] flex items-center gap-1 mb-0.5">
+                <Mail class="w-3.5 h-3.5 text-[#0F6E56]" />
+                Email
+              </span>
+              <p class="text-[var(--text-main)]">{{ user.email || '—' }}</p>
+            </div>
+
+            <div>
+              <span class="text-xs text-[var(--text-muted)] flex items-center gap-1 mb-0.5">
+                <Phone class="w-3.5 h-3.5 text-[#0F6E56]" />
+                Số điện thoại
+              </span>
+              <p class="text-[var(--text-main)] font-mono">{{ user.phone || '—' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUẢN TRỊ TRẠNG THÁI -->
+      <div
+        v-if="user.role !== 'admin'"
+        class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div>
+          <p class="text-xs font-semibold text-[var(--text-main)]">Trạng thái quyền truy cập</p>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">
+            Khóa tài khoản sẽ ngăn người dùng đăng nhập vào hệ thống LOCA.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            v-if="canLock"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:text-white bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
+            @click="showLockConfirm = true"
+          >
+            <Lock class="w-3.5 h-3.5" />
+            <span>Khóa tài khoản</span>
+          </button>
+
+          <button
+            v-if="canUnlock"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-[#0F6E56] hover:bg-[#08503E] active:scale-98 transition-colors cursor-pointer"
+            @click="showUnlockConfirm = true"
+          >
+            <Unlock class="w-3.5 h-3.5" />
+            <span>Mở khóa tài khoản</span>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- CONFIRM KHÓA -->
+    <ConfirmDialog
+      :open="showLockConfirm"
+      title="Xác nhận khóa tài khoản"
+      :message="`Bạn có chắc muốn khóa tài khoản của '${user?.fullName}'?`"
+      confirm-label="Khóa tài khoản"
+      variant="danger"
+      icon-type="lock"
+      :loading="actionLoading"
+      @confirm="handleLock"
+      @cancel="showLockConfirm = false"
+    />
+
+    <!-- CONFIRM MỞ KHÓA -->
+    <ConfirmDialog
+      :open="showUnlockConfirm"
+      title="Xác nhận mở khóa tài khoản"
+      :message="`Bạn có chắc muốn mở khóa lại tài khoản của '${user?.fullName}'?`"
+      confirm-label="Mở khóa"
+      variant="success"
+      icon-type="unlock"
+      :loading="actionLoading"
+      @confirm="handleUnlock"
+      @cancel="showUnlockConfirm = false"
+    />
+  </div>
+</template>
