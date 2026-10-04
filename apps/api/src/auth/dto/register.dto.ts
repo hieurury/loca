@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MinLength,
 } from 'class-validator';
 
@@ -12,6 +13,7 @@ export class RegisterDto {
   email: string;
 
   @IsString({ message: 'Số điện thoại phải là chuỗi ký tự' })
+  @Matches(/^[0-9]{10}$/, { message: 'Số điện thoại phải gồm đúng 10 chữ số' })
   @IsOptional()
   phone?: string;
 

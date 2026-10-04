@@ -13,13 +13,14 @@ const ADMIN_ACCESS_TOKEN_KEY = 'loca_admin_access_token'
 // Loại lỗi API chuẩn
 // ============================================================
 export class ApiError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    message: string,
-    public readonly raw?: unknown,
-  ) {
+  readonly statusCode: number
+  readonly raw?: unknown
+
+  constructor(statusCode: number, message: string, raw?: unknown) {
     super(message)
     this.name = 'ApiError'
+    this.statusCode = statusCode
+    this.raw = raw
   }
 }
 
@@ -27,7 +28,10 @@ export class ApiError extends Error {
 // Helpers nội bộ
 // ============================================================
 function getAdminToken(): string | null {
-  return localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+  }
+  return null
 }
 
 function buildUrl(path: string, useAdminPrefix = true): string {

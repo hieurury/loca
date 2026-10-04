@@ -21,6 +21,8 @@ export interface NearbyServiceItem {
   latitude: number
   longitude: number
   locationType?: 'fixed' | 'mobile'
+  serviceTypeSlug?: string | null
+  serviceConfig?: Record<string, Record<string, unknown>> | null
   operatingStatus: 'available' | 'busy' | 'inactive' | 'offline'
   approvalStatus: 'pending' | 'approved' | 'rejected'
   categoryId: string
@@ -49,14 +51,18 @@ export interface SearchServicesResponse {
 export interface CreateServicePayload {
   name: string
   categoryId: string
+  serviceTypeSlug?: string
   address: string
   latitude: number
   longitude: number
   phone?: string
+  website?: string
   description?: string
   avatarUrl?: string
   coverImageUrl?: string
   locationType?: 'fixed' | 'mobile'
+  /** Cấu hình module: { order_food: true, delivery: true } */
+  serviceConfig?: Record<string, any>
 }
 
 export interface CreatedServiceResponse {

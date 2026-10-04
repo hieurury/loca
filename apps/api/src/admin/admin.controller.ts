@@ -25,6 +25,7 @@ import {
   AdminQueryServicesDto,
   AdminQueryUsersDto,
   AdminRejectServiceDto,
+  AdminSuspendServiceDto,
 } from './dto/admin.dto.js';
 
 @Controller('api/v1/admin')
@@ -77,6 +78,16 @@ export class AdminController {
   }
 
   /**
+   * GET /api/v1/admin/services/:id/moderation-events
+   * Lấy lịch sử kiểm duyệt của dịch vụ
+   */
+  @Get('services/:id/moderation-events')
+  @HttpCode(HttpStatus.OK)
+  async getModerationEvents(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getModerationEvents(id);
+  }
+
+  /**
    * POST /api/v1/admin/services/:id/approve
    * Admin duyệt dịch vụ
    */
@@ -101,6 +112,33 @@ export class AdminController {
     @CurrentUser() admin: UserEntity,
   ) {
     return this.adminService.rejectService(id, admin.id, dto);
+  }
+
+  /**
+   * POST /api/v1/admin/services/:id/suspend
+   * Admin đình chỉ dịch vụ vi phạm chính sách
+   */
+  @Post('services/:id/suspend')
+  @HttpCode(HttpStatus.OK)
+  async suspendService(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminSuspendServiceDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.suspendService(id, admin.id, dto.reason, dto.suspendedUntil);
+  }
+
+  /**
+   * POST /api/v1/admin/services/:id/unsuspend
+   * Admin mở lại dịch vụ sau khi đình chỉ
+   */
+  @Post('services/:id/unsuspend')
+  @HttpCode(HttpStatus.OK)
+  async unsuspendService(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.unsuspendService(id, admin.id);
   }
 
   /**

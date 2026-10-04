@@ -212,26 +212,13 @@ const statCards = computed(() => [
         <div class="space-y-3">
           <div>
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Khách hàng</span>
-              <span class="font-semibold text-[var(--text-main)]">{{ stats?.users.customers ?? 0 }}</span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-slate-400 rounded-full"
-                :style="{ width: stats && stats.users.total > 0 ? `${(stats.users.customers / stats.users.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Nhà cung cấp</span>
-              <span class="font-semibold text-[var(--text-main)]">{{ stats?.users.providers ?? 0 }}</span>
+              <span class="text-[var(--text-main)]">Người dùng hệ thống</span>
+              <span class="font-semibold text-[var(--text-main)]">{{ (stats?.users.users ?? stats?.users.customers ?? 0) }}</span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
               <div
                 class="h-full bg-[#0F6E56] rounded-full"
-                :style="{ width: stats && stats.users.total > 0 ? `${(stats.users.providers / stats.users.total) * 100}%` : '0%' }"
+                :style="{ width: stats && stats.users.total > 0 ? `${(((stats.users.users ?? stats.users.customers ?? 0)) / stats.users.total) * 100}%` : '0%' }"
               />
             </div>
           </div>

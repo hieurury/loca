@@ -1,11 +1,23 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
+// Auth domain entities
 import { UserEntity } from '../auth/entities/user.entity.js';
+import { UserSecurityEntity } from '../auth/entities/user-security.entity.js';
+import { UserProfileEntity } from '../auth/entities/user-profile.entity.js';
 import { RefreshTokenEntity } from '../auth/entities/refresh-token.entity.js';
 import { VerificationTokenEntity } from '../auth/entities/verification-token.entity.js';
 import { AdminAuditLogEntity } from '../auth/entities/admin-audit-log.entity.js';
+
+// Services domain entities
+import { ServiceCategoryEntity } from '../services/entities/service-category.entity.js';
+import { ServiceTypeEntity } from '../services/entities/service-type.entity.js';
+import { ConfigModuleEntity } from '../services/entities/config-module.entity.js';
+import { ServiceTypeModuleEntity } from '../services/entities/service-type-module.entity.js';
 import { ServiceEntity } from '../services/entities/service.entity.js';
+import { ServicePresenceEntity } from '../services/entities/service-presence.entity.js';
 import { ServiceRevisionEntity } from '../services/entities/service-revision.entity.js';
+import { ServiceModerationEventEntity } from '../services/entities/service-moderation-event.entity.js';
 
 /**
  * Lay bien moi truong bat buoc.
@@ -44,12 +56,22 @@ function requireDbEnv(key: string, devDefault?: string): string {
           password,
           database,
           entities: [
+            // Auth domain
             UserEntity,
+            UserSecurityEntity,
+            UserProfileEntity,
             RefreshTokenEntity,
             VerificationTokenEntity,
             AdminAuditLogEntity,
+            // Services domain
+            ServiceCategoryEntity,
+            ServiceTypeEntity,
+            ConfigModuleEntity,
+            ServiceTypeModuleEntity,
             ServiceEntity,
+            ServicePresenceEntity,
             ServiceRevisionEntity,
+            ServiceModerationEventEntity,
           ],
           synchronize: false, // Tuyet doi khong tu dong thay doi schema CSDL da dinh nghia
           logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : false,

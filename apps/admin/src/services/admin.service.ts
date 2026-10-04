@@ -7,9 +7,9 @@ import { adminApi } from './api.js'
 // ============================================================
 // Types — Service Management
 // ============================================================
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
-export type OperatingStatus = 'available' | 'busy' | 'inactive' | 'offline'
-export type RevisionStatus = 'pending' | 'approved' | 'rejected'
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'pending' | 'approved' | 'rejected' | 'suspended'
+export type OperatingStatus = 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE' | 'available' | 'busy' | 'inactive' | 'offline' | 'paused'
+export type RevisionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'pending' | 'approved' | 'rejected'
 
 export interface ServiceItem {
   id: string
@@ -18,14 +18,29 @@ export interface ServiceItem {
   avatarUrl?: string
   coverImageUrl?: string
   rejectionReason?: string
+  suspensionReason?: string
+  suspendedUntil?: string
+  suspendedAt?: string
+  suspendedBy?: string
+  pausedUntil?: string
   approvalStatus: ApprovalStatus
   operatingStatus: OperatingStatus
   categoryId?: string
   categoryName?: string
+  categorySlug?: string
   providerName?: string
+  providerEmail?: string
+  providerPhone?: string
   providerId?: string
   address?: string
   phone?: string
+  website?: string
+  locationType?: 'FIXED' | 'MOBILE' | 'fixed' | 'mobile'
+  serviceTypeSlug?: string
+  serviceConfig?: Record<string, any>
+  approvedBy?: string
+  approvedAt?: string
+  approverName?: string
   latitude?: number
   longitude?: number
   createdAt: string
@@ -49,6 +64,7 @@ export interface ServiceListParams {
   approvalStatus?: ApprovalStatus
   operatingStatus?: OperatingStatus
   categoryId?: string
+  locationType?: string
   search?: string
 }
 
@@ -62,8 +78,8 @@ export interface PaginatedResult<T> {
 // ============================================================
 // Types — User Management
 // ============================================================
-export type UserRole = 'customer' | 'provider' | 'admin'
-export type UserStatus = 'active' | 'locked' | 'pending_verification'
+export type UserRole = 'USER' | 'ADMIN' | 'customer' | 'provider' | 'admin'
+export type UserStatus = 'ACTIVE' | 'LOCKED' | 'PENDING_VERIFICATION' | 'DEACTIVATED' | 'active' | 'locked' | 'pending_verification'
 
 export interface UserItem {
   id: string
@@ -94,11 +110,13 @@ export interface DashboardStats {
     pending: number
     approved: number
     rejected: number
+    suspended?: number
   }
   users: {
     total: number
-    customers: number
-    providers: number
+    users?: number
+    customers?: number
+    providers?: number
     admins: number
   }
   pendingRequests: number
@@ -144,6 +162,20 @@ export const adminService = {
    */
   async rejectService(id: string, reason: string): Promise<void> {
     return adminApi.post<void>(`/services/${id}/reject`, { reason })
+  },
+
+  /**
+   * Đình chỉ dịch vụ vi phạm
+   */
+  async suspendService(id: string, reason: string, suspendedUntil?: string): Promise<void> {
+    return adminApi.post<void>(`/services/${id}/suspend`, { reason, suspendedUntil })
+  },
+
+  /**
+   * Mở lại dịch vụ đã bị đình chỉ
+   */
+  async unsuspendService(id: string): Promise<void> {
+    return adminApi.post<void>(`/services/${id}/unsuspend`, {})
   },
 
   /**

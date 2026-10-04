@@ -12,6 +12,8 @@ import {
 import { MapService } from './map.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Rate limiting don gian: luu so lan goi per IP per cua so thoi gian
 // Khong dung Throttler module de tranh them dependency, nhung van chong spam hieu qua.
@@ -98,7 +100,7 @@ export class MapController {
    * GET /directions?origin=lat,lng&destination=lat,lng&vehicle=bike
    */
   @Get('directions')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async getDirections(
     @Query('origin') origin: string,

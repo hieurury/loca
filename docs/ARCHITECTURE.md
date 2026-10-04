@@ -42,10 +42,11 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | --- | --- | --- | --- |
 | **Backend API** | [docs/architecture/backend-api.md](docs/architecture/backend-api.md) | Server NestJS, cấu trúc module, TypeORM PostgreSQL, Auth & JWT, Services module + revision workflow | Hoạt động |
 | **Frontend Web** | [docs/architecture/frontend-web.md](docs/architecture/frontend-web.md) | Web client Vue 3, Tailwind CSS v4, Router, Store Pinia, Goong Maps, Customer/Provider | Hoạt động |
-| **Admin Dashboard** | [docs/architecture/admin-web.md](docs/architecture/admin-web.md) | Admin client Vue 3, Vite, Tailwind CSS v4, Router với auth guard role=admin, Sidebar Indigo | Scaffold (port 5174) |
+| **Admin Dashboard** | [docs/architecture/admin-web.md](docs/architecture/admin-web.md) | Admin client Vue 3, Vite, Tailwind CSS v4, Router với auth guard role=admin, Sidebar Indigo | Hoạt động (port 5174) |
 | **Mobile Client** | [docs/architecture/mobile.md](docs/architecture/mobile.md) | Ứng dụng di động bản đồ cho người dùng cuối | Khung kiến trúc |
 | **Database & GIS** | [docs/architecture/database-services.md](docs/architecture/database-services.md) | PostgreSQL 16 + PostGIS, Docker Compose, spatial indexes | Hoạt động |
 | **Luồng dữ liệu** | [docs/architecture/data-flows.md](docs/architecture/data-flows.md) | Luồng đồng bộ vị trí realtime, tìm kiếm theo bán kính | Phác thảo |
+| **Đặc tả Chức năng** | [docs/architecture/functional-specifications.md](docs/architecture/functional-specifications.md) | Mô tả chi tiết từng chức năng, vai trò đáp ứng, ràng buộc, quy trình và kết quả mong đợi | Hoạt động |
 
 ---
 
@@ -85,3 +86,8 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | 2026-09-21 | Cấu hình Agent | Chuẩn hóa thư mục lưu trữ kỹ năng thành .agents (bỏ hoàn toàn .agent) | Thống nhất chuẩn Workspace Customizations |
 | 2026-09-25 | Backend API | Xây dựng module Services: service_revisions, TypeORM entities, revision workflow 2 nhánh, 7 REST endpoints, 9 unit tests | Hoàn thiện luồng approval dịch vụ trên backend |
 | 2026-09-25 | Admin Dashboard | Khởi tạo apps/admin: Vite 8 + Vue 3.5 + Tailwind 4 + Pinia 4, Auth guard role=admin, sidebar Indigo, 4 route module (dashboard/map/services/users), ConfirmDialog bắt buộc cho mọi hành động có tác động dữ liệu | Tách biệt môi trường Admin khỏi Customer/Provider web |
+| 2026-10-02 | Toàn hệ thống & Database | Tái cấu trúc toàn diện kiến trúc CSDL, phân quyền và trạng thái: Chuẩn hóa ENUMs sang UPPERCASE, chuyển đổi sang mô hình Resource Ownership (loại bỏ role PROVIDER, người dùng mang role USER sở hữu service), bổ sung cơ chế đình chỉ SUSPENDED (lý do, thời hạn, người đình chỉ) và tạm dừng PAUSED (thời hạn), xóa sạch DB và nạp lại schema DDL mới từ init.sql, đồng bộ trọn bộ Backend API, Web Client và Admin Dashboard | Yêu cầu tái thiết kế kiến trúc chuẩn từ người dùng, làm rõ vai trò thực tế và dọn sạch dữ liệu rác |
+| 2026-10-04 | Backend API & Database | Tái cấu trúc và hoàn thiện tính năng Auth theo chi tiết mô tả 3 lớp: USER, USER_SECURITY, USER_PROFILE (email NOT NULL, khóa ngoại locked_by -> users.id, gender enum MALE/FEMALE, phone length 10) | Tách biệt triệt để dữ liệu cốt lõi, bảo mật và hồ sơ cá nhân, tối ưu hiệu năng và tăng cường an toàn hệ thống |
+| 2026-10-04 | Frontend Web & Admin | Xây dựng chuẩn Fetch API Wrapper và hoàn thiện bộ 10 API Xác thực (Auth Client Services) tương thích 3 lớp dữ liệu | Tập trung hóa kết nối HTTP, tự động xử lý token rotation, ApiError chuẩn, bảo đảm type-safety tuyệt đối cho Web và Admin |
+
+

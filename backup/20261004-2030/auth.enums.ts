@@ -1,0 +1,19 @@
+// role: ADMIN | USER
+export enum UserRole {
+  USER = 'USER',
+  ADMIN = 'ADMIN',
+}
+
+// status: ACTIVE | LOCKED | PENDING_VERIFICATION | DEACTIVATED
+export enum UserStatus {
+  ACTIVE = 'ACTIVE',
+  PENDING_VERIFICATION = 'PENDING_VERIFICATION',
+  LOCKED = 'LOCKED',
+  DEACTIVATED = 'DEACTIVATED',
+}
+
+export enum VerificationType {
+  EMAIL_VERIFY = 'EMAIL_VERIFY',
+  PHONE_OTP = 'PHONE_OTP',
+  PASSWORD_RESET = 'PASSWORD_RESET',
+}

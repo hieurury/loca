@@ -28,6 +28,7 @@ import {
   CreateServiceDto,
   NearbyServicesDto,
   SearchServicesDto,
+  UpdatePresenceDto,
 } from './dto/services.dto.js';
 
 @Controller('services')
@@ -39,12 +40,22 @@ export class ServicesController {
 
   /**
    * GET /services/categories
-   * Lấy danh sách danh mục dịch vụ hoạt động (Public)
+   * Lấy danh sách danh mục dịch vụ hoạt động kèm types & modules (Public)
    */
   @Get('categories')
   @HttpCode(HttpStatus.OK)
   async getCategories() {
     return this.servicesService.getCategories();
+  }
+
+  /**
+   * GET /services/types
+   * Lấy danh sách các loại hình dịch vụ con (tùy chọn lọc theo category) (Public)
+   */
+  @Get('types')
+  @HttpCode(HttpStatus.OK)
+  async getServiceTypes(@Query('category') category?: string) {
+    return this.servicesService.getServiceTypes(category);
   }
 
   /**
@@ -100,14 +111,12 @@ export class ServicesController {
 
   /**
    * PATCH /services/:id
-   * Provider cap nhat thong tin dich vu.
-   * Chi chu dich vu moi duoc phep (admin dung endpoint /api/v1/admin/ rieng).
-   * - Neu approval_status = pending/rejected -> cap nhat truc tiep.
-   * - Neu approval_status = approved -> tao/ghi de revision.
+   * Chủ dịch vụ cập nhật thông tin dịch vụ (Resource Ownership).
+   * - Nếu approval_status = PENDING/REJECTED -> cập nhật trực tiếp.
+   * - Nếu approval_status = APPROVED -> tạo/ghi đè revision chờ duyệt.
    */
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async updateService(
     @Param('id', ParseUUIDPipe) id: string,
@@ -119,12 +128,10 @@ export class ServicesController {
 
   /**
    * PATCH /services/:id/status
-   * Provider toggle trang thai van hanh (available/busy/inactive/offline).
-   * Chi chu dich vu moi duoc phep (admin dung endpoint /api/v1/admin/ rieng).
+   * Chủ dịch vụ toggle trạng thái vận hành (AVAILABLE/BUSY/PAUSED/OFFLINE).
    */
   @Patch(':id/status')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async updateOperatingStatus(
     @Param('id', ParseUUIDPipe) id: string,
@@ -135,14 +142,27 @@ export class ServicesController {
   }
 
   /**
+   * PATCH /services/:id/presence
+   * Chủ dịch vụ cập nhật trạng thái vận hành & vị trí thời gian thực (live location).
+   */
+  @Patch(':id/presence')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async updatePresence(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePresenceDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.updatePresence(id, user.id, dto);
+  }
+
+  /**
    * GET /services/:id/revisions
-   * Lay lich su revisions cua dich vu.
-   * Chi chu dich vu (providerId === user.id) hoac admin moi xem duoc.
-   * Provider khac nhan 403/404 de khong lo su ton tai.
+   * Lấy lịch sử revisions của dịch vụ.
+   * Chủ sở hữu hoặc Admin mới xem được.
    */
   @Get(':id/revisions')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER, UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async getRevisions(
     @Param('id', ParseUUIDPipe) id: string,

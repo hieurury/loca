@@ -28,9 +28,8 @@ const loading = ref(false)
 
 const roleTabs = [
   { id: '', label: 'Tất cả' },
-  { id: 'customer', label: 'Khách hàng' },
-  { id: 'provider', label: 'Nhà cung cấp' },
-  { id: 'admin', label: 'Quản trị viên' },
+  { id: 'USER', label: 'Người dùng (USER)' },
+  { id: 'ADMIN', label: 'Quản trị viên (ADMIN)' },
 ]
 
 function selectRoleTab(role: string) {

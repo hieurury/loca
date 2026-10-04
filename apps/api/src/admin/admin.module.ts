@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserEntity } from '../auth/entities/user.entity.js';
+import { UserProfileEntity } from '../auth/entities/user-profile.entity.js';
+import { UserSecurityEntity } from '../auth/entities/user-security.entity.js';
 import { ServiceEntity } from '../services/entities/service.entity.js';
 import { ServiceRevisionEntity } from '../services/entities/service-revision.entity.js';
 import { AdminAuditLogEntity } from '../auth/entities/admin-audit-log.entity.js';
@@ -13,6 +15,8 @@ import { AdminController } from './admin.controller.js';
   imports: [
     TypeOrmModule.forFeature([
       UserEntity,
+      UserProfileEntity,
+      UserSecurityEntity,
       ServiceEntity,
       ServiceRevisionEntity,
       AdminAuditLogEntity,

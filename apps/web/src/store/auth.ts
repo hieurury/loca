@@ -5,10 +5,11 @@ import {
   type UserProfile,
   type LoginPayload,
   type RegisterPayload,
+  type UpdateProfilePayload,
+  type ChangePasswordPayload,
 } from '../services/auth.service.js'
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../services/api.js'
 
-const ACCESS_TOKEN_KEY = 'loca_access_token'
-const REFRESH_TOKEN_KEY = 'loca_refresh_token'
 const USER_KEY = 'loca_user_profile'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -152,6 +153,24 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updateProfile(payload: UpdateProfilePayload) {
+    if (!accessToken.value) throw new Error('Chưa đăng nhập')
+    isLoading.value = true
+    try {
+      const updated = await authApiService.updateProfile(payload, accessToken.value)
+      user.value = updated
+      localStorage.setItem(USER_KEY, JSON.stringify(updated))
+      return updated
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function changePassword(payload: ChangePasswordPayload) {
+    if (!accessToken.value) throw new Error('Chưa đăng nhập')
+    return authApiService.changePassword(payload, accessToken.value)
+  }
+
   return {
     user,
     accessToken,
@@ -164,6 +183,8 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     refreshTokens,
     refreshProfile,
+    updateProfile,
+    changePassword,
     logout,
   }
 })

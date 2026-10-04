@@ -19,26 +19,42 @@ skinparam package {
     FontStyle bold
 }
 
-title LOCA — Sơ đồ quan hệ thực thể Cơ sở dữ liệu (PostgreSQL 16 + PostGIS)
+title LOCA — Sơ đồ quan hệ thực thể Cơ sở dữ liệu (PostgreSQL 16 + PostGIS) — Chuẩn hóa Kiến trúc Sơ đồ lớp
 
 package "Auth Domain (Xác thực & Tài khoản)" {
   entity "users" as users {
     * id : uuid [PK]
     --
-    email : varchar(255) [UQ]
-    phone : varchar(20) [UQ]
-    * password_hash : varchar(255)
-    * full_name : varchar(255)
-    avatar_url : text
-    * role : user_role
-    * status : user_status
+    * email : varchar(255) [UQ, NOT NULL]
+    * role : user_role (USER | ADMIN)
+    * status : user_status (ACTIVE | LOCKED | PENDING_VERIFICATION | DEACTIVATED)
     email_verified_at : timestamptz
-    phone_verified_at : timestamptz
-    * failed_login_count : smallint
-    locked_until : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
     deleted_at : timestamptz
+  }
+
+  entity "user_security" as user_security {
+    * user_id : uuid [PK, FK -> users.id]
+    --
+    * password_hash : varchar(255)
+    * failed_login_count : integer (>= 0, default 0)
+    locked_until : timestamptz
+    locked_reason : varchar(500)
+    locked_by : uuid [FK -> users.id]
+    last_login_at : timestamptz
+    password_changed_at : timestamptz
+  }
+
+  entity "user_profiles" as user_profiles {
+    * user_id : uuid [PK, FK -> users.id]
+    --
+    * full_name : varchar(255)
+    avatar_url : text
+    background_url : text
+    gender : user_gender (MALE | FEMALE)
+    phone : varchar(10) (length == 10)
+    * updated_at : timestamptz
   }
 
   entity "refresh_tokens" as refresh_tokens {
@@ -67,119 +83,138 @@ package "Auth Domain (Xác thực & Tài khoản)" {
     * id : uuid [PK]
     --
     * admin_id : uuid [FK]
-    * action : varchar(255)
-    * target_type : varchar(255)
+    * action : varchar(100)
+    * target_type : varchar(50)
     target_id : uuid
     metadata : jsonb
     * created_at : timestamptz
   }
 }
 
-package "Service Domain (Dịch vụ & Địa điểm)" {
+package "Catalog & Config Domain" {
   entity "service_categories" as service_categories {
     * id : uuid [PK]
     --
-    * name : varchar(255) [UQ]
-    * slug : varchar(255) [UQ]
-    icon_url : text
+    * slug : varchar(100) [UQ]
+    * name : varchar(255)
+    description : varchar(500)
     * is_active : boolean
+    * sort_order : smallint
     * created_at : timestamptz
     * updated_at : timestamptz
   }
 
+  entity "service_types" as service_types {
+    * id : uuid [PK]
+    --
+    * category_id : uuid [FK]
+    * slug : varchar(100) [UQ]
+    * name : varchar(255)
+    description : varchar(500)
+    * is_active : boolean
+    * sort_order : smallint
+  }
+
+  entity "config_modules" as config_modules {
+    * id : uuid [PK]
+    --
+    * code : varchar(100) [UQ]
+    * name : varchar(255)
+    description : varchar(500)
+    * is_active : boolean
+    * sort_order : smallint
+  }
+
+  entity "service_type_modules" as service_type_modules {
+    * service_type_id : uuid [PK, FK]
+    * config_module_id : uuid [PK, FK]
+    --
+    * is_enabled : boolean
+  }
+}
+
+package "Service Domain (Dịch vụ & Vận hành)" {
   entity "services" as services {
     * id : uuid [PK]
     --
-    * provider_id : uuid [FK]
-    * category_id : uuid [FK]
+    * owner_id : uuid [FK]
+    * service_type_id : uuid [FK]
     * name : varchar(255)
     description : text
     avatar_url : text
-    cover_image_url : text
+    background_url : text
     phone : varchar(20)
+    website : varchar(255)
     address : text
-    location : geography(Point, 4326)
-    * location_type : location_type
-    * location_sharing_enabled : boolean
-    location_updated_at : timestamptz
-    location_accuracy_m : numeric
-    * status : service_status
-    * approval_status : approval_status
-    approved_by : uuid [FK]
-    approved_at : timestamptz
+    base_location : geography(Point, 4326)
+    * approval_status : approval_status (PENDING | APPROVED | REJECTED | SUSPENDED)
+    rejection_reason : text
+    suspended_until : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
     deleted_at : timestamptz
   }
 
-  entity "service_menu_items" as service_menu_items {
+  entity "service_presence" as service_presence {
+    * service_id : uuid [PK, FK]
+    --
+    * status : operating_status (AVAILABLE | BUSY | PAUSED | OFFLINE)
+    paused_until : timestamptz
+    * location_sharing_enabled : boolean
+    live_location : geography(Point, 4326)
+    location_accuracy_m : numeric(10,2)
+    location_updated_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "service_revisions" as service_revisions {
     * id : uuid [PK]
     --
     * service_id : uuid [FK]
     * name : varchar(255)
     description : text
-    price : numeric
-    image_url : text
-    * is_available : boolean
-    * display_order : smallint
+    avatar_url : text
+    background_url : text
+    phone : varchar(20)
+    website : varchar(255)
+    address : text
+    base_location : geography(Point, 4326)
+    * status : revision_status (PENDING | APPROVED | REJECTED | CANCELLED)
+    rejection_reason : varchar(1000)
+    reviewed_by : uuid
+    reviewed_at : timestamptz
     * created_at : timestamptz
-    * updated_at : timestamptz
+  }
+
+  entity "service_moderation_events" as service_moderation_events {
+    * id : uuid [PK]
+    --
+    * service_id : uuid [FK]
+    * action : moderation_action (APPROVED | SUSPENDED | UNSUSPENDED)
+    reason : varchar(1000)
+    suspended_until : timestamptz
+    * acted_by : varchar(36)
+    * created_at : timestamptz
   }
 }
 
-package "Enums (Kiểu dữ liệu liệt kê)" {
-  enum "user_role" as user_role {
-    customer
-    provider
-    admin
-  }
+' Relations - Auth
+users ||--|| user_security : "1 : 1"
+users ||--|| user_profiles : "1 : 1"
+users ||--o{ refresh_tokens : "1 : N"
+users ||--o{ verification_tokens : "1 : N"
+users ||--o{ admin_audit_logs : "1 : N"
 
-  enum "user_status" as user_status {
-    active
-    locked
-    pending_verification
-  }
+' Relations - Catalog
+service_categories ||--|{ service_types : "1 : N"
+service_types ||--o{ service_type_modules : "1 : N"
+config_modules ||--o{ service_type_modules : "1 : N"
 
-  enum "location_type" as location_type {
-    fixed
-    mobile
-  }
-
-  enum "service_status" as service_status {
-    available
-    busy
-    inactive
-    offline
-  }
-
-  enum "approval_status" as approval_status {
-    pending
-    approved
-    rejected
-  }
-
-  enum "verification_type" as verification_type {
-    email_verify
-    password_reset
-  }
-}
-
-' Quan hệ Khóa ngoại (Foreign Keys)
-users ||--o{ refresh_tokens : "user_id\n(CASCADE)"
-users ||--o{ verification_tokens : "user_id\n(CASCADE)"
-users ||--o{ admin_audit_logs : "admin_id\n(RESTRICT)"
-
-users ||--o{ services : "provider_id\n(CASCADE)"
-users ||--o{ services : "approved_by\n(RESTRICT)"
-service_categories ||--o{ services : "category_id\n(RESTRICT)"
-services ||--o{ service_menu_items : "service_id\n(CASCADE)"
-
-' Tham chiếu kiểu Enum
-users ..> user_role : "role"
-users ..> user_status : "status"
-verification_tokens ..> verification_type : "type"
-services ..> location_type : "location_type"
-services ..> service_status : "status"
-services ..> approval_status : "approval_status"
+' Relations - Service
+users ||--o{ services : "1 : N (Resource Ownership)"
+service_types ||--o{ services : "1 : N"
+services ||--|| service_presence : "1 : 1"
+services ||--o{ service_revisions : "1 : N"
+services ||--o{ service_moderation_events : "1 : N"
 
 @enduml

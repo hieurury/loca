@@ -7,36 +7,61 @@ import {
   DeleteDateColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   JoinColumn,
   Index,
   type Relation,
 } from 'typeorm';
 import { UserEntity } from '../../auth/entities/user.entity.js';
-import {
-  OperatingStatus,
-  ApprovalStatus,
-  LocationType,
-} from '../enums/services.enums.js';
+import { ServiceCategoryEntity } from './service-category.entity.js';
+import { ServiceTypeEntity } from './service-type.entity.js';
+import { ServiceRevisionEntity } from './service-revision.entity.js';
+import { ServicePresenceEntity } from './service-presence.entity.js';
+import { ServiceModerationEventEntity } from './service-moderation-event.entity.js';
+import { ApprovalStatus } from '../enums/services.enums.js';
 
-
+/**
+ * Bảng SERVICES — thực thể dịch vụ cốt lõi.
+ *
+ * approval_status: PENDING | APPROVED | REJECTED | SUSPENDED
+ *
+ * Dữ liệu tách biệt sang các bảng chuyên dụng:
+ *   - Trạng thái vận hành & GPS → SERVICE_PRESENCE
+ *   - Lịch sử kiểm duyệt       → SERVICE_MODERATION_EVENT
+ *   - Đề xuất chỉnh sửa        → SERVICE_REVISION
+ *
+ * Quan hệ:
+ *   N Service → 1 User (owner)
+ *   N Service → 1 ServiceCategory
+ *   N Service → 1 ServiceType
+ *   1 Service → N ServiceRevision
+ *   1 Service → 1 ServicePresence
+ *   1 Service → N ServiceModerationEvent
+ */
 @Entity('services')
 export class ServiceEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // FK → users.id (chủ dịch vụ)
-  @Index('idx_services_provider_id')
-  @Column({ name: 'provider_id', type: 'uuid' })
-  providerId: string;
+  // FK → users.id (chủ sở hữu dịch vụ - Resource Ownership Model)
+  @Index('idx_services_owner_id')
+  @Column({ name: 'owner_id', type: 'uuid' })
+  ownerId: string;
 
   @ManyToOne(() => UserEntity, { onDelete: 'RESTRICT' })
-  @JoinColumn({ name: 'provider_id' })
-  provider: Relation<UserEntity>;
+  @JoinColumn({ name: 'owner_id' })
+  owner: Relation<UserEntity>;
 
-  // FK → service_categories.id (không dùng TypeORM entity vì category chưa có module)
-  @Column({ name: 'category_id', type: 'uuid' })
-  categoryId: string;
+  // FK → service_types.id (loại hình dịch vụ)
+  @Index('idx_services_service_type_id')
+  @Column({ name: 'service_type_id', type: 'uuid' })
+  serviceTypeId: string;
 
+  @ManyToOne(() => ServiceTypeEntity, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'service_type_id' })
+  serviceType: Relation<ServiceTypeEntity>;
+
+  // Thông tin nội dung dịch vụ
   @Column({ type: 'varchar', length: 255 })
   name: string;
 
@@ -46,61 +71,28 @@ export class ServiceEntity {
   @Column({ name: 'avatar_url', type: 'text', nullable: true })
   avatarUrl: string | null;
 
-  @Column({ name: 'cover_image_url', type: 'text', nullable: true })
-  coverImageUrl: string | null;
+  @Column({ name: 'background_url', type: 'text', nullable: true })
+  backgroundUrl: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
   phone: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  website: string | null;
 
   @Column({ type: 'text', nullable: true })
   address: string | null;
 
   /**
-   * Toạ độ địa lý lưu dạng GEOGRAPHY(POINT,4326).
-   * TypeORM không hỗ trợ native cho geography, lưu dạng string WKT hoặc GeoJSON.
-   * Truy vấn không gian thực tế dùng raw query với ST_GeomFromText / ST_AsGeoJSON.
+   * Tọa độ địa chỉ cố định của dịch vụ (địa điểm kinh doanh chính).
+   * Khác với live_location trong SERVICE_PRESENCE (vị trí thời gian thực).
+   * Lưu dạng WKT text, query thực tế dùng PostGIS ST_GeomFromText.
+   * Format: 'POINT(longitude latitude)'
    */
-  @Column({ type: 'text', nullable: true })
-  location: string | null;
+  @Column({ name: 'base_location', type: 'text', nullable: true })
+  baseLocation: string | null;
 
-  @Column({
-    name: 'location_type',
-    type: 'enum',
-    enum: LocationType,
-    enumName: 'location_type',
-    nullable: true,
-  })
-  locationType: LocationType | null;
-
-  @Column({
-    name: 'location_sharing_enabled',
-    type: 'boolean',
-    default: false,
-  })
-  locationSharingEnabled: boolean;
-
-  @Column({ name: 'location_updated_at', type: 'timestamptz', nullable: true })
-  locationUpdatedAt: Date | null;
-
-  @Column({
-    name: 'location_accuracy_m',
-    type: 'numeric',
-    precision: 10,
-    scale: 2,
-    nullable: true,
-  })
-  locationAccuracyM: number | null;
-
-  // Trạng thái vận hành (Provider toggle bình thường, không liên quan approval)
-  @Column({
-    type: 'enum',
-    enum: OperatingStatus,
-    enumName: 'operating_status',
-    default: OperatingStatus.INACTIVE,
-  })
-  status: OperatingStatus;
-
-  // Trạng thái phê duyệt nội dung
+  // Trạng thái phê duyệt nội dung (Admin review)
   @Column({
     name: 'approval_status',
     type: 'enum',
@@ -110,20 +102,13 @@ export class ServiceEntity {
   })
   approvalStatus: ApprovalStatus;
 
-  // Lý do từ chối (hiển thị trực tiếp cho Provider)
+  // Lý do từ chối lần gần nhất (hiển thị cho Provider)
   @Column({ name: 'rejection_reason', type: 'text', nullable: true })
   rejectionReason: string | null;
 
-  // Admin đã duyệt / từ chối
-  @Column({ name: 'approved_by', type: 'uuid', nullable: true })
-  approvedBy: string | null;
-
-  @ManyToOne(() => UserEntity, { onDelete: 'SET NULL', nullable: true })
-  @JoinColumn({ name: 'approved_by' })
-  approver: Relation<UserEntity> | null;
-
-  @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
-  approvedAt: Date | null;
+  // Thời hạn bị đình chỉ (nếu approval_status = SUSPENDED)
+  @Column({ name: 'suspended_until', type: 'timestamptz', nullable: true })
+  suspendedUntil: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
@@ -134,7 +119,13 @@ export class ServiceEntity {
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt: Date | null;
 
-  @OneToMany('ServiceRevisionEntity', 'service')
-  revisions: any[];
-}
+  // Relations
+  @OneToMany(() => ServiceRevisionEntity, (rev) => rev.service)
+  revisions: Relation<ServiceRevisionEntity>[];
 
+  @OneToOne(() => ServicePresenceEntity, (presence) => presence.service)
+  presence: Relation<ServicePresenceEntity>;
+
+  @OneToMany(() => ServiceModerationEventEntity, (event) => event.service)
+  moderationEvents: Relation<ServiceModerationEventEntity>[];
+}

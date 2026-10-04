@@ -1,14 +1,46 @@
+/**
+ * auth.service.ts — Danh sách các hàm gọi API Xác thực (Auth Domain)
+ * Triển khai qua API Wrapper (api.ts) chuẩn hóa theo mô hình 3 lớp:
+ * USER, USER_SECURITY, USER_PROFILE.
+ */
+import { api, ApiError, API_BASE_URL } from './api.js'
+
+// ============================================================
+// Types & Enums theo sơ đồ lớp
+// ============================================================
+export type UserRole = 'USER' | 'ADMIN' | string
+export type UserStatus = 'ACTIVE' | 'LOCKED' | 'PENDING_VERIFICATION' | 'DEACTIVATED' | string
+export type UserGender = 'MALE' | 'FEMALE'
+
+export interface UserProfileDetails {
+  userId: string
+  fullName: string
+  avatarUrl: string | null
+  backgroundUrl: string | null
+  gender: UserGender | null
+  phone: string | null
+  updatedAt: string
+}
+
 export interface UserServiceInfo {
   id: string
   name: string
   description?: string
   avatarUrl?: string
+  backgroundUrl?: string
   coverImageUrl?: string
   phone?: string
+  website?: string
   address?: string
-  locationType: 'fixed' | 'mobile'
-  status: 'available' | 'busy' | 'inactive' | 'offline'
-  approvalStatus: 'pending' | 'approved' | 'rejected'
+  locationType?: 'FIXED' | 'MOBILE' | 'fixed' | 'mobile' | string
+  serviceTypeSlug?: string
+  serviceConfig?: Record<string, any>
+  status?: 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE' | string
+  pausedUntil?: string | null
+  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | string
+  rejectionReason?: string
+  suspensionReason?: string
+  suspendedUntil?: string | null
   createdAt: string
   categoryName?: string
   categorySlug?: string
@@ -16,16 +48,20 @@ export interface UserServiceInfo {
 
 export interface UserProfile {
   id: string
-  email: string | null
-  phone: string | null
-  fullName: string
-  avatarUrl: string | null
-  role: 'customer' | 'provider' | 'admin'
-  status: 'active' | 'locked' | 'pending_verification'
+  email: string
+  role: UserRole
+  status: UserStatus
   emailVerifiedAt: string | null
-  phoneVerifiedAt: string | null
   createdAt: string
   updatedAt: string
+  profile?: UserProfileDetails | null
+  // Thuộc tính tiện ích mở rộng (flatten) tương thích UI
+  fullName: string
+  avatarUrl: string | null
+  backgroundUrl?: string | null
+  phone: string | null
+  gender?: UserGender | null
+  phoneVerifiedAt?: string | null
   services?: UserServiceInfo[]
 }
 
@@ -36,11 +72,14 @@ export interface AuthResponse {
   user: UserProfile
 }
 
+// ============================================================
+// Payloads
+// ============================================================
 export interface RegisterPayload {
   email: string
-  phone?: string
   password: string
   fullName: string
+  phone?: string
 }
 
 export interface LoginPayload {
@@ -49,74 +88,168 @@ export interface LoginPayload {
   deviceInfo?: string
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+export interface UpdateProfilePayload {
+  fullName?: string
+  avatarUrl?: string
+  backgroundUrl?: string
+  gender?: UserGender
+  phone?: string
+}
 
+export interface ChangePasswordPayload {
+  currentPassword: string
+  newPassword: string
+}
+
+export interface VerifyEmailPayload {
+  email: string
+  code: string
+}
+
+export interface ForgotPasswordPayload {
+  email: string
+}
+
+export interface ResetPasswordPayload {
+  email: string
+  code: string
+  newPassword: string
+}
+
+// ============================================================
+// Danh sách các API Auth qua API Wrapper
+// ============================================================
 export const authApiService = {
-  async register(payload: RegisterPayload): Promise<{ user: UserProfile; verificationCode?: string }> {
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-
-    const data = await res.json()
-    if (!res.ok) {
-      throw new Error(data.message || 'Đăng ký không thành công')
-    }
-    return data
+  /**
+   * 1. Đăng ký tài khoản người dùng mới (USER + USER_SECURITY + USER_PROFILE)
+   */
+  async register(
+    payload: RegisterPayload,
+  ): Promise<{ user: UserProfile; verificationCode?: string }> {
+    return api.post('/auth/register', payload, { skipAuth: true })
   },
 
+  /**
+   * 2. Đăng nhập bằng Email hoặc Số điện thoại
+   */
   async login(payload: LoginPayload): Promise<AuthResponse> {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-
-    const data = await res.json()
-    if (!res.ok) {
-      throw new Error(data.message || 'Đăng nhập không thành công')
+    const res = await api.post<AuthResponse>('/auth/login', payload, { skipAuth: true })
+    if (res.accessToken) {
+      api.setAccessToken(res.accessToken)
     }
-    return data
+    if (res.refreshToken) {
+      api.setRefreshToken(res.refreshToken)
+    }
+    return res
   },
 
+  /**
+   * 3. Xoay vòng Refresh Token (Token Rotation)
+   */
   async refreshToken(refreshToken: string): Promise<AuthResponse> {
-    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-
-    const data = await res.json()
-    if (!res.ok) {
-      throw new Error(data.message || 'Phiên đăng nhập đã hết hạn')
+    const res = await api.post<AuthResponse>(
+      '/auth/refresh',
+      { refreshToken },
+      { skipAuth: true },
+    )
+    if (res.accessToken) {
+      api.setAccessToken(res.accessToken)
     }
-    return data
+    if (res.refreshToken) {
+      api.setRefreshToken(res.refreshToken)
+    }
+    return res
   },
 
-  async logout(refreshToken: string): Promise<void> {
+  /**
+   * 4. Đăng xuất và thu hồi Refresh Token
+   */
+  async logout(refreshToken: string): Promise<{ success: boolean; message: string }> {
     try {
-      await fetch(`${API_BASE_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      })
-    } catch {
-      // Bỏ qua lỗi mạng khi logout để xóa state cục bộ
+      const res = await api.post<{ success: boolean; message: string }>(
+        '/auth/logout',
+        { refreshToken },
+        { skipAuth: true },
+      )
+      return res
+    } finally {
+      api.clearTokens()
     }
   },
 
-  async getMe(accessToken: string): Promise<UserProfile> {
-    const res = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    })
+  /**
+   * 5. Lấy hồ sơ tài khoản hiện tại (Yêu cầu JWT Bearer)
+   */
+  async getMe(accessToken?: string): Promise<UserProfile> {
+    return api.get<UserProfile>('/auth/me', accessToken ? { token: accessToken } : undefined)
+  },
 
-    const data = await res.json()
-    if (!res.ok) {
-      throw new Error(data.message || 'Không thể lấy thông tin người dùng')
-    }
-    return data
+  /**
+   * 6. Cập nhật hồ sơ người dùng (USER_PROFILE: full_name, avatar, background, gender, phone)
+   */
+  async updateProfile(
+    payload: UpdateProfilePayload,
+    accessToken?: string,
+  ): Promise<UserProfile> {
+    return api.patch<UserProfile>(
+      '/auth/profile',
+      payload,
+      accessToken ? { token: accessToken } : undefined,
+    )
+  },
+
+  /**
+   * 7. Đổi mật khẩu tài khoản (USER_SECURITY: password_hash, password_changed_at)
+   */
+  async changePassword(
+    payload: ChangePasswordPayload,
+    accessToken?: string,
+  ): Promise<{ success: boolean; message: string }> {
+    return api.post<{ success: boolean; message: string }>(
+      '/auth/change-password',
+      payload,
+      accessToken ? { token: accessToken } : undefined,
+    )
+  },
+
+  /**
+   * 8. Kích hoạt tài khoản người dùng bằng mã OTP email
+   */
+  async verifyEmail(
+    payload: VerifyEmailPayload,
+  ): Promise<{ success: boolean; message: string }> {
+    return api.post<{ success: boolean; message: string }>(
+      '/auth/verify-email',
+      payload,
+      { skipAuth: true },
+    )
+  },
+
+  /**
+   * 9. Yêu cầu mã khôi phục mật khẩu qua Email
+   */
+  async forgotPassword(
+    payload: ForgotPasswordPayload,
+  ): Promise<{ success: boolean; message: string; code?: string }> {
+    return api.post<{ success: boolean; message: string; code?: string }>(
+      '/auth/forgot-password',
+      payload,
+      { skipAuth: true },
+    )
+  },
+
+  /**
+   * 10. Đặt lại mật khẩu mới với mã xác thực
+   */
+  async resetPassword(
+    payload: ResetPasswordPayload,
+  ): Promise<{ success: boolean; message: string }> {
+    return api.post<{ success: boolean; message: string }>(
+      '/auth/reset-password',
+      payload,
+      { skipAuth: true },
+    )
   },
 }
+
+export { ApiError, API_BASE_URL }

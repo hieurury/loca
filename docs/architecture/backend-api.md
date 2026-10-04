@@ -113,10 +113,13 @@ apps/api/src/
 - Mã OTP 6 chữ số được băm bằng SHA-256 lưu trong bảng `verification_tokens` kèm thời hạn hết hạn (`expires_at`) và thời điểm sử dụng (`used_at`).
 - Khi đặt lại mật khẩu thành công, toàn bộ refresh tokens đang hoạt động của người dùng sẽ bị thu hồi tự động để đảm bảo an toàn tối đa.
 
-### D. Mô hình Người dùng hợp nhất & Mở rộng Dịch vụ (Unified User Model)
-- **Triết lý kiến trúc**: Người dùng trong hệ thống LOCA không bị phân chia thành các loại tài khoản "Khách hàng" (customer) hay "Chủ dịch vụ" (provider) khi đăng ký.
-- **Tài khoản chuẩn**: Mọi tài khoản mới đăng ký qua `POST /auth/register` đều mặc định là tài khoản người dùng LOCA thông thường (`role = 'customer'`).
-- **Dịch vụ là sự mở rộng Profile**: Khi một người dùng muốn cung cấp dịch vụ, họ chỉ cần tạo và quản lý dịch vụ trong hồ sơ của mình; thực thể dịch vụ trong bảng `services` sẽ liên kết khóa ngoại `services.provider_id -> users.id`.
+### D. Mô hình Người dùng 3 lớp (USER, USER_SECURITY, USER_PROFILE) & Quyền sở hữu tài nguyên (Resource Ownership)
+- **Cấu trúc 3 lớp bảo mật**:
+  1. `USER`: Thực thể cốt lõi (`id`, `email`, `role`, `status`, `email_verified_at`, `created_at`, `updated_at`, `deleted_at`). Bắt buộc email `NOT NULL UNIQUE` và các ràng buộc thời gian nghiêm ngặt (`email_verified_at >= created_at`, `updated_at >= created_at`, `deleted_at >= created_at`).
+  2. `USER_SECURITY`: Dữ liệu nhạy cảm tách biệt (`user_id` PK=FK, `password_hash`, `failed_login_count >= 0`, `locked_until`, `locked_reason`, `locked_by` FK -> users.id, `last_login_at`, `password_changed_at`). Không bao giờ gửi về client.
+  3. `USER_PROFILE`: Hồ sơ cá nhân (`user_id` PK=FK, `full_name`, `avatar_url`, `background_url`, `gender` enum `MALE`/`FEMALE`, `phone` 10 số, `updated_at`).
+- **Tối ưu phản hồi API**: Client chỉ nhận payload gồm `USER` và `USER_PROFILE`, phân tách triệt để các thao tác CRUD và bảo vệ an toàn dữ liệu mật khẩu.
+- **Nguyên tắc Resource Ownership**: Người dùng mang vai trò `USER` sở hữu dịch vụ thông qua `services.owner_id = users.id`. Không cấp role `PROVIDER` riêng; kiểm tra quyền truy cập dựa trên quan hệ sở hữu.
 - **Quan hệ TypeORM ESM**: Sử dụng kiểu bọc `Relation<T>` của TypeORM để ngăn chặn triệt để lỗi metadata vòng lặp (`ReferenceError: Cannot access 'UserEntity' before initialization`) trong môi trường Node.js ES Modules.
 
 ---
@@ -127,11 +130,11 @@ apps/api/src/
 | --- | --- | --- | --- | --- |
 | `GET` | `/ping` | Công khai | Kiểm tra sức khỏe máy chủ | `{"status": "ok", "message": "pong", "time": "<ISO>"}` |
 | `GET` | `/map` | Công khai | Lấy cấu hình dịch vụ bản đồ | Dữ liệu cấu hình bản đồ |
-| `POST` | `/auth/register` | Công khai | Đăng ký tài khoản người dùng mới (Mô hình hợp nhất) | Body: `RegisterDto` (email, fullName, password, phone?)<br>Trả về: `{ user: UserProfile }` (mặc định role customer, không chứa password_hash) |
+| `POST` | `/auth/register` | Công khai | Đăng ký tài khoản người dùng mới (Mô hình hợp nhất) | Body: `RegisterDto` (email, fullName, password, phone?)<br>Trả về: `{ user: UserProfile }` (mặc định role USER, không chứa password_hash) |
 | `POST` | `/auth/login` | Công khai | Đăng nhập bằng Email hoặc Số điện thoại | Body: `LoginDto`<br>Trả về: `{ accessToken, refreshToken, expiresIn, user }` |
 | `POST` | `/auth/refresh` | Công khai | Xoay vòng Refresh Token cấp token mới | Body: `RefreshTokenDto`<br>Trả về: `{ accessToken, refreshToken, expiresIn, user }` |
 | `POST` | `/auth/logout` | Công khai | Đăng xuất và thu hồi Refresh Token | Body: `RefreshTokenDto`<br>Trả về: `{"success": true, "message": "Đăng xuất thành công"}` |
-| `GET` | `/auth/me` | **Bearer Token** | Lấy thông tin cá nhân của người dùng hiện tại | Header: `Authorization: Bearer <accessToken>`<br>Trả về: Profile người dùng |
+| `GET` | `/auth/me` | **Bearer Token** | Lấy thông tin cá nhân của người dùng hiện tại kèm thông tin dịch vụ sở hữu | Header: `Authorization: Bearer <accessToken>`<br>Trả về: Profile người dùng + service info |
 | `POST` | `/auth/verify-email` | Công khai | Kích hoạt tài khoản bằng mã OTP email | Body: `VerifyEmailDto`<br>Trả về: `{"success": true, "message": "..."}` |
 | `POST` | `/auth/forgot-password`| Công khai | Yêu cầu gửi mã xác thực đặt lại mật khẩu | Body: `ForgotPasswordDto`<br>Trả về: `{"success": true, "message": "..."}` |
 | `POST` | `/auth/reset-password` | Công khai | Đặt lại mật khẩu mới với mã xác thực | Body: `ResetPasswordDto`<br>Trả về: `{"success": true, "message": "..."}` |
@@ -140,11 +143,13 @@ apps/api/src/
 | `GET` | `/services/search` | Công khai | Tìm kiếm và phân trang dịch vụ theo từ khóa, danh mục, tọa độ | Query: `SearchServicesDto` (`q`/`keyword`, `category`, `lat`, `lng`, `page`, `limit`)<br>Trả về: `{ items, total, page, limit, totalPages }` |
 | `POST` | `/services` | **Bearer Token** | Đăng ký cơ sở dịch vụ mới cho người dùng | Body: `CreateServiceDto`<br>Trả về: `{ message, service }` |
 | `GET` | `/services/:id` | Công khai | Lấy thông tin chi tiết một cơ sở dịch vụ | Trả về: `ServiceEntity` kèm tọa độ kinh/vĩ độ và slug danh mục |
-| `PATCH` | `/services/:id` | **Provider/Admin** | Cập nhật dịch vụ (2 nhánh: pending/rejected→direct; approved→revision) | Body: `UpdateServiceDto`<br>Trả về: `{ directUpdate, message, service? revision? }` |
-| `PATCH` | `/services/:id/status` | **Provider/Admin** | Toggle trạng thái vận hành (không ảnh hưởng approval_status) | Body: `UpdateOperatingStatusDto`<br>Trả về: `ServiceEntity` |
-| `GET` | `/services/:id/revisions` | **Provider/Admin** | Lịch sử đề xuất chỉnh sửa của dịch vụ | Trả về: `ServiceRevisionEntity[]` |
-| `POST` | `/services/:id/approve` | **Admin** | Duyệt dịch vụ đang pending (không có revision) | Trả về: `ServiceEntity` với approval_status='approved' |
+| `PATCH` | `/services/:id` | **Chủ sở hữu/Admin** | Cập nhật dịch vụ (2 nhánh: pending/rejected→direct; approved→revision) | Body: `UpdateServiceDto`<br>Trả về: `{ directUpdate, message, service? revision? }` |
+| `PATCH` | `/services/:id/status` | **Chủ sở hữu/Admin** | Toggle trạng thái vận hành kèm thời hạn tạm dừng `pausedUntil` | Body: `UpdateOperatingStatusDto`<br>Trả về: `ServiceEntity` |
+| `GET` | `/services/:id/revisions` | **Chủ sở hữu/Admin** | Lịch sử đề xuất chỉnh sửa của dịch vụ | Trả về: `ServiceRevisionEntity[]` |
+| `POST` | `/services/:id/approve` | **Admin** | Duyệt dịch vụ đang pending (không có revision) | Trả về: `ServiceEntity` với approval_status='APPROVED' |
 | `POST` | `/services/:id/reject` | **Admin** | Từ chối dịch vụ đang pending | Body: `ReviewServiceDto`<br>Trả về: `ServiceEntity` với rejection_reason |
+| `POST` | `/services/:id/suspend` | **Admin** | Đình chỉ dịch vụ vi phạm kèm lý do và thời hạn | Body: `SuspendServiceDto`<br>Trả về: `ServiceEntity` với approval_status='SUSPENDED' |
+| `POST` | `/services/:id/unsuspend` | **Admin** | Hủy đình chỉ và khôi phục hoạt động cho dịch vụ | Trả về: `ServiceEntity` với approval_status='APPROVED' |
 | `POST` | `/services/:id/revisions/:revisionId/approve` | **Admin** | Duyệt revision: copy nội dung sang services, approval_status không đổi | Trả về: `{ service, revision }` |
 | `POST` | `/services/:id/revisions/:revisionId/reject` | **Admin** | Từ chối revision: services không đổi nội dung, ghi rejection_reason | Body: `RejectRevisionDto`<br>Trả về: `{ service, revision }` |
 | `GET` | `/api/v1/admin/stats` | **Admin** | Lấy thống kê tổng quan thực tế cho Dashboard từ PostgreSQL | Trả về: `DashboardStatsResult` (services, users, pendingRequests, reports) |
@@ -152,10 +157,18 @@ apps/api/src/
 | `GET` | `/api/v1/admin/services/:id` | **Admin** | Lấy chi tiết dịch vụ thực tế | Trả về: `ServiceDetail` |
 | `POST` | `/api/v1/admin/services/:id/approve` | **Admin** | Duyệt dịch vụ thật | Trả về: `ServiceEntity` |
 | `POST` | `/api/v1/admin/services/:id/reject` | **Admin** | Từ chối dịch vụ thật kèm lý do | Body: `AdminRejectServiceDto` |
+| `POST` | `/api/v1/admin/services/:id/suspend` | **Admin** | Đình chỉ dịch vụ thật kèm lý do và thời hạn | Body: `AdminSuspendServiceDto` |
+| `POST` | `/api/v1/admin/services/:id/unsuspend` | **Admin** | Hủy đình chỉ dịch vụ thật | Trả về: `ServiceEntity` |
 | `GET` | `/api/v1/admin/users` | **Admin** | Lấy danh sách người dùng thực tế phân trang, lọc, tìm kiếm | Query: `AdminQueryUsersDto`<br>Trả về: `PaginatedResult<UserItem>` |
 | `GET` | `/api/v1/admin/users/:id` | **Admin** | Lấy chi tiết tài khoản người dùng thực tế | Trả về: `UserItem` |
 | `PATCH` | `/api/v1/admin/users/:id/lock` | **Admin** | Khóa tài khoản người dùng thật | Trả về: `{ success, message }` |
-| `PATCH` | `/api/v1/admin/users/:id/unlock` | **Admin** | Mở khóa tài khoản người dùng thật | Trả về: `{ success, message }` |
+| `PATCH` | `/auth/profile` | **Bearer Token** | Cập nhật thông tin cá nhân người dùng (`USER_PROFILE`) | Body: `UpdateProfileDto` (`fullName`, `avatarUrl`, `backgroundUrl`, `phone`, `gender`, `address`) |
+| `POST` | `/auth/change-password` | **Bearer Token** | Đổi mật khẩu tài khoản (`USER_SECURITY`) | Body: `ChangePasswordDto` (`currentPassword`, `newPassword`) |
+| `GET` | `/services/categories` | Công khai | Lấy danh sách danh mục hoạt động kèm types và modules | Trả về: `ServiceCategory[]` lồng `types` & `modules` |
+| `GET` | `/services/types` | Công khai | Lấy danh sách loại hình dịch vụ con (tùy chọn lọc `?category=slug/uuid`) | Trả về: `ServiceType[]` kèm modules |
+| `PATCH` | `/services/:id/presence` | **Chủ sở hữu** | Cập nhật vị trí realtime (`live_location`) & trạng thái hoạt động | Body: `UpdatePresenceDto` (`status`, `pausedUntil`, `locationSharingEnabled`, `latitude`, `longitude`, `accuracyM`) |
+| `GET` | `/api/v1/admin/services/:id/moderation-events` | **Admin** | Lấy lịch sử sự kiện kiểm duyệt của dịch vụ (`SERVICE_MODERATION_EVENT`) | Trả về: `ServiceModerationEvent[]` |
+| `GET` | `/directions` | Công khai | Chỉ đường giao thông Goong Maps (Optional Auth + Rate limit 60req/m) | Query: `origin`, `destination`, `vehicle` |
 
 ---
 
@@ -170,4 +183,7 @@ apps/api/src/
 | 2026-09-25 | Xây dựng module Services với revision workflow | Thêm cột `rejection_reason` vào bảng `services`; tạo bảng `service_revisions` với ENUM `revision_status` và unique partial index; xây dựng ServicesModule (entity, DTO, service, controller) với luồng 2 nhánh (pending/rejected→direct; approved→revision), Admin approve/reject service và revision (transaction-safe); ghi `admin_audit_logs`; 9 unit tests đạt 100% (Vitest); migration SQL chạy thành công trên loca_db |
 | 2026-09-25 | Xây dựng AdminModule kết nối dữ liệu thật | Xây dựng module Admin backend (`AdminModule`, `AdminController`, `AdminService`, DTOs) cung cấp trọn bộ endpoint `/api/v1/admin/*` (stats, services, users, lock/unlock, approve/reject); loại bỏ hoàn toàn mock data trong hệ thống; liên kết chặt chẽ với cơ sở dữ liệu thực tế PostgreSQL |
 | 2026-09-28 | Phát triển Không gian Dịch vụ & Tra cứu Bản đồ (Task 45) | Bổ sung endpoint public `GET /services/categories`, `GET /services/nearby` (PostGIS `ST_DWithin`, `ST_Distance`), `GET /services/search` (từ khóa, danh mục, tọa độ, phân trang); mở public `GET /services/:id` trả về kinh độ/vĩ độ/slug danh mục; phân cấp Guard JWT/Roles xuống method-level cho các thao tác bảo mật; hoàn tất tích hợp hệ sinh thái hiển thị bản đồ đa danh mục |
+| 2026-10-02 | Tái cấu trúc toàn diện kiến trúc CSDL & Phân quyền | Chuẩn hóa ENUMs sang UPPERCASE; áp dụng mô hình Resource Ownership (loại bỏ role PROVIDER, mọi người dùng là USER sở hữu service); bổ sung cơ chế đình chỉ SUSPENDED (kèm lý do, thời hạn, người đình chỉ) và tạm dừng PAUSED (thời hạn); thêm trọn bộ endpoints suspend và unsuspend ở cả ServicesController và AdminController; đồng bộ database clean seed |
+| 2026-10-04 | Tái cấu trúc theo Sơ đồ lớp (Class Diagram) & Hoàn thiện Base API (Task 57 & Task 58) | Tách `USER_SECURITY` và `USER_PROFILE`; tạo thực thể `SERVICE_CATEGORY`, `SERVICE_TYPE`, `CONFIG_MODULE`, `SERVICE_TYPE_MODULE`, `SERVICE_PRESENCE`, `SERVICE_MODERATION_EVENT`; thêm `PATCH /auth/profile`, `POST /auth/change-password`, `GET /services/types`, `PATCH /services/:id/presence`, `GET /api/v1/admin/services/:id/moderation-events`; hỗ trợ định vị realtime live location; 100% monorepo build & test pass |
+
 

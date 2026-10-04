@@ -1,173 +1,200 @@
 -- =============================================================================
--- LOCA Database - Schema khoi tao (init.sql)
+-- LOCA Database - Schema khởi tạo chuẩn (init.sql)
 -- PostgreSQL 16 + PostGIS
--- Mo ta: DDL day du de dung lai database LOCA tu dau.
---        Chay mot lan duy nhat khi khoi tao moi truong moi.
--- Cap nhat: 2026-09-30
+-- Kiến trúc: Resource Ownership, phân vai USER / ADMIN
+-- Theo sơ đồ lớp: USER, USER_SECURITY, USER_PROFILE,
+--                 SERVICE_CATEGORY, SERVICE_TYPE, CONFIG_MODULE, SERVICE_TYPE_MODULE,
+--                 SERVICE, SERVICE_PRESENCE, SERVICE_REVISION, SERVICE_MODERATION_EVENT
+-- Cập nhật: 2026-10-04
 -- =============================================================================
 
--- Kich hoat PostGIS extension (bat buoc cho luu tru toa do dia ly)
 CREATE EXTENSION IF NOT EXISTS postgis;
-
--- Kich hoat uuid-ossp extension (de su dung gen_random_uuid())
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 
 -- =============================================================================
--- ENUM TYPES
+-- ENUM TYPES (UPPERCASE)
 -- =============================================================================
 
--- Vai tro nguoi dung
-DO $$
-BEGIN
+-- role: ADMIN | USER
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
-    CREATE TYPE user_role AS ENUM ('customer', 'provider', 'admin');
+    CREATE TYPE user_role AS ENUM ('USER', 'ADMIN');
   END IF;
-END
-$$;
+END $$;
 
--- Trang thai tai khoan nguoi dung
-DO $$
-BEGIN
+-- status: ACTIVE | LOCKED | PENDING_VERIFICATION | DEACTIVATED
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_status') THEN
-    CREATE TYPE user_status AS ENUM ('active', 'locked', 'pending_verification', 'deactivated');
+    CREATE TYPE user_status AS ENUM ('ACTIVE', 'PENDING_VERIFICATION', 'LOCKED', 'DEACTIVATED');
   END IF;
-END
-$$;
+END $$;
 
--- Trang thai van hanh dich vu (Provider toggle)
-DO $$
-BEGIN
+-- gender: MALE | FEMALE (USER_PROFILE)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_gender') THEN
+    CREATE TYPE user_gender AS ENUM ('MALE', 'FEMALE');
+  END IF;
+END $$;
+
+-- status: AVAILABLE | BUSY | PAUSED | OFFLINE  (SERVICE_PRESENCE)
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'operating_status') THEN
-    CREATE TYPE operating_status AS ENUM ('available', 'busy', 'inactive', 'offline');
+    CREATE TYPE operating_status AS ENUM ('AVAILABLE', 'BUSY', 'PAUSED', 'OFFLINE');
   END IF;
-END
-$$;
+END $$;
 
--- Trang thai phe duyet noi dung dich vu (Admin review)
-DO $$
-BEGIN
+-- approval_status: PENDING | APPROVED | REJECTED | SUSPENDED  (SERVICE)
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'approval_status') THEN
-    CREATE TYPE approval_status AS ENUM ('pending', 'approved', 'rejected');
+    CREATE TYPE approval_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED');
   END IF;
-END
-$$;
+END $$;
 
--- Kieu hinh vi tri (co dinh / di dong)
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'location_type') THEN
-    CREATE TYPE location_type AS ENUM ('fixed', 'mobile');
-  END IF;
-END
-$$;
-
--- Trang thai revision dich vu
-DO $$
-BEGIN
+-- status: PENDING | APPROVED | REJECTED | CANCELLED  (SERVICE_REVISION)
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'revision_status') THEN
-    CREATE TYPE revision_status AS ENUM ('pending', 'approved', 'rejected');
+    CREATE TYPE revision_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
   END IF;
-END
-$$;
+END $$;
+
+-- action: APPROVED | SUSPENDED | UNSUSPENDED  (SERVICE_MODERATION_EVENT)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'moderation_action') THEN
+    CREATE TYPE moderation_action AS ENUM ('APPROVED', 'REJECTED', 'SUSPENDED', 'UNSUSPENDED');
+  END IF;
+END $$;
 
 
 -- =============================================================================
--- BANG: users
--- Luu thong tin tai khoan nguoi dung (customer, provider, admin)
+-- BẢNG: users
+-- Thông tin tài khoản cốt lõi (auth).
+-- Dữ liệu bảo mật → user_security | Dữ liệu hiển thị → user_profiles
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS users (
-    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    -- Thong tin dang nhap
-    email                   VARCHAR(255) UNIQUE,
-    phone                   VARCHAR(20) UNIQUE,
-    password_hash           VARCHAR(255) NOT NULL,
+    -- Thông tin đăng nhập
+    email               VARCHAR(255) NOT NULL UNIQUE,
 
-    -- Thong tin hien thi
-    full_name               VARCHAR(255) NOT NULL,
-    avatar_url              TEXT,
+    -- Phân quyền hệ thống
+    role                user_role NOT NULL DEFAULT 'USER',
 
-    -- Phan quyen
-    role                    user_role NOT NULL DEFAULT 'customer',
+    -- Trạng thái tài khoản
+    status              user_status NOT NULL DEFAULT 'PENDING_VERIFICATION',
+    email_verified_at   TIMESTAMPTZ,
 
-    -- Trang thai tai khoan
-    status                  user_status NOT NULL DEFAULT 'pending_verification',
-    email_verified_at       TIMESTAMPTZ,
-    phone_verified_at       TIMESTAMPTZ,
+    -- Timestamps + soft delete
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at          TIMESTAMPTZ,
 
-    -- Bao mat: gia han dang nhap that bai
-    failed_login_count      SMALLINT NOT NULL DEFAULT 0,
-    locked_until            TIMESTAMPTZ,
-
-    -- Timestamps
-    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at              TIMESTAMPTZ     -- soft delete
-
-    CONSTRAINT users_email_or_phone_required CHECK (
-        email IS NOT NULL OR phone IS NOT NULL
-    )
+    -- Ràng buộc thời gian theo sơ đồ lớp (kèm dung sai 1s chống trôi mili-giây giữa app và DB)
+    CONSTRAINT chk_users_email_verified_at CHECK (email_verified_at IS NULL OR email_verified_at >= created_at - INTERVAL '1 second'),
+    CONSTRAINT chk_users_updated_at CHECK (updated_at >= created_at - INTERVAL '1 second'),
+    CONSTRAINT chk_users_deleted_at CHECK (deleted_at IS NULL OR deleted_at >= created_at - INTERVAL '1 second')
 );
 
--- Chi so cho tim kiem theo email, phone va role
-CREATE INDEX IF NOT EXISTS idx_users_email ON users (email) WHERE email IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone) WHERE phone IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+CREATE INDEX IF NOT EXISTS idx_users_role  ON users (role);
+CREATE INDEX IF NOT EXISTS idx_users_status ON users (status);
 CREATE INDEX IF NOT EXISTS idx_users_deleted_at ON users (deleted_at) WHERE deleted_at IS NULL;
 
 
 -- =============================================================================
--- BANG: refresh_tokens
--- Luu refresh token de quan ly phien dang nhap
+-- BẢNG: user_security
+-- Dữ liệu bảo mật tách biệt (mật khẩu, khóa tài khoản).
+-- PK = FK → users.id (1-1)
 -- =============================================================================
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id         UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    token           TEXT NOT NULL UNIQUE,
-    expires_at      TIMESTAMPTZ NOT NULL,
-    revoked         BOOLEAN NOT NULL DEFAULT false,
-    revoked_at      TIMESTAMPTZ,
-    ip_address      VARCHAR(45),
-    user_agent      TEXT,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS user_security (
+    user_id             UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+
+    password_hash       VARCHAR(255) NOT NULL,
+
+    -- Chống brute force
+    failed_login_count  INT NOT NULL DEFAULT 0 CHECK (failed_login_count >= 0),
+    locked_until        TIMESTAMPTZ,
+    locked_reason       VARCHAR(500),
+    locked_by           UUID REFERENCES users (id) ON DELETE SET NULL,  -- FK → users.id (Admin đã khóa)
+
+    -- Audit
+    last_login_at       TIMESTAMPTZ,
+    password_changed_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens (user_id);
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON refresh_tokens (token);
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_expires ON refresh_tokens (expires_at) WHERE revoked = false;
+
+-- =============================================================================
+-- BẢNG: user_profiles
+-- Thông tin hiển thị / hồ sơ cá nhân của người dùng.
+-- PK = FK → users.id (1-1)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id         UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+
+    full_name       VARCHAR(255) NOT NULL,
+    avatar_url      TEXT,
+    background_url  TEXT,
+    gender          user_gender,
+    phone           VARCHAR(10) CHECK (phone IS NULL OR (length(phone) = 10 AND phone ~ '^[0-9]{10}$')),
+
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 
 -- =============================================================================
--- BANG: verification_tokens
--- Luu token xac thuc email / OTP / reset mat khau
+-- BẢNG: refresh_tokens
+-- Quản lý phiên đăng nhập (JWT Refresh Token Rotation)
 -- =============================================================================
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id             UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash          VARCHAR(255) NOT NULL,
+    device_info         TEXT,
+    expires_at          TIMESTAMPTZ NOT NULL,
+    revoked_at          TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id   ON refresh_tokens (user_id);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON refresh_tokens (token_hash);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_expires    ON refresh_tokens (expires_at) WHERE revoked_at IS NULL;
+
+
+-- =============================================================================
+-- BẢNG: verification_tokens
+-- Token xác thực email / OTP / reset mật khẩu
+-- =============================================================================
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'verification_type') THEN
+    CREATE TYPE verification_type AS ENUM ('EMAIL_VERIFY', 'PHONE_OTP', 'PASSWORD_RESET');
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS verification_tokens (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    token       TEXT NOT NULL UNIQUE,
-    type        VARCHAR(50) NOT NULL,   -- 'email_verify', 'phone_otp', 'password_reset'
+    code_hash   VARCHAR(255) NOT NULL,
+    type        verification_type NOT NULL,
     expires_at  TIMESTAMPTZ NOT NULL,
     used_at     TIMESTAMPTZ,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_verification_tokens_user_id ON verification_tokens (user_id);
-CREATE INDEX IF NOT EXISTS idx_verification_tokens_token ON verification_tokens (token);
 
 
 -- =============================================================================
--- BANG: service_categories
--- Danh muc dich vu: 9 danh muc chuan (1 nguon duy nhat)
--- Slug co dinh, khong doi. Sort theo sort_order.
+-- BẢNG: service_categories
+-- Danh mục dịch vụ cấp cao nhất của hệ thống LOCA.
+-- Ví dụ: Ẩm thực, Làm đẹp, Sức khỏe, Sửa chữa, Di chuyển, Lưu trú, Giải trí
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS service_categories (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        VARCHAR(255) NOT NULL,
     slug        VARCHAR(100) NOT NULL UNIQUE,
-    icon_url    TEXT,
-    sort_order  SMALLINT NOT NULL DEFAULT 99,
+    name        VARCHAR(255) NOT NULL,
+    description VARCHAR(500),
     is_active   BOOLEAN NOT NULL DEFAULT true,
+    sort_order  SMALLINT NOT NULL DEFAULT 99,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -177,117 +204,214 @@ CREATE INDEX IF NOT EXISTS idx_service_categories_sort ON service_categories (so
 
 
 -- =============================================================================
--- BANG: services
--- Dich vu do Provider dang ky, Admin phe duyet
+-- BẢNG: service_types
+-- Loại hình dịch vụ con trong một danh mục.
+-- Ví dụ: Danh mục "Ẩm thực" → Types: Quán ăn, Cafe, Fastfood, Thực phẩm
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS service_types (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    category_id UUID NOT NULL REFERENCES service_categories (id) ON DELETE RESTRICT,
+    slug        VARCHAR(100) NOT NULL UNIQUE,
+    name        VARCHAR(255) NOT NULL,
+    description VARCHAR(500),
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    sort_order  SMALLINT NOT NULL DEFAULT 99
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_types_category_id ON service_types (category_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_service_types_slug ON service_types (slug);
+
+
+-- =============================================================================
+-- BẢNG: config_modules
+-- Danh sách module tính năng có thể bật cho dịch vụ (plug-and-play).
+-- Ví dụ: order_food, booking_service, ride_hailing, delivery
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS config_modules (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code        VARCHAR(100) NOT NULL UNIQUE,
+    name        VARCHAR(255) NOT NULL,
+    description VARCHAR(500),
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    sort_order  SMALLINT NOT NULL DEFAULT 99
+);
+
+
+-- =============================================================================
+-- BẢNG: service_type_modules
+-- Bảng nối (N-N): ServiceType ↔ ConfigModule
+-- Xác định module nào được bật mặc định cho từng loại hình dịch vụ.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS service_type_modules (
+    service_type_id     UUID NOT NULL REFERENCES service_types (id) ON DELETE CASCADE,
+    config_module_id    UUID NOT NULL REFERENCES config_modules (id) ON DELETE CASCADE,
+    is_enabled          BOOLEAN NOT NULL DEFAULT true,
+
+    PRIMARY KEY (service_type_id, config_module_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stm_service_type_id   ON service_type_modules (service_type_id);
+CREATE INDEX IF NOT EXISTS idx_stm_config_module_id  ON service_type_modules (config_module_id);
+
+
+-- =============================================================================
+-- BẢNG: services
+-- Thực thể dịch vụ cốt lõi do người dùng tạo, Admin phê duyệt.
+-- approval_status: PENDING | APPROVED | REJECTED | SUSPENDED
+--
+-- Dữ liệu tách biệt:
+--   - Trạng thái vận hành & GPS → service_presence
+--   - Lịch sử kiểm duyệt       → service_moderation_events
+--   - Đề xuất chỉnh sửa        → service_revisions
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS services (
-    id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    -- FK -> users.id (chu dich vu)
-    provider_id                 UUID NOT NULL
-                                    REFERENCES users (id)
-                                    ON DELETE RESTRICT,
+    -- FK → users.id (chủ sở hữu — Resource Ownership Model)
+    owner_id        UUID NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
 
-    -- FK -> service_categories.id
-    category_id                 UUID NOT NULL
-                                    REFERENCES service_categories (id)
-                                    ON DELETE RESTRICT,
+    -- FK → service_types.id (loại hình dịch vụ)
+    service_type_id UUID NOT NULL REFERENCES service_types (id) ON DELETE RESTRICT,
 
-    -- Thong tin noi dung dich vu
-    name                        VARCHAR(255) NOT NULL,
-    description                 TEXT,
-    avatar_url                  TEXT,
-    cover_image_url             TEXT,
-    phone                       VARCHAR(20),
-    address                     TEXT,
+    -- Nội dung thông tin dịch vụ
+    name            VARCHAR(255) NOT NULL,
+    description     TEXT,
+    avatar_url      TEXT,
+    background_url  TEXT,
+    phone           VARCHAR(20),
+    website         VARCHAR(255),
+    address         TEXT,
 
-    -- Toa do dia ly (GEOGRAPHY POINT, SRID 4326, don vi: met)
-    location                    GEOGRAPHY(POINT, 4326),
-    location_type               location_type,
-    location_sharing_enabled    BOOLEAN NOT NULL DEFAULT false,
-    location_updated_at         TIMESTAMPTZ,
-    location_accuracy_m         NUMERIC(10, 2),
+    -- Tọa độ địa chỉ cố định (địa điểm kinh doanh)
+    base_location   GEOGRAPHY(POINT, 4326),
 
-    -- Trang thai van hanh (Provider toggle)
-    status                      operating_status NOT NULL DEFAULT 'inactive',
+    -- Trạng thái phê duyệt nội dung (Admin review)
+    approval_status approval_status NOT NULL DEFAULT 'PENDING',
+    rejection_reason TEXT,
 
-    -- Trang thai phe duyet noi dung (Admin review)
-    approval_status             approval_status NOT NULL DEFAULT 'pending',
-    rejection_reason            TEXT,
-    approved_by                 UUID REFERENCES users (id) ON DELETE SET NULL,
-    approved_at                 TIMESTAMPTZ,
+    -- Thời hạn bị đình chỉ (nếu approval_status = 'SUSPENDED'; NULL = vô thời hạn)
+    suspended_until TIMESTAMPTZ,
 
     -- Timestamps + soft delete
-    created_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at                  TIMESTAMPTZ
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ
 );
 
--- Chi so cho tim kiem va loc
-CREATE INDEX IF NOT EXISTS idx_services_provider_id ON services (provider_id);
-CREATE INDEX IF NOT EXISTS idx_services_category_id ON services (category_id);
-CREATE INDEX IF NOT EXISTS idx_services_approval ON services (approval_status) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_services_status ON services (status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_services_owner_id       ON services (owner_id);
+CREATE INDEX IF NOT EXISTS idx_services_service_type_id ON services (service_type_id);
+CREATE INDEX IF NOT EXISTS idx_services_approval       ON services (approval_status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_services_deleted_at     ON services (deleted_at) WHERE deleted_at IS NULL;
 
--- Chi so khong gian (GIST) cho toan tu ST_DWithin
-CREATE INDEX IF NOT EXISTS idx_services_location_gist ON services USING GIST (location)
-    WHERE deleted_at IS NULL AND approval_status = 'approved';
+-- Index không gian (GIST) cho ST_DWithin — chỉ index dịch vụ đang APPROVED
+CREATE INDEX IF NOT EXISTS idx_services_base_location_gist ON services USING GIST (base_location)
+    WHERE deleted_at IS NULL AND approval_status = 'APPROVED';
 
 
 -- =============================================================================
--- BANG: service_revisions
--- De xuat chinh sua noi dung dich vu (cua Provider) cho Admin duyet
--- Dam bao moi dich vu chi co 1 ban revision 'pending' tai mot thoi diem
+-- BẢNG: service_presence
+-- Trạng thái vận hành & vị trí GPS thời gian thực của dịch vụ.
+-- PK = FK → services.id (1-1)
+-- Tách biệt để tối ưu write throughput khi cập nhật GPS liên tục.
+-- status: AVAILABLE | BUSY | PAUSED | OFFLINE
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS service_presence (
+    service_id                  UUID PRIMARY KEY REFERENCES services (id) ON DELETE CASCADE,
+
+    status                      operating_status NOT NULL DEFAULT 'OFFLINE',
+    paused_until                TIMESTAMPTZ,  -- hẹn giờ khi status = 'PAUSED'
+
+    -- GPS thời gian thực (dịch vụ di động)
+    live_location               GEOGRAPHY(POINT, 4326),
+    location_accuracy_m         NUMERIC(10, 2),
+    location_sharing_enabled    BOOLEAN NOT NULL DEFAULT false,
+    location_updated_at         TIMESTAMPTZ,
+
+    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Index không gian cho live_location (dịch vụ di động đang chia sẻ vị trí)
+CREATE INDEX IF NOT EXISTS idx_service_presence_live_location_gist ON service_presence USING GIST (live_location)
+    WHERE location_sharing_enabled = true AND status = 'AVAILABLE';
+CREATE INDEX IF NOT EXISTS idx_service_presence_status ON service_presence (status);
+
+
+-- =============================================================================
+-- BẢNG: service_revisions
+-- Đề xuất chỉnh sửa nội dung dịch vụ (Provider gửi, Admin duyệt).
+-- status: PENDING | APPROVED | REJECTED | CANCELLED
+-- Ràng buộc: mỗi dịch vụ chỉ có 1 revision PENDING tại một thời điểm.
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS service_revisions (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    -- FK -> services.id (dich vu goc)
-    service_id          UUID NOT NULL
-                            REFERENCES services (id)
-                            ON DELETE CASCADE,
+    -- FK → services.id
+    service_id      UUID NOT NULL REFERENCES services (id) ON DELETE CASCADE,
 
-    -- Provider da gui de xuat
-    submitted_by        UUID NOT NULL
-                            REFERENCES users (id)
-                            ON DELETE CASCADE,
+    -- Nội dung đề xuất (mirror các trường của services)
+    name            VARCHAR(255) NOT NULL,
+    description     TEXT,
+    avatar_url      TEXT,
+    background_url  TEXT,
+    phone           VARCHAR(20),
+    website         VARCHAR(255),
+    address         TEXT,
+    base_location   GEOGRAPHY(POINT, 4326),
 
-    -- Noi dung de xuat thay doi (mirror services)
-    name                VARCHAR(255) NOT NULL,
-    description         TEXT,
-    category_id         UUID NOT NULL
-                            REFERENCES service_categories (id)
-                            ON DELETE RESTRICT,
-    avatar_url          TEXT,
-    cover_image_url     TEXT,
-    phone               VARCHAR(20),
-    address             TEXT,
-    location            GEOGRAPHY(POINT, 4326),
-    location_type       location_type,
+    -- Trạng thái review
+    status          revision_status NOT NULL DEFAULT 'PENDING',
+    rejection_reason VARCHAR(1000),
 
-    -- Trang thai review
-    status              revision_status NOT NULL DEFAULT 'pending',
-    rejection_reason    TEXT,
+    -- Admin đã review
+    reviewed_by     UUID REFERENCES users (id) ON DELETE SET NULL,
+    reviewed_at     TIMESTAMPTZ,
 
-    -- Admin da review
-    reviewed_by         UUID REFERENCES users (id) ON DELETE SET NULL,
-    reviewed_at         TIMESTAMPTZ,
-
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Unique partial index: moi dich vu chi co 1 revision 'pending' tai mot thoi diem
+-- Unique partial index: mỗi dịch vụ chỉ có 1 revision PENDING
 CREATE UNIQUE INDEX IF NOT EXISTS idx_service_revisions_one_pending
     ON service_revisions (service_id)
-    WHERE status = 'pending';
+    WHERE status = 'PENDING';
 
-CREATE INDEX IF NOT EXISTS idx_service_revisions_service ON service_revisions (service_id);
-CREATE INDEX IF NOT EXISTS idx_service_revisions_status ON service_revisions (status);
+CREATE INDEX IF NOT EXISTS idx_service_revisions_service_id ON service_revisions (service_id);
+CREATE INDEX IF NOT EXISTS idx_service_revisions_status     ON service_revisions (status);
 
 
 -- =============================================================================
--- BANG: admin_audit_logs
--- Ghi nhat ky hanh dong cua Admin (audit trail)
+-- BẢNG: service_moderation_events
+-- Lịch sử kiểm duyệt dịch vụ (audit trail không thể xóa).
+-- Mỗi hành động APPROVED / SUSPENDED / UNSUSPENDED của Admin → 1 event.
+-- Thay thế các cột rải rác: approved_by, approved_at, suspension_reason...
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS service_moderation_events (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- FK → services.id
+    service_id      UUID NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+
+    action          moderation_action NOT NULL,
+
+    -- Lý do: bắt buộc khi action = 'SUSPENDED'
+    reason          VARCHAR(1000),
+
+    -- Thời hạn đình chỉ (chỉ khi action = 'SUSPENDED'; NULL = vô thời hạn)
+    suspended_until TIMESTAMPTZ,
+
+    -- Admin đã thực hiện (uuid → users.id)
+    acted_by        VARCHAR(36) NOT NULL,
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sme_service_id  ON service_moderation_events (service_id);
+CREATE INDEX IF NOT EXISTS idx_sme_action      ON service_moderation_events (action);
+CREATE INDEX IF NOT EXISTS idx_sme_created_at  ON service_moderation_events (created_at DESC);
+
+
+-- =============================================================================
+-- BẢNG: admin_audit_logs
+-- Nhật ký hành động của Admin (general audit trail)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS admin_audit_logs (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -299,7 +423,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_audit_logs_admin_id ON admin_audit_logs (admin_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_target ON admin_audit_logs (target_type, target_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON admin_audit_logs (action);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_admin_id  ON admin_audit_logs (admin_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_target    ON admin_audit_logs (target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action    ON admin_audit_logs (action);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON admin_audit_logs (created_at DESC);

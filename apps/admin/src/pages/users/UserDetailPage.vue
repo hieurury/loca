@@ -40,16 +40,16 @@ onMounted(async () => {
   }
 })
 
-const isLocked = computed(() => user.value?.status === 'locked')
-const canLock = computed(() => user.value && user.value.status === 'active' && user.value.role !== 'admin')
-const canUnlock = computed(() => user.value && user.value.status === 'locked')
+const isLocked = computed(() => user.value?.status === 'LOCKED' || user.value?.status === 'locked')
+const canLock = computed(() => user.value && (user.value.status === 'ACTIVE' || user.value.status === 'active') && user.value.role !== 'ADMIN' && user.value.role !== 'admin')
+const canUnlock = computed(() => user.value && (user.value.status === 'LOCKED' || user.value.status === 'locked'))
 
 async function handleLock() {
   if (!user.value) return
   actionLoading.value = true
   try {
     await adminService.lockUser(user.value.id)
-    user.value = { ...user.value, status: 'locked' }
+    user.value = { ...user.value, status: 'LOCKED' }
   } catch (err: any) {
     alert(`Lỗi khóa tài khoản: ${err.message}`)
   } finally {
@@ -63,7 +63,7 @@ async function handleUnlock() {
   actionLoading.value = true
   try {
     await adminService.unlockUser(user.value.id)
-    user.value = { ...user.value, status: 'active' }
+    user.value = { ...user.value, status: 'ACTIVE' }
   } catch (err: any) {
     alert(`Lỗi mở khóa tài khoản: ${err.message}`)
   } finally {

@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from '../entities/user.entity.js';
+import { UserSecurityEntity } from '../entities/user-security.entity.js';
 import { UserStatus } from '../enums/auth.enums.js';
 import type { JwtPayload } from '../token.service.js';
 
@@ -12,6 +13,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
+    @InjectRepository(UserSecurityEntity)
+    private readonly securityRepository: Repository<UserSecurityEntity>,
   ) {
     const secret = process.env.JWT_ACCESS_SECRET;
     if (!secret || secret.trim() === '') {
@@ -36,7 +39,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     if (user.status === UserStatus.LOCKED) {
-      if (user.lockedUntil && user.lockedUntil > new Date()) {
+      // Kiểm tra thêm trong user_security xem có còn trong thời gian khóa không
+      const security = await this.securityRepository.findOne({ where: { userId: user.id } });
+      if (security?.lockedUntil && security.lockedUntil > new Date()) {
         throw new UnauthorizedException('Tài khoản đang bị tạm khóa');
       }
     }

@@ -58,8 +58,12 @@ onMounted(async () => {
 
 const currentUser = computed(() => authStore.user)
 const userServices = computed(() => authStore.user?.services || [])
-const activeServices = computed(() => userServices.value.filter((s: any) => s.approvalStatus === 'approved'))
-const pendingServices = computed(() => userServices.value.filter((s: any) => s.approvalStatus === 'pending' || s.approvalStatus === 'rejected'))
+const activeServices = computed(() => userServices.value.filter((s: any) => s.approvalStatus === 'APPROVED' || s.approvalStatus === 'approved'))
+const pendingServices = computed(() => userServices.value.filter((s: any) =>
+  s.approvalStatus === 'PENDING' || s.approvalStatus === 'pending' ||
+  s.approvalStatus === 'REJECTED' || s.approvalStatus === 'rejected' ||
+  s.approvalStatus === 'SUSPENDED' || s.approvalStatus === 'suspended'
+))
 const hasServices = computed(() => userServices.value.length > 0)
 const hasPending = computed(() => pendingServices.value.length > 0)
 
@@ -78,11 +82,11 @@ const userInitial = computed(() => {
 })
 
 const roleText = computed(() => {
-  if (currentUser.value?.role === 'provider' || hasServices.value) {
-    return 'Nhà cung cấp dịch vụ'
-  }
-  if (currentUser.value?.role === 'admin') {
+  if (currentUser.value?.role === 'ADMIN' || currentUser.value?.role === 'admin') {
     return 'Quản trị viên'
+  }
+  if (hasServices.value) {
+    return 'Thành viên (Quản lý dịch vụ)'
   }
   return 'Thành viên tiêu chuẩn'
 })
@@ -283,12 +287,22 @@ async function handleLogout() {
       <!-- 2.2. KHỐI DỊCH VỤ CỦA TÔI -->
       <section class="space-y-3">
         <div class="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Dịch vụ của tôi
-          </h2>
-          <span class="text-xs text-[var(--text-muted)] font-medium">
-            {{ userServices.length }} dịch vụ
-          </span>
+          <div class="flex items-center gap-3">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Dịch vụ của tôi
+            </h2>
+            <span v-if="hasServices" class="text-xs text-[var(--text-muted)] font-medium">
+              {{ userServices.length }} dịch vụ
+            </span>
+          </div>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:opacity-90 text-white text-xs sm:text-sm font-medium transition-all cursor-pointer shadow-xs"
+            @click="handleRegisterService"
+          >
+            <Plus class="w-4 h-4" />
+            <span>Đăng ký dịch vụ mới</span>
+          </button>
         </div>
 
         <!-- Tabs: Hoạt động / Chờ duyệt -->
@@ -341,8 +355,26 @@ async function handleLogout() {
                 </span>
                 <!-- Trạng thái mở cửa góc trên phải -->
                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-md text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] flex items-center gap-1.5 shadow-xs">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>{{ service.status === 'available' ? 'Đang mở cửa' : 'Tạm nghỉ' }}</span>
+                  <span
+                    class="w-1.5 h-1.5 rounded-full"
+                    :class="{
+                      'bg-emerald-500': service.status === 'AVAILABLE' || service.status === 'available',
+                      'bg-amber-500': service.status === 'BUSY' || service.status === 'busy',
+                      'bg-orange-500': service.status === 'PAUSED' || service.status === 'paused',
+                      'bg-gray-400': service.status === 'OFFLINE' || service.status === 'offline' || service.status === 'inactive',
+                    }"
+                  />
+                  <span>
+                    {{
+                      (service.status === 'AVAILABLE' || service.status === 'available')
+                        ? 'Đang hoạt động'
+                        : (service.status === 'BUSY' || service.status === 'busy')
+                        ? 'Đang bận'
+                        : (service.status === 'PAUSED' || service.status === 'paused')
+                        ? 'Tạm dừng'
+                        : 'Đang đóng cửa'
+                    }}
+                  </span>
                 </span>
               </div>
               <!-- Chi tiết dịch vụ -->
@@ -353,7 +385,7 @@ async function handleLogout() {
                 </div>
                 <div class="space-y-1.5 pt-3 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
                   <div class="flex items-start gap-2">
-                    <MapPin class="w-3.5 h-3.5 text-[#0F6E56] shrink-0 mt-0.5" />
+                     <MapPin class="w-3.5 h-3.5 text-[#0F6E56] shrink-0 mt-0.5" />
                     <span class="text-[var(--text-main)] leading-relaxed">{{ service.address }}</span>
                   </div>
                   <div v-if="service.phone" class="flex items-center gap-2">
@@ -385,7 +417,7 @@ async function handleLogout() {
           </div>
         </div>
 
-        <!-- Tab Chờ duyệt -->
+        <!-- Tab Chờ duyệt / Từ chối / Đình chỉ -->
         <div v-if="hasServices && serviceTab === 'pending'">
           <div v-if="pendingServices.length" class="space-y-3">
             <div
@@ -400,14 +432,29 @@ async function handleLogout() {
               <div class="flex-1 min-w-0">
                 <p class="font-semibold text-sm truncate">{{ service.name }}</p>
                 <p class="text-xs text-[var(--text-muted)] mt-0.5">{{ service.address }}</p>
+                <p v-if="(service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected') && service.rejectionReason" class="text-xs text-red-600 dark:text-red-400 mt-1 bg-red-50 dark:bg-red-950/40 p-2 rounded border border-red-200 dark:border-red-900">
+                  <span class="font-medium">Lý do từ chối:</span> {{ service.rejectionReason }}
+                </p>
+                <p v-if="(service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended') && service.suspensionReason" class="text-xs text-rose-600 dark:text-rose-400 mt-1 bg-rose-50 dark:bg-rose-950/40 p-2 rounded border border-rose-200 dark:border-rose-900">
+                  <span class="font-medium">Lý do đình chỉ:</span> {{ service.suspensionReason }}
+                  <span v-if="service.suspendedUntil"> (Hết hạn lúc: {{ new Date(service.suspendedUntil).toLocaleString('vi-VN') }})</span>
+                </p>
               </div>
               <span
                 class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium"
-                :class="service.approvalStatus === 'pending'
-                  ? 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300'
-                  : 'bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300'"
+                :class="{
+                  'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300': service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending',
+                  'bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300': service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected',
+                  'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300': service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended',
+                }"
               >
-                {{ service.approvalStatus === 'pending' ? 'Chờ duyệt' : 'Bị từ chối' }}
+                {{
+                  (service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending')
+                    ? 'Chờ duyệt'
+                    : (service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended')
+                    ? 'Bị đình chỉ'
+                    : 'Bị từ chối'
+                }}
               </span>
             </div>
           </div>
@@ -442,7 +489,7 @@ async function handleLogout() {
               @click="handleRegisterService"
             >
               <Plus class="w-4 h-4" />
-              <span>Kích hoạt hồ sơ nhà cung cấp dịch vụ</span>
+              <span>Đăng ký dịch vụ mới</span>
             </button>
           </div>
         </div>

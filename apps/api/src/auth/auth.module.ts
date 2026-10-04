@@ -2,10 +2,15 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+
+// Auth domain entities
 import { UserEntity } from './entities/user.entity.js';
+import { UserSecurityEntity } from './entities/user-security.entity.js';
+import { UserProfileEntity } from './entities/user-profile.entity.js';
 import { RefreshTokenEntity } from './entities/refresh-token.entity.js';
 import { VerificationTokenEntity } from './entities/verification-token.entity.js';
 import { AdminAuditLogEntity } from './entities/admin-audit-log.entity.js';
+
 import { AuthService } from './auth.service.js';
 import { TokenService } from './token.service.js';
 import { PasswordService } from './password.service.js';
@@ -17,6 +22,8 @@ import { RolesGuard } from './guards/roles.guard.js';
   imports: [
     TypeOrmModule.forFeature([
       UserEntity,
+      UserSecurityEntity,
+      UserProfileEntity,
       RefreshTokenEntity,
       VerificationTokenEntity,
       AdminAuditLogEntity,

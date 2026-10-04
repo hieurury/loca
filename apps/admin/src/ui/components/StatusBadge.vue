@@ -47,6 +47,13 @@ const config: Record<string, BadgeStyle> = {
     border: 'border-rose-200 dark:border-rose-900/50',
     dot: 'bg-rose-500',
   },
+  suspended: {
+    label: 'Đình chỉ',
+    bg: 'bg-red-50 dark:bg-red-950/40',
+    text: 'text-red-700 dark:text-red-400',
+    border: 'border-red-200 dark:border-red-900/50',
+    dot: 'bg-red-500',
+  },
   // Operating Status
   available: {
     label: 'Hoạt động',
@@ -61,6 +68,13 @@ const config: Record<string, BadgeStyle> = {
     text: 'text-amber-700 dark:text-amber-400',
     border: 'border-amber-200 dark:border-amber-900/50',
     dot: 'bg-amber-500',
+  },
+  paused: {
+    label: 'Tạm dừng',
+    bg: 'bg-orange-50 dark:bg-orange-950/40',
+    text: 'text-orange-700 dark:text-orange-400',
+    border: 'border-orange-200 dark:border-orange-900/50',
+    dot: 'bg-orange-500',
   },
   inactive: {
     label: 'Tạm ngưng',
@@ -98,6 +112,20 @@ const config: Record<string, BadgeStyle> = {
     border: 'border-rose-200 dark:border-rose-900/50',
     dot: 'bg-rose-500',
   },
+  pending_verification: {
+    label: 'Chờ kích hoạt',
+    bg: 'bg-amber-50 dark:bg-amber-950/40',
+    text: 'text-amber-700 dark:text-amber-400',
+    border: 'border-amber-200 dark:border-amber-900/50',
+    dot: 'bg-amber-500',
+  },
+  deactivated: {
+    label: 'Đã hủy',
+    bg: 'bg-slate-100 dark:bg-slate-800',
+    text: 'text-slate-500 dark:text-slate-400',
+    border: 'border-slate-200 dark:border-slate-700',
+    dot: 'bg-slate-400',
+  },
   // Roles
   admin: {
     label: 'Quản trị viên',
@@ -105,6 +133,13 @@ const config: Record<string, BadgeStyle> = {
     text: 'text-slate-800 dark:text-slate-200',
     border: 'border-slate-300 dark:border-slate-700',
     dot: 'bg-slate-700 dark:bg-slate-300',
+  },
+  user: {
+    label: 'Người dùng',
+    bg: 'bg-teal-50 dark:bg-teal-950/40',
+    text: 'text-[#0F6E56] dark:text-teal-400',
+    border: 'border-teal-200 dark:border-teal-900/50',
+    dot: 'bg-[#0F6E56]',
   },
   provider: {
     label: 'Nhà cung cấp',
@@ -136,7 +171,11 @@ const config: Record<string, BadgeStyle> = {
   },
 }
 
-const resolved = computed(() => config[props.status] ?? config['default'])
+const resolved = computed(() => {
+  const raw = props.status || ''
+  const key = raw.toLowerCase()
+  return config[key] ?? config[raw] ?? config['default']
+})
 const sizeClasses = computed(() =>
   props.size === 'md'
     ? 'px-2.5 py-1 text-xs gap-1.5'

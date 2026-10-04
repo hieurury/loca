@@ -4,19 +4,21 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
-  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { ServiceEntity } from './entities/service.entity.js';
 import { ServiceRevisionEntity } from './entities/service-revision.entity.js';
+import { ServicePresenceEntity } from './entities/service-presence.entity.js';
+import { ServiceModerationEventEntity } from './entities/service-moderation-event.entity.js';
 import { AdminAuditLogEntity } from '../auth/entities/admin-audit-log.entity.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
 import { UserRole } from '../auth/enums/auth.enums.js';
 import {
   ApprovalStatus,
   RevisionStatus,
-  OperatingStatus,
+  ServicePresenceStatus,
+  ModerationAction,
 } from './enums/services.enums.js';
 import {
   UpdateServiceDto,
@@ -26,6 +28,8 @@ import {
   CreateServiceDto,
   NearbyServicesDto,
   SearchServicesDto,
+  SuspendServiceDto,
+  UpdatePresenceDto,
 } from './dto/services.dto.js';
 
 /** Kiểu trả về khi Provider cập nhật dịch vụ */
@@ -44,6 +48,10 @@ export class ServicesService {
     private readonly serviceRepo: Repository<ServiceEntity>,
     @InjectRepository(ServiceRevisionEntity)
     private readonly revisionRepo: Repository<ServiceRevisionEntity>,
+    @InjectRepository(ServicePresenceEntity)
+    private readonly presenceRepo: Repository<ServicePresenceEntity>,
+    @InjectRepository(ServiceModerationEventEntity)
+    private readonly moderationRepo: Repository<ServiceModerationEventEntity>,
     @InjectRepository(AdminAuditLogEntity)
     private readonly auditRepo: Repository<AdminAuditLogEntity>,
     private readonly dataSource: DataSource,
@@ -51,12 +59,12 @@ export class ServicesService {
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. Provider cập nhật thông tin dịch vụ
-  //    Nhánh A: approval_status ∈ {pending, rejected} → cập nhật trực tiếp
-  //    Nhánh B: approval_status = approved → tạo (hoặc ghi đè) revision
+  //    Nhánh A: approval_status ∈ {PENDING, REJECTED} → cập nhật trực tiếp
+  //    Nhánh B: approval_status = APPROVED → tạo (hoặc ghi đè) revision
   // ─────────────────────────────────────────────────────────────────────────────
   async updateService(
     serviceId: string,
-    providerId: string,
+    ownerId: string,
     dto: UpdateServiceDto,
   ): Promise<UpdateServiceResult> {
     const service = await this.serviceRepo.findOne({
@@ -67,8 +75,14 @@ export class ServicesService {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    if (service.providerId !== providerId) {
+    if (service.ownerId !== ownerId) {
       throw new ForbiddenException('Bạn không có quyền chỉnh sửa dịch vụ này');
+    }
+
+    if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
+      throw new ForbiddenException(
+        'Dịch vụ đang bị đình chỉ bởi Ban Quản trị, không thể chỉnh sửa thông tin.',
+      );
     }
 
     // ── Nhánh A: dịch vụ chưa được duyệt lần nào ──────────────────────────────
@@ -78,49 +92,41 @@ export class ServicesService {
     ) {
       if (dto.name !== undefined) service.name = dto.name;
       if (dto.description !== undefined) service.description = dto.description ?? null;
-      if (dto.categoryId !== undefined) service.categoryId = dto.categoryId;
       if (dto.avatarUrl !== undefined) service.avatarUrl = dto.avatarUrl ?? null;
-      if (dto.coverImageUrl !== undefined) service.coverImageUrl = dto.coverImageUrl ?? null;
+      if (dto.backgroundUrl !== undefined) service.backgroundUrl = dto.backgroundUrl ?? null;
       if (dto.phone !== undefined) service.phone = dto.phone ?? null;
+      if (dto.website !== undefined) service.website = dto.website ?? null;
       if (dto.address !== undefined) service.address = dto.address ?? null;
-      if (dto.location !== undefined) service.location = dto.location ?? null;
-      if (dto.locationType !== undefined) service.locationType = dto.locationType ?? null;
+      if (dto.baseLocation !== undefined) service.baseLocation = dto.baseLocation ?? null;
 
       // Reset về pending để Admin duyệt lại
       service.approvalStatus = ApprovalStatus.PENDING;
       service.rejectionReason = null;
-      service.approvedBy = null;
-      service.approvedAt = null;
 
       const saved = await this.serviceRepo.save(service);
 
       return {
         directUpdate: true,
         message: 'Thông tin dịch vụ đã được cập nhật và đang chờ phê duyệt',
-        service: this.sanitizeService(saved),
+        service: saved,
       };
     }
 
-    // ── Nhánh B: dịch vụ đang live (approved) → tạo / ghi đè revision ─────────
-    // Tìm revision pending cũ (nếu có) để ghi đè, đảm bảo mỗi service chỉ có 1 pending
+    // ── Nhánh B: dịch vụ đang live (APPROVED) → tạo / ghi đè revision ─────────
     let revision = await this.revisionRepo.findOne({
       where: { serviceId, status: RevisionStatus.PENDING },
     });
 
     const revisionData: Partial<ServiceRevisionEntity> = {
       serviceId,
-      submittedBy: providerId,
       name: dto.name ?? service.name,
       description: dto.description !== undefined ? (dto.description ?? null) : service.description,
-      categoryId: dto.categoryId ?? service.categoryId,
       avatarUrl: dto.avatarUrl !== undefined ? (dto.avatarUrl ?? null) : service.avatarUrl,
-      coverImageUrl:
-        dto.coverImageUrl !== undefined ? (dto.coverImageUrl ?? null) : service.coverImageUrl,
+      backgroundUrl: dto.backgroundUrl !== undefined ? (dto.backgroundUrl ?? null) : service.backgroundUrl,
       phone: dto.phone !== undefined ? (dto.phone ?? null) : service.phone,
+      website: dto.website !== undefined ? (dto.website ?? null) : service.website,
       address: dto.address !== undefined ? (dto.address ?? null) : service.address,
-      location: dto.location !== undefined ? (dto.location ?? null) : service.location,
-      locationType:
-        dto.locationType !== undefined ? (dto.locationType ?? null) : service.locationType,
+      baseLocation: dto.baseLocation !== undefined ? (dto.baseLocation ?? null) : service.baseLocation,
       status: RevisionStatus.PENDING,
       rejectionReason: null,
       reviewedBy: null,
@@ -128,7 +134,6 @@ export class ServicesService {
     };
 
     if (revision) {
-      // Ghi đè revision cũ (giữ cùng id, cập nhật nội dung mới nhất)
       Object.assign(revision, revisionData);
     } else {
       revision = this.revisionRepo.create(revisionData);
@@ -136,23 +141,22 @@ export class ServicesService {
 
     const savedRevision = await this.revisionRepo.save(revision);
 
-    // Dịch vụ gốc KHÔNG bị thay đổi, approval_status vẫn là 'approved'
     return {
       directUpdate: false,
       message:
         'Đề xuất chỉnh sửa đã được gửi. Dịch vụ của bạn vẫn hiển thị bình thường trong khi chờ Admin phê duyệt bản chỉnh sửa',
-      revision: this.sanitizeRevision(savedRevision),
+      revision: savedRevision,
     };
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 2. Provider toggle trạng thái vận hành (không liên quan approval)
+  // 2. Provider toggle trạng thái vận hành (cập nhật SERVICE_PRESENCE)
   // ─────────────────────────────────────────────────────────────────────────────
   async updateOperatingStatus(
     serviceId: string,
-    providerId: string,
+    ownerId: string,
     dto: UpdateOperatingStatusDto,
-  ): Promise<Partial<ServiceEntity>> {
+  ): Promise<Partial<ServicePresenceEntity>> {
     const service = await this.serviceRepo.findOne({
       where: { id: serviceId },
     });
@@ -161,17 +165,139 @@ export class ServicesService {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    if (service.providerId !== providerId) {
+    if (service.ownerId !== ownerId) {
       throw new ForbiddenException('Bạn không có quyền thay đổi trạng thái dịch vụ này');
     }
 
-    service.status = dto.status;
-    const saved = await this.serviceRepo.save(service);
-    return this.sanitizeService(saved);
+    if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
+      throw new ForbiddenException(
+        'Dịch vụ đang bị đình chỉ bởi Ban Quản trị, không thể thay đổi trạng thái hoạt động.',
+      );
+    }
+
+    if (service.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException(
+        'Dịch vụ chưa được phê duyệt, không thể thay đổi trạng thái hoạt động.',
+      );
+    }
+
+    // Cập nhật hoặc tạo mới bản ghi SERVICE_PRESENCE
+    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (!presence) {
+      presence = this.presenceRepo.create({ serviceId });
+    }
+
+    presence.status = dto.status;
+    presence.pausedUntil =
+      dto.status === ServicePresenceStatus.PAUSED && dto.pausedUntil
+        ? new Date(dto.pausedUntil)
+        : null;
+
+    return this.presenceRepo.save(presence);
+  }
+
+  /**
+   * Admin can thiệp cập nhật trạng thái vận hành dịch vụ
+   */
+  async updateOperatingStatusByAdmin(
+    serviceId: string,
+    adminId: string,
+    status: ServicePresenceStatus,
+  ): Promise<Partial<ServicePresenceEntity>> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (!presence) {
+      presence = this.presenceRepo.create({ serviceId });
+    }
+
+    presence.status = status;
+    if (status !== ServicePresenceStatus.PAUSED) {
+      presence.pausedUntil = null;
+    }
+
+    await this.writeAuditLog(adminId, 'update_operating_status_by_admin', 'services', serviceId, { status });
+
+    return this.presenceRepo.save(presence);
+  }
+
+  /**
+   * Cập nhật thông tin hiện diện & vị trí thời gian thực (SERVICE_PRESENCE)
+   */
+  async updatePresence(
+    serviceId: string,
+    ownerId: string,
+    dto: UpdatePresenceDto,
+  ): Promise<Partial<ServicePresenceEntity>> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    if (service.ownerId !== ownerId) {
+      throw new ForbiddenException('Bạn không có quyền thay đổi trạng thái dịch vụ này');
+    }
+
+    if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
+      throw new ForbiddenException(
+        'Dịch vụ đang bị đình chỉ bởi Ban Quản trị, không thể cập nhật vị trí hoặc trạng thái.',
+      );
+    }
+
+    if (service.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException(
+        'Dịch vụ chưa được phê duyệt, không thể cập nhật vị trí hoạt động.',
+      );
+    }
+
+    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (!presence) {
+      presence = this.presenceRepo.create({ serviceId });
+    }
+
+    if (dto.status !== undefined) {
+      presence.status = dto.status;
+      presence.pausedUntil =
+        dto.status === ServicePresenceStatus.PAUSED && dto.pausedUntil
+          ? new Date(dto.pausedUntil)
+          : null;
+    }
+
+    if (dto.locationSharingEnabled !== undefined) {
+      presence.locationSharingEnabled = dto.locationSharingEnabled;
+    }
+
+    if (dto.accuracyM !== undefined) {
+      presence.locationAccuracyM = dto.accuracyM;
+    }
+
+    const saved = await this.presenceRepo.save(presence);
+
+    if (typeof dto.latitude === 'number' && typeof dto.longitude === 'number') {
+      await this.dataSource.query(
+        `UPDATE service_presence
+         SET live_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
+             location_updated_at = NOW()
+         WHERE service_id = $1`,
+        [serviceId, dto.longitude, dto.latitude],
+      );
+      saved.locationUpdatedAt = new Date();
+    }
+
+    return saved;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 3a. Admin duyệt service đang approval_status = 'pending' (không có revision)
+  // 3a. Admin duyệt service đang PENDING (không có revision)
   // ─────────────────────────────────────────────────────────────────────────────
   async approveService(
     serviceId: string,
@@ -187,26 +313,41 @@ export class ServicesService {
 
     if (service.approvalStatus !== ApprovalStatus.PENDING) {
       throw new BadRequestException(
-        `Dịch vụ phải ở trạng thái 'pending' mới có thể duyệt trực tiếp (hiện tại: ${service.approvalStatus})`,
+        `Dịch vụ phải ở trạng thái 'PENDING' mới có thể duyệt trực tiếp (hiện tại: ${service.approvalStatus})`,
       );
     }
 
     service.approvalStatus = ApprovalStatus.APPROVED;
-    service.status = OperatingStatus.AVAILABLE;
-    service.approvedBy = adminId;
-    service.approvedAt = new Date();
     service.rejectionReason = null;
+    service.suspendedUntil = null;
 
     const saved = await this.serviceRepo.save(service);
 
-    // Ghi audit log
+    // Tạo (hoặc cập nhật) SERVICE_PRESENCE khi dịch vụ được approve lần đầu
+    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (!presence) {
+      presence = this.presenceRepo.create({
+        serviceId,
+        status: ServicePresenceStatus.AVAILABLE,
+      });
+      await this.presenceRepo.save(presence);
+    }
+
+    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT
+    const event = this.moderationRepo.create({
+      serviceId,
+      action: ModerationAction.APPROVED,
+      actedBy: adminId,
+    });
+    await this.moderationRepo.save(event);
+
     await this.writeAuditLog(adminId, 'approve_service', 'services', serviceId, null);
 
-    return this.sanitizeService(saved);
+    return saved;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 3b-reject. Admin từ chối service đang approval_status = 'pending'
+  // 3b-reject. Admin từ chối service đang PENDING
   // ─────────────────────────────────────────────────────────────────────────────
   async rejectService(
     serviceId: string,
@@ -223,28 +364,136 @@ export class ServicesService {
 
     if (service.approvalStatus !== ApprovalStatus.PENDING) {
       throw new BadRequestException(
-        `Dịch vụ phải ở trạng thái 'pending' mới có thể từ chối (hiện tại: ${service.approvalStatus})`,
+        `Dịch vụ phải ở trạng thái 'PENDING' mới có thể từ chối (hiện tại: ${service.approvalStatus})`,
       );
     }
 
     service.approvalStatus = ApprovalStatus.REJECTED;
-    service.status = OperatingStatus.INACTIVE;
     service.rejectionReason = dto.rejectionReason ?? null;
-    service.approvedBy = null;
-    service.approvedAt = null;
 
     const saved = await this.serviceRepo.save(service);
+
+    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
+    const event = this.moderationRepo.create({
+      serviceId,
+      action: ModerationAction.REJECTED,
+      reason: dto.rejectionReason,
+      actedBy: adminId,
+    });
+    await this.moderationRepo.save(event);
 
     await this.writeAuditLog(adminId, 'reject_service', 'services', serviceId, {
       rejectionReason: dto.rejectionReason,
     });
 
-    return this.sanitizeService(saved);
+    return saved;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 4b. Admin duyệt một service_revision đang pending
-  //    → Copy nội dung từ revision sang services, không đổi approval_status
+  // 3c-suspend. Admin đình chỉ dịch vụ vi phạm chính sách
+  // ─────────────────────────────────────────────────────────────────────────────
+  async suspendService(
+    serviceId: string,
+    adminId: string,
+    dto: SuspendServiceDto,
+  ): Promise<Partial<ServiceEntity>> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    if (service.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException(
+        `Chỉ có thể đình chỉ dịch vụ đang hoạt động (APPROVED). Hiện tại: ${service.approvalStatus}`,
+      );
+    }
+
+    const suspendedUntil = dto.suspendedUntil ? new Date(dto.suspendedUntil) : null;
+
+    service.approvalStatus = ApprovalStatus.SUSPENDED;
+    service.suspendedUntil = suspendedUntil;
+
+    const saved = await this.serviceRepo.save(service);
+
+    // Tắt trạng thái vận hành (SERVICE_PRESENCE) khi bị đình chỉ
+    const presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (presence) {
+      presence.status = ServicePresenceStatus.OFFLINE;
+      presence.pausedUntil = null;
+      await this.presenceRepo.save(presence);
+    }
+
+    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
+    const event = this.moderationRepo.create({
+      serviceId,
+      action: ModerationAction.SUSPENDED,
+      reason: dto.suspensionReason,
+      suspendedUntil,
+      actedBy: adminId,
+    });
+    await this.moderationRepo.save(event);
+
+    await this.writeAuditLog(adminId, 'suspend_service', 'services', serviceId, {
+      suspensionReason: dto.suspensionReason,
+      suspendedUntil,
+    });
+
+    return saved;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 3d-unsuspend. Admin mở lại dịch vụ sau khi hết hạn hoặc khắc phục vi phạm
+  // ─────────────────────────────────────────────────────────────────────────────
+  async unsuspendService(
+    serviceId: string,
+    adminId: string,
+  ): Promise<Partial<ServiceEntity>> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    if (service.approvalStatus !== ApprovalStatus.SUSPENDED) {
+      throw new BadRequestException(
+        `Dịch vụ không ở trạng thái đình chỉ (SUSPENDED). Hiện tại: ${service.approvalStatus}`,
+      );
+    }
+
+    service.approvalStatus = ApprovalStatus.APPROVED;
+    service.suspendedUntil = null;
+
+    const saved = await this.serviceRepo.save(service);
+
+    // Khôi phục trạng thái vận hành về OFFLINE (Provider tự quyết định bật lại)
+    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (!presence) {
+      presence = this.presenceRepo.create({ serviceId });
+    }
+    presence.status = ServicePresenceStatus.OFFLINE;
+    await this.presenceRepo.save(presence);
+
+    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
+    const event = this.moderationRepo.create({
+      serviceId,
+      action: ModerationAction.UNSUSPENDED,
+      actedBy: adminId,
+    });
+    await this.moderationRepo.save(event);
+
+    await this.writeAuditLog(adminId, 'unsuspend_service', 'services', serviceId, null);
+
+    return saved;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 4a. Admin duyệt một service_revision đang PENDING
+  //    → Copy nội dung từ revision sang services
   // ─────────────────────────────────────────────────────────────────────────────
   async approveRevision(
     serviceId: string,
@@ -263,19 +512,15 @@ export class ServicesService {
 
     if (revision.status !== RevisionStatus.PENDING) {
       throw new BadRequestException(
-        `Đề xuất chỉnh sửa phải ở trạng thái 'pending' (hiện tại: ${revision.status})`,
+        `Đề xuất chỉnh sửa phải ở trạng thái 'PENDING' (hiện tại: ${revision.status})`,
       );
     }
 
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-
+    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    // Dùng transaction để đảm bảo tính nhất quán
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -284,21 +529,15 @@ export class ServicesService {
       // Copy nội dung từ revision sang service
       service.name = revision.name;
       service.description = revision.description;
-      service.categoryId = revision.categoryId;
       service.avatarUrl = revision.avatarUrl;
-      service.coverImageUrl = revision.coverImageUrl;
+      service.backgroundUrl = revision.backgroundUrl;
       service.phone = revision.phone;
+      service.website = revision.website;
       service.address = revision.address;
-      service.location = revision.location;
-      service.locationType = revision.locationType;
-
-      // Cập nhật người/thời điểm duyệt gần nhất — approval_status KHÔNG đổi (vẫn 'approved')
-      service.approvedBy = adminId;
-      service.approvedAt = new Date();
+      service.baseLocation = revision.baseLocation;
 
       const savedService = await queryRunner.manager.save(ServiceEntity, service);
 
-      // Đánh dấu revision đã được duyệt
       revision.status = RevisionStatus.APPROVED;
       revision.reviewedBy = adminId;
       revision.reviewedAt = new Date();
@@ -306,7 +545,6 @@ export class ServicesService {
 
       const savedRevision = await queryRunner.manager.save(ServiceRevisionEntity, revision);
 
-      // Ghi audit log trong cùng transaction
       const auditLog = this.auditRepo.create({
         adminId,
         action: 'approve_service_revision',
@@ -318,10 +556,7 @@ export class ServicesService {
 
       await queryRunner.commitTransaction();
 
-      return {
-        service: this.sanitizeService(savedService),
-        revision: this.sanitizeRevision(savedRevision),
-      };
+      return { service: savedService, revision: savedRevision };
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
@@ -331,9 +566,7 @@ export class ServicesService {
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 4c. Admin từ chối một service_revision
-  //    → KHÔNG đụng vào services; set revision.status = rejected + rejection_reason
-  //    → Cũng ghi rejection_reason vào services.rejection_reason để Provider thấy
+  // 4b. Admin từ chối một service_revision
   // ─────────────────────────────────────────────────────────────────────────────
   async rejectRevision(
     serviceId: string,
@@ -353,14 +586,11 @@ export class ServicesService {
 
     if (revision.status !== RevisionStatus.PENDING) {
       throw new BadRequestException(
-        `Đề xuất chỉnh sửa phải ở trạng thái 'pending' (hiện tại: ${revision.status})`,
+        `Đề xuất chỉnh sửa phải ở trạng thái 'PENDING' (hiện tại: ${revision.status})`,
       );
     }
 
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-
+    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
@@ -370,7 +600,6 @@ export class ServicesService {
     await queryRunner.startTransaction();
 
     try {
-      // Từ chối revision — live version của service KHÔNG thay đổi nội dung
       revision.status = RevisionStatus.REJECTED;
       revision.rejectionReason = dto.rejectionReason;
       revision.reviewedBy = adminId;
@@ -378,12 +607,7 @@ export class ServicesService {
 
       const savedRevision = await queryRunner.manager.save(ServiceRevisionEntity, revision);
 
-      /**
-       * Ghi rejection_reason vào services để Provider thấy trên trang quản lý.
-       * services.approval_status VẪN là 'approved' (live version không bị ảnh hưởng).
-       * Provider có thể phân biệt đây là lý do từ chối bản chỉnh sửa (không phải dịch vụ gốc)
-       * thông qua việc gọi GET /services/:id/revisions để xem lịch sử revision.
-       */
+      // Ghi lý do từ chối vào services.rejection_reason để Provider thấy
       service.rejectionReason = `[Bản chỉnh sửa bị từ chối] ${dto.rejectionReason}`;
       const savedService = await queryRunner.manager.save(ServiceEntity, service);
 
@@ -398,10 +622,7 @@ export class ServicesService {
 
       await queryRunner.commitTransaction();
 
-      return {
-        service: this.sanitizeService(savedService),
-        revision: this.sanitizeRevision(savedRevision),
-      };
+      return { service: savedService, revision: savedRevision };
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
@@ -415,22 +636,18 @@ export class ServicesService {
   // ─────────────────────────────────────────────────────────────────────────────
 
   /**
-   * Lay danh sach revisions cua mot dich vu (de Provider/Admin xem lich su).
-   * Bao mat IDOR: Chi chu dich vu (providerId === user.id) hoac admin moi xem duoc.
-   * Provider khac nhan ForbiddenException de tranh lo su ton tai.
+   * Lấy danh sách revisions của một dịch vụ.
+   * Bảo mật IDOR: chỉ chủ dịch vụ (ownerId === user.id) hoặc admin mới xem được.
    */
   async getRevisions(serviceId: string, user: UserEntity): Promise<ServiceRevisionEntity[]> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
 
     if (!service) {
-      throw new NotFoundException(`Dich vu #${serviceId} khong ton tai`);
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    // Admin xem duoc moi revision; Provider chi xem revision cua dich vu minh so huu
-    if (user.role !== UserRole.ADMIN && service.providerId !== user.id) {
-      throw new ForbiddenException('Ban khong co quyen xem lich su chinh sua dich vu nay');
+    if (user.role !== UserRole.ADMIN && service.ownerId !== user.id) {
+      throw new ForbiddenException('Bạn không có quyền xem lịch sử chỉnh sửa dịch vụ này');
     }
 
     return this.revisionRepo.find({
@@ -440,52 +657,57 @@ export class ServicesService {
   }
 
   /**
-   * Lay thong tin chi tiet dich vu.
-   * Bao mat A4: Neu dich vu chua duoc duyet (approval_status != 'approved'),
-   * chi tra ve cho chu so huu hoac admin. Nguoi dung khac nhan 404.
+   * Lấy thông tin chi tiết dịch vụ.
+   * Bảo mật A4: dịch vụ chưa được duyệt chỉ hiển thị cho chủ sở hữu hoặc admin.
    */
   async getServiceById(serviceId: string, requestingUserId?: string, requestingUserRole?: string): Promise<any> {
     const [service] = await this.dataSource.query(
       `
       SELECT
         s.id,
-        s.provider_id AS "providerId",
+        s.owner_id AS "ownerId",
         s.name,
         s.description,
         s.avatar_url AS "avatarUrl",
-        s.cover_image_url AS "coverImageUrl",
+        s.background_url AS "backgroundUrl",
         s.phone,
+        s.website,
         s.address,
-        ST_Y(s.location::geometry) AS "latitude",
-        ST_X(s.location::geometry) AS "longitude",
-        s.location_type AS "locationType",
-        s.status AS "operatingStatus",
+        ST_Y(s.base_location::geometry) AS "latitude",
+        ST_X(s.base_location::geometry) AS "longitude",
         s.approval_status AS "approvalStatus",
         s.rejection_reason AS "rejectionReason",
-        s.category_id AS "categoryId",
-        c.name AS "categoryName",
-        c.slug AS "categorySlug",
+        s.suspended_until AS "suspendedUntil",
+        sp.status AS "operatingStatus",
+        sp.paused_until AS "pausedUntil",
+        sp.location_sharing_enabled AS "locationSharingEnabled",
+        st.id AS "serviceTypeId",
+        st.slug AS "serviceTypeSlug",
+        st.name AS "serviceTypeName",
+        sc.id AS "categoryId",
+        sc.name AS "categoryName",
+        sc.slug AS "categorySlug",
         s.created_at AS "createdAt",
         s.updated_at AS "updatedAt"
       FROM services s
-      LEFT JOIN service_categories c ON c.id = s.category_id
+      LEFT JOIN service_types st ON st.id = s.service_type_id
+      LEFT JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.id = $1 AND s.deleted_at IS NULL
     `,
       [serviceId],
     );
 
     if (!service) {
-      throw new NotFoundException(`Dich vu #${serviceId} khong ton tai`);
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    // A4: Dich vu chua duoc duyet chi hien thi cho chu so huu hoac admin
-    const isApproved = service.approvalStatus === 'approved';
-    const isOwner = requestingUserId && service.providerId === requestingUserId;
-    const isAdmin = requestingUserRole === 'admin';
+    const isApproved = service.approvalStatus === ApprovalStatus.APPROVED;
+    const isOwner = requestingUserId && service.ownerId === requestingUserId;
+    const isAdmin = requestingUserRole === UserRole.ADMIN;
 
     if (!isApproved && !isOwner && !isAdmin) {
-      // Tra 404 thay vi 403 de tranh lo thong tin ton tai cua dich vu chua duyet
-      throw new NotFoundException(`Dich vu #${serviceId} khong ton tai`);
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
     return service;
@@ -493,6 +715,7 @@ export class ServicesService {
 
   /**
    * Quét các dịch vụ lân cận theo bán kính không gian PostGIS (ST_DWithin)
+   * Sử dụng base_location thay vì location cũ
    */
   async getNearbyServices(dto: NearbyServicesDto) {
     const lat = dto.lat;
@@ -507,7 +730,7 @@ export class ServicesService {
     if (dto.category && dto.category.trim() !== '' && dto.category !== 'all') {
       const cat = dto.category.trim();
       params.push(cat);
-      filterClause += ` AND (c.slug = $${paramIndex} OR c.id::text = $${paramIndex})`;
+      filterClause += ` AND (sc.slug = $${paramIndex} OR sc.id::text = $${paramIndex})`;
       paramIndex++;
     }
 
@@ -523,27 +746,32 @@ export class ServicesService {
         s.name,
         s.description,
         s.avatar_url AS "avatarUrl",
-        s.cover_image_url AS "coverImageUrl",
+        s.background_url AS "backgroundUrl",
         s.phone,
+        s.website,
         s.address,
-        ST_Y(s.location::geometry) AS "latitude",
-        ST_X(s.location::geometry) AS "longitude",
-        s.location_type AS "locationType",
-        s.status AS "operatingStatus",
+        ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location)::geometry) AS "latitude",
+        ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location)::geometry) AS "longitude",
+        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN true ELSE false END AS "isLiveLocation",
         s.approval_status AS "approvalStatus",
-        s.category_id AS "categoryId",
-        c.name AS "categoryName",
-        c.slug AS "categorySlug",
-        ROUND(ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
-        ROUND((ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm",
+        sp.status AS "operatingStatus",
+        st.slug AS "serviceTypeSlug",
+        st.name AS "serviceTypeName",
+        sc.id AS "categoryId",
+        sc.name AS "categoryName",
+        sc.slug AS "categorySlug",
+        ROUND(ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
+        ROUND((ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm",
         s.created_at AS "createdAt"
       FROM services s
-      LEFT JOIN service_categories c ON c.id = s.category_id
+      LEFT JOIN service_types st ON st.id = s.service_type_id
+      LEFT JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.deleted_at IS NULL
-        AND s.approval_status = 'approved'
-        AND ST_DWithin(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
+        AND s.approval_status = 'APPROVED'
+        AND ST_DWithin(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
         ${filterClause}
-      ORDER BY ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
+      ORDER BY ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
       LIMIT $4
     `;
 
@@ -574,10 +802,10 @@ export class ServicesService {
     if (hasCoords) {
       params.push(dto.lng, dto.lat);
       distanceSelect = `
-        ROUND(ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
-        ROUND((ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm"
+        ROUND(ST_Distance(s.base_location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
+        ROUND((ST_Distance(s.base_location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm"
       `;
-      distanceOrder = `ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC,`;
+      distanceOrder = `ST_Distance(s.base_location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC,`;
       paramIndex = 3;
     }
 
@@ -589,11 +817,11 @@ export class ServicesService {
     if (dto.category && dto.category.trim() !== '' && dto.category !== 'all') {
       const cat = dto.category.trim();
       params.push(cat);
-      filterClause += ` AND (c.slug = $${paramIndex} OR c.id::text = $${paramIndex})`;
+      filterClause += ` AND (sc.slug = $${paramIndex} OR sc.id::text = $${paramIndex})`;
       paramIndex++;
 
       countParams.push(cat);
-      countFilterClause += ` AND (c.slug = $${countIdx} OR c.id::text = $${countIdx})`;
+      countFilterClause += ` AND (sc.slug = $${countIdx} OR sc.id::text = $${countIdx})`;
       countIdx++;
     }
 
@@ -613,9 +841,10 @@ export class ServicesService {
       `
       SELECT COUNT(*)::int AS total
       FROM services s
-      LEFT JOIN service_categories c ON c.id = s.category_id
+      LEFT JOIN service_types st ON st.id = s.service_type_id
+      LEFT JOIN service_categories sc ON sc.id = st.category_id
       WHERE s.deleted_at IS NULL
-        AND s.approval_status = 'approved'
+        AND s.approval_status = 'APPROVED'
         ${countFilterClause}
     `,
       countParams,
@@ -624,7 +853,7 @@ export class ServicesService {
 
     let orderBy = 's.created_at DESC';
     if (dto.sortBy === 'distance' && hasCoords) {
-      orderBy = `ST_Distance(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC`;
+      orderBy = `ST_Distance(s.base_location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC`;
     } else if (dto.sortBy === 'name') {
       orderBy = 's.name ASC';
     } else if (hasCoords) {
@@ -638,23 +867,28 @@ export class ServicesService {
         s.name,
         s.description,
         s.avatar_url AS "avatarUrl",
-        s.cover_image_url AS "coverImageUrl",
+        s.background_url AS "backgroundUrl",
         s.phone,
+        s.website,
         s.address,
-        ST_Y(s.location::geometry) AS "latitude",
-        ST_X(s.location::geometry) AS "longitude",
-        s.location_type AS "locationType",
-        s.status AS "operatingStatus",
+        ST_Y(s.base_location::geometry) AS "latitude",
+        ST_X(s.base_location::geometry) AS "longitude",
         s.approval_status AS "approvalStatus",
-        s.category_id AS "categoryId",
-        c.name AS "categoryName",
-        c.slug AS "categorySlug",
+        sp.status AS "operatingStatus",
+        sp.paused_until AS "pausedUntil",
+        st.slug AS "serviceTypeSlug",
+        st.name AS "serviceTypeName",
+        sc.id AS "categoryId",
+        sc.name AS "categoryName",
+        sc.slug AS "categorySlug",
         ${distanceSelect},
         s.created_at AS "createdAt"
       FROM services s
-      LEFT JOIN service_categories c ON c.id = s.category_id
+      LEFT JOIN service_types st ON st.id = s.service_type_id
+      LEFT JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.deleted_at IS NULL
-        AND s.approval_status = 'approved'
+        AND s.approval_status = 'APPROVED'
         ${filterClause}
       ORDER BY ${orderBy}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
@@ -674,43 +908,222 @@ export class ServicesService {
    * Xóa mềm dịch vụ bởi Admin
    */
   async deleteServiceByAdmin(serviceId: string, adminId: string): Promise<void> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
 
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
     service.deletedAt = new Date();
-    service.status = OperatingStatus.INACTIVE;
     await this.serviceRepo.save(service);
+
+    // Tắt presence khi xóa
+    const presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (presence) {
+      presence.status = ServicePresenceStatus.OFFLINE;
+      await this.presenceRepo.save(presence);
+    }
 
     await this.writeAuditLog(adminId, 'delete_service', 'services', serviceId, null);
   }
 
   /**
-   * Admin thay đổi trạng thái vận hành của dịch vụ (Hoạt động / Tạm ngưng)
+   * Lấy danh sách danh mục dịch vụ đang hoạt động kèm theo loại hình dịch vụ con và module cấu hình.
    */
-  async updateOperatingStatusByAdmin(
-    serviceId: string,
-    adminId: string,
-    status: OperatingStatus,
-  ): Promise<Partial<ServiceEntity>> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+  async getCategories() {
+    const categories = await this.dataSource.query(`
+      SELECT
+        id,
+        name,
+        slug,
+        description,
+        sort_order AS "sortOrder",
+        is_active AS "isActive"
+      FROM service_categories
+      WHERE is_active = true
+      ORDER BY sort_order ASC NULLS LAST, name ASC
+    `);
 
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    const types = await this.dataSource.query(`
+      SELECT
+        st.id,
+        st.category_id AS "categoryId",
+        st.name,
+        st.slug,
+        st.description,
+        st.sort_order AS "sortOrder",
+        st.is_active AS "isActive",
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', cm.id,
+              'code', cm.code,
+              'name', cm.name,
+              'description', cm.description,
+              'isEnabled', stm.is_enabled
+            )
+          ) FILTER (WHERE cm.id IS NOT NULL),
+          '[]'
+        ) AS modules
+      FROM service_types st
+      LEFT JOIN service_type_modules stm ON st.id = stm.service_type_id AND stm.is_enabled = true
+      LEFT JOIN config_modules cm ON stm.config_module_id = cm.id AND cm.is_active = true
+      WHERE st.is_active = true
+      GROUP BY st.id
+      ORDER BY st.sort_order ASC NULLS LAST, st.name ASC
+    `);
+
+    const typesByCategory = new Map<string, any[]>();
+    for (const t of types) {
+      if (!typesByCategory.has(t.categoryId)) {
+        typesByCategory.set(t.categoryId, []);
+      }
+      typesByCategory.get(t.categoryId)!.push(t);
     }
 
-    service.status = status;
-    const saved = await this.serviceRepo.save(service);
+    return categories.map((c: any) => ({
+      ...c,
+      types: typesByCategory.get(c.id) || [],
+    }));
+  }
 
-    await this.writeAuditLog(adminId, 'admin_update_operating_status', 'services', serviceId, { status });
+  /**
+   * Lấy danh sách các loại hình dịch vụ con (tùy chọn lọc theo categoryId hoặc categorySlug).
+   */
+  async getServiceTypes(categoryIdentifier?: string) {
+    let whereClause = 'WHERE st.is_active = true';
+    const params: any[] = [];
+    if (categoryIdentifier) {
+      params.push(categoryIdentifier.trim());
+      whereClause += ` AND (st.category_id::text = $1 OR sc.slug = $1)`;
+    }
 
-    return this.sanitizeService(saved);
+    return this.dataSource.query(`
+      SELECT
+        st.id,
+        st.category_id AS "categoryId",
+        sc.name AS "categoryName",
+        sc.slug AS "categorySlug",
+        st.name,
+        st.slug,
+        st.description,
+        st.sort_order AS "sortOrder",
+        st.is_active AS "isActive",
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', cm.id,
+              'code', cm.code,
+              'name', cm.name,
+              'description', cm.description,
+              'isEnabled', stm.is_enabled
+            )
+          ) FILTER (WHERE cm.id IS NOT NULL),
+          '[]'
+        ) AS modules
+      FROM service_types st
+      LEFT JOIN service_categories sc ON st.category_id = sc.id
+      LEFT JOIN service_type_modules stm ON st.id = stm.service_type_id AND stm.is_enabled = true
+      LEFT JOIN config_modules cm ON stm.config_module_id = cm.id AND cm.is_active = true
+      ${whereClause}
+      GROUP BY st.id, sc.id
+      ORDER BY st.sort_order ASC NULLS LAST, st.name ASC
+    `, params);
+  }
+
+  /**
+   * Đăng ký dịch vụ mới cho người dùng.
+   * Mô hình Resource Ownership:
+   *   1. Tìm service_type_id theo serviceTypeId hoặc serviceTypeSlug.
+   *   2. Insert services record (approval_status = PENDING).
+   *   3. Tạo bản ghi service_presence khởi tạo (status = OFFLINE).
+   */
+  async createService(userId: string, dto: CreateServiceDto) {
+    // Kiểm tra service_type hợp lệ
+    let serviceTypeId = dto.serviceTypeId;
+
+    if (!serviceTypeId && dto.serviceTypeSlug) {
+      const [type] = await this.dataSource.query(
+        `SELECT id FROM service_types WHERE slug = $1 AND is_active = true`,
+        [dto.serviceTypeSlug],
+      );
+      if (!type) {
+        throw new BadRequestException('Loại hình dịch vụ không tồn tại hoặc đã ngừng hỗ trợ');
+      }
+      serviceTypeId = type.id;
+    }
+
+    if (!serviceTypeId) {
+      throw new BadRequestException('Vui lòng chọn loại hình dịch vụ cụ thể');
+    }
+
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      // Insert service record
+      const [created] = await queryRunner.query(
+        `INSERT INTO services (
+          owner_id,
+          service_type_id,
+          name,
+          description,
+          avatar_url,
+          background_url,
+          phone,
+          website,
+          address,
+          base_location,
+          approval_status,
+          created_at,
+          updated_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9,
+          ST_SetSRID(ST_MakePoint($10, $11), 4326)::geography,
+          'PENDING',
+          NOW(),
+          NOW()
+        ) RETURNING id, name, approval_status AS "approvalStatus", created_at AS "createdAt"`,
+        [
+          userId,
+          serviceTypeId,
+          dto.name.trim(),
+          dto.description?.trim() || null,
+          dto.avatarUrl || null,
+          dto.backgroundUrl || dto.coverImageUrl || null,
+          dto.phone?.trim() || null,
+          dto.website?.trim() || null,
+          dto.address.trim(),
+          dto.longitude,
+          dto.latitude,
+        ],
+      );
+
+      // Tạo bản ghi service_presence khởi tạo
+      await queryRunner.query(
+        `INSERT INTO service_presence (service_id, status, location_sharing_enabled, updated_at)
+         VALUES ($1, 'OFFLINE', false, NOW())`,
+        [created.id],
+      );
+
+      await queryRunner.commitTransaction();
+
+      return {
+        message: 'Hồ sơ đăng ký dịch vụ đã được gửi thành công. Vui lòng chờ Ban Quản trị xét duyệt.',
+        service: {
+          id: created.id,
+          name: created.name,
+          approvalStatus: created.approvalStatus,
+          createdAt: created.createdAt,
+        },
+      };
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
   }
 
   private async writeAuditLog(
@@ -722,138 +1135,5 @@ export class ServicesService {
   ): Promise<void> {
     const log = this.auditRepo.create({ adminId, action, targetType, targetId, metadata });
     await this.auditRepo.save(log);
-  }
-
-  private sanitizeService(service: ServiceEntity): Partial<ServiceEntity> {
-    return service;
-  }
-
-  private sanitizeRevision(revision: ServiceRevisionEntity): Partial<ServiceRevisionEntity> {
-    return revision;
-  }
-
-  /**
-   * Lay danh sach danh muc dich vu dang hoat dong.
-   * Thu tu: dung sort_order tu CSDL (da duoc thiet lap qua seed_categories.sql).
-   * Fallback CASE de tuong thich nguoc khi sort_order chua duoc cap nhat.
-   */
-  async getCategories() {
-    return this.dataSource.query(`
-      SELECT
-        id,
-        name,
-        slug,
-        icon_url AS "iconUrl",
-        sort_order AS "sortOrder",
-        is_active AS "isActive"
-      FROM service_categories
-      WHERE is_active = true
-      ORDER BY
-        sort_order ASC NULLS LAST,
-        CASE slug
-          WHEN 'di-chuyen'        THEN 1
-          WHEN 'an-uong'          THEN 2
-          WHEN 'thuc-pham'        THEN 3
-          WHEN 'sua-chua'         THEN 4
-          WHEN 'luu-tru'          THEN 5
-          WHEN 'lam-dep-suc-khoe' THEN 6
-          WHEN 'giao-duc-day-nghe' THEN 7
-          WHEN 'the-thao-giai-tri' THEN 8
-          WHEN 'dich-vu-khac'     THEN 9
-          ELSE 99
-        END,
-        name ASC
-    `);
-  }
-
-  /**
-   * Dang ky dich vu moi cho nguoi dung.
-   * A7: Dung QueryRunner transaction de dam bao tinh nhat quan:
-   *   1. Insert services record.
-   *   2. Nang cap role len 'provider' neu dang la 'customer'.
-   *   Ca 2 buoc cung commit hoac cung rollback.
-   */
-  async createService(userId: string, dto: CreateServiceDto) {
-    // Kiem tra danh muc hop le
-    const categories = await this.dataSource.query(
-      `SELECT id, name FROM service_categories WHERE id = $1 AND is_active = true`,
-      [dto.categoryId],
-    );
-    if (!categories || categories.length === 0) {
-      throw new BadRequestException('Danh muc dich vu khong ton tai hoac da ngung ho tro');
-    }
-
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      // Insert service record
-      const [created] = await queryRunner.query(
-        `INSERT INTO services (
-          provider_id,
-          category_id,
-          name,
-          description,
-          avatar_url,
-          cover_image_url,
-          phone,
-          address,
-          location,
-          location_type,
-          location_sharing_enabled,
-          status,
-          approval_status,
-          created_at,
-          updated_at
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8,
-          ST_SetSRID(ST_MakePoint($9, $10), 4326)::geography,
-          $11,
-          false,
-          'inactive',
-          'pending',
-          NOW(),
-          NOW()
-        ) RETURNING id, name, approval_status AS "approvalStatus", status AS "operatingStatus", created_at AS "createdAt"`,
-        [
-          userId,
-          dto.categoryId,
-          dto.name.trim(),
-          dto.description?.trim() || null,
-          dto.avatarUrl || null,
-          dto.coverImageUrl || null,
-          dto.phone?.trim() || null,
-          dto.address.trim(),
-          dto.longitude,
-          dto.latitude,
-          dto.locationType || 'fixed',
-        ],
-      );
-
-      // Nang cap role user -> provider neu dang la customer (cung transaction)
-      await queryRunner.query(
-        `UPDATE users SET role = 'provider', updated_at = NOW() WHERE id = $1 AND role = 'customer'`,
-        [userId],
-      );
-
-      await queryRunner.commitTransaction();
-
-      return {
-        message: 'Ho so dang ky dich vu da duoc gui thanh cong. Vui long cho Ban Quan tri xet duyet.',
-        service: {
-          id: created.id,
-          name: created.name,
-          approvalStatus: created.approvalStatus,
-          operatingStatus: created.operatingStatus,
-          createdAt: created.createdAt,
-        },
-      };
-    } catch (err) {
-      await queryRunner.rollbackTransaction();
-      throw err;
-    } finally {
-      await queryRunner.release();
-    }
   }
 }

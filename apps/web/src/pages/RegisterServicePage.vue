@@ -1,155 +1,165 @@
 <script setup lang="ts">
 /**
- * RegisterServicePage.vue — Trang đăng ký dịch vụ chuẩn Design System
- * Bố cục 2 cột:
- * - Bên trái: Wizard 4 bước (Thông tin -> Danh mục -> Địa chỉ & Bản đồ -> Thương hiệu & Hoàn tất)
- *   * Bước 2: Mỗi danh mục 1 hàng (Trái: Avatar & Background, Phải: Tên + Mô tả + Hashtags)
- * - Bên phải: Bảng Live Preview cập nhật theo thời gian thực (Realtime Mockup Card)
+ * RegisterServicePage.vue — Trang đăng ký dịch vụ chuẩn hóa LOCA
+ * Wizard 4 bước:
+ *   1. Thông tin cơ bản (Tên, mô tả, SĐT, website)
+ *   2. Danh mục → Loại hình → Cấu hình 4 tính năng độc lập (order_food, booking_service, ride_hailing, delivery)
+ *   3. Vị trí (Cố định có bản đồ GoongJS + Pin Marker chuẩn xác / Di động)
+ *   4. Hình ảnh thương hiệu → Hoàn tất
  */
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Store,
   MapPin,
   Phone,
+  Globe,
   FileText,
-  Image as ImageIcon,
   Navigation,
   Loader2,
-  X,
   Search,
-  AlertCircle,
   CheckCircle2,
-  Eye,
-  Clock,
-  Sparkles,
-  RotateCcw,
   UploadCloud,
+  Store,
+  ChevronRight,
+  Utensils,
+  Calendar,
+  Car,
+  Truck,
+  Apple,
+  ShoppingBag,
+  Wrench,
+  Sparkles,
+  Hotel,
+  HeartPulse,
+  Gamepad2,
+  LayoutGrid,
+  Layers,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/auth'
-import { serviceApiService, type ServiceCategory } from '@/services/service.service'
+import { serviceApiService, type ServiceCategory as ApiCategory } from '@/services/service.service'
+import {
+  SERVICE_CATALOG,
+  getModulesForType,
+  type ServiceCategory,
+  type ServiceType,
+  type ConfigModule,
+} from '@/constants/service-catalog'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
 
-// ─── State chung ────────────────────────────────────────────────────────────
+// Map tên icon sang Lucide component
+const iconMap: Record<string, any> = {
+  Utensils: markRaw(Utensils),
+  Calendar: markRaw(Calendar),
+  Car: markRaw(Car),
+  Truck: markRaw(Truck),
+  Apple: markRaw(Apple),
+  ShoppingBag: markRaw(ShoppingBag),
+  Wrench: markRaw(Wrench),
+  Sparkles: markRaw(Sparkles),
+  Hotel: markRaw(Hotel),
+  HeartPulse: markRaw(HeartPulse),
+  Gamepad2: markRaw(Gamepad2),
+}
+
+// ─── Wizard state ────────────────────────────────────────────────────────────
+
 const currentStep = ref(1)
 const TOTAL_STEPS = 4
 const isSubmitting = ref(false)
-const errorMessage = ref<string | null>(null)
-const successMessage = ref<string | null>(null)
+const errorMsg = ref<string | null>(null)
+const successMsg = ref<string | null>(null)
+
+const STEPS = [
+  { step: 1, title: 'Thông tin cơ bản', desc: 'Tên, liên hệ, mô tả' },
+  { step: 2, title: 'Loại hình dịch vụ', desc: 'Danh mục & tính năng' },
+  { step: 3, title: 'Vị trí dịch vụ', desc: 'Ghim bản đồ & địa chỉ' },
+  { step: 4, title: 'Hình ảnh & Hoàn tất', desc: 'Ảnh bìa & thương hiệu' },
+]
 
 // ─── Bước 1: Thông tin cơ bản ────────────────────────────────────────────────
+
 const name = ref('')
 const description = ref('')
 const phone = ref('')
+const website = ref('')
 
-// ─── Bước 2: Danh mục & Metadata chuẩn hóa ──────────────────────────────────
-export interface CategoryMeta {
-  description: string
-  hashtags: string[]
-  avatar: string
-  cover: string
-}
+// ─── Bước 2: Danh mục → Loại hình → Cấu hình ────────────────────────────────
 
-const CATEGORY_META: Record<string, CategoryMeta> = {
-  'di-chuyen': {
-    description:
-      'Danh mục phương tiện di chuyển đi lại. Dành cho các dịch vụ chuyên chở khách hoặc hàng hóa như shipper, xe ôm, xe tải, xích lô,....',
-    hashtags: ['#shipper', '#xeom', '#giaohang', '#chohang', '#xetai', '#xichlo'],
-    avatar: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1519003722824-194d4455a60c?w=800&q=80',
-  },
-  'an-uong': {
-    description:
-      'Danh mục dành cho các dịch vụ về ẩm thực và ăn uống. Dịch vụ bao gồm buôn bán đồ ăn, thức uống, đặc sản, đồ ăn vặt,...',
-    hashtags: ['#caphe', '#quanan', '#trasua', '#dacsan', '#anvat', '#monngon'],
-    avatar: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80',
-  },
-  'thuc-pham': {
-    description:
-      'Danh mục dành cho các dịch vụ về buôn bán các sản phẩm chưa qua chế biến như các món đồ tươi sống hoặc đóng hộp. Dịch vụ bao gồm bán hải sản, bán nông sản, bán gia cầm, tạp hóa,...',
-    hashtags: ['#haisan', '#nongsan', '#tuoisong', '#taphoa', '#thitca', '#donghop'],
-    avatar: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80',
-  },
-  'sua-chua': {
-    description:
-      'Danh mục dành cho các dịch vụ sửa chữa và bảo dưỡng thiết bị gia dụng, điện thoại, máy tính, điện nước, xe cộ và kỹ thuật tận nơi.',
-    hashtags: ['#suaxe', '#dienlanh', '#suadienthoai', '#diennuoc', '#khoacua', '#baotri'],
-    avatar: 'https://images.unsplash.com/photo-1581244277943-fe4a9c777189?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&q=80',
-  },
-  'luu-tru': {
-    description:
-      'Danh mục phòng nghỉ, khách sạn, homestay, nhà nghỉ và căn hộ lưu trú ngắn hoặc dài ngày cho du khách và người công tác.',
-    hashtags: ['#homestay', '#khachsan', '#nhanghi', '#canhodulich', '#nghiduong'],
-    avatar: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800&q=80',
-  },
-  'lam-dep-suc-khoe': {
-    description:
-      'Danh mục chăm sóc ngoại hình và rèn luyện thể chất như tiệm cắt tóc, làm móng nail, spa trị liệu, chăm sóc da và gym yoga.',
-    hashtags: ['#cattoc', '#tiemnail', '#spatrilieu', '#chamsocda', '#gymyoga'],
-    avatar: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1560066984-138daaa4e33c?w=800&q=80',
-  },
-  'dich-vu-khac': {
-    description:
-      'Danh mục các tiện ích đời sống cộng đồng như giặt ủi, dọn dẹp vệ sinh nhà cửa, in ấn photocopy, gia sư dạy kèm và sự kiện.',
-    hashtags: ['#giatui', '#donvesinh', '#inan', '#giasu', '#tienich'],
-    avatar: 'https://images.unsplash.com/photo-1507537297725-24a1c029d3ca?w=300&q=80',
-    cover: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=800&q=80',
-  },
-}
-
-function getCategoryMeta(slug?: string): CategoryMeta {
-  if (!slug) return CATEGORY_META['dich-vu-khac']
-  return CATEGORY_META[slug] || CATEGORY_META['dich-vu-khac']
-}
-
-const categories = ref<ServiceCategory[]>([])
+/** Danh sách danh mục từ backend (để lấy UUID cho API) */
+const apiCategories = ref<ApiCategory[]>([])
 const isLoadingCategories = ref(false)
-const selectedCategoryId = ref('')
 
-const selectedCategory = computed(() =>
-  categories.value.find((c) => c.id === selectedCategoryId.value),
-)
+/** Danh mục đang chọn (từ catalog frontend) */
+const selectedCategory = ref<ServiceCategory | null>(null)
+/** Loại hình dịch vụ con đang chọn */
+const selectedType = ref<ServiceType | null>(null)
+/** Cấu hình tính năng độc lập: { [moduleId]: boolean } */
+const serviceConfig = ref<Record<string, boolean>>({})
 
-function selectCategory(catId: string) {
-  selectedCategoryId.value = catId
-  const cat = categories.value.find((c) => c.id === catId)
-  const meta = getCategoryMeta(cat?.slug)
+/** UUID danh mục từ backend (để gửi lên API) */
+const selectedCategoryApiId = computed(() => {
+  if (!selectedCategory.value) return ''
+  const found = apiCategories.value.find((c) => c.slug === selectedCategory.value!.slug)
+  return found?.id ?? ''
+})
 
-  // Nếu người dùng chưa tải ảnh riêng lên, áp dụng preset làm ảnh mặc định
-  if (!coverFile.value) {
-    coverImageUrl.value = meta.cover
-  }
-  if (!avatarFile.value) {
-    avatarUrl.value = meta.avatar
+/** Các module áp dụng cho loại hình đang chọn */
+const activeModules = computed<ConfigModule[]>(() => {
+  if (!selectedCategory.value || !selectedType.value) return []
+  return getModulesForType(selectedCategory.value.slug, selectedType.value.slug)
+})
+
+/** Khi chọn loại hình: khởi tạo giá trị mặc định cho từng module */
+function selectType(type: ServiceType) {
+  selectedType.value = type
+  serviceConfig.value = {}
+  const modules = getModulesForType(selectedCategory.value!.slug, type.slug)
+  for (const mod of modules) {
+    serviceConfig.value[mod.id] = mod.defaultEnabled
   }
 }
 
-// ─── Bước 3: Địa chỉ & Bản đồ ──────────────────────────────────────────────
-const addressTab = ref<'fixed' | 'mobile'>('fixed')
+/** Quay lại danh sách danh mục */
+function clearCategory() {
+  selectedCategory.value = null
+  selectedType.value = null
+  serviceConfig.value = {}
+}
+
+/** Quay lại chọn loại hình con */
+function clearType() {
+  selectedType.value = null
+  serviceConfig.value = {}
+}
+
+/** Bật/tắt một cấu hình tính năng */
+function toggleConfig(modId: string) {
+  serviceConfig.value[modId] = !serviceConfig.value[modId]
+}
+
+// ─── Bước 3: Vị trí & Bản đồ ────────────────────────────────────────────────
+
+const locationTab = ref<'fixed' | 'mobile'>('fixed')
 const address = ref('')
-const latitude = ref<number>(10.03212)
-const longitude = ref<number>(105.76015)
+const latitude = ref(10.03212)
+const longitude = ref(105.76015)
 const isLocating = ref(false)
 
-// Map
+// Bản đồ & Marker instance
 const mapContainer = ref<HTMLElement | null>(null)
+let goongModule: any = null
 let mapInstance: any = null
 let markerInstance: any = null
 const isMapLoaded = ref(false)
 const mapError = ref<string | null>(null)
 
-// Autocomplete
+// Autocomplete địa chỉ
 const addressSuggestions = ref<any[]>([])
 const isSearching = ref(false)
 const showDropdown = ref(false)
@@ -157,38 +167,33 @@ const isSyncingMap = ref(false)
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let skipNextForward = false
 
-// ─── Bước 4: Thương hiệu (Upload file) ───────────────────────────────────────
+// ─── Bước 4: Hình ảnh thương hiệu ────────────────────────────────────────────
+
 const avatarFile = ref<File | null>(null)
 const coverFile = ref<File | null>(null)
-const avatarPreview = ref<string>('')
-const coverPreview = ref<string>('')
-const isUploadingAvatar = ref(false)
-const isUploadingCover = ref(false)
+const avatarPreview = ref('')
+const coverPreview = ref('')
 const avatarUrl = ref('')
 const coverImageUrl = ref('')
+const isUploadingAvatar = ref(false)
+const isUploadingCover = ref(false)
 
-// Ảnh hiển thị cho Preview theo thời gian thực (ưu tiên upload > preset danh mục)
-const effectiveCoverImage = computed(() => {
-  if (coverPreview.value) return coverPreview.value
-  if (coverImageUrl.value) return coverImageUrl.value
-  const slug = selectedCategory.value?.slug || ''
-  return getCategoryMeta(slug).cover
-})
-
-const effectiveAvatar = computed(() => {
-  if (avatarPreview.value) return avatarPreview.value
-  if (avatarUrl.value) return avatarUrl.value
-  const slug = selectedCategory.value?.slug || ''
-  return getCategoryMeta(slug).avatar
-})
-
-// ─── Computed validation ──────────────────────────────────────────────────────
-const step1Valid = computed(() => name.value.trim().length >= 2)
-const step2Valid = computed(() => !!selectedCategoryId.value)
-const step3Valid = computed(
-  () => address.value.trim().length >= 5 && latitude.value !== 0 && longitude.value !== 0,
+const effectiveCover = computed(() =>
+  coverPreview.value || coverImageUrl.value || selectedCategory.value?.coverDefault || '',
+)
+const effectiveAvatar = computed(() =>
+  avatarPreview.value || avatarUrl.value || selectedCategory.value?.avatarDefault || '',
 )
 
+// ─── Validation từng bước ────────────────────────────────────────────────────
+
+const step1Valid = computed(() => name.value.trim().length >= 2)
+const step2Valid = computed(() => !!selectedCategory.value && !!selectedType.value)
+const step3Valid = computed(
+  () =>
+    locationTab.value === 'mobile' ||
+    (address.value.trim().length >= 3 && latitude.value !== 0 && longitude.value !== 0),
+)
 const canGoNext = computed(() => {
   if (currentStep.value === 1) return step1Valid.value
   if (currentStep.value === 2) return step2Valid.value
@@ -196,27 +201,39 @@ const canGoNext = computed(() => {
   return true
 })
 
-// ─── Wizard navigation ───────────────────────────────────────────────────────
+// ─── Điều hướng Wizard ───────────────────────────────────────────────────────
+
 function goNext() {
   if (currentStep.value < TOTAL_STEPS && canGoNext.value) {
     currentStep.value++
     if (currentStep.value === 3) {
-      setTimeout(() => {
-        if (!mapInstance) {
-          initMapWhenReady()
-        } else {
-          mapInstance.resize()
-        }
-      }, 150)
+      setTimeout(initMap, 120)
     }
   }
 }
 
-function goBack() {
+/**
+ * Xử lý nút "Trước":
+ * Nếu ở Bước 2:
+ *   - Nếu đang ở Bước 2c (đã chọn loại hình): quay lại danh sách loại hình con.
+ *   - Nếu đang ở Bước 2b (đã chọn danh mục): quay lại danh sách danh mục.
+ *   - Nếu đang ở Bước 2a: quay lại Bước 1.
+ */
+function goPrev() {
+  if (currentStep.value === 2) {
+    if (selectedType.value) {
+      selectedType.value = null
+      return
+    }
+    if (selectedCategory.value) {
+      selectedCategory.value = null
+      return
+    }
+  }
   if (currentStep.value > 1) {
     currentStep.value--
     if (currentStep.value === 3 && mapInstance) {
-      setTimeout(() => mapInstance?.resize(), 150)
+      setTimeout(() => mapInstance.resize(), 100)
     }
   }
 }
@@ -224,215 +241,209 @@ function goBack() {
 function goToStep(step: number) {
   if (step < currentStep.value) {
     currentStep.value = step
-    if (step === 3 && mapInstance) {
-      setTimeout(() => mapInstance?.resize(), 150)
-    }
+    if (step === 3 && mapInstance) setTimeout(() => mapInstance.resize(), 100)
   } else if (step === currentStep.value + 1 && canGoNext.value) {
     goNext()
   }
 }
 
-// ─── Map & Geocoding ─────────────────────────────────────────────────────────
-async function initMapWhenReady() {
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  if (!mapContainer.value) return
+// ─── Khởi tạo Bản đồ & Marker (GoongJS) ───────────────────────────────────────
+
+async function initMap() {
+  if (!mapContainer.value || mapInstance) {
+    if (mapInstance) {
+      setTimeout(() => mapInstance.resize(), 100)
+    }
+    return
+  }
   try {
-    const goong = (await import('@goongmaps/goong-js')).default
-    const tilesKey =
-      import.meta.env.VITE_GOONG_MAPTILES_KEY || 'K08aFsn1NctLNmRcZQOivVE5rb9LZCwDiji2YG51'
-    goong.accessToken = tilesKey
+    const goongImport = await import('@goongmaps/goong-js')
+    goongModule = goongImport.default || goongImport
+    goongModule.accessToken = import.meta.env.VITE_GOONG_MAPTILES_KEY || ''
 
-    const isDark = document.documentElement.classList.contains('dark')
-    mapInstance = new goong.Map({
+    mapInstance = new goongModule.Map({
       container: mapContainer.value,
-      style: isDark
-        ? 'https://tiles.goong.io/assets/goong_map_dark.json'
-        : 'https://tiles.goong.io/assets/goong_map_web.json',
+      style: 'https://tiles.goong.io/assets/goong_map_web.json',
       center: [longitude.value, latitude.value],
-      zoom: 14,
+      zoom: 15,
     })
-
-    mapInstance.addControl(new goong.NavigationControl(), 'bottom-right')
 
     mapInstance.on('load', () => {
       isMapLoaded.value = true
-      markerInstance = new goong.Marker({ color: '#0F6E56', draggable: true })
-        .setLngLat([longitude.value, latitude.value])
-        .addTo(mapInstance)
-
-      // Kéo ghim trên bản đồ -> Reverse Geocode cập nhật địa chỉ tự động
-      markerInstance.on('dragend', () => {
-        const lngLat = markerInstance.getLngLat()
-        latitude.value = parseFloat(lngLat.lat.toFixed(6))
-        longitude.value = parseFloat(lngLat.lng.toFixed(6))
-        reverseGeocode(latitude.value, longitude.value)
-      })
-
-      // Click vào bất kỳ điểm nào trên bản đồ -> Di chuyển ghim & cập nhật địa chỉ tự động
-      mapInstance.on('click', (e: any) => {
-        const { lat, lng } = e.lngLat
-        latitude.value = parseFloat(lat.toFixed(6))
-        longitude.value = parseFloat(lng.toFixed(6))
-        markerInstance.setLngLat([longitude.value, latitude.value])
-        reverseGeocode(latitude.value, longitude.value)
-      })
-
-      // Nếu đã có toạ độ ban đầu nhưng chưa có địa chỉ, tự động reverse geocode
+      addOrMoveMarker(latitude.value, longitude.value)
+      // Tự động điền địa chỉ ban đầu nếu còn trống
       if (!address.value.trim()) {
-        reverseGeocode(latitude.value, longitude.value)
+        reverseGeocodeLatLng(latitude.value, longitude.value)
       }
+    })
+
+    // Click bản đồ để ghim vị trí
+    mapInstance.on('click', async (e: any) => {
+      const { lat, lng } = e.lngLat
+      latitude.value = lat
+      longitude.value = lng
+      addOrMoveMarker(lat, lng)
+      await reverseGeocodeLatLng(lat, lng)
     })
 
     mapInstance.on('error', () => {
-      mapError.value = 'Không thể tải bản đồ. Bạn có thể nhập địa chỉ thủ công.'
+      mapError.value = 'Không tải được bản đồ Goong. Vui lòng kiểm tra kết nối mạng.'
     })
-  } catch {
-    mapError.value = 'Không thể khởi tạo bản đồ.'
+  } catch (err: any) {
+    mapError.value = 'Không thể nạp thư viện bản đồ. Vui lòng thử lại sau.'
   }
 }
 
-/**
- * Reverse Geocode: Toạ độ -> Địa chỉ văn bản (Tự động cập nhật input địa chỉ)
- */
-async function reverseGeocode(lat: number, lng: number) {
-  isSyncingMap.value = true
+function addOrMoveMarker(lat: number, lng: number) {
+  if (!mapInstance || !goongModule) return
+
+  if (markerInstance) {
+    markerInstance.setLngLat([lng, lat])
+  } else {
+    // Tạo phần tử ghim trực quan sắc nét chuẩn Design System LOCA
+    const el = document.createElement('div')
+    el.className = 'loca-map-pin'
+    el.innerHTML = `
+      <div class="pin-ring"></div>
+      <div class="pin-marker">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+      </div>
+    `
+
+    markerInstance = new goongModule.Marker({ element: el, draggable: true })
+      .setLngLat([lng, lat])
+      .addTo(mapInstance)
+
+    // Kéo thả ghim tự động định vị lại
+    markerInstance.on('dragend', async () => {
+      const pos = markerInstance.getLngLat()
+      latitude.value = pos.lat
+      longitude.value = pos.lng
+      await reverseGeocodeLatLng(pos.lat, pos.lng)
+    })
+  }
+}
+
+async function reverseGeocodeLatLng(lat: number, lng: number) {
   try {
+    isSyncingMap.value = true
     const res = await fetch(
-      `${API_BASE_URL}/geocode/reverse?lat=${lat}&lng=${lng}`,
+      `${API_BASE_URL}/map/reverse-geocode?lat=${lat}&lng=${lng}`,
       { headers: { Authorization: `Bearer ${authStore.accessToken}` } },
     )
-    if (res.ok) {
-      const data = await res.json()
-      const formatted = data?.address || data?.results?.[0]?.formatted_address || data?.name
-      if (formatted) {
-        skipNextForward = true
-        address.value = formatted
-      }
+    if (!res.ok) return
+    const data = await res.json()
+    const addr =
+      data?.results?.[0]?.formatted_address ||
+      data?.result?.formatted_address ||
+      data?.results?.[0]?.name
+    if (addr) {
+      skipNextForward = true
+      address.value = addr
     }
-  } catch (err) {
-    console.warn('Reverse geocode warning:', err)
+  } catch {
+    // Không chặn nếu geocode lỗi nhẹ
   } finally {
     isSyncingMap.value = false
   }
 }
 
-/**
- * Định vị GPS vị trí hiện tại của thiết bị
- */
 async function locateMe() {
   if (!navigator.geolocation) return
   isLocating.value = true
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      latitude.value = parseFloat(pos.coords.latitude.toFixed(6))
-      longitude.value = parseFloat(pos.coords.longitude.toFixed(6))
-      if (mapInstance && markerInstance) {
-        mapInstance.flyTo({ center: [longitude.value, latitude.value], zoom: 15 })
-        markerInstance.setLngLat([longitude.value, latitude.value])
+    async (pos) => {
+      const { latitude: lat, longitude: lng } = pos.coords
+      latitude.value = lat
+      longitude.value = lng
+      if (mapInstance) {
+        mapInstance.flyTo({ center: [lng, lat], zoom: 16 })
+        addOrMoveMarker(lat, lng)
       }
-      reverseGeocode(latitude.value, longitude.value)
+      await reverseGeocodeLatLng(lat, lng)
       isLocating.value = false
     },
     () => {
       isLocating.value = false
     },
-    { timeout: 8000 },
+    { enableHighAccuracy: true, timeout: 8000 },
   )
 }
 
-function hideDropdown() {
-  setTimeout(() => {
-    showDropdown.value = false
-  }, 200)
-}
-
+// Autocomplete địa chỉ
 function onAddressInput() {
-  if (skipNextForward) {
-    skipNextForward = false
-    return
-  }
-  showDropdown.value = false
   if (debounceTimer) clearTimeout(debounceTimer)
+  showDropdown.value = false
   if (address.value.trim().length < 3) {
     addressSuggestions.value = []
     return
   }
-  debounceTimer = setTimeout(() => autocompleteAddress(), 300)
+  debounceTimer = setTimeout(fetchSuggestions, 350)
 }
 
-async function autocompleteAddress() {
-  isSearching.value = true
+async function fetchSuggestions() {
+  if (skipNextForward) {
+    skipNextForward = false
+    return
+  }
   try {
+    isSearching.value = true
     const res = await fetch(
-      `${API_BASE_URL}/places/autocomplete?input=${encodeURIComponent(address.value)}`,
+      `${API_BASE_URL}/map/place-autocomplete?input=${encodeURIComponent(address.value)}`,
       { headers: { Authorization: `Bearer ${authStore.accessToken}` } },
     )
-    if (res.ok) {
-      const data = await res.json()
-      const list = Array.isArray(data) ? data : data?.predictions || []
-      addressSuggestions.value = list
-      showDropdown.value = list.length > 0
-    }
-  } catch (err) {
-    console.warn('Autocomplete warning:', err)
+    const data = await res.json()
+    addressSuggestions.value = data?.predictions || []
+    showDropdown.value = addressSuggestions.value.length > 0
+  } catch {
+    addressSuggestions.value = []
   } finally {
     isSearching.value = false
   }
 }
 
-async function selectSuggestion(place: any) {
+async function pickSuggestion(p: any) {
+  address.value = p.description || p.name
   showDropdown.value = false
-  skipNextForward = true
-  address.value = place.description
   try {
+    isSyncingMap.value = true
     const res = await fetch(
-      `${API_BASE_URL}/places/detail?place_id=${place.place_id}`,
+      `${API_BASE_URL}/map/place-detail?place_id=${p.place_id}`,
       { headers: { Authorization: `Bearer ${authStore.accessToken}` } },
     )
-    if (res.ok) {
-      const data = await res.json()
-      const loc = data?.geometry?.location || data?.result?.geometry?.location
-      if (loc) {
-        latitude.value = parseFloat(Number(loc.lat).toFixed(6))
-        longitude.value = parseFloat(Number(loc.lng).toFixed(6))
-        if (mapInstance && markerInstance) {
-          mapInstance.flyTo({ center: [longitude.value, latitude.value], zoom: 15 })
-          markerInstance.setLngLat([longitude.value, latitude.value])
-        }
-      }
-      if (data?.formatted_address) {
-        address.value = data.formatted_address
+    const data = await res.json()
+    const loc = data?.result?.geometry?.location
+    if (loc) {
+      latitude.value = loc.lat
+      longitude.value = loc.lng
+      if (mapInstance) {
+        mapInstance.flyTo({ center: [loc.lng, loc.lat], zoom: 16 })
+        addOrMoveMarker(loc.lat, loc.lng)
       }
     }
-  } catch (err) {
-    console.warn('Select suggestion warning:', err)
+  } catch {
+    // Bỏ qua lỗi detail
+  } finally {
+    isSyncingMap.value = false
   }
 }
 
-// ─── Upload file ─────────────────────────────────────────────────────────────
-function onAvatarFileChange(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  avatarFile.value = file
-  avatarPreview.value = URL.createObjectURL(file)
-  uploadFile(file, 'avatar')
+function hideDropdown() {
+  setTimeout(() => {
+    showDropdown.value = false
+  }, 250)
 }
 
-function onCoverFileChange(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  coverFile.value = file
-  coverPreview.value = URL.createObjectURL(file)
-  uploadFile(file, 'cover')
-}
+// ─── Upload hình ảnh ─────────────────────────────────────────────────────────
 
-async function uploadFile(file: File, type: 'avatar' | 'cover') {
-  if (type === 'avatar') isUploadingAvatar.value = true
-  else isUploadingCover.value = true
-
+async function uploadFile(file: File, type: 'avatar' | 'cover'): Promise<string | null> {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('type', type)
   try {
-    const formData = new FormData()
-    formData.append('file', file)
     const res = await fetch(`${API_BASE_URL}/upload/image`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${authStore.accessToken}` },
@@ -440,25 +451,33 @@ async function uploadFile(file: File, type: 'avatar' | 'cover') {
     })
     if (!res.ok) throw new Error('Upload thất bại')
     const data = await res.json()
-    if (type === 'avatar') avatarUrl.value = data.url
-    else coverImageUrl.value = data.url
-  } catch {
-    errorMessage.value = `Không thể tải lên ảnh ${type === 'avatar' ? 'đại diện' : 'bìa'}. Vui lòng thử lại.`
-  } finally {
-    if (type === 'avatar') isUploadingAvatar.value = false
-    else isUploadingCover.value = false
+    return data.url || data.path || null
+  } catch (err: any) {
+    errorMsg.value = `Lỗi tải ảnh ${type}: ${err.message}`
+    return null
   }
 }
 
-function resetToCategoryPreset() {
-  const slug = selectedCategory.value?.slug || 'dich-vu-khac'
-  const meta = getCategoryMeta(slug)
-  avatarFile.value = null
-  avatarPreview.value = ''
-  avatarUrl.value = meta.avatar
-  coverFile.value = null
-  coverPreview.value = ''
-  coverImageUrl.value = meta.cover
+async function handleAvatarChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.files?.[0]) return
+  avatarFile.value = input.files[0]
+  avatarPreview.value = URL.createObjectURL(avatarFile.value)
+  isUploadingAvatar.value = true
+  const uploadedUrl = await uploadFile(avatarFile.value, 'avatar')
+  if (uploadedUrl) avatarUrl.value = uploadedUrl
+  isUploadingAvatar.value = false
+}
+
+async function handleCoverChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.files?.[0]) return
+  coverFile.value = input.files[0]
+  coverPreview.value = URL.createObjectURL(coverFile.value)
+  isUploadingCover.value = true
+  const uploadedUrl = await uploadFile(coverFile.value, 'cover')
+  if (uploadedUrl) coverImageUrl.value = uploadedUrl
+  isUploadingCover.value = false
 }
 
 function clearAvatar() {
@@ -473,800 +492,828 @@ function clearCover() {
   coverImageUrl.value = ''
 }
 
-// ─── Submit ───────────────────────────────────────────────────────────────────
+// ─── Submit Đăng ký Dịch vụ ──────────────────────────────────────────────────
+
 async function handleSubmit() {
-  if (!authStore.isAuthenticated) {
-    router.replace('/login?redirect=/services/register')
-    return
-  }
-  errorMessage.value = null
+  if (!canGoNext.value) return
   isSubmitting.value = true
+  errorMsg.value = null
+  successMsg.value = null
+
   try {
     const payload = {
       name: name.value.trim(),
       description: description.value.trim() || undefined,
       phone: phone.value.trim() || undefined,
-      categoryId: selectedCategoryId.value,
-      address: address.value.trim(),
-      latitude: latitude.value,
-      longitude: longitude.value,
-      locationType: 'fixed' as const,
-      avatarUrl: avatarUrl.value || effectiveAvatar.value || undefined,
-      coverImageUrl: coverImageUrl.value || effectiveCoverImage.value || undefined,
+      website: website.value.trim() || undefined,
+      categoryId: selectedCategoryApiId.value || '11111111-1111-1111-1111-111111111111',
+      serviceTypeSlug: selectedType.value?.slug || undefined,
+      serviceConfig: Object.keys(serviceConfig.value).length ? serviceConfig.value : undefined,
+      locationType: locationTab.value,
+      address: locationTab.value === 'fixed' ? address.value.trim() : 'Dịch vụ di động',
+      latitude: locationTab.value === 'fixed' ? latitude.value : 0,
+      longitude: locationTab.value === 'fixed' ? longitude.value : 0,
+      avatarUrl: avatarUrl.value || selectedCategory.value?.avatarDefault || undefined,
+      coverImageUrl: coverImageUrl.value || selectedCategory.value?.coverDefault || undefined,
     }
-    await serviceApiService.registerService(payload, authStore.accessToken!)
-    await authStore.refreshProfile()
-    successMessage.value = 'Đăng ký thành công! Dịch vụ đang chờ Ban Quản trị xét duyệt.'
-    setTimeout(() => router.push('/profile'), 2000)
+
+    await serviceApiService.registerService(payload, authStore.accessToken || '')
+
+    successMsg.value = 'Đăng ký dịch vụ thành công! Hồ sơ đang được chuyển đến ban quản trị xét duyệt.'
+    setTimeout(() => {
+      router.push('/profile')
+    }, 2000)
   } catch (err: any) {
-    errorMessage.value = err.message || 'Đăng ký thất bại. Vui lòng thử lại.'
+    errorMsg.value = err.message || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.'
   } finally {
     isSubmitting.value = false
   }
 }
 
-// ─── Lifecycle ────────────────────────────────────────────────────────────────
+// ─── Lifecycle ───────────────────────────────────────────────────────────────
+
 onMounted(async () => {
   if (!authStore.isAuthenticated) {
-    router.replace('/login?redirect=/services/register')
+    router.replace('/auth?redirect=/services/register')
     return
   }
-  isLoadingCategories.value = true
   try {
-    categories.value = await serviceApiService.getCategories(authStore.accessToken!)
+    isLoadingCategories.value = true
+    apiCategories.value = await serviceApiService.getCategories()
   } catch {
-    /* ignore */
+    // fallback
   } finally {
     isLoadingCategories.value = false
   }
 })
 
 onBeforeUnmount(() => {
+  if (markerInstance) {
+    markerInstance.remove()
+    markerInstance = null
+  }
   if (mapInstance) {
     mapInstance.remove()
     mapInstance = null
   }
-  if (debounceTimer) clearTimeout(debounceTimer)
 })
-
-const steps = [
-  { step: 1, title: 'Thông tin cơ bản', desc: 'Tên, mô tả, hotline' },
-  { step: 2, title: 'Chọn danh mục', desc: 'Lĩnh vực hoạt động' },
-  { step: 3, title: 'Vị trí & Bản đồ', desc: 'Định vị địa chỉ cơ sở' },
-  { step: 4, title: 'Hình ảnh & Hoàn tất', desc: 'Ảnh đại diện, ảnh bìa' },
-]
 </script>
 
 <template>
-  <div class="min-h-screen bg-[var(--bg-app)] text-[var(--text-main)] font-sans flex flex-col">
-    <!-- Top Header -->
-    <header class="sticky top-0 z-30 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
-      <div class="max-w-7xl mx-auto h-16 flex items-center justify-between px-4 sm:px-6">
-        <div class="flex items-center gap-3">
-          <button
-            @click="currentStep > 1 ? goBack() : router.push('/profile')"
-            class="p-2 rounded-lg hover:bg-[var(--bg-surface-subtle)] transition-colors text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
-            title="Quay lại"
-          >
-            <ArrowLeft class="w-5 h-5" />
-          </button>
-          <div>
-            <h1 class="text-base font-bold leading-tight flex items-center gap-2">
-              <span>Đăng ký cơ sở dịch vụ</span>
-              <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-                LOCA Provider
-              </span>
-            </h1>
-            <p class="text-xs text-[var(--text-muted)]">
-              Bước {{ currentStep }}/{{ TOTAL_STEPS }}: {{ steps[currentStep - 1].title }}
-            </p>
-          </div>
-        </div>
+  <div class="min-h-screen bg-[var(--bg-base)] text-[var(--text-main)] pb-20">
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]">
+      <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+        <button
+          type="button"
+          @click="router.push('/profile')"
+          class="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
+        >
+          <ArrowLeft class="w-4 h-4" />
+          <span>Về trang cá nhân</span>
+        </button>
 
-        <!-- Stepper Dots (Mobile) / Progress (Desktop) -->
-        <div class="flex items-center gap-2">
-          <div
-            v-for="s in steps"
-            :key="s.step"
-            class="h-1.5 rounded-full transition-all duration-300"
-            :class="s.step <= currentStep ? 'bg-[var(--color-primary)] w-7' : 'bg-[var(--border-subtle)] w-2'"
-          />
+        <h1 class="text-sm sm:text-base font-bold text-[var(--text-main)]">Đăng ký dịch vụ mới</h1>
+
+        <div class="text-xs font-semibold text-[#0F6E56] font-mono px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50">
+          Bước {{ currentStep }}/{{ TOTAL_STEPS }}
         </div>
       </div>
     </header>
 
-    <!-- Main Container: 2 Cột chuẩn (Left: Steps & Form | Right: Sticky Realtime Preview) -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
-      <!-- Thông báo lỗi / thành công -->
-      <div
-        v-if="errorMessage"
-        class="mb-6 flex items-start gap-2.5 p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm shadow-sm"
-      >
-        <AlertCircle class="w-5 h-5 mt-0.5 shrink-0" />
-        <span class="flex-1">{{ errorMessage }}</span>
-        <button @click="errorMessage = null" class="p-1 hover:bg-red-100 dark:hover:bg-red-900 rounded cursor-pointer">
-          <X class="w-4 h-4" />
-        </button>
-      </div>
-
-      <div
-        v-if="successMessage"
-        class="mb-6 flex items-start gap-2.5 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-sm shadow-sm"
-      >
-        <CheckCircle2 class="w-5 h-5 mt-0.5 shrink-0" />
-        <span>{{ successMessage }}</span>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <!-- CỘT TRÁI (7 CỘT): FORM & WIZARD STEPS -->
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <div class="lg:col-span-7 space-y-6">
-          <!-- Wizard Navigation Step Bar -->
-          <div class="grid grid-cols-4 gap-2 p-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-            <button
-              v-for="s in steps"
+    <main class="max-w-6xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <!-- Cột trái: Wizard Forms -->
+      <div class="lg:col-span-2 space-y-6">
+        <!-- Progress Stepper -->
+        <nav aria-label="Progress" class="py-2">
+          <ol class="flex items-center justify-between w-full">
+            <li
+              v-for="s in STEPS"
               :key="s.step"
+              class="flex-1 relative flex flex-col items-center"
+              :class="{ 'cursor-pointer': s.step < currentStep }"
               @click="goToStep(s.step)"
-              :disabled="s.step > currentStep + 1"
-              type="button"
-              class="flex flex-col items-center py-2 px-1 rounded-lg text-center transition-all"
-              :class="[
-                currentStep === s.step
-                  ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold shadow-xs ring-1 ring-[var(--color-primary)]'
-                  : s.step < currentStep
-                  ? 'text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] cursor-pointer'
-                  : 'text-[var(--text-disabled)] cursor-not-allowed opacity-60',
-              ]"
             >
-              <span class="text-xs font-mono font-bold">0{{ s.step }}</span>
-              <span class="text-[11px] truncate max-w-full mt-0.5 leading-tight">{{ s.title }}</span>
+              <div
+                v-if="s.step > 1"
+                class="absolute top-3.5 right-1/2 w-full h-0.5 -translate-y-1/2 -z-0"
+                :class="s.step <= currentStep ? 'bg-[#0F6E56]' : 'bg-[var(--border-subtle)]'"
+              />
+
+              <div
+                class="relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs"
+                :class="[
+                  s.step < currentStep
+                    ? 'bg-[#0F6E56] text-white'
+                    : s.step === currentStep
+                      ? 'bg-[#0F6E56] text-white ring-4 ring-teal-100 dark:ring-teal-950/50'
+                      : 'bg-[var(--bg-surface-subtle)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
+                ]"
+              >
+                <Check v-if="s.step < currentStep" class="w-3.5 h-3.5 stroke-[3]" />
+                <span v-else>{{ s.step }}</span>
+              </div>
+
+              <span
+                class="mt-1.5 text-[11px] font-medium hidden sm:block text-center whitespace-nowrap"
+                :class="s.step === currentStep ? 'text-[#0F6E56] font-bold' : 'text-[var(--text-muted)]'"
+              >
+                {{ s.title }}
+              </span>
+            </li>
+          </ol>
+        </nav>
+
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <!-- BƯỚC 1: Thông tin cơ bản -->
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <div v-if="currentStep === 1" class="space-y-4 rounded-2xl p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">1. Thông tin cơ bản</h2>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Điền tên và thông tin liên hệ để khách hàng nhận diện cơ sở của bạn</p>
+          </div>
+
+          <!-- Tên cơ sở -->
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold">
+              Tên dịch vụ / Cơ sở <span class="text-rose-500">*</span>
+            </label>
+            <input
+              v-model="name"
+              type="text"
+              placeholder="Ví dụ: Quán Cơm Tấm Ba Ghiền, Tiệm Sửa Xe Bác Ba..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs sm:text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition"
+            />
+            <p class="text-[11px] text-[var(--text-muted)]">Tối thiểu 2 ký tự. Đây là tên chính thức xuất hiện trên bản đồ.</p>
+          </div>
+
+          <!-- Số điện thoại -->
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold flex items-center gap-1">
+              <Phone class="w-3.5 h-3.5 text-[#0F6E56]" />
+              Số điện thoại liên hệ
+            </label>
+            <input
+              v-model="phone"
+              type="tel"
+              placeholder="0901 234 567"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs sm:text-sm font-mono focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition"
+            />
+          </div>
+
+          <!-- Website -->
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold flex items-center gap-1">
+              <Globe class="w-3.5 h-3.5 text-[#0F6E56]" />
+              Website / Fanpage / Mạng xã hội
+            </label>
+            <input
+              v-model="website"
+              type="url"
+              placeholder="https://facebook.com/your-page hoặc https://..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs sm:text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition"
+            />
+          </div>
+
+          <!-- Mô tả -->
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold flex items-center gap-1">
+              <FileText class="w-3.5 h-3.5 text-[#0F6E56]" />
+              Mô tả ngắn gọn về dịch vụ
+            </label>
+            <textarea
+              v-model="description"
+              rows="3"
+              placeholder="Giới thiệu dịch vụ, thế mạnh nổi bật, khung giờ mở cửa..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs sm:text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition resize-none leading-relaxed"
+            />
+          </div>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <!-- BƯỚC 2: Loại hình dịch vụ & Cấu hình 4 tính năng -->
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <div v-else-if="currentStep === 2" class="space-y-5 rounded-2xl p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
+          <!-- SUB-BƯỚC 2a: Chọn Danh mục chính (Grid 2 cột cân đối) -->
+          <template v-if="!selectedCategory">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold">2. Chọn danh mục hoạt động</h2>
+              <p class="text-xs text-[var(--text-muted)] mt-0.5">Chọn ngành nghề dịch vụ phù hợp nhất với mô hình của bạn</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                v-for="cat in SERVICE_CATALOG"
+                :key="cat.slug"
+                type="button"
+                @click="selectedCategory = cat; selectedType = null; serviceConfig = {}"
+                class="flex items-start gap-3.5 p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] hover:border-[#0F6E56] hover:bg-teal-50/20 dark:hover:bg-teal-950/20 transition-all text-left cursor-pointer group shadow-2xs"
+              >
+                <!-- Icon danh mục chuyên nghiệp -->
+                <div
+                  class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+                  :style="{ backgroundColor: cat.color + '20', color: cat.color }"
+                >
+                  <component :is="iconMap[cat.iconName] || Store" class="w-5 h-5" />
+                </div>
+
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-xs sm:text-sm text-[var(--text-main)] group-hover:text-[#0F6E56] transition-colors truncate">
+                      {{ cat.name }}
+                    </span>
+                    <span class="text-[10px] text-[var(--text-muted)] font-mono shrink-0">
+                      {{ cat.types.length }} loại
+                    </span>
+                  </div>
+
+                  <p class="text-[11px] text-[var(--text-muted)] mt-0.5 line-clamp-2 leading-relaxed">
+                    {{ cat.description }}
+                  </p>
+
+                  <div class="flex flex-wrap gap-1 mt-2">
+                    <span
+                      v-for="tag in cat.hashtags.slice(0, 3)"
+                      :key="tag"
+                      class="text-[9px] px-1.5 py-0.2 rounded-md font-medium"
+                      :style="{ backgroundColor: cat.color + '15', color: cat.color }"
+                    >
+                      {{ tag }}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </template>
+
+          <!-- SUB-BƯỚC 2b: Chọn Loại hình dịch vụ con -->
+          <template v-else-if="!selectedType">
+            <!-- NÚT TRỞ LẠI DANH SÁCH DANH MỤC TO RÕ RÀNG -->
+            <div class="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
+              <button
+                type="button"
+                @click="clearCategory"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs font-semibold text-[#0F6E56] hover:bg-teal-50 dark:hover:bg-teal-950/40 transition cursor-pointer"
+              >
+                <ArrowLeft class="w-3.5 h-3.5" />
+                <span>Danh sách danh mục</span>
+              </button>
+
+              <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
+                <span>Danh mục:</span>
+                <strong :style="{ color: selectedCategory.color }">{{ selectedCategory.name }}</strong>
+              </div>
+            </div>
+
+            <div>
+              <h2 class="text-base sm:text-lg font-bold">Chọn phân loại con chi tiết</h2>
+              <p class="text-xs text-[var(--text-muted)] mt-0.5">Chọn đúng loại hình con để hệ thống gắn đúng tính năng phù hợp</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                v-for="type in selectedCategory.types"
+                :key="type.slug"
+                type="button"
+                @click="selectType(type)"
+                class="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] hover:border-[#0F6E56] hover:bg-teal-50/20 dark:hover:bg-teal-950/20 transition-all text-left cursor-pointer group"
+              >
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-xs sm:text-sm text-[var(--text-main)] group-hover:text-[#0F6E56] transition-colors">
+                    {{ type.label }}
+                  </span>
+                  <ChevronRight class="w-4 h-4 text-[var(--text-muted)] group-hover:text-[#0F6E56] group-hover:translate-x-0.5 transition" />
+                </div>
+
+                <p class="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2 leading-relaxed">
+                  {{ type.description }}
+                </p>
+
+                <!-- Badge các tính năng hỗ trợ -->
+                <div class="flex flex-wrap gap-1 mt-2.5">
+                  <span
+                    v-for="mid in type.configModuleIds"
+                    :key="mid"
+                    class="text-[9px] px-2 py-0.5 rounded-md font-medium bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
+                  >
+                    {{ mid === 'order_food' ? 'Đặt món' : mid === 'booking_service' ? 'Đặt dịch vụ' : mid === 'ride_hailing' ? 'Gọi xe' : 'Giao tận nơi' }}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </template>
+
+          <!-- SUB-BƯỚC 2c: Cấu hình 4 Tính năng độc lập (order_food, booking_service, ride_hailing, delivery) -->
+          <template v-else>
+            <!-- NÚT ĐIỀU HƯỚNG QUAY LẠI RÕ RÀNG -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  @click="clearType"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs font-semibold text-[var(--text-main)] hover:text-[#0F6E56] hover:bg-teal-50 dark:hover:bg-teal-950/40 transition cursor-pointer"
+                >
+                  <ArrowLeft class="w-3.5 h-3.5" />
+                  <span>Đổi loại hình</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="clearCategory"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs font-semibold text-[#0F6E56] hover:bg-teal-50 dark:hover:bg-teal-950/40 transition cursor-pointer"
+                >
+                  <LayoutGrid class="w-3.5 h-3.5" />
+                  <span>Chọn lại danh mục</span>
+                </button>
+              </div>
+
+              <div class="text-xs text-[var(--text-muted)]">
+                <span>{{ selectedCategory.name }} / </span>
+                <strong class="text-[var(--text-main)]">{{ selectedType.label }}</strong>
+              </div>
+            </div>
+
+            <!-- Card xác nhận loại hình đã chọn -->
+            <div
+              class="p-3.5 rounded-xl border flex items-center gap-3"
+              :style="{ borderColor: selectedCategory.color + '40', backgroundColor: selectedCategory.color + '0d' }"
+            >
+              <div
+                class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                :style="{ backgroundColor: selectedCategory.color + '25', color: selectedCategory.color }"
+              >
+                <component :is="iconMap[selectedCategory.iconName] || Store" class="w-4 h-4" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-xs sm:text-sm" :style="{ color: selectedCategory.color }">
+                  {{ selectedType.label }}
+                </div>
+                <div class="text-[11px] text-[var(--text-muted)] line-clamp-1">
+                  {{ selectedType.description }}
+                </div>
+              </div>
+            </div>
+
+            <!-- DANH SÁCH 4 CẤU HÌNH TÍNH NĂNG ĐỘC LẬP -->
+            <div class="space-y-3 pt-1">
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                  <Layers class="w-4 h-4 text-[#0F6E56]" />
+                  <span>Cấu hình tính năng dịch vụ</span>
+                </h3>
+                <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  Bật các tính năng bạn muốn cung cấp cho khách hàng. Có thể điều chỉnh lại sau này trong phần quản lý.
+                </p>
+              </div>
+
+              <div class="space-y-2.5">
+                <div
+                  v-for="mod in activeModules"
+                  :key="mod.id"
+                  class="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between gap-4 transition hover:border-[var(--border-strong)]"
+                >
+                  <div class="flex items-start gap-3 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-[#0F6E56] dark:text-teal-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <component :is="iconMap[mod.iconName] || Layers" class="w-4 h-4" />
+                    </div>
+
+                    <div class="min-w-0">
+                      <div class="text-xs sm:text-sm font-semibold text-[var(--text-main)]">
+                        {{ mod.label }}
+                      </div>
+                      <div class="text-[11px] text-[var(--text-muted)] leading-relaxed mt-0.5">
+                        {{ mod.description }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Toggle switch chuẩn Tailwind không lệch vỡ -->
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="!!serviceConfig[mod.id]"
+                    @click="toggleConfig(mod.id)"
+                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                    :class="serviceConfig[mod.id] ? 'bg-[#0F6E56]' : 'bg-gray-300 dark:bg-gray-700'"
+                  >
+                    <span
+                      class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out"
+                      :class="serviceConfig[mod.id] ? 'translate-x-5' : 'translate-x-0'"
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <!-- BƯỚC 3: Vị trí & Bản đồ Ghim Marker chuẩn xác -->
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <div v-else-if="currentStep === 3" class="space-y-4 rounded-2xl p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">3. Vị trí dịch vụ</h2>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Thiết lập vị trí hiển thị chuẩn xác trên bản đồ định vị LOCA</p>
+          </div>
+
+          <!-- Lựa chọn hình thức: Cố định / Di động -->
+          <div class="grid grid-cols-2 gap-2 p-1 bg-[var(--bg-surface-subtle)] rounded-xl border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              @click="locationTab = 'fixed'"
+              class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer"
+              :class="locationTab === 'fixed'
+                ? 'bg-[var(--bg-surface)] text-[#0F6E56] shadow-xs border border-[var(--border-subtle)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'"
+            >
+              <MapPin class="w-4 h-4" />
+              <span>Địa điểm cố định</span>
+            </button>
+
+            <button
+              type="button"
+              @click="locationTab = 'mobile'"
+              class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer"
+              :class="locationTab === 'mobile'
+                ? 'bg-[var(--bg-surface)] text-[#0F6E56] shadow-xs border border-[var(--border-subtle)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'"
+            >
+              <Navigation class="w-4 h-4" />
+              <span>Vị trí di động</span>
             </button>
           </div>
 
-          <!-- Form Card Container -->
-          <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-7 shadow-xs">
-            <!-- ────────────────────────────────────────────────────────── -->
-            <!-- BƯỚC 1: THÔNG TIN CƠ BẢN -->
-            <!-- ────────────────────────────────────────────────────────── -->
-            <div v-if="currentStep === 1" class="space-y-6">
-              <div>
-                <h2 class="text-lg font-bold text-[var(--text-main)] mb-1">Thông tin cơ bản</h2>
-                <p class="text-sm text-[var(--text-muted)]">
-                  Cung cấp các thông tin nhận diện cơ bản để khách hàng dễ dàng tìm kiếm cơ sở của bạn.
-                </p>
-              </div>
+          <!-- Trạng thái Cố định: Bản đồ + Autocomplete -->
+          <template v-if="locationTab === 'fixed'">
+            <!-- Input địa chỉ kèm nút GPS -->
+            <div class="space-y-1">
+              <label class="block text-xs font-semibold">
+                Địa chỉ cơ sở <span class="text-rose-500">*</span>
+              </label>
 
-              <div class="space-y-4">
-                <!-- Tên cơ sở -->
-                <div>
-                  <label class="block text-sm font-semibold mb-1.5 text-[var(--text-main)]">
-                    Tên cơ sở kinh doanh <span class="text-red-500">*</span>
-                  </label>
-                  <div class="relative">
-                    <Store class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
-                    <input
-                      v-model="name"
-                      type="text"
-                      placeholder="VD: Cà Phê Muối Chú Long, Tiệm Trà Sữa..."
-                      maxlength="120"
-                      class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm placeholder:text-[var(--text-disabled)] focus:outline-none focus:border-[var(--color-primary)] focus:bg-[var(--bg-surface)] focus:ring-1 focus:ring-[var(--color-primary)] transition"
-                    />
-                  </div>
-                  <div class="flex justify-between items-center mt-1">
-                    <p class="text-xs text-[var(--text-muted)]">Tên sẽ hiển thị nổi bật trên thẻ dịch vụ và bản đồ.</p>
-                    <span class="text-xs text-[var(--text-muted)] font-mono">{{ name.length }}/120</span>
-                  </div>
-                </div>
+              <div class="relative">
+                <Search class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
+                <input
+                  v-model="address"
+                  @input="onAddressInput"
+                  @focus="showDropdown = addressSuggestions.length > 0"
+                  @blur="hideDropdown"
+                  type="text"
+                  placeholder="Gõ tìm kiếm địa chỉ hoặc click/kéo ghim trên bản đồ..."
+                  class="w-full pl-10 pr-24 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs sm:text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition"
+                />
 
-                <!-- Số điện thoại -->
-                <div>
-                  <label class="block text-sm font-semibold mb-1.5 text-[var(--text-main)]">
-                    Số điện thoại liên hệ
-                  </label>
-                  <div class="relative">
-                    <Phone class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
-                    <input
-                      v-model="phone"
-                      type="tel"
-                      placeholder="VD: 0901 234 567"
-                      maxlength="15"
-                      class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm placeholder:text-[var(--text-disabled)] focus:outline-none focus:border-[var(--color-primary)] focus:bg-[var(--bg-surface)] focus:ring-1 focus:ring-[var(--color-primary)] transition"
-                    />
-                  </div>
-                  <p class="mt-1 text-xs text-[var(--text-muted)]">Số điện thoại để khách hàng gọi điện đặt chỗ hoặc hỗ trợ.</p>
-                </div>
-
-                <!-- Mô tả -->
-                <div>
-                  <label class="block text-sm font-semibold mb-1.5 text-[var(--text-main)]">
-                    Mô tả hoạt động
-                  </label>
-                  <div class="relative">
-                    <FileText class="absolute left-3.5 top-3 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
-                    <textarea
-                      v-model="description"
-                      rows="4"
-                      placeholder="Mô tả món ăn, dịch vụ cung cấp, tiện ích (wifi, chỗ đỗ xe, không gian làm việc)..."
-                      maxlength="500"
-                      class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm placeholder:text-[var(--text-disabled)] focus:outline-none focus:border-[var(--color-primary)] focus:bg-[var(--bg-surface)] focus:ring-1 focus:ring-[var(--color-primary)] transition resize-none"
-                    />
-                  </div>
-                  <div class="flex justify-between items-center mt-1">
-                    <p class="text-xs text-[var(--text-muted)]">Giúp khách hàng hiểu rõ các dịch vụ bạn cung cấp.</p>
-                    <span class="text-xs text-[var(--text-muted)] font-mono">{{ description.length }}/500</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- ────────────────────────────────────────────────────────── -->
-            <!-- BƯỚC 2: CHỌN DANH MỤC (1 HÀNG/DANH MỤC) -->
-            <!-- ────────────────────────────────────────────────────────── -->
-            <div v-else-if="currentStep === 2" class="space-y-6">
-              <div>
-                <h2 class="text-lg font-bold text-[var(--text-main)] mb-1">Chọn danh mục dịch vụ</h2>
-                <p class="text-sm text-[var(--text-muted)]">
-                  Mỗi danh mục đã có sẵn hình ảnh biểu trưng và ảnh bìa chất lượng cao. Nhấp chọn 1 danh mục phù hợp nhất với mô hình của bạn.
-                </p>
-              </div>
-
-              <div v-if="isLoadingCategories" class="flex flex-col items-center justify-center py-12 gap-3">
-                <Loader2 class="w-7 h-7 animate-spin text-[var(--color-primary)]" />
-                <span class="text-sm text-[var(--text-muted)]">Đang tải danh mục dịch vụ...</span>
-              </div>
-
-              <!-- Danh sách danh mục: Mỗi danh mục 1 hàng (Row Card) -->
-              <div v-else class="space-y-3.5">
-                <button
-                  v-for="cat in categories"
-                  :key="cat.id"
-                  @click="selectCategory(cat.id)"
-                  type="button"
-                  class="w-full flex flex-col sm:flex-row items-stretch rounded-2xl border transition-all duration-200 overflow-hidden text-left cursor-pointer group"
-                  :class="[
-                    selectedCategoryId === cat.id
-                      ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/30 ring-2 ring-[var(--color-primary)] shadow-sm'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--color-primary)]/50 hover:bg-[var(--bg-surface-subtle)]',
-                  ]"
-                >
-                  <!-- Khối BÊN TRÁI: Background + Avatar nổi bật -->
-                  <div class="sm:w-56 shrink-0 relative aspect-video sm:aspect-auto overflow-hidden bg-[var(--bg-surface-subtle)]">
-                    <img
-                      :src="getCategoryMeta(cat.slug).cover"
-                      :alt="cat.name"
-                      class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                    />
-                    <!-- Gradient phủ nhẹ chân ảnh -->
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none" />
-
-                    <!-- Avatar nổi ở góc dưới bên trái của ảnh background -->
-                    <div class="absolute bottom-2.5 left-2.5 w-11 h-11 rounded-xl overflow-hidden border-2 border-white dark:border-gray-800 shadow-md bg-[var(--bg-surface)] z-10">
-                      <img
-                        :src="getCategoryMeta(cat.slug).avatar"
-                        :alt="cat.name"
-                        class="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    </div>
-
-                    <!-- Checkmark nếu được chọn (góc trên bên trái) -->
-                    <div
-                      v-if="selectedCategoryId === cat.id"
-                      class="absolute top-2.5 left-2.5 w-6 h-6 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-md z-10"
-                    >
-                      <Check class="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-
-                  <!-- Khối BÊN PHẢI: Tên, Mô tả & Badge các hashtag -->
-                  <div class="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3">
-                    <div>
-                      <div class="flex items-center justify-between gap-2">
-                        <h3
-                          class="text-base font-bold text-[var(--text-main)] group-hover:text-[var(--color-primary)] transition-colors"
-                        >
-                          {{ cat.name }}
-                        </h3>
-
-                        <!-- Selection indicator (Radio style) -->
-                        <div
-                          class="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors"
-                          :class="[
-                            selectedCategoryId === cat.id
-                              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]',
-                          ]"
-                        >
-                          <div
-                            v-if="selectedCategoryId === cat.id"
-                            class="w-2 h-2 rounded-full bg-white"
-                          />
-                        </div>
-                      </div>
-
-                      <!-- Đoạn mô tả chi tiết của danh mục -->
-                      <p class="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
-                        {{ getCategoryMeta(cat.slug).description }}
-                      </p>
-                    </div>
-
-                    <!-- Dãy badge hashtag của danh mục -->
-                    <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span
-                        v-for="tag in getCategoryMeta(cat.slug).hashtags"
-                        :key="tag"
-                        class="text-[11px] font-medium px-2.5 py-0.5 rounded-md border transition-colors"
-                        :class="[
-                          selectedCategoryId === cat.id
-                            ? 'bg-[var(--bg-surface)] text-[var(--color-primary)] border-[var(--color-primary)]/30 font-semibold'
-                            : 'bg-[var(--bg-surface-subtle)] text-[var(--text-muted)] border-[var(--border-subtle)] group-hover:border-[var(--color-primary)]/20',
-                        ]"
-                      >
-                        {{ tag }}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            <!-- ────────────────────────────────────────────────────────── -->
-            <!-- BƯỚC 3: ĐỊA CHỈ & BẢN ĐỒ -->
-            <!-- ────────────────────────────────────────────────────────── -->
-            <div v-else-if="currentStep === 3" class="space-y-5">
-              <div>
-                <h2 class="text-lg font-bold text-[var(--text-main)] mb-1">Xác định địa chỉ & Toạ độ cơ sở</h2>
-                <p class="text-sm text-[var(--text-muted)]">
-                  Bạn có thể tìm kiếm theo tên đường/địa điểm hoặc nhấp trực tiếp vào bản đồ. Địa chỉ sẽ được cập nhật tự động.
-                </p>
-              </div>
-
-              <!-- Tabs: Cố định / Di động -->
-              <div class="flex gap-1 p-1 bg-[var(--bg-surface-subtle)] rounded-xl border border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  @click="addressTab = 'fixed'"
-                  class="flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  :class="addressTab === 'fixed'
-                    ? 'bg-[var(--bg-surface)] text-[var(--color-primary)] shadow-xs'
-                    : 'text-[var(--text-muted)]'"
-                >
-                  <MapPin class="w-4 h-4" />
-                  <span>Địa điểm cố định</span>
-                </button>
-                <button
-                  type="button"
-                  disabled
-                  class="flex-1 py-2 px-3 rounded-lg text-sm font-medium text-[var(--text-disabled)] cursor-not-allowed flex items-center justify-center gap-1.5 opacity-60"
-                  title="Tính năng xe lưu động sắp ra mắt"
-                >
-                  <span>Lưu động (Sắp ra mắt)</span>
-                </button>
-              </div>
-
-              <!-- Input địa chỉ kèm Autocomplete và nút Định vị GPS -->
-              <div class="space-y-1.5">
-                <label class="block text-sm font-semibold text-[var(--text-main)]">
-                  Địa chỉ chi tiết <span class="text-red-500">*</span>
-                </label>
-                <div class="relative flex items-center">
-                  <Search class="absolute left-3.5 w-4 h-4 text-[var(--text-muted)] pointer-events-none z-10" />
-                  <input
-                    v-model="address"
-                    @input="onAddressInput"
-                    @focus="showDropdown = addressSuggestions.length > 0"
-                    @blur="hideDropdown"
-                    type="text"
-                    placeholder="Nhập số nhà, tên đường, phường xã hoặc chọn trên bản đồ..."
-                    class="w-full pl-10 pr-24 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm placeholder:text-[var(--text-disabled)] focus:outline-none focus:border-[var(--color-primary)] focus:bg-[var(--bg-surface)] focus:ring-1 focus:ring-[var(--color-primary)] transition"
-                  />
-                  <!-- Status Loading / Syncing -->
-                  <div class="absolute right-12 flex items-center pointer-events-none">
-                    <Loader2 v-if="isSearching || isSyncingMap" class="w-4 h-4 animate-spin text-[var(--color-primary)]" />
-                  </div>
-                  <!-- Nút GPS hiện tại -->
+                <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                  <Loader2 v-if="isSearching || isSyncingMap" class="w-4 h-4 animate-spin text-[#0F6E56]" />
                   <button
                     type="button"
                     @click="locateMe"
                     :disabled="isLocating"
-                    class="absolute right-2 p-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--color-primary-subtle)] text-[var(--color-primary)] transition-colors border border-[var(--border-subtle)] cursor-pointer"
-                    title="Lấy vị trí GPS hiện tại"
+                    class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#0F6E56] bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 transition cursor-pointer disabled:opacity-50"
+                    title="Lấy vị trí GPS hiện tại của thiết bị"
                   >
-                    <Navigation v-if="!isLocating" class="w-4 h-4" />
-                    <Loader2 v-else class="w-4 h-4 animate-spin" />
+                    <Loader2 v-if="isLocating" class="w-3 h-3 animate-spin" />
+                    <Navigation v-else class="w-3 h-3" />
+                    <span>GPS</span>
                   </button>
                 </div>
 
-                <!-- Dropdown danh sách gợi ý địa điểm -->
+                <!-- Dropdown danh sách gợi ý địa chỉ -->
                 <div
                   v-if="showDropdown && addressSuggestions.length"
-                  class="relative z-30"
+                  class="absolute top-full left-0 right-0 mt-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl z-20 overflow-hidden divide-y divide-[var(--border-subtle)]"
                 >
-                  <div class="absolute top-1 left-0 right-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
-                    <button
-                      v-for="place in addressSuggestions.slice(0, 6)"
-                      :key="place.place_id"
-                      type="button"
-                      @mousedown.prevent="selectSuggestion(place)"
-                      class="w-full flex items-start gap-2.5 px-3.5 py-2.5 text-sm hover:bg-[var(--color-primary-subtle)] text-[var(--text-main)] transition-colors text-left border-b border-[var(--border-subtle)] last:border-0 cursor-pointer"
-                    >
-                      <MapPin class="w-4 h-4 mt-0.5 shrink-0 text-[var(--color-primary)]" />
-                      <span class="truncate">{{ place.description }}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="flex items-center justify-between text-xs text-[var(--text-muted)] pt-0.5">
-                  <span v-if="isSyncingMap" class="text-[var(--color-primary)] font-medium flex items-center gap-1">
-                    <Loader2 class="w-3 h-3 animate-spin" />
-                    Đang tự động cập nhật địa chỉ từ toạ độ...
-                  </span>
-                  <span v-else>Nhấp vào bản đồ hoặc kéo ghim để tự động điền địa chỉ.</span>
-                  <span class="font-mono text-[11px]">
-                    Toạ độ: {{ latitude.toFixed(5) }}, {{ longitude.toFixed(5) }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Khung Bản đồ tương tác -->
-              <div class="relative rounded-2xl overflow-hidden border border-[var(--border-subtle)] shadow-xs" style="height: 340px;">
-                <div ref="mapContainer" class="w-full h-full" />
-
-                <!-- Map Loading State -->
-                <div
-                  v-if="!isMapLoaded && !mapError"
-                  class="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-surface-subtle)] gap-2"
-                >
-                  <Loader2 class="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-                  <p class="text-sm font-medium text-[var(--text-muted)]">Đang tải bản đồ tương tác Goong...</p>
-                </div>
-
-                <!-- Map Error State -->
-                <div
-                  v-if="mapError"
-                  class="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-surface-subtle)] p-6 text-center gap-2"
-                >
-                  <AlertCircle class="w-8 h-8 text-amber-500" />
-                  <p class="text-sm text-[var(--text-muted)]">{{ mapError }}</p>
                   <button
+                    v-for="p in addressSuggestions"
+                    :key="p.place_id"
                     type="button"
-                    @click="mapError = null; initMapWhenReady()"
-                    class="text-xs px-3 py-1.5 rounded-lg bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] font-medium cursor-pointer"
+                    @mousedown.prevent="pickSuggestion(p)"
+                    class="w-full px-3.5 py-2.5 text-left text-xs hover:bg-[var(--bg-surface-subtle)] transition flex items-center gap-2 cursor-pointer"
                   >
-                    Thử tải lại bản đồ
+                    <MapPin class="w-3.5 h-3.5 text-[#0F6E56] shrink-0" />
+                    <span class="truncate">{{ p.description }}</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- ────────────────────────────────────────────────────────── -->
-            <!-- BƯỚC 4: THƯƠNG HIỆU & HOÀN TẤT -->
-            <!-- ────────────────────────────────────────────────────────── -->
-            <div v-else-if="currentStep === 4" class="space-y-6">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <h2 class="text-lg font-bold text-[var(--text-main)] mb-1">Hình ảnh thương hiệu & Xác nhận</h2>
-                  <p class="text-sm text-[var(--text-muted)]">
-                    Bạn có thể tải lên ảnh thực tế của cơ sở hoặc giữ ảnh mẫu chất lượng cao đã chọn theo danh mục.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  @click="resetToCategoryPreset"
-                  class="shrink-0 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)] hover:underline py-1 px-2.5 rounded-lg hover:bg-[var(--color-primary-subtle)] transition cursor-pointer border border-[var(--border-subtle)]"
-                  title="Dùng lại ảnh mẫu theo danh mục"
-                >
-                  <RotateCcw class="w-3.5 h-3.5" />
-                  <span>Dùng ảnh mẫu</span>
-                </button>
-              </div>
-
-              <!-- Upload Ảnh bìa (Cover Image) -->
-              <div class="space-y-2">
-                <label class="block text-sm font-semibold text-[var(--text-main)]">
-                  Ảnh bìa cơ sở (Cover Banner)
-                </label>
-                <div
-                  class="relative w-full aspect-video rounded-2xl border-2 border-dashed overflow-hidden transition-all duration-200 group"
-                  :class="[
-                    effectiveCoverImage
-                      ? 'border-[var(--border-subtle)] hover:border-[var(--color-primary)]'
-                      : 'border-[var(--border-subtle)] hover:border-[var(--color-primary)] bg-[var(--bg-surface-subtle)]',
-                  ]"
-                >
-                  <img
-                    v-if="effectiveCoverImage"
-                    :src="effectiveCoverImage"
-                    alt="Ảnh bìa"
-                    class="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-                  />
-                  <!-- Upload trigger overlay -->
-                  <div
-                    class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-2 cursor-pointer backdrop-blur-xs"
-                  >
-                    <UploadCloud class="w-8 h-8" />
-                    <span class="text-xs font-medium">Nhấn để thay đổi ảnh bìa từ máy tính</span>
-                  </div>
-
-                  <!-- Fallback placeholder nếu chưa có ảnh -->
-                  <div
-                    v-if="!effectiveCoverImage"
-                    class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[var(--text-muted)]"
-                  >
-                    <ImageIcon class="w-8 h-8 opacity-50" />
-                    <span class="text-xs">Tải ảnh bìa (Tỷ lệ 16:9, tối đa 5MB)</span>
-                  </div>
-
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    @change="onCoverFileChange"
-                    class="absolute inset-0 opacity-0 cursor-pointer"
-                  />
-
-                  <!-- Loading spinner khi đang upload -->
-                  <div v-if="isUploadingCover" class="absolute inset-0 flex items-center justify-center bg-black/50">
-                    <Loader2 class="w-8 h-8 animate-spin text-white" />
-                  </div>
-
-                  <!-- Nút gỡ ảnh upload -->
-                  <button
-                    v-if="coverFile"
-                    type="button"
-                    @click.stop="clearCover"
-                    class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition shadow-md z-10 cursor-pointer"
-                    title="Gỡ ảnh đã tải lên"
-                  >
-                    <X class="w-4 h-4" />
-                  </button>
-                </div>
-                <p class="text-xs text-[var(--text-muted)]">
-                  {{ coverFile ? 'Đã tải lên tệp: ' + coverFile.name : 'Đang sử dụng ảnh bìa mẫu đại diện.' }}
-                </p>
-              </div>
-
-              <!-- Upload Ảnh đại diện (Avatar / Logo) -->
-              <div class="space-y-2">
-                <label class="block text-sm font-semibold text-[var(--text-main)]">
-                  Ảnh đại diện (Logo hoặc ảnh đại diện cơ sở)
-                </label>
-                <div class="flex items-center gap-4">
-                  <div
-                    class="relative w-20 h-20 rounded-2xl border-2 border-dashed overflow-hidden shrink-0 group transition-all"
-                    :class="[
-                      effectiveAvatar
-                        ? 'border-[var(--border-subtle)] hover:border-[var(--color-primary)]'
-                        : 'border-[var(--border-subtle)] hover:border-[var(--color-primary)] bg-[var(--bg-surface-subtle)]',
-                    ]"
-                  >
-                    <img
-                      v-if="effectiveAvatar"
-                      :src="effectiveAvatar"
-                      alt="Avatar"
-                      class="w-full h-full object-cover"
-                    />
-                    <div v-else class="w-full h-full flex items-center justify-center">
-                      <Store class="w-7 h-7 text-[var(--text-muted)]" />
-                    </div>
-
-                    <div
-                      class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
-                    >
-                      <UploadCloud class="w-5 h-5" />
-                    </div>
-
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      @change="onAvatarFileChange"
-                      class="absolute inset-0 opacity-0 cursor-pointer"
-                    />
-
-                    <div v-if="isUploadingAvatar" class="absolute inset-0 flex items-center justify-center bg-black/50">
-                      <Loader2 class="w-5 h-5 animate-spin text-white" />
-                    </div>
-
-                    <button
-                      v-if="avatarFile"
-                      type="button"
-                      @click.stop="clearAvatar"
-                      class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition cursor-pointer"
-                      title="Gỡ logo"
-                    >
-                      <X class="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  <div class="flex-1 text-xs text-[var(--text-muted)] space-y-1">
-                    <p class="font-semibold text-sm text-[var(--text-main)]">Logo hoặc ảnh nhận diện</p>
-                    <p>Khuyến nghị kích thước vuông: 300 × 300px (JPEG, PNG, WebP).</p>
-                    <p>{{ avatarFile ? 'Đã nạp file từ máy tính.' : 'Đang sử dụng logo mẫu theo danh mục.' }}</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tóm tắt thông tin đã điền -->
-              <div class="p-4 rounded-xl bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] space-y-2">
-                <div class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                  Xác nhận thông tin cơ sở
-                </div>
-                <div class="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <span class="text-[var(--text-muted)]">Tên: </span>
-                    <strong class="text-[var(--text-main)]">{{ name }}</strong>
-                  </div>
-                  <div>
-                    <span class="text-[var(--text-muted)]">Danh mục: </span>
-                    <strong class="text-[var(--text-main)]">{{ selectedCategory?.name }}</strong>
-                  </div>
-                  <div class="col-span-2">
-                    <span class="text-[var(--text-muted)]">Địa chỉ: </span>
-                    <span class="text-[var(--text-main)]">{{ address }}</span>
-                  </div>
-                  <div v-if="phone">
-                    <span class="text-[var(--text-muted)]">Hotline: </span>
-                    <span class="text-[var(--text-main)]">{{ phone }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Bottom Action Buttons (Quay lại / Tiếp theo / Hoàn tất) -->
-          <div class="flex items-center justify-between gap-3 pt-1">
-            <button
-              v-if="currentStep > 1"
-              type="button"
-              @click="goBack"
-              class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--border-subtle)] text-sm font-semibold hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] transition cursor-pointer"
-            >
-              <ArrowLeft class="w-4 h-4" />
-              <span>Quay lại</span>
-            </button>
-            <div v-else />
-
-            <button
-              v-if="currentStep < TOTAL_STEPS"
-              type="button"
-              @click="goNext"
-              :disabled="!canGoNext"
-              class="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-semibold hover:bg-[var(--color-primary-hover)] transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <span>Tiếp theo</span>
-              <ArrowRight class="w-4 h-4" />
-            </button>
-
-            <button
-              v-else
-              type="button"
-              @click="handleSubmit"
-              :disabled="isSubmitting || isUploadingAvatar || isUploadingCover"
-              class="flex items-center gap-2 px-7 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-semibold hover:bg-[var(--color-primary-hover)] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" />
-              <CheckCircle2 v-else class="w-4 h-4" />
-              <span>{{ isSubmitting ? 'Đang gửi đăng ký...' : 'Xác nhận đăng ký dịch vụ' }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <!-- CỘT PHẢI (5 CỘT): STICKY REALTIME PREVIEW CARD -->
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <div class="lg:col-span-5 sticky top-22 space-y-4">
-          <!-- Preview Header -->
-          <div class="flex items-center justify-between px-1">
-            <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              <Eye class="w-4 h-4 text-[var(--color-primary)]" />
-              <span>Xem trước giao diện thẻ</span>
-            </div>
-            <div class="flex items-center gap-1.5 text-xs text-[var(--color-primary)] bg-[var(--color-primary-subtle)] px-2.5 py-0.5 rounded-full font-semibold border border-[var(--color-primary)]/20">
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)] animate-pulse" />
-              <span>Thời gian thực</span>
-            </div>
-          </div>
-
-          <!-- The Realtime Mockup Card -->
-          <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl overflow-hidden shadow-sm transition-all duration-300 hover:shadow-md">
-            <!-- Cover image mockup -->
-            <div class="relative w-full aspect-video bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <img
-                v-if="effectiveCoverImage"
-                :src="effectiveCoverImage"
-                alt="Cover Preview"
-                class="w-full h-full object-cover transition-all duration-300"
-              />
-              <div v-else class="w-full h-full flex flex-col items-center justify-center text-[var(--text-muted)] gap-1">
-                <ImageIcon class="w-8 h-8 opacity-40" />
-                <span class="text-xs">Chưa có ảnh bìa</span>
-              </div>
-
-              <!-- Status Badge: Chờ xét duyệt -->
-              <div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/90 text-white backdrop-blur-md shadow-sm">
-                <Clock class="w-3.5 h-3.5" />
-                <span>Chờ xét duyệt</span>
-              </div>
-
-              <!-- Category Badge góc phải -->
-              <div
-                v-if="selectedCategory"
-                class="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-medium bg-black/60 text-white backdrop-blur-md shadow-sm"
-              >
-                {{ selectedCategory.name }}
-              </div>
-            </div>
-
-            <!-- Content Body with Floating Logo -->
-            <div class="p-5 pt-0 relative">
-              <!-- Floating Logo -->
-              <div class="-mt-9 mb-3 flex items-end justify-between">
-                <div class="w-18 h-18 rounded-2xl overflow-hidden bg-[var(--bg-surface)] p-1 border-2 border-[var(--bg-surface)] shadow-md">
-                  <div class="w-full h-full rounded-xl overflow-hidden bg-[var(--bg-surface-subtle)] flex items-center justify-center">
-                    <img
-                      v-if="effectiveAvatar"
-                      :src="effectiveAvatar"
-                      alt="Avatar Preview"
-                      class="w-full h-full object-cover"
-                    />
-                    <Store v-else class="w-7 h-7 text-[var(--text-muted)]" />
-                  </div>
-                </div>
-
-                <!-- Type badge -->
-                <span class="text-xs px-2.5 py-1 rounded-lg bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold border border-[var(--color-primary)]/20">
-                  Địa điểm cố định
+            <!-- BẢN ĐỒ GOONGJS MINI CÓ MARKER GHIM VỊ TRÍ CHUẨN XÁC -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span class="flex items-center gap-1">
+                  <MapPin class="w-3 h-3 text-[#0F6E56]" />
+                  Click bản đồ hoặc kéo thả ghim để chọn vị trí chính xác
+                </span>
+                <span v-if="latitude && longitude" class="font-mono text-[10px]">
+                  {{ latitude.toFixed(5) }}, {{ longitude.toFixed(5) }}
                 </span>
               </div>
 
-              <!-- Service Name -->
-              <h3 class="text-lg font-bold text-[var(--text-main)] leading-snug line-clamp-1">
-                {{ name.trim() || 'Tên cơ sở của bạn' }}
-              </h3>
+              <div class="relative rounded-2xl overflow-hidden border border-[var(--border-subtle)] shadow-inner h-64 sm:h-72 bg-gray-100 dark:bg-gray-900">
+                <div ref="mapContainer" class="w-full h-full" />
 
-              <!-- Category Subtitle -->
-              <p class="text-xs font-semibold text-[var(--color-primary)] mt-0.5">
-                {{ selectedCategory?.name || 'Chưa chọn danh mục' }}
-              </p>
-
-              <!-- Description -->
-              <p class="text-xs text-[var(--text-muted)] mt-2.5 line-clamp-2 leading-relaxed">
-                {{ description.trim() || 'Mô tả ngắn gọn về dịch vụ, điểm nổi bật và thời gian hoạt động sẽ xuất hiện tại đây khi người dùng tìm kiếm...' }}
-              </p>
-
-              <!-- Separator -->
-              <div class="my-4 border-t border-[var(--border-subtle)]" />
-
-              <!-- Detailed items: Address, Phone, GPS -->
-              <div class="space-y-2.5 text-xs">
-                <div class="flex items-start gap-2.5">
-                  <MapPin class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" />
-                  <span class="line-clamp-2 font-medium text-[var(--text-main)]">
-                    {{ address.trim() || 'Chưa xác định địa chỉ trên bản đồ' }}
-                  </span>
-                </div>
-
-                <div v-if="phone.trim()" class="flex items-center gap-2.5">
-                  <Phone class="w-4 h-4 text-[var(--color-primary)] shrink-0" />
-                  <span class="font-medium text-[var(--text-main)]">{{ phone }}</span>
-                </div>
-
-                <div v-if="latitude && longitude" class="flex items-center gap-2 text-[11px] text-[var(--text-muted)] font-mono">
-                  <Navigation class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                  <span>GPS: {{ latitude.toFixed(5) }}, {{ longitude.toFixed(5) }}</span>
+                <!-- Thông báo lỗi bản đồ nếu có -->
+                <div
+                  v-if="mapError"
+                  class="absolute inset-0 bg-[var(--bg-surface)]/90 flex flex-col items-center justify-center p-4 text-center z-10"
+                >
+                  <p class="text-xs text-rose-600 mb-2">{{ mapError }}</p>
+                  <button
+                    type="button"
+                    @click="mapError = null; initMap()"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F6E56] text-white cursor-pointer"
+                  >
+                    Thử lại
+                  </button>
                 </div>
               </div>
             </div>
+          </template>
 
-            <!-- Card Footer Note -->
-            <div class="px-5 py-3 bg-[var(--bg-surface-subtle)] border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <Sparkles class="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>Mô phỏng hiển thị trên bản đồ khám phá LOCA</span>
+          <!-- Trạng thái Di động -->
+          <template v-else>
+            <div class="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs space-y-2">
+              <div class="flex items-center gap-2 font-semibold text-[#0F6E56]">
+                <Navigation class="w-4 h-4" />
+                <span>Mô hình dịch vụ lưu động</span>
+              </div>
+              <p class="text-[var(--text-muted)] leading-relaxed">
+                Dành cho các mô hình không có điểm bán cố định (ví dụ: Xe ôm, Shipper, Thợ sửa chữa lưu động). Vị trí của bạn sẽ được cập nhật linh hoạt theo phiên làm việc.
+              </p>
+            </div>
+          </template>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <!-- BƯỚC 4: Hình ảnh thương hiệu & Hoàn tất -->
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <div v-else-if="currentStep === 4" class="space-y-4 rounded-2xl p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">4. Hình ảnh nhận diện</h2>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Tải lên hình ảnh đại diện và ảnh bìa để cơ sở thêm uy tín và thu hút</p>
+          </div>
+
+          <!-- Logo / Avatar -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold">Ảnh đại diện (Logo / Biển hiệu cơ sở)</label>
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl overflow-hidden border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface-subtle)] relative flex items-center justify-center">
+                <img v-if="effectiveAvatar" :src="effectiveAvatar" class="w-full h-full object-cover" alt="Avatar" />
+                <Store v-else class="w-6 h-6 text-[var(--text-muted)]" />
+                <Loader2 v-if="isUploadingAvatar" class="absolute inset-0 m-auto w-5 h-5 animate-spin text-[#0F6E56]" />
+              </div>
+
+              <div class="space-y-1">
+                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs font-semibold cursor-pointer hover:bg-[var(--bg-surface)] transition">
+                  <UploadCloud class="w-4 h-4 text-[#0F6E56]" />
+                  <span>{{ avatarFile ? avatarFile.name : 'Tải ảnh đại diện' }}</span>
+                  <input type="file" accept="image/*" class="hidden" @change="handleAvatarChange" />
+                </label>
+                <div v-if="avatarFile">
+                  <button type="button" @click="clearAvatar" class="text-[11px] text-rose-500 hover:underline cursor-pointer">
+                    Hủy chọn ảnh
+                  </button>
+                </div>
+                <p class="text-[10px] text-[var(--text-muted)]">Hỗ trợ JPG, PNG, WEBP dưới 5MB</p>
+              </div>
             </div>
           </div>
+
+          <!-- Ảnh bìa Cover -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold">Ảnh bìa không gian cơ sở</label>
+            <div class="rounded-2xl overflow-hidden border border-[var(--border-subtle)] h-36 bg-[var(--bg-surface-subtle)] relative flex items-center justify-center">
+              <img v-if="effectiveCover" :src="effectiveCover" class="w-full h-full object-cover" alt="Cover" />
+              <Loader2 v-if="isUploadingCover" class="absolute inset-0 m-auto w-6 h-6 animate-spin text-[#0F6E56]" />
+
+              <label
+                v-if="!coverFile"
+                class="absolute inset-0 flex flex-col items-center justify-center cursor-pointer hover:bg-black/10 transition"
+              >
+                <UploadCloud class="w-6 h-6 text-[var(--text-muted)] mb-1" />
+                <span class="text-xs font-medium text-[var(--text-muted)]">Bấm để tải ảnh bìa lên</span>
+                <input type="file" accept="image/*" class="hidden" @change="handleCoverChange" />
+              </label>
+            </div>
+
+            <div v-if="coverFile" class="flex items-center justify-between">
+              <span class="text-xs text-[var(--text-muted)] truncate">{{ coverFile.name }}</span>
+              <button type="button" @click="clearCover" class="text-xs text-rose-500 hover:underline cursor-pointer">
+                Hủy ảnh bìa
+              </button>
+            </div>
+          </div>
+
+          <!-- Thông báo lỗi / thành công -->
+          <div v-if="errorMsg" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
+            {{ errorMsg }}
+          </div>
+          <div v-if="successMsg" class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 class="w-4 h-4 shrink-0" />
+            <span>{{ successMsg }}</span>
+          </div>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <!-- THANH ĐIỀU HƯỚNG TRƯỚC / TIẾP THEO -->
+        <!-- ══════════════════════════════════════════════════════════════ -->
+        <div class="flex items-center justify-between pt-2">
+          <!-- Nút "Trước" (thông minh theo sub-step) -->
+          <button
+            v-if="currentStep > 1 || (currentStep === 2 && (selectedCategory || selectedType))"
+            type="button"
+            @click="goPrev"
+            class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs sm:text-sm font-semibold text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition cursor-pointer"
+          >
+            <ArrowLeft class="w-4 h-4" />
+            <span>Trước</span>
+          </button>
+          <div v-else />
+
+          <!-- Nút "Tiếp theo" / "Gửi đăng ký" -->
+          <button
+            v-if="currentStep < TOTAL_STEPS"
+            type="button"
+            @click="goNext"
+            :disabled="!canGoNext"
+            class="flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#0F6E56] hover:bg-[#08503E] active:scale-95 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
+          >
+            <span>Tiếp theo</span>
+            <ArrowRight class="w-4 h-4" />
+          </button>
+
+          <button
+            v-else
+            type="button"
+            @click="handleSubmit"
+            :disabled="isSubmitting || !!successMsg"
+            class="flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#0F6E56] hover:bg-[#08503E] active:scale-95 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
+          >
+            <Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" />
+            <Check v-else class="w-4 h-4" />
+            <span>{{ isSubmitting ? 'Đang gửi hồ sơ...' : 'Đăng ký dịch vụ ngay' }}</span>
+          </button>
         </div>
       </div>
+
+      <!-- ══════════════════════════════════════════════════════════════ -->
+      <!-- Cột phải: Live Preview Thẻ dịch vụ đồng bộ thực tế -->
+      <!-- ══════════════════════════════════════════════════════════════ -->
+      <aside class="hidden lg:block">
+        <div class="sticky top-20 space-y-3">
+          <p class="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wide">
+            Xem trước hiển thị
+          </p>
+
+          <div class="rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md">
+            <!-- Cover image -->
+            <div class="h-32 bg-[var(--bg-surface-subtle)] relative overflow-hidden">
+              <img
+                v-if="effectiveCover"
+                :src="effectiveCover"
+                alt="Cover Preview"
+                class="w-full h-full object-cover"
+              />
+              <div v-else class="w-full h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
+                Chưa có ảnh bìa
+              </div>
+
+              <!-- Badge phân loại trên ảnh bìa -->
+              <div v-if="selectedCategory" class="absolute top-2.5 right-2.5">
+                <span
+                  class="text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs text-white"
+                  :style="{ backgroundColor: selectedCategory.color }"
+                >
+                  {{ selectedCategory.name }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Body thẻ preview -->
+            <div class="p-4 relative pt-7">
+              <!-- Avatar float -->
+              <div class="absolute -top-7 left-4 w-12 h-12 rounded-xl overflow-hidden border-2 border-white dark:border-gray-800 shadow-md bg-[var(--bg-surface)] flex items-center justify-center">
+                <img
+                  v-if="effectiveAvatar"
+                  :src="effectiveAvatar"
+                  alt="Avatar Preview"
+                  class="w-full h-full object-cover"
+                />
+                <Store v-else class="w-5 h-5 text-[var(--text-muted)]" />
+              </div>
+
+              <!-- Tên dịch vụ -->
+              <h3 class="font-bold text-sm text-[var(--text-main)] truncate">
+                {{ name || 'Tên cơ sở dịch vụ...' }}
+              </h3>
+
+              <!-- Loại hình con -->
+              <p v-if="selectedType" class="text-xs text-[#0F6E56] font-medium mt-0.5">
+                {{ selectedType.label }}
+              </p>
+
+              <!-- Địa chỉ -->
+              <p class="text-[11px] text-[var(--text-muted)] flex items-center gap-1 mt-1 truncate">
+                <MapPin class="w-3 h-3 shrink-0 text-[var(--text-muted)]" />
+                <span class="truncate">
+                  {{ locationTab === 'mobile' ? 'Vị trí di động / Lưu động' : (address || 'Chưa định vị địa chỉ') }}
+                </span>
+              </p>
+
+              <!-- Số điện thoại -->
+              <p v-if="phone" class="text-[11px] text-[var(--text-muted)] font-mono flex items-center gap-1 mt-0.5">
+                <Phone class="w-2.5 h-2.5 shrink-0" />
+                <span>{{ phone }}</span>
+              </p>
+
+              <!-- Mô tả -->
+              <p v-if="description" class="text-[11px] text-[var(--text-muted)] line-clamp-2 mt-1.5 leading-relaxed">
+                {{ description }}
+              </p>
+
+              <!-- Các tính năng đã bật (Chips không có emoji) -->
+              <div v-if="Object.keys(serviceConfig).some(k => serviceConfig[k])" class="flex flex-wrap gap-1 mt-2.5 pt-2 border-t border-[var(--border-subtle)]">
+                <template v-for="(enabled, key) in serviceConfig" :key="key">
+                  <span
+                    v-if="enabled"
+                    class="text-[9px] px-2 py-0.5 rounded-md font-medium bg-teal-50 dark:bg-teal-950/40 text-[#0F6E56] dark:text-teal-300 border border-teal-200 dark:border-teal-900/50 flex items-center gap-1"
+                  >
+                    <Check class="w-2.5 h-2.5" />
+                    <span>{{ key === 'order_food' ? 'Đặt món' : key === 'booking_service' ? 'Đặt dịch vụ' : key === 'ride_hailing' ? 'Gọi xe' : 'Giao tận nơi' }}</span>
+                  </span>
+                </template>
+              </div>
+
+              <!-- Badge trạng thái chờ duyệt -->
+              <div class="mt-3 flex items-center gap-1.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                <div class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Chờ kiểm duyệt sau khi gửi</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hashtags danh mục -->
+          <div v-if="selectedCategory" class="flex flex-wrap gap-1.5 pt-1">
+            <span
+              v-for="tag in selectedCategory.hashtags.slice(0, 4)"
+              :key="tag"
+              class="text-[10px] px-2 py-0.5 rounded-full font-medium"
+              :style="{ backgroundColor: selectedCategory.color + '15', color: selectedCategory.color }"
+            >
+              {{ tag }}
+            </span>
+          </div>
+        </div>
+      </aside>
     </main>
   </div>
 </template>
+
+<style scoped>
+/* Custom Marker Pin chuyên nghiệp của LOCA */
+:deep(.loca-map-pin) {
+  position: relative;
+  cursor: grab;
+  transform: translate(-50%, -100%);
+  user-select: none;
+}
+
+:deep(.loca-map-pin:active) {
+  cursor: grabbing;
+}
+
+:deep(.pin-ring) {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 50%;
+  filter: blur(1.5px);
+}
+
+:deep(.pin-marker) {
+  width: 36px;
+  height: 36px;
+  background: #0F6E56;
+  color: #ffffff;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 110, 86, 0.45);
+  transition: transform 0.15s ease;
+}
+
+:deep(.pin-marker svg) {
+  transform: rotate(45deg);
+}
+
+:deep(.loca-map-pin:hover .pin-marker) {
+  transform: rotate(-45deg) scale(1.12);
+}
+</style>

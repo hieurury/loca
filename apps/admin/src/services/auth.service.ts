@@ -1,23 +1,28 @@
 /**
  * auth.service.ts — Auth API calls cho Admin
- * Dùng chung API backend /auth/* nhưng kiểm tra role=admin sau khi login.
+ * Dùng chung API backend /auth/* nhưng kiểm tra role ADMIN sau khi login.
  * Tách hoàn toàn khỏi apps/web auth service (token key, logic khác nhau).
+ * Triển khai qua adminApi wrapper.
  */
-import { adminApi, API_BASE_URL, ApiError } from './api.js'
+import { adminApi, ApiError } from './api.js'
 
 // ============================================================
 // Types
 // ============================================================
+export type AdminUserRole = 'ADMIN' | 'USER' | 'admin' | 'customer' | 'provider'
+export type AdminUserStatus = 'ACTIVE' | 'LOCKED' | 'PENDING_VERIFICATION' | 'DEACTIVATED' | 'active' | 'locked'
+
 export interface AdminUserProfile {
   id: string
   email: string | null
   phone: string | null
   fullName: string
   avatarUrl: string | null
-  role: 'customer' | 'provider' | 'admin'
-  status: 'active' | 'locked' | 'pending_verification'
+  backgroundUrl?: string | null
+  gender?: string | null
+  role: AdminUserRole
+  status: AdminUserStatus
   emailVerifiedAt: string | null
-  phoneVerifiedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -34,61 +39,85 @@ export interface AdminLoginPayload {
   password: string
 }
 
+export interface AdminChangePasswordPayload {
+  currentPassword: string
+  newPassword: string
+}
+
+export interface AdminUpdateProfilePayload {
+  fullName?: string
+  avatarUrl?: string
+  backgroundUrl?: string
+  gender?: 'MALE' | 'FEMALE'
+  phone?: string
+}
+
 // ============================================================
 // Auth Service
 // ============================================================
 export const adminAuthService = {
   /**
-   * Đăng nhập — chỉ cho phép nếu user.role === 'admin'
+   * Đăng nhập — chỉ cho phép nếu user.role === 'ADMIN' hoặc 'admin'
    */
   async login(payload: AdminLoginPayload): Promise<AdminAuthResponse> {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const data = await adminApi.post<AdminAuthResponse>(
+      '/auth/login',
+      {
         identifier: payload.identifier,
         password: payload.password,
-      }),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      throw new ApiError(res.status, data.message || 'Đăng nhập không thành công', data)
-    }
-    const typedData = data as AdminAuthResponse
-    if (typedData.user?.role !== 'admin') {
+      },
+      { adminPrefix: false },
+    )
+
+    const role = String(data.user?.role || '').toUpperCase()
+    if (role !== 'ADMIN') {
       throw new ApiError(403, 'Tài khoản này không có quyền truy cập Admin Dashboard')
     }
-    return typedData
+    return data
   },
 
   /**
    * Lấy thông tin profile hiện tại (kiểm tra token còn hợp lệ không)
    */
-  async getMe(accessToken: string): Promise<AdminUserProfile> {
-    const res = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      throw new ApiError(res.status, data.message || 'Không thể lấy thông tin người dùng', data)
-    }
-    return data as AdminUserProfile
+  async getMe(accessToken?: string): Promise<AdminUserProfile> {
+    return adminApi.get<AdminUserProfile>('/auth/me', { adminPrefix: false })
   },
 
   /**
-   * Refresh token
+   * Xoay vòng Refresh Token
    */
   async refreshToken(refreshToken: string): Promise<AdminAuthResponse> {
-    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      throw new ApiError(res.status, data.message || 'Phiên đăng nhập đã hết hạn', data)
-    }
-    return data as AdminAuthResponse
+    return adminApi.post<AdminAuthResponse>(
+      '/auth/refresh',
+      { refreshToken },
+      { adminPrefix: false },
+    )
+  },
+
+  /**
+   * Đổi mật khẩu quản trị viên
+   */
+  async changePassword(
+    payload: AdminChangePasswordPayload,
+  ): Promise<{ success: boolean; message: string }> {
+    return adminApi.post<{ success: boolean; message: string }>(
+      '/auth/change-password',
+      payload,
+      { adminPrefix: false },
+    )
+  },
+
+  /**
+   * Cập nhật thông tin hồ sơ cá nhân
+   */
+  async updateProfile(
+    payload: AdminUpdateProfilePayload,
+  ): Promise<AdminUserProfile> {
+    return adminApi.patch<AdminUserProfile>(
+      '/auth/profile',
+      payload,
+      { adminPrefix: false },
+    )
   },
 
   /**
@@ -96,11 +125,11 @@ export const adminAuthService = {
    */
   async logout(refreshToken: string): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      })
+      await adminApi.post(
+        '/auth/logout',
+        { refreshToken },
+        { adminPrefix: false },
+      )
     } catch {
       // Bỏ qua lỗi mạng khi logout để xóa state cục bộ
     }

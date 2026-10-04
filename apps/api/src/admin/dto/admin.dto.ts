@@ -9,6 +9,15 @@ export class AdminRejectServiceDto {
   reason: string;
 }
 
+export class AdminSuspendServiceDto {
+  @IsString({ message: 'Lý do đình chỉ phải là chuỗi ký tự' })
+  @IsNotEmpty({ message: 'Lý do đình chỉ không được để trống' })
+  reason: string;
+
+  @IsOptional()
+  suspendedUntil?: Date | string;
+}
+
 export class AdminQueryServicesDto {
   @IsOptional()
   @Type(() => Number)
@@ -34,6 +43,10 @@ export class AdminQueryServicesDto {
   @IsOptional()
   @IsString()
   categoryId?: string;
+
+  @IsOptional()
+  @IsString()
+  locationType?: string;
 
   @IsOptional()
   @IsString()

@@ -9,7 +9,6 @@ import { UserEntity } from './entities/user.entity.js';
 export interface JwtPayload {
   sub: string;
   email: string | null;
-  phone: string | null;
   role: string;
 }
 
@@ -58,7 +57,6 @@ export class TokenService {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
-      phone: user.phone,
       role: user.role,
     };
 

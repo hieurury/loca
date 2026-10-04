@@ -52,6 +52,9 @@ apps/web/src/
 | `src/pages/AuthPage.vue` | Trang Xác thực độc lập (`/login`, `/register`, `/auth`) với thiết kế Split Layout (Desktop) và Centered Card (Mobile); nhận diện thương hiệu Teal 600, chuyển đổi tab Đăng nhập/Đăng ký mượt mà, hỗ trợ quay lại bản đồ, nút toggle Theme và thông điệp khẳng định mô hình người dùng hợp nhất (không phân chia vai trò khi đăng ký) | `lucide-vue-next`, `auth.service.ts`, `auth.ts`, `theme.ts` |
 | `src/pages/HomePage.vue` | Trang chủ hiển thị bản đồ toàn màn hình, yêu cầu quyền vị trí người dùng khi vào trang, kết nối MapTopNavbar (#top), MapRightControls (#right) và GoongMap với cơ chế tự động đồng bộ style bản đồ đường phố theo theme sáng/tối | `GoongMap.vue`, `MapRightControls.vue`, `MapTopNavbar.vue` |
 
+| `src/services/api.ts` | HTTP Fetch Wrapper chuẩn: Đóng gói GET, POST, PATCH, PUT, DELETE, tự động đính kèm token, xử lý query params, parse JSON, chuẩn hóa lỗi `ApiError`, an toàn môi trường SSR/Node | Thuần Fetch, TypeScript |
+| `src/services/auth.service.ts` | Danh sách 10 API Client Xác thực chuẩn hóa theo mô hình 3 lớp (`USER`, `USER_SECURITY`, `USER_PROFILE`): register, login, refreshToken, logout, getMe, updateProfile, changePassword, verifyEmail, forgotPassword, resetPassword | `api.ts` |
+
 ---
 
 ## 4. Lịch sử thay đổi cục bộ
@@ -74,6 +77,7 @@ apps/web/src/
 | 2026-09-23 | Hiện thực hóa Auth Domain & Bảo mật | Xây dựng authApiService, auth store Pinia, tích hợp nhận diện trạng thái xác thực người dùng trên MapTopNavbar (avatar, dropdown tài khoản, nút đăng xuất) |
 | 2026-09-23 | Thiết kế Dedicated AuthPage & Mô hình Hợp nhất | Tái thiết kế toàn diện trang Đăng nhập / Đăng ký độc lập (`AuthPage.vue`) tại `/login`, `/register`, `/auth`; loại bỏ modal popover trên bản đồ; triệt tiêu phân chia vai trò khi đăng ký, khẳng định dịch vụ là sự mở rộng của profile người dùng |
 | 2026-09-23 | Khắc phục Goong MapTiles Key & Fallback Resilience | Bổ sung fallback `effectiveTilesKey` tại `GoongMap.vue` (ưu tiên config server -> `VITE_GOONG_MAPTILES_KEY` -> default fallback), tạo file `apps/web/.env` đảm bảo bản đồ không bao giờ bị gián đoạn khởi tạo |
+| 2026-10-04 | Chuẩn hóa API Wrapper & Bộ 10 Auth APIs Client | Xây dựng `api.ts` Fetch Wrapper chuẩn mực cho `apps/web` (đóng gói GET/POST/PATCH/PUT/DELETE, token handling, ApiError, SSR guard). Tái cấu trúc bộ 10 API xác thực trong `auth.service.ts` khớp mô hình 3 lớp (`USER`, `USER_SECURITY`, `USER_PROFILE`), bảo đảm type-safety tuyệt đối với Pinia store |
 
 
 

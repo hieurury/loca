@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ServicesService } from './services.service.js';
-import { ApprovalStatus, RevisionStatus, OperatingStatus, LocationType } from './enums/services.enums.js';
+import {
+  ApprovalStatus,
+  RevisionStatus,
+  ServicePresenceStatus,
+} from './enums/services.enums.js';
 import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -8,24 +12,19 @@ import { NotFoundException, ForbiddenException, BadRequestException } from '@nes
 // ─────────────────────────────────────────────────────────────────────────────
 const makeMockService = (overrides: Record<string, any> = {}) => ({
   id: 'svc-uuid-001',
-  providerId: 'provider-uuid-001',
-  categoryId: 'cat-uuid-001',
+  ownerId: 'provider-uuid-001',
+  serviceTypeId: 'st-uuid-001',
   name: 'Cà phê LOCA',
   description: 'Quán cà phê view đẹp',
   avatarUrl: null,
-  coverImageUrl: null,
+  backgroundUrl: null,
   phone: '0901234567',
+  website: null,
   address: '123 Nguyễn Huệ',
-  location: null,
-  locationType: null,
-  locationSharingEnabled: false,
-  locationUpdatedAt: null,
-  locationAccuracyM: null,
-  status: OperatingStatus.INACTIVE,
+  baseLocation: null,
   approvalStatus: ApprovalStatus.PENDING,
   rejectionReason: null,
-  approvedBy: null,
-  approvedAt: null,
+  suspendedUntil: null,
   deletedAt: null,
   ...overrides,
 });
@@ -33,16 +32,14 @@ const makeMockService = (overrides: Record<string, any> = {}) => ({
 const makeMockRevision = (overrides: Record<string, any> = {}) => ({
   id: 'rev-uuid-001',
   serviceId: 'svc-uuid-001',
-  submittedBy: 'provider-uuid-001',
   name: 'Cà phê LOCA (Chỉnh sửa)',
   description: 'Mô tả mới',
-  categoryId: 'cat-uuid-001',
   avatarUrl: null,
-  coverImageUrl: null,
+  backgroundUrl: null,
   phone: '0907654321',
+  website: null,
   address: '456 Lê Lợi',
-  location: null,
-  locationType: null,
+  baseLocation: null,
   status: RevisionStatus.PENDING,
   rejectionReason: null,
   reviewedBy: null,
@@ -57,6 +54,8 @@ describe('ServicesService (Unit Tests)', () => {
   let servicesService: ServicesService;
   let mockServiceRepo: any;
   let mockRevisionRepo: any;
+  let mockPresenceRepo: any;
+  let mockModerationRepo: any;
   let mockAuditRepo: any;
   let mockDataSource: any;
 
@@ -71,6 +70,17 @@ describe('ServicesService (Unit Tests)', () => {
       findOne: vi.fn(),
       find: vi.fn(),
       create: vi.fn((data) => ({ id: 'new-rev-uuid', ...data })),
+      save: vi.fn((entity) => Promise.resolve(entity)),
+    };
+
+    mockPresenceRepo = {
+      findOne: vi.fn(),
+      create: vi.fn((data) => ({ ...data })),
+      save: vi.fn((entity) => Promise.resolve(entity)),
+    };
+
+    mockModerationRepo = {
+      create: vi.fn((data) => ({ id: 'mod-uuid', ...data })),
       save: vi.fn((entity) => Promise.resolve(entity)),
     };
 
@@ -98,6 +108,8 @@ describe('ServicesService (Unit Tests)', () => {
     servicesService = new ServicesService(
       mockServiceRepo,
       mockRevisionRepo,
+      mockPresenceRepo,
+      mockModerationRepo,
       mockAuditRepo,
       mockDataSource,
     );
@@ -125,8 +137,6 @@ describe('ServicesService (Unit Tests)', () => {
     expect(savedService.phone).toBe('0900000001');
     expect(savedService.approvalStatus).toBe(ApprovalStatus.PENDING);
     expect(savedService.rejectionReason).toBeNull();
-    expect(savedService.approvedBy).toBeNull();
-    expect(savedService.approvedAt).toBeNull();
 
     // Không tạo revision
     expect(mockRevisionRepo.save).not.toHaveBeenCalled();
@@ -174,7 +184,6 @@ describe('ServicesService (Unit Tests)', () => {
     expect(savedRevision.name).toBe('Cà phê LOCA (Bản chỉnh sửa)');
     expect(savedRevision.address).toBe('789 Đinh Tiên Hoàng');
     expect(savedRevision.serviceId).toBe('svc-uuid-001');
-    expect(savedRevision.submittedBy).toBe('provider-uuid-001');
     expect(savedRevision.status).toBe(RevisionStatus.PENDING);
   });
 
@@ -225,7 +234,7 @@ describe('ServicesService (Unit Tests)', () => {
     mockRevisionRepo.findOne.mockResolvedValue(revision);
     mockServiceRepo.findOne.mockResolvedValue(service);
 
-    const result = await servicesService.approveRevision('svc-uuid-001', 'rev-uuid-001', 'admin-uuid-001');
+    await servicesService.approveRevision('svc-uuid-001', 'rev-uuid-001', 'admin-uuid-001');
 
     // QueryRunner.manager.save được gọi 3 lần (service, revision, audit log)
     const qrManager = mockDataSource.createQueryRunner().manager;
@@ -240,7 +249,6 @@ describe('ServicesService (Unit Tests)', () => {
 
     // approval_status KHÔNG đổi
     expect(savedService.approvalStatus).toBe(ApprovalStatus.APPROVED);
-    expect(savedService.approvedBy).toBe('admin-uuid-001');
 
     // Revision được đánh dấu approved
     const savedRevisionArgs = (qrManager.save as any).mock.calls[1];
@@ -264,7 +272,7 @@ describe('ServicesService (Unit Tests)', () => {
     mockServiceRepo.findOne.mockResolvedValue(service);
 
     const reason = 'Tên dịch vụ vi phạm tiêu chuẩn cộng đồng';
-    const result = await servicesService.rejectRevision('svc-uuid-001', 'rev-uuid-001', 'admin-uuid-001', {
+    await servicesService.rejectRevision('svc-uuid-001', 'rev-uuid-001', 'admin-uuid-001', {
       rejectionReason: reason,
     });
 
@@ -301,7 +309,7 @@ describe('ServicesService (Unit Tests)', () => {
   });
 
   it('ném ForbiddenException khi Provider không phải chủ dịch vụ', async () => {
-    const service = makeMockService({ providerId: 'another-provider' });
+    const service = makeMockService({ ownerId: 'another-provider' });
     mockServiceRepo.findOne.mockResolvedValue(service);
 
     await expect(

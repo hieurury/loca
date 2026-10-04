@@ -37,7 +37,7 @@ Cơ sở dữ liệu hiện tại được chia thành 2 phân hệ (domain) đ�
 
 ### A. Nhóm Xác thực & Tài khoản (Auth Domain)
 
-File nguồn DDL gốc: `auth_tables.sql` (bắt buộc chạy trước vì chứa bảng gốc `users`).
+File nguồn DDL gốc: `init.sql` (bảng gốc `users`).
 
 ```text
 users (Bảng tài khoản gốc)
@@ -46,13 +46,13 @@ users (Bảng tài khoản gốc)
  └──< admin_audit_logs      (FK: admin_id -> users.id, ON DELETE RESTRICT)
 ```
 
-- `users.role`: Kiểu ENUM `user_role` (`customer`, `provider`, `admin`) — 3 vai trò cố định của hệ thống, không dùng bảng `roles` riêng.
-- `users.status`: Kiểu ENUM `user_status` (`active`, `locked`, `pending_verification`).
-- **Không có bảng `provider_profiles`**: Toàn bộ thông tin nghiệp vụ vận hành của nhà cung cấp được gắn trực tiếp ở bảng `services`, không nằm ở cấp tài khoản người dùng.
+- `users.role`: Kiểu ENUM `user_role` (`USER`, `ADMIN`). Hệ thống chuyển đổi triệt để sang mô hình **Resource Ownership** — loại bỏ hoàn toàn role `PROVIDER`. Mọi người dùng đăng ký tiêu chuẩn đều là `USER`.
+- `users.status`: Kiểu ENUM `user_status` (`ACTIVE`, `PENDING_VERIFICATION`, `LOCKED`, `DEACTIVATED`).
+- **Nguyên tắc Resource Ownership**: Một người dùng là "nhà cung cấp dịch vụ" khi và chỉ khi tài khoản sở hữu bản ghi trong bảng `services` (`service.provider_id = users.id`). Người dùng vẫn giữ nguyên quyền hạn `USER` ở tầng hệ thống và sử dụng các dịch vụ du lịch như một khách hàng bình thường.
 
 ### B. Nhóm Dịch vụ & Địa điểm (Service Domain)
 
-File nguồn DDL gốc: `service_tables.sql` (chạy sau nhóm Auth vì có FK tham chiếu tới `users.id`).
+File nguồn DDL gốc: `init.sql`.
 
 ```text
 service_categories (Bảng danh mục, do Admin quản trị)
@@ -62,20 +62,23 @@ users ──┐
        │ provider_id
        ▼
     services (Dịch vụ / Địa điểm cung cấp)
-       │
-       ▼ service_id
-service_menu_items (Danh sách món / mục dịch vụ của từng service)
+       ├──< service_menu_items      (Danh sách món / mục dịch vụ của từng service)
+       └──< service_revisions       (Yêu cầu chỉnh sửa thông tin dịch vụ chờ admin duyệt)
+                 └──< service_revision_items
 ```
 
-- `services.provider_id` → `users.id` trực tiếp: Ràng buộc "chỉ user có role = provider mới được tạo service" được kiểm tra và đảm bảo ở tầng ứng dụng (application/service layer), không dùng CHECK constraint join bảng chéo trong Postgres.
+- `services.provider_id` → `users.id` trực tiếp: Bất kỳ tài khoản có `role = 'USER'` và `status = 'ACTIVE'` đều có thể đăng ký tạo dịch vụ.
 - `services.category_id` → `service_categories.id` (`ON DELETE RESTRICT`).
-- `services.approved_by` → `users.id` (FK tùy chọn lưu admin duyệt dịch vụ).
-- `services.avatar_url` / `cover_image_url`: 2 cột ảnh đại diện và ảnh bìa cố định. Nếu có nhu cầu mở rộng bộ sưu tập ảnh (gallery) sau này sẽ tách bảng `service_images` riêng (chưa triển khai).
+- `services.approved_by` → `users.id` (FK lưu admin phê duyệt dịch vụ).
+- `services.suspended_by` → `users.id` (FK lưu admin ra quyết định đình chỉ dịch vụ).
+- `services.operating_status`: Trạng thái vận hành (`AVAILABLE`, `BUSY`, `PAUSED`, `OFFLINE`). Khi `PAUSED`, cột `paused_until` lưu thời hạn tự động mở lại.
+- `services.approval_status`: Trạng thái kiểm duyệt (`PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`). Khi `SUSPENDED`, hệ thống lưu chi tiết `suspension_reason`, `suspended_until`, `suspended_at`, `suspended_by`.
 - `service_menu_items`: Bảng quan hệ 1-N lưu các món/hạng mục dịch vụ cụ thể thuộc về 1 `services`.
+- `service_revisions` & `service_revision_items`: Lưu bản sao nháp các thay đổi thông tin dịch vụ / menu cần Admin kiểm duyệt trước khi áp dụng vào bản ghi chính.
 
 ### C. Sơ đồ thực thể PlantUML (Entity Relationship Diagram)
 
-Sơ đồ ERD trực quan hóa toàn bộ 7 thực thể, 6 kiểu ENUM, khóa chính (PK), khóa ngoại (FK), chỉ mục độc nhất (UQ) và mối quan hệ giữa các bảng. File mã nguồn độc lập lưu tại [database-erd.puml](file:///home/hieurury/Programs/LUAN%20VAN%20TOT%20NGHIEP/Projects/docs/architecture/database-erd.puml).
+Sơ đồ ERD trực quan hóa toàn bộ 9 thực thể, 7 kiểu ENUM, khóa chính (PK), khóa ngoại (FK), chỉ mục độc nhất (UQ) và mối quan hệ giữa các bảng. File mã nguồn độc lập lưu tại [database-erd.puml](file:///home/hieurury/Programs/LUAN%20VAN%20TOT%20NGHIEP/Projects/docs/architecture/database-erd.puml).
 
 ```plantuml
 @startuml loca_database_erd
@@ -105,20 +108,36 @@ package "Auth Domain (Xác thực & Tài khoản)" {
   entity "users" as users {
     * id : uuid [PK]
     --
-    email : varchar(255) [UQ]
-    phone : varchar(20) [UQ]
-    * password_hash : varchar(255)
-    * full_name : varchar(255)
-    avatar_url : text
-    * role : user_role
-    * status : user_status
+    * email : varchar(255) [UQ, NOT NULL]
+    * role : user_role (USER | ADMIN)
+    * status : user_status (ACTIVE | LOCKED | PENDING_VERIFICATION | DEACTIVATED)
     email_verified_at : timestamptz
-    phone_verified_at : timestamptz
-    * failed_login_count : smallint
-    locked_until : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
     deleted_at : timestamptz
+  }
+
+  entity "user_security" as user_security {
+    * user_id : uuid [PK, FK -> users.id]
+    --
+    * password_hash : varchar(255)
+    * failed_login_count : integer (>= 0, default 0)
+    locked_until : timestamptz
+    locked_reason : varchar(500)
+    locked_by : uuid [FK -> users.id]
+    last_login_at : timestamptz
+    password_changed_at : timestamptz
+  }
+
+  entity "user_profiles" as user_profiles {
+    * user_id : uuid [PK, FK -> users.id]
+    --
+    * full_name : varchar(255)
+    avatar_url : text
+    background_url : text
+    gender : user_gender (MALE | FEMALE)
+    phone : varchar(10) (length == 10)
+    * updated_at : timestamptz
   }
 
   entity "refresh_tokens" as refresh_tokens {
@@ -183,10 +202,19 @@ package "Service Domain (Dịch vụ & Địa điểm)" {
     * location_sharing_enabled : boolean
     location_updated_at : timestamptz
     location_accuracy_m : numeric
-    * status : service_status
+    * operating_status : operating_status
+    paused_until : timestamptz
     * approval_status : approval_status
+    rejection_reason : text
+    suspension_reason : text
+    suspended_until : timestamptz
+    suspended_at : timestamptz
+    suspended_by : uuid [FK]
     approved_by : uuid [FK]
     approved_at : timestamptz
+    service_type_slug : varchar(100)
+    website : varchar(255)
+    service_config : jsonb
     * created_at : timestamptz
     * updated_at : timestamptz
     deleted_at : timestamptz
@@ -205,37 +233,68 @@ package "Service Domain (Dịch vụ & Địa điểm)" {
     * created_at : timestamptz
     * updated_at : timestamptz
   }
+
+  entity "service_revisions" as service_revisions {
+    * id : uuid [PK]
+    --
+    * service_id : uuid [FK]
+    * revision_status : revision_status
+    changed_fields : jsonb
+    rejection_reason : text
+    submitted_at : timestamptz
+    reviewed_by : uuid [FK]
+    reviewed_at : timestamptz
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "service_revision_items" as service_revision_items {
+    * id : uuid [PK]
+    --
+    * revision_id : uuid [FK]
+    menu_item_id : uuid [FK]
+    action : varchar(20)
+    item_data : jsonb
+    * created_at : timestamptz
+  }
 }
 
 package "Enums (Kiểu dữ liệu liệt kê)" {
   enum "user_role" as user_role {
-    customer
-    provider
-    admin
+    USER
+    ADMIN
   }
 
   enum "user_status" as user_status {
-    active
-    locked
-    pending_verification
+    ACTIVE
+    PENDING_VERIFICATION
+    LOCKED
+    DEACTIVATED
   }
 
   enum "location_type" as location_type {
-    fixed
-    mobile
+    FIXED
+    MOBILE
   }
 
-  enum "service_status" as service_status {
-    available
-    busy
-    inactive
-    offline
+  enum "operating_status" as operating_status {
+    AVAILABLE
+    BUSY
+    PAUSED
+    OFFLINE
   }
 
   enum "approval_status" as approval_status {
-    pending
-    approved
-    rejected
+    PENDING
+    APPROVED
+    REJECTED
+    SUSPENDED
+  }
+
+  enum "revision_status" as revision_status {
+    PENDING
+    APPROVED
+    REJECTED
   }
 
   enum "verification_type" as verification_type {
@@ -251,20 +310,23 @@ users ||--o{ admin_audit_logs : "admin_id\n(RESTRICT)"
 
 users ||--o{ services : "provider_id\n(CASCADE)"
 users ||--o{ services : "approved_by\n(RESTRICT)"
+users ||--o{ services : "suspended_by\n(RESTRICT)"
 service_categories ||--o{ services : "category_id\n(RESTRICT)"
 services ||--o{ service_menu_items : "service_id\n(CASCADE)"
+services ||--o{ service_revisions : "service_id\n(CASCADE)"
+service_revisions ||--o{ service_revision_items : "revision_id\n(CASCADE)"
 
 ' Tham chiếu kiểu Enum
 users ..> user_role : "role"
 users ..> user_status : "status"
 verification_tokens ..> verification_type : "type"
 services ..> location_type : "location_type"
-services ..> service_status : "status"
+services ..> operating_status : "operating_status"
 services ..> approval_status : "approval_status"
+service_revisions ..> revision_status : "revision_status"
 
 @enduml
 ```
-
 
 ---
 
@@ -272,11 +334,12 @@ services ..> approval_status : "approval_status"
 
 | Tên kiểu ENUM | Các giá trị cho phép | Bảng sử dụng | Diễn giải nghiệp vụ |
 | --- | --- | --- | --- |
-| `user_role` | `customer`, `provider`, `admin` | `users.role` | Phân quyền tài khoản trong hệ thống |
-| `user_status` | `active`, `locked`, `pending_verification` | `users.status` | Trạng thái hoạt động của tài khoản |
-| `location_type` | `fixed`, `mobile` | `services.location_type` | Loại hình điểm dịch vụ (cố định hoặc lưu động) |
-| `service_status` | `available`, `busy`, `inactive`, `offline` | `services.status` | Trạng thái sẵn sàng phục vụ của dịch vụ |
-| `approval_status` | `pending`, `approved`, `rejected` | `services.approval_status` | Trạng thái kiểm duyệt dịch vụ từ Quản trị viên |
+| `user_role` | `USER`, `ADMIN` | `users.role` | Phân quyền vai trò người dùng trong hệ thống (Resource Ownership) |
+| `user_status` | `ACTIVE`, `PENDING_VERIFICATION`, `LOCKED`, `DEACTIVATED` | `users.status` | Trạng thái vòng đời của tài khoản người dùng |
+| `location_type` | `FIXED`, `MOBILE` | `services.location_type` | Loại hình địa điểm (Cơ sở cố định hoặc Dịch vụ lưu động) |
+| `operating_status` | `AVAILABLE`, `BUSY`, `PAUSED`, `OFFLINE` | `services.operating_status` | Trạng thái sẵn sàng phục vụ thực tế của cơ sở dịch vụ |
+| `approval_status` | `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED` | `services.approval_status` | Trạng thái kiểm duyệt dịch vụ từ Ban Quản trị hệ thống |
+| `revision_status` | `PENDING`, `APPROVED`, `REJECTED` | `service_revisions.revision_status` | Trạng thái duyệt bản sửa đổi hồ sơ dịch vụ |
 | `verification_type` | `email_verify`, `password_reset` | `verification_tokens.type` | Loại mã xác thực token (kích hoạt email / đặt lại mật khẩu) |
 
 ---
@@ -334,8 +397,10 @@ Khi tạo mới hoặc điều chỉnh bảng, bắt buộc tuân thủ nghiêm 
 | `verification_tokens` | 7 | UUID (`gen_random_uuid`) | `verification_tokens_pkey`, `idx_verification_tokens_user_id` | Khớp 100% |
 | `admin_audit_logs` | 8 | UUID (`gen_random_uuid`) | `admin_audit_logs_pkey`, `idx_admin_audit_logs_admin_id` | Khớp 100% |
 | `service_categories` | 6 | UUID (`gen_random_uuid`) | `service_categories_pkey`, `service_categories_name_key`, `service_categories_slug_key` | Khớp 100% |
-| `services` | 18 | UUID (`gen_random_uuid`) | `services_pkey`, `idx_services_provider_id`, `idx_services_category_id`, `idx_services_status`, `idx_services_approval_status`, `idx_services_location_gist` | Khớp 100% |
+| `services` | 30 | UUID (`gen_random_uuid`) | `services_pkey`, `idx_services_provider_id`, `idx_services_category_id`, `idx_services_operating_status`, `idx_services_approval_status`, `idx_services_location_gist`, `idx_services_type_slug` | Khớp 100% |
 | `service_menu_items` | 8 | UUID (`gen_random_uuid`) | `service_menu_items_pkey`, `idx_service_menu_items_service_id` | Khớp 100% |
+| `service_revisions` | 10 | UUID (`gen_random_uuid`) | `service_revisions_pkey`, `idx_service_revisions_service_id`, `idx_service_revisions_status` | Khớp 100% |
+| `service_revision_items` | 6 | UUID (`gen_random_uuid`) | `service_revision_items_pkey`, `idx_service_revision_items_revision_id` | Khớp 100% |
 
 ---
 
@@ -346,5 +411,8 @@ Khi tạo mới hoặc điều chỉnh bảng, bắt buộc tuân thủ nghiêm 
 | 2026-09-21 | Khởi tạo Docker Compose | Thiết lập PostgreSQL 16 + PostGIS Alpine với persistent volume và healthcheck |
 | 2026-09-23 | Đồng bộ toàn diện kiến trúc CSDL LOCA | Ghi nhận chi tiết schema Auth & Service domains, 6 kiểu enum, các quy ước thiết kế, quy tắc chỉnh sửa schema và đối soát khớp 100% với container Docker loca-postgres |
 | 2026-09-23 | Bổ sung sơ đồ quan hệ PlantUML ERD | Thiết kế và tích hợp sơ đồ quan hệ thực thể PlantUML chi tiết (7 bảng, 6 enums, quan hệ FK) vào docs và tạo file database-erd.puml |
+| 2026-10-01 | Mở rộng schema dịch vụ | Bổ sung service_type_slug (VARCHAR), website (VARCHAR), service_config (JSONB) và index idx_services_type_slug phục vụ catalog dịch vụ và cấu hình module linh hoạt |
+| 2026-10-02 | Tái cấu trúc toàn diện kiến trúc CSDL & Phân quyền | Chuẩn hóa toàn bộ ENUMs sang UPPERCASE. Chuyển đổi sang mô hình Resource Ownership (loại bỏ role PROVIDER, người dùng mang role USER sở hữu service). Bổ sung cơ chế đình chỉ SUSPENDED (lý do, thời hạn, thời điểm, người đình chỉ) và tạm dừng PAUSED (thời hạn). Xóa sạch DB và nạp lại schema DDL mới từ init.sql |
+
 
 

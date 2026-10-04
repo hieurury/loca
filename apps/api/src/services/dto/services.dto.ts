@@ -6,9 +6,10 @@ import {
   IsEnum,
   MaxLength,
   IsNumber,
-  IsBoolean,
+  IsObject,
   IsLatitude,
   IsLongitude,
+  IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { OperatingStatus, LocationType } from '../enums/services.enums.js';
@@ -28,17 +29,14 @@ export class UpdateServiceDto {
   @IsOptional()
   description?: string;
 
-  @IsUUID('4', { message: 'category_id không hợp lệ' })
-  @IsOptional()
-  categoryId?: string;
-
   @IsString()
   @IsOptional()
   avatarUrl?: string;
 
+  // backgroundUrl thay thế coverImageUrl cũ
   @IsString()
   @IsOptional()
-  coverImageUrl?: string;
+  backgroundUrl?: string;
 
   @IsString()
   @MaxLength(20, { message: 'Số điện thoại tối đa 20 ký tự' })
@@ -46,20 +44,21 @@ export class UpdateServiceDto {
   phone?: string;
 
   @IsString()
+  @MaxLength(255, { message: 'Website tối đa 255 ký tự' })
+  @IsOptional()
+  website?: string;
+
+  @IsString()
   @IsOptional()
   address?: string;
 
   /**
-   * Toạ độ WKT, ví dụ "POINT(106.6297 10.8231)".
+   * Toạ độ cơ sở WKT, ví dụ "POINT(106.6297 10.8231)".
    * Client chịu trách nhiệm format đúng WKT trước khi gửi.
    */
   @IsString()
   @IsOptional()
-  location?: string;
-
-  @IsEnum(LocationType, { message: 'Loại vị trí không hợp lệ' })
-  @IsOptional()
-  locationType?: LocationType;
+  baseLocation?: string;
 }
 
 /**
@@ -70,17 +69,65 @@ export class UpdateOperatingStatusDto {
   @IsEnum(OperatingStatus, { message: 'Trạng thái vận hành không hợp lệ' })
   @IsNotEmpty()
   status: OperatingStatus;
+
+  @IsOptional()
+  pausedUntil?: Date | string;
 }
 
 /**
- * DTO Admin dung khi tu choi mot service dang pending (khong co revision).
- * rejectionReason bat buoc khi goi endpoint reject.
+ * DTO Provider dùng khi cập nhật vị trí thời gian thực & trạng thái hiện diện (PATCH /services/:id/presence).
+ * Áp dụng cho các dịch vụ di động (xe ôm, giao hàng...) hoặc chia sẻ vị trí live.
+ */
+export class UpdatePresenceDto {
+  @IsEnum(OperatingStatus, { message: 'Trạng thái vận hành không hợp lệ' })
+  @IsOptional()
+  status?: OperatingStatus;
+
+  @IsOptional()
+  pausedUntil?: Date | string;
+
+  @IsBoolean({ message: 'Cờ chia sẻ vị trí phải là boolean' })
+  @IsOptional()
+  locationSharingEnabled?: boolean;
+
+  @IsNumber({}, { message: 'Vĩ độ phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  latitude?: number;
+
+  @IsNumber({}, { message: 'Kinh độ phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  longitude?: number;
+
+  @IsNumber({}, { message: 'Độ chính xác (mét) phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  accuracyM?: number;
+}
+
+/**
+ * DTO Admin dùng khi từ chối một service đang pending (không có revision).
+ * rejectionReason bắt buộc khi gọi endpoint reject.
  */
 export class ReviewServiceDto {
   @IsString({ message: 'Ly do tu choi phai la chuoi ky tu' })
   @IsNotEmpty({ message: 'Ly do tu choi khong duoc de trong' })
   @MaxLength(1000, { message: 'Ly do tu choi toi da 1000 ky tu' })
   rejectionReason: string;
+}
+
+/**
+ * DTO Admin dùng khi đình chỉ dịch vụ vi phạm chính sách (POST /admin/services/:id/suspend).
+ */
+export class SuspendServiceDto {
+  @IsString({ message: 'Lý do đình chỉ phải là chuỗi ký tự' })
+  @IsNotEmpty({ message: 'Lý do đình chỉ không được để trống' })
+  @MaxLength(1000, { message: 'Lý do đình chỉ tối đa 1000 ký tự' })
+  suspensionReason: string;
+
+  @IsOptional()
+  suspendedUntil?: Date | string;
 }
 
 /**
@@ -102,10 +149,6 @@ export class CreateServiceDto {
   @MaxLength(255, { message: 'Tên dịch vụ tối đa 255 ký tự' })
   name: string;
 
-  @IsString({ message: 'Danh mục dịch vụ không hợp lệ' })
-  @IsNotEmpty({ message: 'Vui lòng chọn danh mục dịch vụ' })
-  categoryId: string;
-
   @IsString({ message: 'Địa chỉ cơ sở dịch vụ không được để trống' })
   @IsNotEmpty({ message: 'Vui lòng nhập địa chỉ cơ sở' })
   address: string;
@@ -118,10 +161,31 @@ export class CreateServiceDto {
   @Type(() => Number)
   longitude: number;
 
+  /**
+   * UUID của service_type — cách chính thức để chọn loại hình dịch vụ.
+   * Nếu không có, dùng serviceTypeSlug để tra cứu.
+   */
+  @IsUUID('4', { message: 'serviceTypeId không hợp lệ' })
+  @IsOptional()
+  serviceTypeId?: string;
+
+  /**
+   * Slug loại hình dịch vụ con — dùng khi client chưa có UUID.
+   * Ví dụ: 'xe-om', 'ca-phe', 'tiem-toc'.
+   */
+  @IsString({ message: 'Vui lòng chọn loại hình dịch vụ cụ thể' })
+  @IsOptional()
+  serviceTypeSlug?: string;
+
   @IsString()
   @IsOptional()
   @MaxLength(20, { message: 'Số điện thoại tối đa 20 ký tự' })
   phone?: string;
+
+  @IsString()
+  @MaxLength(255, { message: 'Website tối đa 255 ký tự' })
+  @IsOptional()
+  website?: string;
 
   @IsString()
   @IsOptional()
@@ -131,13 +195,15 @@ export class CreateServiceDto {
   @IsOptional()
   avatarUrl?: string;
 
+  // backgroundUrl thay thế coverImageUrl cũ
+  @IsString()
+  @IsOptional()
+  backgroundUrl?: string;
+
+  /** Alias tương thích ngược với client cũ gửi coverImageUrl */
   @IsString()
   @IsOptional()
   coverImageUrl?: string;
-
-  @IsEnum(LocationType, { message: 'Loại hình vị trí không hợp lệ' })
-  @IsOptional()
-  locationType?: LocationType = LocationType.FIXED;
 }
 
 /**
