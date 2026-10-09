@@ -80,6 +80,9 @@ function detectImageType(buffer: Buffer): { ext: string; mimeType: string } | nu
   return null;
 }
 
+import { ApiTags } from '@nestjs/swagger';
+
+@ApiTags('upload')
 @Controller('upload')
 @UseGuards(JwtAuthGuard)
 export class UploadController {

@@ -157,15 +157,15 @@ export class AuthService {
    * Đăng nhập bằng email
    */
   async login(dto: LoginDto): Promise<AuthResponse> {
-    const identifier = dto.identifier.trim();
+    const email = (dto.email || dto.identifier || '').trim().toLowerCase();
 
     // 1. Tìm user theo email
     const user = await this.userRepository.findOne({
-      where: { email: identifier.toLowerCase() },
+      where: { email },
     });
 
     if (!user || user.deletedAt) {
-      throw new UnauthorizedException('Thông tin đăng nhập không chính xác');
+      throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
     }
 
     // 2. Lấy thông tin bảo mật từ bảng user_security

@@ -21,13 +21,22 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
 import { UserRole } from '../auth/enums/auth.enums.js';
 import { OperatingStatus } from '../services/enums/services.enums.js';
+import { ApiTags } from '@nestjs/swagger';
 import {
   AdminQueryServicesDto,
   AdminQueryUsersDto,
   AdminRejectServiceDto,
   AdminSuspendServiceDto,
+  UpdateUserRoleDto,
+  CreateCategoryDto,
+  UpdateCategoryDto,
+  CreateServiceTypeDto,
+  UpdateServiceTypeDto,
+  CreateConfigModuleDto,
+  UpdateConfigModuleDto,
 } from './dto/admin.dto.js';
 
+@ApiTags('admin')
 @Controller('api/v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
@@ -214,4 +223,224 @@ export class AdminController {
   ) {
     return this.adminService.unlockUser(id, admin.id);
   }
+
+  /**
+   * DELETE /api/v1/admin/users/:id
+   * Admin xóa tài khoản người dùng (soft delete)
+   */
+  @Delete('users/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.deleteUser(id, admin.id);
+  }
+
+  /**
+   * PATCH /api/v1/admin/users/:id/role
+   * Admin cập nhật vai trò người dùng (USER | ADMIN)
+   */
+  @Patch('users/:id/role')
+  @HttpCode(HttpStatus.OK)
+  async updateUserRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserRoleDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.updateUserRole(id, admin.id, dto.role);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Service Categories CRUD
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * GET /api/v1/admin/categories
+   * Lấy toàn bộ danh mục dịch vụ kèm loại hình con
+   */
+  @Get('categories')
+  @HttpCode(HttpStatus.OK)
+  async getCategories() {
+    return this.adminService.getCategories();
+  }
+
+  /**
+   * GET /api/v1/admin/categories/:id
+   * Lấy chi tiết danh mục
+   */
+  @Get('categories/:id')
+  @HttpCode(HttpStatus.OK)
+  async getCategoryById(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getCategoryById(id);
+  }
+
+  /**
+   * POST /api/v1/admin/categories
+   * Tạo danh mục mới
+   */
+  @Post('categories')
+  @HttpCode(HttpStatus.CREATED)
+  async createCategory(
+    @Body() dto: CreateCategoryDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.createCategory(dto, admin.id);
+  }
+
+  /**
+   * PATCH /api/v1/admin/categories/:id
+   * Cập nhật danh mục
+   */
+  @Patch('categories/:id')
+  @HttpCode(HttpStatus.OK)
+  async updateCategory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCategoryDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.updateCategory(id, dto, admin.id);
+  }
+
+  /**
+   * DELETE /api/v1/admin/categories/:id
+   * Xóa danh mục (chỉ khi không có loại con)
+   */
+  @Delete('categories/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteCategory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.deleteCategory(id, admin.id);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Service Types CRUD
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * GET /api/v1/admin/service-types
+   * Lấy danh sách loại hình dịch vụ (tùy chọn lọc theo categoryId)
+   */
+  @Get('service-types')
+  @HttpCode(HttpStatus.OK)
+  async getServiceTypes(@Query('categoryId') categoryId?: string) {
+    return this.adminService.getServiceTypes(categoryId);
+  }
+
+  /**
+   * GET /api/v1/admin/service-types/:id
+   * Lấy chi tiết loại hình dịch vụ
+   */
+  @Get('service-types/:id')
+  @HttpCode(HttpStatus.OK)
+  async getServiceTypeById(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getServiceTypeById(id);
+  }
+
+  /**
+   * POST /api/v1/admin/service-types
+   * Tạo loại hình dịch vụ mới
+   */
+  @Post('service-types')
+  @HttpCode(HttpStatus.CREATED)
+  async createServiceType(
+    @Body() dto: CreateServiceTypeDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.createServiceType(dto, admin.id);
+  }
+
+  /**
+   * PATCH /api/v1/admin/service-types/:id
+   * Cập nhật loại hình dịch vụ
+   */
+  @Patch('service-types/:id')
+  @HttpCode(HttpStatus.OK)
+  async updateServiceType(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateServiceTypeDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.updateServiceType(id, dto, admin.id);
+  }
+
+  /**
+   * DELETE /api/v1/admin/service-types/:id
+   * Xóa loại hình dịch vụ (chỉ khi không có dịch vụ nào sử dụng)
+   */
+  @Delete('service-types/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteServiceType(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.deleteServiceType(id, admin.id);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Config Modules CRUD
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * GET /api/v1/admin/config-modules
+   * Lấy danh sách toàn bộ module cấu hình
+   */
+  @Get('config-modules')
+  @HttpCode(HttpStatus.OK)
+  async getConfigModules() {
+    return this.adminService.getConfigModules();
+  }
+
+  /**
+   * GET /api/v1/admin/config-modules/:id
+   * Lấy chi tiết module cấu hình
+   */
+  @Get('config-modules/:id')
+  @HttpCode(HttpStatus.OK)
+  async getConfigModuleById(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getConfigModuleById(id);
+  }
+
+  /**
+   * POST /api/v1/admin/config-modules
+   * Tạo module cấu hình mới
+   */
+  @Post('config-modules')
+  @HttpCode(HttpStatus.CREATED)
+  async createConfigModule(
+    @Body() dto: CreateConfigModuleDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.createConfigModule(dto, admin.id);
+  }
+
+  /**
+   * PATCH /api/v1/admin/config-modules/:id
+   * Cập nhật module cấu hình
+   */
+  @Patch('config-modules/:id')
+  @HttpCode(HttpStatus.OK)
+  async updateConfigModule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateConfigModuleDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.updateConfigModule(id, dto, admin.id);
+  }
+
+  /**
+   * DELETE /api/v1/admin/config-modules/:id
+   * Xóa module cấu hình
+   */
+  @Delete('config-modules/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteConfigModule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: UserEntity,
+  ) {
+    return this.adminService.deleteConfigModule(id, admin.id);
+  }
 }
+

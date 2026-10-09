@@ -83,8 +83,9 @@ export interface RegisterPayload {
 }
 
 export interface LoginPayload {
-  identifier: string
+  email: string
   password: string
+  identifier?: string
   deviceInfo?: string
 }
 
@@ -130,10 +131,19 @@ export const authApiService = {
   },
 
   /**
-   * 2. Đăng nhập bằng Email hoặc Số điện thoại
+   * 2. Đăng nhập bằng Email
    */
   async login(payload: LoginPayload): Promise<AuthResponse> {
-    const res = await api.post<AuthResponse>('/auth/login', payload, { skipAuth: true })
+    const email = (payload.email || payload.identifier || '').trim().toLowerCase()
+    const res = await api.post<AuthResponse>(
+      '/auth/login',
+      {
+        email,
+        password: payload.password,
+        deviceInfo: payload.deviceInfo,
+      },
+      { skipAuth: true },
+    )
     if (res.accessToken) {
       api.setAccessToken(res.accessToken)
     }

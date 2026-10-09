@@ -11,6 +11,7 @@ import {
   Inject,
   ParseUUIDPipe,
   Post,
+  Delete,
 } from '@nestjs/common';
 import { ServicesService } from './services.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -20,6 +21,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
 import { UserRole } from '../auth/enums/auth.enums.js';
+import { ApiTags } from '@nestjs/swagger';
 import {
   UpdateServiceDto,
   UpdateOperatingStatusDto,
@@ -29,8 +31,10 @@ import {
   NearbyServicesDto,
   SearchServicesDto,
   UpdatePresenceDto,
+  GetMyServicesDto,
 } from './dto/services.dto.js';
 
+@ApiTags('services')
 @Controller('services')
 export class ServicesController {
   constructor(
@@ -90,6 +94,20 @@ export class ServicesController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.servicesService.createService(user.id, dto);
+  }
+
+  /**
+   * GET /services/my
+   * Lấy danh sách dịch vụ thuộc sở hữu của người dùng hiện tại (Yêu cầu đăng nhập)
+   */
+  @Get('my')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async getMyServices(
+    @Query() dto: GetMyServicesDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.getMyServices(user.id, dto);
   }
 
   /**
@@ -157,6 +175,20 @@ export class ServicesController {
   }
 
   /**
+   * DELETE /services/:id
+   * Chủ dịch vụ xóa mềm dịch vụ (soft delete)
+   */
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async deleteService(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.deleteService(id, user.id);
+  }
+
+  /**
    * GET /services/:id/revisions
    * Lấy lịch sử revisions của dịch vụ.
    * Chủ sở hữu hoặc Admin mới xem được.
@@ -169,6 +201,21 @@ export class ServicesController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.servicesService.getRevisions(id, user);
+  }
+
+  /**
+   * DELETE /services/:id/revisions/:revisionId
+   * Chủ dịch vụ hủy đề xuất chỉnh sửa đang chờ duyệt
+   */
+  @Delete(':id/revisions/:revisionId')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async cancelRevision(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('revisionId', ParseUUIDPipe) revisionId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.cancelRevision(id, revisionId, user.id);
   }
 
   /**

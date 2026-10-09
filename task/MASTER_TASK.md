@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Tổng số task đã tạo | 60 | Đang ghi nhận tại TASK_6.md |
+| Tổng số task đã tạo | 64 | Đang ghi nhận tại TASK_7.md |
 | Task gần nhất đang thực hiện | Không có | Sẵn sàng tiếp nhận task tiếp theo (TASK_7.md) |
-| Task gần nhất đã hoàn thành | [Task 60. Xây dựng API Wrapper và hoàn thiện toàn bộ danh sách hàm gọi API cho Auth Domain (Web & Admin Client)](task/TASK_6.md#task-60-xây-dựng-api-wrapper-và-hoàn-thiện-toàn-bộ-danh-sách-hàm-gọi-api-cho-auth-domain-web--admin-client) | Hoàn thành lúc 21:12, 2026-10-04 |
-| Thống kê trạng thái | Hoàn thành: 60 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
+| Task gần nhất đã hoàn thành | [Task 64. Chuẩn hóa chức năng Đăng nhập: Chỉ chấp nhận đăng nhập bằng Email](task/TASK_7.md#task-64-chuẩn-hóa-chức-năng-đăng-nhập-chỉ-chấp-nhận-đăng-nhập-bằng-email) | Hoàn thành lúc 13:13, 2026-10-08 |
+| Thống kê trạng thái | Hoàn thành: 64 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
 
 
 ---
@@ -26,6 +26,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_4.md](task/TASK_4.md) | Task 31 - 40 | 10/10 | Đã đầy (10/10 Hoàn thành) | Lưu trữ từ Task 31 đến Task 40 |
 | [task/TASK_5.md](task/TASK_5.md) | Task 41 - 50 | 10/10 | Đã đầy (10/10 Hoàn thành) | Lưu trữ từ Task 41 đến Task 50 |
 | [task/TASK_6.md](task/TASK_6.md) | Task 51 - 60 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 51 đến Task 60 (Đã hoàn tất đợt 6) |
+| [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 4/10 | Đang mở | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
 
 
 ---
@@ -94,6 +95,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | Task 58 | Hoàn thiện các API Base mở rộng theo Sơ đồ lớp (Profile, Đổi mật khẩu, Phân cấp Loại hình/Module, Vị trí Realtime & Lịch sử kiểm duyệt) | [task/TASK_6.md](task/TASK_6.md#task-58-hoàn-thiện-các-api-base-mở-rộng-theo-sơ-đồ-lớp-profile-đổi-mật-khẩu-phân-cấp-loại-hìnhmodule-vị-trí-realtime--lịch-sử-kiểm-duyệt) | Hoàn thành | 2026-10-04 |
 | Task 59 | Tái cấu trúc và hoàn thiện tính năng Auth theo chi tiết mô tả 3 lớp USER, USER_SECURITY, USER_PROFILE | [task/TASK_6.md](task/TASK_6.md#task-59-tái-cấu-trúc-và-hoàn-thiện-tính-năng-auth-theo-chi-tiết-mô-tả-3-lớp-user-user_security-user_profile) | Hoàn thành | 2026-10-04 |
 | Task 60 | Xây dựng API Wrapper và hoàn thiện toàn bộ danh sách hàm gọi API cho Auth Domain (Web & Admin Client) | [task/TASK_6.md](task/TASK_6.md#task-60-xây-dựng-api-wrapper-và-hoàn-thiện-toàn-bộ-danh-sách-hàm-gọi-api-cho-auth-domain-web--admin-client) | Hoàn thành | 2026-10-04 |
+| Task 61 | Thiết lập Swagger OpenAPI, làm sạch tài khoản CSDL và lập tài liệu chi tiết API Auth (docs/api/auth.md) | [task/TASK_7.md](task/TASK_7.md#task-61-thiết-lập-swagger-openapi-làm-sạch-tài-khoản-csdl-và-lập-tài-liệu-chi-tiết-api-auth-docsapiauthmd) | Hoàn thành | 2026-10-06 |
+| Task 62 | Rà soát và đồng bộ kiến trúc CSDL theo mô tả sơ đồ lớp chi tiết (User & Service Domain) | [task/TASK_7.md](task/TASK_7.md#task-62-rà-soát-và-đồng-bộ-kiến-trúc-csdl-theo-mô-tả-sơ-đồ-lớp-chi-tiết-user--service-domain) | Hoàn thành | 2026-10-07 |
+| Task 63 | Bổ sung CRUD còn thiếu cho Services Domain (Provider + Admin) và sửa bug nhỏ | [task/TASK_7.md](task/TASK_7.md#task-63-bổ-sung-crud-còn-thiếu-cho-services-domain-provider--admin-và-sửa-bug-nhỏ) | Hoàn thành | 2026-10-07 |
+| Task 64 | Chuẩn hóa chức năng Đăng nhập: Chỉ chấp nhận đăng nhập bằng Email | [task/TASK_7.md](task/TASK_7.md#task-64-chuẩn-hóa-chức-năng-đăng-nhập-chỉ-chấp-nhận-đăng-nhập-bằng-email) | Hoàn thành | 2026-10-08 |
 
 
 

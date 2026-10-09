@@ -181,7 +181,7 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     base_location : geography(Point, 4326)
     * status : revision_status (PENDING | APPROVED | REJECTED | CANCELLED)
     rejection_reason : varchar(1000)
-    reviewed_by : uuid
+    reviewed_by : uuid [FK -> users.id]
     reviewed_at : timestamptz
     * created_at : timestamptz
   }
@@ -189,11 +189,11 @@ package "Service Domain (Dịch vụ & Vận hành)" {
   entity "service_moderation_events" as service_moderation_events {
     * id : uuid [PK]
     --
-    * service_id : uuid [FK]
-    * action : moderation_action (APPROVED | SUSPENDED | UNSUSPENDED)
+    * service_id : uuid [FK -> services.id]
+    * action : moderation_action (APPROVED | REJECTED | SUSPENDED | UNSUSPENDED)
     reason : varchar(1000)
     suspended_until : timestamptz
-    * acted_by : varchar(36)
+    * acted_by : uuid [FK -> users.id]
     * created_at : timestamptz
   }
 }
@@ -216,5 +216,6 @@ service_types ||--o{ services : "1 : N"
 services ||--|| service_presence : "1 : 1"
 services ||--o{ service_revisions : "1 : N"
 services ||--o{ service_moderation_events : "1 : N"
+users ||--o{ service_moderation_events : "acted_by (RESTRICT)"
 
 @enduml

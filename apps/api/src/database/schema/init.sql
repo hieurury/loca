@@ -5,7 +5,7 @@
 -- Theo sơ đồ lớp: USER, USER_SECURITY, USER_PROFILE,
 --                 SERVICE_CATEGORY, SERVICE_TYPE, CONFIG_MODULE, SERVICE_TYPE_MODULE,
 --                 SERVICE, SERVICE_PRESENCE, SERVICE_REVISION, SERVICE_MODERATION_EVENT
--- Cập nhật: 2026-10-04
+-- Cập nhật: 2026-10-07
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS postgis;
@@ -58,7 +58,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- action: APPROVED | SUSPENDED | UNSUSPENDED  (SERVICE_MODERATION_EVENT)
+-- action: APPROVED | REJECTED | SUSPENDED | UNSUSPENDED  (SERVICE_MODERATION_EVENT)
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'moderation_action') THEN
     CREATE TYPE moderation_action AS ENUM ('APPROVED', 'REJECTED', 'SUSPENDED', 'UNSUSPENDED');
@@ -398,13 +398,14 @@ CREATE TABLE IF NOT EXISTS service_moderation_events (
     -- Thời hạn đình chỉ (chỉ khi action = 'SUSPENDED'; NULL = vô thời hạn)
     suspended_until TIMESTAMPTZ,
 
-    -- Admin đã thực hiện (uuid → users.id)
-    acted_by        VARCHAR(36) NOT NULL,
+    -- Admin đã thực hiện (FK → users.id, SET NULL khi admin bị xóa để bảo toàn lịch sử)
+    acted_by        UUID NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_sme_service_id  ON service_moderation_events (service_id);
+CREATE INDEX IF NOT EXISTS idx_sme_acted_by    ON service_moderation_events (acted_by);
 CREATE INDEX IF NOT EXISTS idx_sme_action      ON service_moderation_events (action);
 CREATE INDEX IF NOT EXISTS idx_sme_created_at  ON service_moderation_events (created_at DESC);
 

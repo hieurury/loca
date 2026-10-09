@@ -35,7 +35,8 @@ export interface AdminAuthResponse {
 }
 
 export interface AdminLoginPayload {
-  identifier: string
+  email?: string
+  identifier?: string
   password: string
 }
 
@@ -60,10 +61,12 @@ export const adminAuthService = {
    * Đăng nhập — chỉ cho phép nếu user.role === 'ADMIN' hoặc 'admin'
    */
   async login(payload: AdminLoginPayload): Promise<AdminAuthResponse> {
+    const email = (payload.email || payload.identifier || '').trim().toLowerCase()
     const data = await adminApi.post<AdminAuthResponse>(
       '/auth/login',
       {
-        identifier: payload.identifier,
+        email,
+        identifier: email,
         password: payload.password,
       },
       { adminPrefix: false },

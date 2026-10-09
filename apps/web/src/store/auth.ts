@@ -82,7 +82,7 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await authApiService.register(payload)
       // Tự động đăng nhập sau khi đăng ký thành công
       await login({
-        identifier: payload.email,
+        email: payload.email,
         password: payload.password,
       })
       return res

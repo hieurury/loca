@@ -11,6 +11,9 @@ import { UserProfileEntity } from '../auth/entities/user-profile.entity.js';
 import { UserSecurityEntity } from '../auth/entities/user-security.entity.js';
 import { ServiceEntity } from '../services/entities/service.entity.js';
 import { ServiceRevisionEntity } from '../services/entities/service-revision.entity.js';
+import { ServiceCategoryEntity } from '../services/entities/service-category.entity.js';
+import { ServiceTypeEntity } from '../services/entities/service-type.entity.js';
+import { ConfigModuleEntity } from '../services/entities/config-module.entity.js';
 import { AdminAuditLogEntity } from '../auth/entities/admin-audit-log.entity.js';
 import { ServicesService } from '../services/services.service.js';
 import {
@@ -23,6 +26,13 @@ import {
   AdminQueryServicesDto,
   AdminQueryUsersDto,
   AdminRejectServiceDto,
+  UpdateUserRoleDto,
+  CreateCategoryDto,
+  UpdateCategoryDto,
+  CreateServiceTypeDto,
+  UpdateServiceTypeDto,
+  CreateConfigModuleDto,
+  UpdateConfigModuleDto,
 } from './dto/admin.dto.js';
 
 export interface DashboardStatsResult {
@@ -55,6 +65,12 @@ export class AdminService {
     private readonly serviceRepo: Repository<ServiceEntity>,
     @InjectRepository(ServiceRevisionEntity)
     private readonly revisionRepo: Repository<ServiceRevisionEntity>,
+    @InjectRepository(ServiceCategoryEntity)
+    private readonly categoryRepo: Repository<ServiceCategoryEntity>,
+    @InjectRepository(ServiceTypeEntity)
+    private readonly serviceTypeRepo: Repository<ServiceTypeEntity>,
+    @InjectRepository(ConfigModuleEntity)
+    private readonly configModuleRepo: Repository<ConfigModuleEntity>,
     @InjectRepository(AdminAuditLogEntity)
     private readonly auditRepo: Repository<AdminAuditLogEntity>,
     @Inject(ServicesService)
@@ -360,9 +376,9 @@ export class AdminService {
          p.full_name AS "actedByName",
          me.created_at AS "createdAt"
        FROM service_moderation_events me
-       LEFT JOIN users u ON u.id::text = me.acted_by::text
+       LEFT JOIN users u ON u.id = me.acted_by
        LEFT JOIN user_profiles p ON p.user_id = u.id
-       WHERE me.service_id::text = $1::text
+       WHERE me.service_id = $1
        ORDER BY me.created_at DESC`,
       [serviceId],
     );
@@ -577,4 +593,409 @@ export class AdminService {
 
     return { success: true, message: 'Đã mở khóa tài khoản thành công' };
   }
+
+  /**
+   * Xóa tài khoản người dùng (soft delete + set status DEACTIVATED)
+   */
+  async deleteUser(id: string, adminId: string) {
+    if (id === adminId) {
+      throw new BadRequestException('Không thể tự xóa tài khoản của chính mình');
+    }
+
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`Người dùng #${id} không tồn tại`);
+    }
+
+    if (user.role === UserRole.ADMIN) {
+      throw new BadRequestException('Không thể xóa tài khoản Quản trị viên');
+    }
+
+    user.status = UserStatus.DEACTIVATED;
+    await this.userRepo.save(user);
+    await this.userRepo.softDelete(id);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'delete_user',
+      targetType: 'users',
+      targetId: id,
+      metadata: null,
+    });
+    await this.auditRepo.save(log);
+
+    return { success: true, message: 'Đã xóa người dùng thành công' };
+  }
+
+  /**
+   * Cập nhật vai trò người dùng (USER | ADMIN)
+   */
+  async updateUserRole(id: string, adminId: string, role: UserRole) {
+    if (id === adminId) {
+      throw new BadRequestException('Không thể tự thay đổi vai trò của chính mình');
+    }
+
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`Người dùng #${id} không tồn tại`);
+    }
+
+    const oldRole = user.role;
+    user.role = role;
+    const updated = await this.userRepo.save(user);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'update_user_role',
+      targetType: 'users',
+      targetId: id,
+      metadata: { oldRole, newRole: role },
+    });
+    await this.auditRepo.save(log);
+
+    return {
+      success: true,
+      message: 'Cập nhật vai trò người dùng thành công',
+      user: {
+        id: updated.id,
+        email: updated.email,
+        role: updated.role,
+        status: updated.status,
+      },
+    };
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // CRUD Service Categories
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  async getCategories() {
+    return this.categoryRepo.find({
+      order: { sortOrder: 'ASC', createdAt: 'ASC' },
+      relations: { serviceTypes: true },
+    });
+  }
+
+  async getCategoryById(id: string) {
+    const category = await this.categoryRepo.findOne({
+      where: { id },
+      relations: { serviceTypes: true },
+    });
+    if (!category) {
+      throw new NotFoundException(`Danh mục #${id} không tồn tại`);
+    }
+    return category;
+  }
+
+  async createCategory(dto: CreateCategoryDto, adminId: string) {
+    const existing = await this.categoryRepo.findOne({ where: { slug: dto.slug } });
+    if (existing) {
+      throw new BadRequestException(`Slug '${dto.slug}' đã tồn tại`);
+    }
+
+    const category = this.categoryRepo.create({
+      slug: dto.slug,
+      name: dto.name,
+      description: dto.description ?? null,
+      isActive: dto.isActive !== undefined ? dto.isActive : true,
+      sortOrder: dto.sortOrder ?? 99,
+    });
+    const saved = await this.categoryRepo.save(category);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'create_service_category',
+      targetType: 'service_categories',
+      targetId: saved.id,
+      metadata: { name: saved.name, slug: saved.slug },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async updateCategory(id: string, dto: UpdateCategoryDto, adminId: string) {
+    const category = await this.categoryRepo.findOne({ where: { id } });
+    if (!category) {
+      throw new NotFoundException(`Danh mục #${id} không tồn tại`);
+    }
+
+    if (dto.slug && dto.slug !== category.slug) {
+      const existing = await this.categoryRepo.findOne({ where: { slug: dto.slug } });
+      if (existing) {
+        throw new BadRequestException(`Slug '${dto.slug}' đã tồn tại`);
+      }
+      category.slug = dto.slug;
+    }
+
+    if (dto.name !== undefined) category.name = dto.name;
+    if (dto.description !== undefined) category.description = dto.description ?? null;
+    if (dto.isActive !== undefined) category.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) category.sortOrder = dto.sortOrder;
+
+    const saved = await this.categoryRepo.save(category);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'update_service_category',
+      targetType: 'service_categories',
+      targetId: id,
+      metadata: { changes: dto },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async deleteCategory(id: string, adminId: string) {
+    const category = await this.categoryRepo.findOne({
+      where: { id },
+      relations: { serviceTypes: true },
+    });
+    if (!category) {
+      throw new NotFoundException(`Danh mục #${id} không tồn tại`);
+    }
+
+    if (category.serviceTypes && category.serviceTypes.length > 0) {
+      throw new BadRequestException('Danh mục đang chứa loại hình dịch vụ, không thể xóa');
+    }
+
+    await this.categoryRepo.remove(category);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'delete_service_category',
+      targetType: 'service_categories',
+      targetId: id,
+      metadata: { name: category.name, slug: category.slug },
+    });
+    await this.auditRepo.save(log);
+
+    return { success: true, message: 'Đã xóa danh mục thành công' };
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // CRUD Service Types
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  async getServiceTypes(categoryId?: string) {
+    const whereClause: any = {};
+    if (categoryId) {
+      whereClause.categoryId = categoryId;
+    }
+    return this.serviceTypeRepo.find({
+      where: whereClause,
+      order: { sortOrder: 'ASC' },
+      relations: { category: true, serviceTypeModules: { configModule: true } },
+    });
+  }
+
+  async getServiceTypeById(id: string) {
+    const serviceType = await this.serviceTypeRepo.findOne({
+      where: { id },
+      relations: { category: true, serviceTypeModules: { configModule: true } },
+    });
+    if (!serviceType) {
+      throw new NotFoundException(`Loại hình dịch vụ #${id} không tồn tại`);
+    }
+    return serviceType;
+  }
+
+  async createServiceType(dto: CreateServiceTypeDto, adminId: string) {
+    const category = await this.categoryRepo.findOne({ where: { id: dto.categoryId } });
+    if (!category) {
+      throw new NotFoundException(`Danh mục #${dto.categoryId} không tồn tại`);
+    }
+
+    const existing = await this.serviceTypeRepo.findOne({ where: { slug: dto.slug } });
+    if (existing) {
+      throw new BadRequestException(`Slug '${dto.slug}' đã tồn tại`);
+    }
+
+    const serviceType = this.serviceTypeRepo.create({
+      categoryId: dto.categoryId,
+      slug: dto.slug,
+      name: dto.name,
+      description: dto.description ?? null,
+      isActive: dto.isActive !== undefined ? dto.isActive : true,
+      sortOrder: dto.sortOrder ?? 99,
+    });
+    const saved = await this.serviceTypeRepo.save(serviceType);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'create_service_type',
+      targetType: 'service_types',
+      targetId: saved.id,
+      metadata: { name: saved.name, slug: saved.slug, categoryId: dto.categoryId },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async updateServiceType(id: string, dto: UpdateServiceTypeDto, adminId: string) {
+    const serviceType = await this.serviceTypeRepo.findOne({ where: { id } });
+    if (!serviceType) {
+      throw new NotFoundException(`Loại hình dịch vụ #${id} không tồn tại`);
+    }
+
+    if (dto.categoryId && dto.categoryId !== serviceType.categoryId) {
+      const category = await this.categoryRepo.findOne({ where: { id: dto.categoryId } });
+      if (!category) {
+        throw new NotFoundException(`Danh mục #${dto.categoryId} không tồn tại`);
+      }
+      serviceType.categoryId = dto.categoryId;
+    }
+
+    if (dto.slug && dto.slug !== serviceType.slug) {
+      const existing = await this.serviceTypeRepo.findOne({ where: { slug: dto.slug } });
+      if (existing) {
+        throw new BadRequestException(`Slug '${dto.slug}' đã tồn tại`);
+      }
+      serviceType.slug = dto.slug;
+    }
+
+    if (dto.name !== undefined) serviceType.name = dto.name;
+    if (dto.description !== undefined) serviceType.description = dto.description ?? null;
+    if (dto.isActive !== undefined) serviceType.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) serviceType.sortOrder = dto.sortOrder;
+
+    const saved = await this.serviceTypeRepo.save(serviceType);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'update_service_type',
+      targetType: 'service_types',
+      targetId: id,
+      metadata: { changes: dto },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async deleteServiceType(id: string, adminId: string) {
+    const serviceType = await this.serviceTypeRepo.findOne({ where: { id } });
+    if (!serviceType) {
+      throw new NotFoundException(`Loại hình dịch vụ #${id} không tồn tại`);
+    }
+
+    const serviceCount = await this.serviceRepo.count({ where: { serviceTypeId: id } });
+    if (serviceCount > 0) {
+      throw new BadRequestException(`Loại hình này đang được sử dụng bởi ${serviceCount} dịch vụ, không thể xóa`);
+    }
+
+    await this.serviceTypeRepo.remove(serviceType);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'delete_service_type',
+      targetType: 'service_types',
+      targetId: id,
+      metadata: { name: serviceType.name, slug: serviceType.slug },
+    });
+    await this.auditRepo.save(log);
+
+    return { success: true, message: 'Đã xóa loại hình dịch vụ thành công' };
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // CRUD Config Modules
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  async getConfigModules() {
+    return this.configModuleRepo.find({
+      order: { sortOrder: 'ASC' },
+    });
+  }
+
+  async getConfigModuleById(id: string) {
+    const module = await this.configModuleRepo.findOne({ where: { id } });
+    if (!module) {
+      throw new NotFoundException(`Config module #${id} không tồn tại`);
+    }
+    return module;
+  }
+
+  async createConfigModule(dto: CreateConfigModuleDto, adminId: string) {
+    const existing = await this.configModuleRepo.findOne({ where: { code: dto.code } });
+    if (existing) {
+      throw new BadRequestException(`Code '${dto.code}' đã tồn tại`);
+    }
+
+    const module = this.configModuleRepo.create({
+      code: dto.code,
+      name: dto.name,
+      description: dto.description ?? null,
+      isActive: dto.isActive !== undefined ? dto.isActive : true,
+      sortOrder: dto.sortOrder ?? 99,
+    });
+    const saved = await this.configModuleRepo.save(module);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'create_config_module',
+      targetType: 'config_modules',
+      targetId: saved.id,
+      metadata: { name: saved.name, code: saved.code },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async updateConfigModule(id: string, dto: UpdateConfigModuleDto, adminId: string) {
+    const module = await this.configModuleRepo.findOne({ where: { id } });
+    if (!module) {
+      throw new NotFoundException(`Config module #${id} không tồn tại`);
+    }
+
+    if (dto.code && dto.code !== module.code) {
+      const existing = await this.configModuleRepo.findOne({ where: { code: dto.code } });
+      if (existing) {
+        throw new BadRequestException(`Code '${dto.code}' đã tồn tại`);
+      }
+      module.code = dto.code;
+    }
+
+    if (dto.name !== undefined) module.name = dto.name;
+    if (dto.description !== undefined) module.description = dto.description ?? null;
+    if (dto.isActive !== undefined) module.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) module.sortOrder = dto.sortOrder;
+
+    const saved = await this.configModuleRepo.save(module);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'update_config_module',
+      targetType: 'config_modules',
+      targetId: id,
+      metadata: { changes: dto },
+    });
+    await this.auditRepo.save(log);
+
+    return saved;
+  }
+
+  async deleteConfigModule(id: string, adminId: string) {
+    const module = await this.configModuleRepo.findOne({ where: { id } });
+    if (!module) {
+      throw new NotFoundException(`Config module #${id} không tồn tại`);
+    }
+
+    await this.configModuleRepo.remove(module);
+
+    const log = this.auditRepo.create({
+      adminId,
+      action: 'delete_config_module',
+      targetType: 'config_modules',
+      targetId: id,
+      metadata: { name: module.name, code: module.code },
+    });
+    await this.auditRepo.save(log);
+
+    return { success: true, message: 'Đã xóa config module thành công' };
+  }
 }
+

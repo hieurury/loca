@@ -6,13 +6,11 @@ import {
   IsEnum,
   MaxLength,
   IsNumber,
-  IsObject,
-  IsLatitude,
-  IsLongitude,
   IsBoolean,
+  IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { OperatingStatus, LocationType } from '../enums/services.enums.js';
+import { OperatingStatus, ApprovalStatus } from '../enums/services.enums.js';
 
 /**
  * DTO Provider dùng khi cập nhật thông tin dịch vụ (PATCH /services/:id).
@@ -71,7 +69,8 @@ export class UpdateOperatingStatusDto {
   status: OperatingStatus;
 
   @IsOptional()
-  pausedUntil?: Date | string;
+  @IsDateString({}, { message: 'pausedUntil phải đúng định dạng ISO 8601' })
+  pausedUntil?: string;
 }
 
 /**
@@ -84,7 +83,8 @@ export class UpdatePresenceDto {
   status?: OperatingStatus;
 
   @IsOptional()
-  pausedUntil?: Date | string;
+  @IsDateString({}, { message: 'pausedUntil phải đúng định dạng ISO 8601' })
+  pausedUntil?: string;
 
   @IsBoolean({ message: 'Cờ chia sẻ vị trí phải là boolean' })
   @IsOptional()
@@ -154,10 +154,12 @@ export class CreateServiceDto {
   address: string;
 
   @IsNumber({}, { message: 'Vĩ độ (latitude) phải là số' })
+  @IsNotEmpty({ message: 'Vĩ độ (latitude) không được để trống' })
   @Type(() => Number)
   latitude: number;
 
   @IsNumber({}, { message: 'Kinh độ (longitude) phải là số' })
+  @IsNotEmpty({ message: 'Kinh độ (longitude) không được để trống' })
   @Type(() => Number)
   longitude: number;
 
@@ -276,5 +278,28 @@ export class SearchServicesDto {
   @IsString()
   @IsOptional()
   sortBy?: 'distance' | 'name' | 'newest';
+}
+
+/**
+ * DTO Provider dùng khi truy vấn danh sách dịch vụ của mình (GET /services/my).
+ */
+export class GetMyServicesDto {
+  @IsEnum(ApprovalStatus, { message: 'Trạng thái kiểm duyệt không hợp lệ' })
+  @IsOptional()
+  approvalStatus?: ApprovalStatus;
+
+  @IsEnum(OperatingStatus, { message: 'Trạng thái vận hành không hợp lệ' })
+  @IsOptional()
+  operatingStatus?: OperatingStatus;
+
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
+  page?: number = 1;
+
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
+  limit?: number = 20;
 }
 

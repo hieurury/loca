@@ -336,11 +336,13 @@ service_revisions ..> revision_status : "revision_status"
 | --- | --- | --- | --- |
 | `user_role` | `USER`, `ADMIN` | `users.role` | Phân quyền vai trò người dùng trong hệ thống (Resource Ownership) |
 | `user_status` | `ACTIVE`, `PENDING_VERIFICATION`, `LOCKED`, `DEACTIVATED` | `users.status` | Trạng thái vòng đời của tài khoản người dùng |
-| `location_type` | `FIXED`, `MOBILE` | `services.location_type` | Loại hình địa điểm (Cơ sở cố định hoặc Dịch vụ lưu động) |
-| `operating_status` | `AVAILABLE`, `BUSY`, `PAUSED`, `OFFLINE` | `services.operating_status` | Trạng thái sẵn sàng phục vụ thực tế của cơ sở dịch vụ |
+| `user_gender` | `MALE`, `FEMALE` | `user_profiles.gender` | Giới tính người dùng |
+| `operating_status` | `AVAILABLE`, `BUSY`, `PAUSED`, `OFFLINE` | `service_presence.status` | Trạng thái vận hành thực tế của dịch vụ |
 | `approval_status` | `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED` | `services.approval_status` | Trạng thái kiểm duyệt dịch vụ từ Ban Quản trị hệ thống |
-| `revision_status` | `PENDING`, `APPROVED`, `REJECTED` | `service_revisions.revision_status` | Trạng thái duyệt bản sửa đổi hồ sơ dịch vụ |
-| `verification_type` | `email_verify`, `password_reset` | `verification_tokens.type` | Loại mã xác thực token (kích hoạt email / đặt lại mật khẩu) |
+| `revision_status` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` | `service_revisions.status` | Trạng thái duyệt bản đề xuất chỉnh sửa hồ sơ dịch vụ |
+| `moderation_action` | `APPROVED`, `REJECTED`, `SUSPENDED`, `UNSUSPENDED` | `service_moderation_events.action` | Loại hành động kiểm duyệt của Admin lên dịch vụ |
+| `verification_type` | `EMAIL_VERIFY`, `PHONE_OTP`, `PASSWORD_RESET` | `verification_tokens.type` | Loại mã xác thực token (kích hoạt email / OTP điện thoại / đặt lại mật khẩu) |
+
 
 ---
 
@@ -413,6 +415,8 @@ Khi tạo mới hoặc điều chỉnh bảng, bắt buộc tuân thủ nghiêm 
 | 2026-09-23 | Bổ sung sơ đồ quan hệ PlantUML ERD | Thiết kế và tích hợp sơ đồ quan hệ thực thể PlantUML chi tiết (7 bảng, 6 enums, quan hệ FK) vào docs và tạo file database-erd.puml |
 | 2026-10-01 | Mở rộng schema dịch vụ | Bổ sung service_type_slug (VARCHAR), website (VARCHAR), service_config (JSONB) và index idx_services_type_slug phục vụ catalog dịch vụ và cấu hình module linh hoạt |
 | 2026-10-02 | Tái cấu trúc toàn diện kiến trúc CSDL & Phân quyền | Chuẩn hóa toàn bộ ENUMs sang UPPERCASE. Chuyển đổi sang mô hình Resource Ownership (loại bỏ role PROVIDER, người dùng mang role USER sở hữu service). Bổ sung cơ chế đình chỉ SUSPENDED (lý do, thời hạn, thời điểm, người đình chỉ) và tạm dừng PAUSED (thời hạn). Xóa sạch DB và nạp lại schema DDL mới từ init.sql |
+| 2026-10-07 | Rà soát & sửa lỗi kiến trúc CSDL theo mô tả sơ đồ lớp | Sửa lỗi `service_moderation_events.acted_by` từ `VARCHAR(36)` (không có FK thực sự) sang `UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT`. Bổ sung index `idx_sme_acted_by`. Cập nhật ENUM `moderation_action` bao gồm đầy đủ `APPROVED`, `REJECTED`, `SUSPENDED`, `UNSUSPENDED`. Đồng bộ ERD `database-erd.puml` và entity TypeORM tương ứng. |
+
 
 
 

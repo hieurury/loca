@@ -71,9 +71,64 @@ async function bootstrap() {
     }),
   );
 
+  // Thiet lap Swagger OpenAPI Documentation
+  const { DocumentBuilder, SwaggerModule } = await import('@nestjs/swagger');
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('LOCA LBS Platform API')
+    .setDescription(
+      'Hệ thống API RESTful nền tảng LOCA - Bản đồ số và tìm kiếm dịch vụ tiện ích dựa trên vị trí (Location-Based Services).\n\n' +
+      '### Các phân hệ chính:\n' +
+      '- **Auth**: Xác thực tài khoản (JWT, Refresh Token), Hồ sơ người dùng, Quản lý bảo mật & mật khẩu.\n' +
+      '- **Services**: Đăng ký, tra cứu dịch vụ theo tọa độ/bán kính, quản lý trạng thái vận hành.\n' +
+      '- **Admin**: Quản trị hệ thống, phê duyệt dịch vụ, nhật ký kiểm duyệt.\n' +
+      '- **Map**: Tích hợp Goong Maps, Geocoding, Directions.\n' +
+      '- **Upload**: Tải lên hình ảnh đại diện và bìa dịch vụ.\n' +
+      '- **Health**: Kiểm tra tình trạng máy chủ và kết nối cơ sở dữ liệu.\n',
+    )
+    .setVersion('1.0.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        name: 'Authorization',
+        description: 'Nhập JWT Access Token (VD: Bearer <token>)',
+        in: 'header',
+      },
+      'access-token',
+    )
+    .addTag('auth', 'Các API quản lý xác thực, đăng ký, đăng nhập và bảo mật người dùng')
+    .addTag('services', 'Các API dịch vụ tiện ích, danh mục và quản lý hiển thị vị trí')
+    .addTag('admin', 'Các API quản trị hệ thống và kiểm duyệt dịch vụ')
+    .addTag('map', 'Các API bản đồ Goong, định vị và dẫn đường')
+    .addTag('upload', 'Các API tải lên hình ảnh và tệp đính kèm')
+    .addTag('health', 'API kiểm tra tình trạng kết nối và máy chủ')
+    .build();
+
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, swaggerDocument, {
+    swaggerOptions: {
+      persistAuthorization: true,
+      docExpansion: 'list',
+      filter: true,
+      showRequestDuration: true,
+    },
+    customSiteTitle: 'LOCA API - OpenAPI Documentation',
+  });
+  SwaggerModule.setup('api/docs', app, swaggerDocument, {
+    swaggerOptions: {
+      persistAuthorization: true,
+      docExpansion: 'list',
+      filter: true,
+      showRequestDuration: true,
+    },
+    customSiteTitle: 'LOCA API - OpenAPI Documentation',
+  });
+
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`LOCA API dang chay tai: http://localhost:${port}`);
+  console.log(`LOCA Swagger Docs: http://localhost:${port}/docs`);
 }
 
 await bootstrap();

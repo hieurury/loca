@@ -84,6 +84,9 @@ function getClientIp(req: any): string {
 // Controller
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { ApiTags } from '@nestjs/swagger';
+
+@ApiTags('map')
 @Controller()
 export class MapController {
   constructor(private readonly mapService: MapService) {}

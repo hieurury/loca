@@ -30,6 +30,7 @@ import {
   SearchServicesDto,
   SuspendServiceDto,
   UpdatePresenceDto,
+  GetMyServicesDto,
 } from './dto/services.dto.js';
 
 /** Kiểu trả về khi Provider cập nhật dịch vụ */
@@ -654,6 +655,162 @@ export class ServicesService {
       where: { serviceId },
       order: { createdAt: 'DESC' },
     });
+  }
+
+  /**
+   * Lấy danh sách dịch vụ thuộc sở hữu của Provider hiện tại
+   */
+  async getMyServices(userId: string, dto: GetMyServicesDto) {
+    const page = Math.max(1, dto.page || 1);
+    const limit = Math.max(1, Math.min(100, dto.limit || 20));
+    const offset = (page - 1) * limit;
+
+    const params: any[] = [userId, limit, offset];
+    let filterClause = '';
+    let paramIndex = 4;
+
+    if (dto.approvalStatus) {
+      params.push(dto.approvalStatus);
+      filterClause += ` AND s.approval_status = $${paramIndex}`;
+      paramIndex++;
+    }
+
+    if (dto.operatingStatus) {
+      params.push(dto.operatingStatus);
+      filterClause += ` AND sp.status = $${paramIndex}`;
+      paramIndex++;
+    }
+
+    const countQuery = `
+      SELECT COUNT(s.id)::int AS total
+      FROM services s
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
+      WHERE s.owner_id = $1 AND s.deleted_at IS NULL ${filterClause}
+    `;
+
+    const dataQuery = `
+      SELECT
+        s.id,
+        s.owner_id AS "ownerId",
+        s.name,
+        s.description,
+        s.avatar_url AS "avatarUrl",
+        s.background_url AS "backgroundUrl",
+        s.phone,
+        s.website,
+        s.address,
+        ST_Y(s.base_location::geometry) AS "latitude",
+        ST_X(s.base_location::geometry) AS "longitude",
+        s.approval_status AS "approvalStatus",
+        s.rejection_reason AS "rejectionReason",
+        s.suspended_until AS "suspendedUntil",
+        sp.status AS "operatingStatus",
+        sp.paused_until AS "pausedUntil",
+        sp.location_sharing_enabled AS "locationSharingEnabled",
+        st.id AS "serviceTypeId",
+        st.slug AS "serviceTypeSlug",
+        st.name AS "serviceTypeName",
+        sc.id AS "categoryId",
+        sc.name AS "categoryName",
+        sc.slug AS "categorySlug",
+        s.created_at AS "createdAt",
+        s.updated_at AS "updatedAt"
+      FROM services s
+      LEFT JOIN service_types st ON st.id = s.service_type_id
+      LEFT JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
+      WHERE s.owner_id = $1 AND s.deleted_at IS NULL ${filterClause}
+      ORDER BY s.created_at DESC
+      LIMIT $2 OFFSET $3
+    `;
+
+    const countParams = [userId, ...params.slice(3)];
+    const [{ total }] = await this.dataSource.query(countQuery, countParams);
+    const data = await this.dataSource.query(dataQuery, params);
+
+    return {
+      data,
+      total: Number(total),
+      page,
+      limit,
+      totalPages: Math.ceil(Number(total) / limit),
+    };
+  }
+
+  /**
+   * Provider xóa mềm dịch vụ của mình
+   */
+  async deleteService(serviceId: string, ownerId: string): Promise<{ success: boolean; message: string }> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    if (service.ownerId !== ownerId) {
+      throw new ForbiddenException('Bạn không có quyền xóa dịch vụ này');
+    }
+
+    await this.serviceRepo.softDelete(serviceId);
+
+    const presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    if (presence) {
+      presence.status = ServicePresenceStatus.OFFLINE;
+      presence.pausedUntil = null;
+      await this.presenceRepo.save(presence);
+    }
+
+    return {
+      success: true,
+      message: 'Dịch vụ đã được xóa thành công',
+    };
+  }
+
+  /**
+   * Provider hủy đề xuất chỉnh sửa đang chờ duyệt
+   */
+  async cancelRevision(
+    serviceId: string,
+    revisionId: string,
+    ownerId: string,
+  ): Promise<{ success: boolean; message: string; revision: Partial<ServiceRevisionEntity> }> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
+
+    if (!service) {
+      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+    }
+
+    if (service.ownerId !== ownerId) {
+      throw new ForbiddenException('Bạn không có quyền thao tác trên dịch vụ này');
+    }
+
+    const revision = await this.revisionRepo.findOne({
+      where: { id: revisionId, serviceId },
+    });
+
+    if (!revision) {
+      throw new NotFoundException(`Đề xuất chỉnh sửa #${revisionId} không tồn tại hoặc không thuộc dịch vụ này`);
+    }
+
+    if (revision.status !== RevisionStatus.PENDING) {
+      throw new BadRequestException(
+        `Chỉ có thể hủy đề xuất chỉnh sửa đang ở trạng thái PENDING. Hiện tại: ${revision.status}`,
+      );
+    }
+
+    revision.status = RevisionStatus.CANCELLED;
+    revision.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
+    const saved = await this.revisionRepo.save(revision);
+
+    return {
+      success: true,
+      message: 'Đề xuất chỉnh sửa đã được hủy thành công',
+      revision: saved,
+    };
   }
 
   /**

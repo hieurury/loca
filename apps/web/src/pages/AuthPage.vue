@@ -61,7 +61,7 @@ const successMessage = ref<string | null>(null)
 
 // Form states
 const loginForm = reactive({
-  identifier: '',
+  email: '',
   password: '',
 })
 
@@ -73,8 +73,14 @@ const registerForm = reactive({
 })
 
 async function handleLogin() {
-  if (!loginForm.identifier.trim()) {
-    localError.value = 'Vui lòng nhập email hoặc số điện thoại'
+  const emailTrimmed = loginForm.email.trim()
+  if (!emailTrimmed) {
+    localError.value = 'Vui lòng nhập địa chỉ email'
+    return
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailRegex.test(emailTrimmed)) {
+    localError.value = 'Địa chỉ email không đúng định dạng (ví dụ: user@loca.vn)'
     return
   }
   if (!loginForm.password) {
@@ -85,7 +91,7 @@ async function handleLogin() {
   localError.value = null
   try {
     await authStore.login({
-      identifier: loginForm.identifier.trim(),
+      email: emailTrimmed,
       password: loginForm.password,
     })
     successMessage.value = 'Đăng nhập thành công! Đang chuyển hướng...'
@@ -242,14 +248,14 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
         >
           <div>
             <label class="block text-xs font-medium text-(--text-main) mb-1.5">
-              Email hoặc Số điện thoại
+              Địa chỉ Email
             </label>
             <div class="relative">
               <Mail class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
-                v-model="loginForm.identifier"
-                type="text"
-                placeholder="Nhập email hoặc số điện thoại"
+                v-model="loginForm.email"
+                type="email"
+                placeholder="Nhập địa chỉ email của bạn"
                 required
                 autocomplete="username"
                 class="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
