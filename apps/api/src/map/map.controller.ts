@@ -127,7 +127,7 @@ export class MapController {
    * GET /geocode/reverse?lat=10.0371&lng=105.7882
    */
   @Get('geocode/reverse')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async reverseGeocode(
     @Query('lat') lat: string,
@@ -152,7 +152,7 @@ export class MapController {
    * GET /geocode/forward?address=...
    */
   @Get('geocode/forward')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async forwardGeocode(
     @Query('address') address: string,
@@ -174,7 +174,7 @@ export class MapController {
    * GET /places/autocomplete?input=...&location=lat,lng
    */
   @Get('places/autocomplete')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async placeAutocomplete(
     @Query('input') input: string,
@@ -201,7 +201,7 @@ export class MapController {
    * GET /places/detail?place_id=...
    */
   @Get('places/detail')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async placeDetail(
     @Query('place_id') placeId: string,

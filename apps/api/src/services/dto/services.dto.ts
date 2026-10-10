@@ -57,6 +57,39 @@ export class UpdateServiceDto {
   @IsString()
   @IsOptional()
   baseLocation?: string;
+
+  @IsNumber({}, { message: 'Vĩ độ phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  latitude?: number;
+
+  @IsNumber({}, { message: 'Kinh độ phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  longitude?: number;
+
+  @IsString()
+  @IsOptional()
+  coverImageUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  serviceTypeSlug?: string;
+
+  @IsString()
+  @IsOptional()
+  serviceTypeId?: string;
+
+  @IsString()
+  @IsOptional()
+  categoryId?: string;
+
+  @IsString()
+  @IsOptional()
+  locationType?: string;
+
+  @IsOptional()
+  serviceConfig?: Record<string, any>;
 }
 
 /**
@@ -206,6 +239,20 @@ export class CreateServiceDto {
   @IsString()
   @IsOptional()
   coverImageUrl?: string;
+
+  /** UUID của danh mục dịch vụ cha (tùy chọn) */
+  @IsString()
+  @IsOptional()
+  categoryId?: string;
+
+  /** Loại địa điểm: 'fixed' (cố định) hoặc 'mobile' (lưu động) */
+  @IsString()
+  @IsOptional()
+  locationType?: string;
+
+  /** Cấu hình module dịch vụ bổ trợ (tùy chọn) */
+  @IsOptional()
+  serviceConfig?: Record<string, any>;
 }
 
 /**

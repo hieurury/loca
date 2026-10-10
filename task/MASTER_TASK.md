@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Tổng số task đã tạo | 64 | Đang ghi nhận tại TASK_7.md |
-| Task gần nhất đang thực hiện | Không có | Sẵn sàng tiếp nhận task tiếp theo (TASK_7.md) |
-| Task gần nhất đã hoàn thành | [Task 64. Chuẩn hóa chức năng Đăng nhập: Chỉ chấp nhận đăng nhập bằng Email](task/TASK_7.md#task-64-chuẩn-hóa-chức-năng-đăng-nhập-chỉ-chấp-nhận-đăng-nhập-bằng-email) | Hoàn thành lúc 13:13, 2026-10-08 |
-| Thống kê trạng thái | Hoàn thành: 64 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
+| Tổng số task đã tạo | 71 | Đang ghi nhận tại TASK_8.md |
+| Task gần nhất đang thực hiện | [Task 71. Xây dựng Custom Popup thông báo/xác nhận, tính năng Chỉnh sửa và Hủy yêu cầu dịch vụ đang chờ duyệt](task/TASK_8.md#task-71-xây-dựng-custom-popup-thông-báoxác-nhận-tính-năng-chỉnh-sửa-và-hủy-yêu-cầu-dịch-vụ-đang-chờ-duyệt-tái-sử-dụng-form) | Đang thực hiện |
+| Task gần nhất đã hoàn thành | [Task 70. Khắc phục lỗi Auth khi Đăng ký dịch vụ, cơ chế Auto-refresh Token và đồng bộ thủ tục dữ liệu CreateServiceDto](task/TASK_7.md#task-70-khắc-phục-lỗi-auth-khi-đăng-ký-dịch-vụ-cơ-chế-auto-refresh-token-và-đồng-bộ-thủ-tục-dữ-liệu-createservicedto) | Hoàn thành lúc 13:57, 2026-10-10 |
+| Thống kê trạng thái | Hoàn thành: 70 | Đang làm: 1 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 98.6% |
 
 
 ---
@@ -26,7 +26,8 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_4.md](task/TASK_4.md) | Task 31 - 40 | 10/10 | Đã đầy (10/10 Hoàn thành) | Lưu trữ từ Task 31 đến Task 40 |
 | [task/TASK_5.md](task/TASK_5.md) | Task 41 - 50 | 10/10 | Đã đầy (10/10 Hoàn thành) | Lưu trữ từ Task 41 đến Task 50 |
 | [task/TASK_6.md](task/TASK_6.md) | Task 51 - 60 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 51 đến Task 60 (Đã hoàn tất đợt 6) |
-| [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 4/10 | Đang mở | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
+| [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
+| [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 1/10 | Đang mở | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 
 
 ---
@@ -99,6 +100,13 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | Task 62 | Rà soát và đồng bộ kiến trúc CSDL theo mô tả sơ đồ lớp chi tiết (User & Service Domain) | [task/TASK_7.md](task/TASK_7.md#task-62-rà-soát-và-đồng-bộ-kiến-trúc-csdl-theo-mô-tả-sơ-đồ-lớp-chi-tiết-user--service-domain) | Hoàn thành | 2026-10-07 |
 | Task 63 | Bổ sung CRUD còn thiếu cho Services Domain (Provider + Admin) và sửa bug nhỏ | [task/TASK_7.md](task/TASK_7.md#task-63-bổ-sung-crud-còn-thiếu-cho-services-domain-provider--admin-và-sửa-bug-nhỏ) | Hoàn thành | 2026-10-07 |
 | Task 64 | Chuẩn hóa chức năng Đăng nhập: Chỉ chấp nhận đăng nhập bằng Email | [task/TASK_7.md](task/TASK_7.md#task-64-chuẩn-hóa-chức-năng-đăng-nhập-chỉ-chấp-nhận-đăng-nhập-bằng-email) | Hoàn thành | 2026-10-08 |
+| Task 65 | Tinh chỉnh UI trang Đăng ký dịch vụ: Bố cục 1 cột căn giữa, bo góc ít, loại bỏ preview | [task/TASK_7.md](task/TASK_7.md#task-65-tinh-chỉnh-ui-trang-đăng-ký-dịch-vụ-registerservicepage-bố-cục-1-cột-căn-giữa-bo-góc-ít-loại-bỏ-preview) | Hoàn thành | 2026-10-09 |
+| Task 66 | Xây dựng UI Thẻ card dịch vụ thực tế tương tác tại Bước 4 | [task/TASK_7.md](task/TASK_7.md#task-66-xây-dựng-ui-thẻ-card-dịch-vụ-thực-tế-tương-tác-tại-bước-4-registerservicepage) | Hoàn thành | 2026-10-09 |
+| Task 67 | Tinh giản và hoàn thiện Thẻ card dịch vụ tại Bước 4 (Avatar tròn, 2 cột tên/sao, bỏ nút thừa & mẹo) | [task/TASK_7.md](task/TASK_7.md#task-67-tinh-giản-và-hoàn-thiện-thẻ-card-dịch-vụ-tại-bước-4-avatar-tròn-2-cột-tênsao-bỏ-nút-thừa--mẹo) | Hoàn thành | 2026-10-09 |
+| Task 68 | Hoàn thiện ghim Marker bản đồ, đồng bộ 2 chiều Input - Map và lưu giữ trạng thái Bản đồ tại Bước 3 | [task/TASK_7.md](task/TASK_7.md#task-68-hoàn-thiện-ghim-marker-bản-đồ-đồng-bộ-2-chiều-input---map-và-lưu-giữ-trạng-thái-bản-đồ-tại-bước-3) | Hoàn thành | 2026-10-10 |
+| Task 69 | Khắc phục triệt để lỗi tự điền địa chỉ khi pick vị trí và Cố định ghim Marker dính chặt bản đồ | [task/TASK_7.md](task/TASK_7.md#task-69-khắc-phục-triệt-để-lỗi-tự-điền-địa-chỉ-khi-pick-vị-trí-và-cố-định-ghim-marker-dính-chặt-bản-đồ-chống-trôi-dạt-khi-panzoom) | Hoàn thành | 2026-10-10 |
+| Task 70 | Khắc phục lỗi Auth khi Đăng ký dịch vụ, cơ chế Auto-refresh Token và đồng bộ thủ tục dữ liệu CreateServiceDto | [task/TASK_7.md](task/TASK_7.md#task-70-khắc-phục-lỗi-auth-khi-đăng-ký-dịch-vụ-cơ-chế-auto-refresh-token-và-đồng-bộ-thủ-tục-dữ-liệu-createservicedto) | Hoàn thành | 2026-10-10 |
+| Task 71 | Xây dựng Custom Popup thông báo/xác nhận, tính năng Chỉnh sửa và Hủy yêu cầu dịch vụ đang chờ duyệt | [task/TASK_8.md](task/TASK_8.md#task-71-xây-dựng-custom-popup-thông-báoxác-nhận-tính-năng-chỉnh-sửa-và-hủy-yêu-cầu-dịch-vụ-đang-chờ-duyệt-tái-sử-dụng-form) | Đang làm | 2026-10-10 |
 
 
 

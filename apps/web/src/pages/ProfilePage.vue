@@ -16,9 +16,13 @@ import {
   Plus,
   Coffee,
   Clock,
+  Pencil,
+  Trash2,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../store/auth.js'
 import { useThemeStore } from '../store/theme.js'
+import { serviceApiService } from '../services/service.service.js'
+import ActionModal from '../ui/components/ActionModal.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -27,6 +31,26 @@ const themeStore = useThemeStore()
 const isLoading = ref(true)
 const notificationMessage = ref<string | null>(null)
 
+const modalState = ref<{
+  isOpen: boolean
+  type: 'success' | 'confirm' | 'danger' | 'info'
+  title: string
+  message: string
+  confirmText: string
+  cancelText?: string
+  isLoading?: boolean
+  targetServiceId?: string
+  targetServiceName?: string
+}>({
+  isOpen: false,
+  type: 'confirm',
+  title: '',
+  message: '',
+  confirmText: 'Đồng ý',
+  cancelText: 'Hủy bỏ',
+  isLoading: false,
+})
+
 function showNotification(msg: string) {
   notificationMessage.value = msg
   setTimeout(() => {
@@ -34,8 +58,52 @@ function showNotification(msg: string) {
   }, 3500)
 }
 
-function handleEditService() {
-  showNotification('Chức năng chỉnh sửa thông tin dịch vụ sẽ được cập nhật trong phiên tiếp theo.')
+function handleEditService(serviceId?: string) {
+  if (serviceId) {
+    router.push(`/services/register?edit=${serviceId}`)
+  } else {
+    router.push('/services/register')
+  }
+}
+
+function promptCancelService(service: any) {
+  modalState.value = {
+    isOpen: true,
+    type: 'danger',
+    title: 'Hủy yêu cầu đăng ký dịch vụ',
+    message: `Bạn có chắc chắn muốn hủy yêu cầu đăng ký cho cơ sở "${service.name}" không? Hồ sơ đang chờ xét duyệt sẽ bị xóa hoàn toàn khỏi hệ thống.`,
+    confirmText: 'Xác nhận hủy yêu cầu',
+    cancelText: 'Giữ lại',
+    isLoading: false,
+    targetServiceId: service.id,
+    targetServiceName: service.name,
+  }
+}
+
+async function handleModalConfirm() {
+  if (!modalState.value.targetServiceId) {
+    modalState.value.isOpen = false
+    return
+  }
+
+  modalState.value.isLoading = true
+  try {
+    await serviceApiService.deleteService(modalState.value.targetServiceId)
+    await authStore.refreshProfile()
+    modalState.value = {
+      isOpen: true,
+      type: 'success',
+      title: 'Đã hủy yêu cầu thành công',
+      message: `Yêu cầu đăng ký cho cơ sở "${modalState.value.targetServiceName}" đã được hủy bỏ thành công.`,
+      confirmText: 'Đóng',
+      isLoading: false,
+      targetServiceId: undefined,
+      targetServiceName: undefined,
+    }
+  } catch (err: any) {
+    modalState.value.isLoading = false
+    showNotification(`Hủy yêu cầu thất bại: ${err.message}`)
+  }
 }
 
 function handleRegisterService() {
@@ -404,7 +472,7 @@ async function handleLogout() {
                   <button
                     type="button"
                     class="py-2 px-3.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] font-medium text-xs transition-colors cursor-pointer"
-                    @click="handleEditService"
+                    @click="handleEditService(service.id)"
                   >
                     Chỉnh sửa
                   </button>
@@ -423,39 +491,69 @@ async function handleLogout() {
             <div
               v-for="service in pendingServices"
               :key="service.id"
-              class="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+              @click="handleEditService(service.id)"
+              class="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0F6E56]/40 hover:shadow-xs transition-all cursor-pointer"
             >
-              <div class="w-14 h-14 rounded-lg overflow-hidden bg-[var(--bg-surface-subtle)] shrink-0">
-                <img v-if="service.avatarUrl" :src="service.avatarUrl" :alt="service.name" class="w-full h-full object-cover" />
-                <Store v-else class="w-7 h-7 m-auto mt-3.5 text-[var(--text-muted)]" />
+              <div class="flex items-center gap-3.5 min-w-0 flex-1">
+                <div class="w-14 h-14 rounded-lg overflow-hidden bg-[var(--bg-surface-subtle)] shrink-0 border border-[var(--border-subtle)]">
+                  <img v-if="service.avatarUrl" :src="service.avatarUrl" :alt="service.name" class="w-full h-full object-cover" />
+                  <Store v-else class="w-7 h-7 m-auto mt-3.5 text-[var(--text-muted)]" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <p class="font-semibold text-sm truncate group-hover:text-[#0F6E56] transition-colors">{{ service.name }}</p>
+                    <span class="text-[11px] text-[var(--text-muted)] hidden sm:inline">(Nhấn để sửa)</span>
+                  </div>
+                  <p class="text-xs text-[var(--text-muted)] mt-0.5 truncate">{{ service.address }}</p>
+                  <p v-if="(service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected') && service.rejectionReason" class="text-xs text-red-600 dark:text-red-400 mt-1 bg-red-50 dark:bg-red-950/40 p-2 rounded border border-red-200 dark:border-red-900">
+                    <span class="font-medium">Lý do từ chối:</span> {{ service.rejectionReason }}
+                  </p>
+                  <p v-if="(service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended') && service.suspensionReason" class="text-xs text-rose-600 dark:text-rose-400 mt-1 bg-rose-50 dark:bg-rose-950/40 p-2 rounded border border-rose-200 dark:border-rose-900">
+                    <span class="font-medium">Lý do đình chỉ:</span> {{ service.suspensionReason }}
+                    <span v-if="service.suspendedUntil"> (Hết hạn lúc: {{ new Date(service.suspendedUntil).toLocaleString('vi-VN') }})</span>
+                  </p>
+                </div>
               </div>
-              <div class="flex-1 min-w-0">
-                <p class="font-semibold text-sm truncate">{{ service.name }}</p>
-                <p class="text-xs text-[var(--text-muted)] mt-0.5">{{ service.address }}</p>
-                <p v-if="(service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected') && service.rejectionReason" class="text-xs text-red-600 dark:text-red-400 mt-1 bg-red-50 dark:bg-red-950/40 p-2 rounded border border-red-200 dark:border-red-900">
-                  <span class="font-medium">Lý do từ chối:</span> {{ service.rejectionReason }}
-                </p>
-                <p v-if="(service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended') && service.suspensionReason" class="text-xs text-rose-600 dark:text-rose-400 mt-1 bg-rose-50 dark:bg-rose-950/40 p-2 rounded border border-rose-200 dark:border-rose-900">
-                  <span class="font-medium">Lý do đình chỉ:</span> {{ service.suspensionReason }}
-                  <span v-if="service.suspendedUntil"> (Hết hạn lúc: {{ new Date(service.suspendedUntil).toLocaleString('vi-VN') }})</span>
-                </p>
+
+              <div class="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                <span
+                  class="px-2.5 py-1 rounded-full text-xs font-medium"
+                  :class="{
+                    'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60': service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending',
+                    'bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60': service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected',
+                    'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60': service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended',
+                  }"
+                >
+                  {{
+                    (service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending')
+                      ? 'Chờ duyệt'
+                      : (service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended')
+                      ? 'Bị đình chỉ'
+                      : 'Bị từ chối'
+                  }}
+                </span>
+
+                <!-- Các nút hành động trực tiếp -->
+                <button
+                  type="button"
+                  @click.stop="handleEditService(service.id)"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#0F6E56] hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 transition cursor-pointer"
+                  title="Chỉnh sửa hồ sơ"
+                >
+                  <Pencil class="w-3.5 h-3.5" />
+                  <span>Sửa</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click.stop="promptCancelService(service)"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
+                  title="Hủy yêu cầu xét duyệt"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                  <span>Hủy</span>
+                </button>
               </div>
-              <span
-                class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium"
-                :class="{
-                  'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300': service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending',
-                  'bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300': service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected',
-                  'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300': service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended',
-                }"
-              >
-                {{
-                  (service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending')
-                    ? 'Chờ duyệt'
-                    : (service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended')
-                    ? 'Bị đình chỉ'
-                    : 'Bị từ chối'
-                }}
-              </span>
             </div>
           </div>
           <div v-else class="border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-xl p-8 text-center">
@@ -504,5 +602,20 @@ async function handleLogout() {
       <CheckCircle2 class="w-4 h-4 text-[#0F6E56] shrink-0" />
       <span>{{ notificationMessage }}</span>
     </div>
+
+    <!-- Custom Modal Thông báo và Xác nhận hành động -->
+    <ActionModal
+      :is-open="modalState.isOpen"
+      :type="modalState.type"
+      :title="modalState.title"
+      :message="modalState.message"
+      :confirm-text="modalState.confirmText"
+      :cancel-text="modalState.cancelText"
+      :is-loading="modalState.isLoading"
+      @confirm="handleModalConfirm"
+      @cancel="modalState.isOpen = false"
+      @close="modalState.isOpen = false"
+    />
   </div>
 </template>
+

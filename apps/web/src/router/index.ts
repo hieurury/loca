@@ -34,6 +34,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/pages/RegisterServicePage.vue'),
   },
   {
+    path: '/services/edit/:id',
+    name: 'EditService',
+    component: () => import('@/pages/RegisterServicePage.vue'),
+  },
+  {
     path: '/register-service',
     redirect: '/services/register',
   },

@@ -95,10 +95,24 @@ export class ServicesService {
       if (dto.description !== undefined) service.description = dto.description ?? null;
       if (dto.avatarUrl !== undefined) service.avatarUrl = dto.avatarUrl ?? null;
       if (dto.backgroundUrl !== undefined) service.backgroundUrl = dto.backgroundUrl ?? null;
+      if (dto.coverImageUrl !== undefined) service.backgroundUrl = dto.coverImageUrl ?? null;
       if (dto.phone !== undefined) service.phone = dto.phone ?? null;
       if (dto.website !== undefined) service.website = dto.website ?? null;
       if (dto.address !== undefined) service.address = dto.address ?? null;
       if (dto.baseLocation !== undefined) service.baseLocation = dto.baseLocation ?? null;
+
+      // Cập nhật loại hình dịch vụ nếu có
+      if (dto.serviceTypeId) {
+        service.serviceTypeId = dto.serviceTypeId;
+      } else if (dto.serviceTypeSlug) {
+        const [type] = await this.dataSource.query(
+          `SELECT id FROM service_types WHERE slug = $1 AND is_active = true`,
+          [dto.serviceTypeSlug],
+        );
+        if (type?.id) {
+          service.serviceTypeId = type.id;
+        }
+      }
 
       // Reset về pending để Admin duyệt lại
       service.approvalStatus = ApprovalStatus.PENDING;
@@ -106,12 +120,21 @@ export class ServicesService {
 
       const saved = await this.serviceRepo.save(service);
 
+      // Cập nhật tọa độ base_location nếu có latitude & longitude
+      if (dto.latitude !== undefined && dto.longitude !== undefined) {
+        await this.dataSource.query(
+          `UPDATE services SET base_location = ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography WHERE id = $3`,
+          [dto.longitude, dto.latitude, serviceId],
+        );
+      }
+
       return {
         directUpdate: true,
         message: 'Thông tin dịch vụ đã được cập nhật và đang chờ phê duyệt',
         service: saved,
       };
     }
+
 
     // ── Nhánh B: dịch vụ đang live (APPROVED) → tạo / ghi đè revision ─────────
     let revision = await this.revisionRepo.findOne({

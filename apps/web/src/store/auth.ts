@@ -25,6 +25,27 @@ export const useAuthStore = defineStore('auth', () => {
    * Khởi tạo trạng thái xác thực từ localStorage khi tải ứng dụng
    */
   async function initAuth() {
+    // Lắng nghe sự kiện refresh token từ api.ts để đồng bộ Pinia store tức thì
+    if (typeof window !== 'undefined') {
+      window.addEventListener('loca:token-refreshed', ((e: CustomEvent) => {
+        if (e.detail?.accessToken) {
+          accessToken.value = e.detail.accessToken
+        }
+        if (e.detail?.refreshToken) {
+          refreshToken.value = e.detail.refreshToken
+        }
+        if (e.detail?.user) {
+          user.value = e.detail.user
+        }
+      }) as EventListener)
+
+      window.addEventListener('loca:session-expired', (() => {
+        accessToken.value = null
+        refreshToken.value = null
+        user.value = null
+      }) as EventListener)
+    }
+
     const savedAccess = localStorage.getItem(ACCESS_TOKEN_KEY)
     const savedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY)
     const savedUser = localStorage.getItem(USER_KEY)

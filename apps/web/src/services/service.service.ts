@@ -1,6 +1,7 @@
 /**
  * service.service.ts — Service API Client cho Web
  */
+import { api } from './api.js'
 
 export interface ServiceCategory {
   id: string
@@ -50,7 +51,8 @@ export interface SearchServicesResponse {
 
 export interface CreateServicePayload {
   name: string
-  categoryId: string
+  categoryId?: string
+  serviceTypeId?: string
   serviceTypeSlug?: string
   address: string
   latitude: number
@@ -60,6 +62,7 @@ export interface CreateServicePayload {
   description?: string
   avatarUrl?: string
   coverImageUrl?: string
+  backgroundUrl?: string
   locationType?: 'fixed' | 'mobile'
   /** Cấu hình module: { order_food: true, delivery: true } */
   serviceConfig?: Record<string, any>
@@ -149,85 +152,132 @@ export const serviceApiService = {
   },
 
   /**
-   * Lấy chi tiết thông tin một dịch vụ
+   * Lấy chi tiết thông tin một dịch vụ (Tự động kèm Bearer Token nếu có)
    */
   async getServiceById(id: string): Promise<NearbyServiceItem> {
-    const res = await fetch(`${API_BASE_URL}/services/${id}`)
-    if (!res.ok) {
-      throw new Error('Không thể tải thông tin dịch vụ')
-    }
-    return res.json()
+    return api.get<NearbyServiceItem>(`/services/${id}`)
   },
 
   /**
-   * Đăng ký dịch vụ mới
+   * Đăng ký dịch vụ mới (Tự động kèm Bearer Token và auto-refresh khi 401)
    */
   async registerService(
     payload: CreateServicePayload,
-    token: string,
+    token?: string,
   ): Promise<CreatedServiceResponse> {
-    const res = await fetch(`${API_BASE_URL}/services`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
-    })
-
-    const data = await res.json()
-    if (!res.ok) {
-      const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message
-      throw new Error(msg || 'Đăng ký dịch vụ không thành công')
-    }
-    return data
+    return api.post<CreatedServiceResponse>(
+      '/services',
+      payload,
+      token ? { token } : undefined,
+    )
   },
 
   /**
-   * Reverse geocoding: Toạ độ lat,lng -> Địa chỉ văn bản
+   * Cập nhật thông tin dịch vụ (Dành cho chủ dịch vụ / hỗ trợ dịch vụ chờ duyệt)
+   */
+  async updateService(
+    id: string,
+    payload: Partial<CreateServicePayload>,
+  ): Promise<any> {
+    return api.patch(`/services/${id}`, payload)
+  },
+
+  /**
+   * Hủy / Xóa mềm yêu cầu dịch vụ (Dành cho chủ sở hữu)
+   */
+  async deleteService(id: string): Promise<{ message: string }> {
+    return api.delete_<{ message: string }>(`/services/${id}`)
+  },
+
+  /**
+   * Reverse geocoding: Toạ độ lat,lng -> Địa chỉ văn bản (Backend Proxy + Goong Fallback)
    */
   async reverseGeocode(lat: number, lng: number): Promise<{ address: string; compound?: any; name?: string }> {
-    const res = await fetch(`${API_BASE_URL}/geocode/reverse?lat=${lat}&lng=${lng}`)
-    if (!res.ok) {
-      throw new Error('Không thể tra cứu địa chỉ từ toạ độ')
+    try {
+      const res = await api.get<{ address: string; compound?: any; name?: string }>('/geocode/reverse', {
+        params: { lat, lng },
+      })
+      if (res?.address) return res
+    } catch {
+      // Fallback bên dưới
     }
-    return res.json()
+
+    try {
+      const goongKey = import.meta.env.VITE_GOONG_API_KEY || 'koWLsUj8bzVctiHU9fJVVHcHsbnJlz6iaFj1W5Yx'
+      const raw = await fetch(`https://rsapi.goong.io/Geocode?latlng=${lat},${lng}&api_key=${goongKey}`)
+      if (raw.ok) {
+        const data = await raw.json()
+        const first = data?.results?.[0]
+        const addr = first?.formatted_address || first?.address || ''
+        if (addr) {
+          return { address: addr, compound: first?.compound, name: first?.name }
+        }
+      }
+    } catch (err) {
+      console.warn('Fallback reverse geocode error:', err)
+    }
+
+    return { address: '' }
   },
 
   /**
-   * Forward geocoding: Địa chỉ văn bản -> Toạ độ lat,lng
+   * Forward geocoding: Địa chỉ văn bản -> Toạ độ lat,lng (Backend Proxy + Goong Fallback)
    */
   async forwardGeocode(address: string): Promise<{ latitude: number; longitude: number; formattedAddress: string } | null> {
-    const res = await fetch(`${API_BASE_URL}/geocode/forward?address=${encodeURIComponent(address)}`)
-    if (!res.ok) {
-      throw new Error('Không thể định vị địa chỉ')
+    try {
+      const res = await api.get<{ latitude: number; longitude: number; formattedAddress: string }>('/geocode/forward', {
+        params: { address },
+      })
+      if (res?.latitude && res?.longitude) return res
+    } catch {
+      // Fallback bên dưới
     }
-    return res.json()
+
+    try {
+      const goongKey = import.meta.env.VITE_GOONG_API_KEY || 'koWLsUj8bzVctiHU9fJVVHcHsbnJlz6iaFj1W5Yx'
+      const raw = await fetch(`https://rsapi.goong.io/Geocode?address=${encodeURIComponent(address)}&api_key=${goongKey}`)
+      if (raw.ok) {
+        const data = await raw.json()
+        const first = data?.results?.[0]
+        if (first?.geometry?.location) {
+          return {
+            latitude: first.geometry.location.lat,
+            longitude: first.geometry.location.lng,
+            formattedAddress: first.formatted_address || address,
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Fallback forward geocode error:', err)
+    }
+
+    return null
   },
 
   /**
-   * Place Autocomplete: Gợi ý tìm kiếm địa chỉ
+   * Place Autocomplete: Gợi ý tìm kiếm địa chỉ (Tự động kèm Bearer token)
    */
   async placeAutocomplete(input: string, location?: string): Promise<any[]> {
-    let url = `${API_BASE_URL}/places/autocomplete?input=${encodeURIComponent(input)}`
-    if (location) {
-      url += `&location=${location}`
-    }
-    const res = await fetch(url)
-    if (!res.ok) {
+    try {
+      const res = await api.get<any>('/places/autocomplete', {
+        params: { input, location },
+      })
+      return Array.isArray(res) ? res : res?.predictions || []
+    } catch {
       return []
     }
-    return res.json()
   },
 
   /**
-   * Place Detail: Lấy toạ độ từ place_id
+   * Place Detail: Lấy toạ độ từ place_id (Tự động kèm Bearer token)
    */
   async placeDetail(placeId: string): Promise<any> {
-    const res = await fetch(`${API_BASE_URL}/places/detail?place_id=${placeId}`)
-    if (!res.ok) {
+    try {
+      return await api.get<any>('/places/detail', {
+        params: { place_id: placeId },
+      })
+    } catch {
       return null
     }
-    return res.json()
   },
 }

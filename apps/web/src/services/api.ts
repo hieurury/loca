@@ -1,7 +1,8 @@
 /**
  * api.ts — HTTP Client / Fetch Wrapper chuẩn cho ứng dụng LOCA Web
- * Đóng gói toàn bộ các thao tác HTTP Request (GET, POST, PATCH, PUT, DELETE),
- * tự động đính kèm Bearer token từ localStorage, chuẩn hóa lỗi ApiError và parse JSON.
+ * Đóng gói toàn bộ các thao tác HTTP Request (GET, POST, PATCH, PUT, DELETE, UPLOAD),
+ * tự động đính kèm Bearer token từ localStorage, tự động xoay vòng refresh token khi gặp 401,
+ * chuẩn hóa lỗi ApiError và parse JSON.
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
@@ -24,11 +25,19 @@ export interface RequestOptions extends RequestInit {
   token?: string | null
   skipAuth?: boolean
   params?: Record<string, string | number | boolean | undefined | null>
+  _retry?: boolean
 }
 
 function getStoredAccessToken(): string | null {
   if (typeof window !== 'undefined' && window.localStorage) {
     return localStorage.getItem(ACCESS_TOKEN_KEY)
+  }
+  return null
+}
+
+function getStoredRefreshToken(): string | null {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return localStorage.getItem(REFRESH_TOKEN_KEY)
   }
   return null
 }
@@ -74,6 +83,57 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return data as T
 }
 
+let refreshingPromise: Promise<string | null> | null = null
+
+/**
+ * Tự động gọi endpoint /auth/refresh xoay vòng refresh token khi access token hết hạn
+ */
+async function tryRefreshToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null
+  const savedRefresh = getStoredRefreshToken()
+  if (!savedRefresh) return null
+
+  if (refreshingPromise) {
+    return refreshingPromise
+  }
+
+  refreshingPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: savedRefresh }),
+      })
+      if (!res.ok) {
+        throw new Error('Refresh token không hợp lệ hoặc đã hết hạn')
+      }
+      const data = await res.json()
+      if (data?.accessToken) {
+        localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
+        if (data.refreshToken) {
+          localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
+        }
+        if (data.user) {
+          localStorage.setItem('loca_user_profile', JSON.stringify(data.user))
+        }
+        window.dispatchEvent(new CustomEvent('loca:token-refreshed', { detail: data }))
+        return data.accessToken
+      }
+      return null
+    } catch {
+      localStorage.removeItem(ACCESS_TOKEN_KEY)
+      localStorage.removeItem(REFRESH_TOKEN_KEY)
+      localStorage.removeItem('loca_user_profile')
+      window.dispatchEvent(new CustomEvent('loca:session-expired'))
+      return null
+    } finally {
+      refreshingPromise = null
+    }
+  })()
+
+  return refreshingPromise
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -99,6 +159,24 @@ async function request<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
+  // Cơ chế auto-refresh khi nhận 401 Unauthorized
+  if (
+    res.status === 401 &&
+    !opts?.skipAuth &&
+    !opts?._retry &&
+    !path.includes('/auth/login') &&
+    !path.includes('/auth/refresh')
+  ) {
+    const newToken = await tryRefreshToken()
+    if (newToken) {
+      return request<T>(method, path, body, {
+        ...opts,
+        token: newToken,
+        _retry: true,
+      })
+    }
+  }
+
   return handleResponse<T>(res)
 }
 
@@ -123,6 +201,42 @@ export const api = {
     return request<T>('DELETE', path, undefined, opts)
   },
 
+  /**
+   * Tải tệp FormData lên máy chủ (có tự động đính kèm token và auto-refresh khi 401)
+   */
+  async upload<T>(path: string, formData: FormData, opts?: RequestOptions): Promise<T> {
+    const url = buildUrl(path, opts?.params)
+    const token = opts?.skipAuth ? null : (opts?.token ?? getStoredAccessToken())
+
+    const headers: Record<string, string> = {
+      ...(opts?.headers as Record<string, string>),
+    }
+
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
+    const res = await fetch(url, {
+      ...opts,
+      method: 'POST',
+      headers,
+      body: formData,
+    })
+
+    if (res.status === 401 && !opts?.skipAuth && !opts?._retry) {
+      const newToken = await tryRefreshToken()
+      if (newToken) {
+        return api.upload<T>(path, formData, {
+          ...opts,
+          token: newToken,
+          _retry: true,
+        })
+      }
+    }
+
+    return handleResponse<T>(res)
+  },
+
   setAccessToken(token: string) {
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(ACCESS_TOKEN_KEY, token)
@@ -140,10 +254,7 @@ export const api = {
   },
 
   getRefreshToken(): string | null {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return localStorage.getItem(REFRESH_TOKEN_KEY)
-    }
-    return null
+    return getStoredRefreshToken()
   },
 
   clearTokens() {
