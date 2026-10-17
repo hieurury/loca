@@ -169,3 +169,28 @@ Danh sách công việc con:
 Ghi chú xử lý:
 - 2026-10-17 18:13 — Đang nhận: Tiếp nhận yêu cầu tái thiết kế UI đồng bộ bản web, sửa lỗi hiển thị map, đồng bộ API server và thêm animation sinh động.
 - 2026-10-17 18:21 — Hoàn thành: Đã tái thiết kế toàn bộ UI Mobile đồng bộ với Web (`QuickPlaceSheet`, `MapSearchBar`, `CategoryChipBar`, `ServiceMarkerPin`). Bản đồ CartoDB Voyager Retina đã hiển thị mượt mà không lỗi DNS, kết nối đồng bộ API dữ liệu thật từ máy chủ (`/services/nearby`, `/services/categories`, `/directions`), bổ sung Radar Pulse Animation và đã khởi chạy trực tiếp trên Linux Desktop.
+
+---
+
+## Task 97. Cấu hình biến môi trường Map Key trong .env, loại bỏ lỗi watermark "API KEY REQUIRED" và sửa lỗi RenderFlex overflowed trên Marker
+
+- Mô tả:
+  1. Tạo file `.env` cho Mobile (`apps/mobile/.env`) chứa `GOONG_MAPTILES_KEY`, `GOONG_API_KEY`, `API_BASE_URL` và `MAP_TILE_URL`.
+  2. Xử lý triệt để lỗi hiển thị watermark "API KEY REQUIRED" trên bản đồ: Cấu hình nguồn tile Google Maps / OSM France chuẩn xác, hiển thị sắc nét, không bị chèn watermark và không lỗi DNS.
+  3. Khắc phục lỗi hiển thị đỏ `A RenderFlex overflowed by 22 pixels` tại marker dịch vụ bằng cách tối ưu kích thước khung Marker và layout `ServiceMarkerPin`.
+  4. Kiểm thử biên dịch và chạy trực tiếp trên Linux Desktop.
+- Thời gian nhận: 2026-10-17 18:36
+- Thời gian cập nhật gần nhất: 2026-10-17 18:43
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tạo file `apps/mobile/.env` và module cấu hình `AppEnv`
+- [x] Chuyển đổi nguồn bản đồ sang Google Maps / OSM France loại bỏ hoàn toàn watermark `API KEY REQUIRED`
+- [x] Mở rộng kích thước khung `Marker` và tối ưu `ServiceMarkerPin` triệt tiêu lỗi `RenderFlex overflowed`
+- [x] Thêm `SafeArea` đáy cho `QuickPlaceSheet`
+- [x] Kiểm tra phân tích `flutter analyze` và biên dịch chạy trên Linux desktop
+- [x] Cập nhật tài liệu kiến trúc và Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 18:36 — Đang nhận: Tiếp nhận yêu cầu bổ sung key trong env, hiển thị map rõ ràng không lỗi và khắc phục cảnh báo overflow.
+- 2026-10-17 18:43 — Hoàn thành: Đã tạo file `.env` và `AppEnv` cho Mobile chứa toàn bộ map keys và server URLs. Bản đồ hiển thị trong trẻo, sắc nét, không còn watermark "API KEY REQUIRED". Lỗi `A RenderFlex overflowed by 22 pixels` đã được giải quyết dứt điểm. Ứng dụng đã được biên dịch và khởi chạy trực tiếp trên Linux Desktop.

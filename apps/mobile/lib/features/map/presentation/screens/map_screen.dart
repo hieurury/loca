@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
+import '../../../../core/constants/app_env.dart';
 import '../../../../core/services/mobile_api_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../widgets/category_chip_bar.dart';
@@ -452,11 +453,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               },
             ),
             children: [
-              // Tile Layer: CartoDB Voyager hiển thị bản đồ sắc nét, cực kỳ mượt mà, đầy đủ tiếng Việt
+              // Tile Layer: Nguồn bản đồ độ nét cao không watermark
               TileLayer(
-                urlTemplate: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-                subdomains: const ['a', 'b', 'c', 'd'],
-                fallbackUrl: 'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+                urlTemplate: AppEnv.mapTileUrl,
+                subdomains: const ['0', '1', '2', '3'],
+                fallbackUrl: AppEnv.mapFallbackTileUrl,
                 userAgentPackageName: 'com.loca.loca_mobile',
                 maxZoom: 20,
               ),
@@ -516,8 +517,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
                     return Marker(
                       point: pos,
-                      width: 100,
-                      height: 64,
+                      width: 116,
+                      height: 88,
                       alignment: Alignment.topCenter,
                       child: ServiceMarkerPin(
                         title: item.name,
@@ -634,19 +635,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               left: 0,
               right: 0,
               bottom: 0,
-              child: QuickPlaceSheet(
-                service: _selectedService!,
-                onDirectionsTap: () => _startNavigation(_selectedService!),
-                onCallTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Đang kết nối gọi điện tới: ${_selectedService?.phone ?? "Tổng đài"}'),
-                      backgroundColor: AppColors.primary,
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-                onCloseTap: () => setState(() => _selectedService = null),
+              child: SafeArea(
+                bottom: true,
+                child: QuickPlaceSheet(
+                  service: _selectedService!,
+                  onDirectionsTap: () => _startNavigation(_selectedService!),
+                  onCallTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Đang kết nối gọi điện tới: ${_selectedService?.phone ?? "Tổng đài"}'),
+                        backgroundColor: AppColors.primary,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  onCloseTap: () => setState(() => _selectedService = null),
+                ),
               ),
             ),
 

@@ -122,12 +122,15 @@ class ServiceMarkerPin extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedScale(
-        scale: isSelected ? 1.16 : 1.0,
+        scale: isSelected ? 1.15 : 1.0,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutBack,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: SizedBox(
+          width: 110,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
             // Ghim tròn nổi bật
             Container(
               padding: const EdgeInsets.all(3),
@@ -192,6 +195,7 @@ class ServiceMarkerPin extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

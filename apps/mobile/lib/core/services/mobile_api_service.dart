@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import '../constants/app_env.dart';
 
 class NearbyService {
   final String id;
@@ -102,7 +103,7 @@ class DirectionsRoute {
 }
 
 class MobileApiService {
-  static const String baseUrl = 'http://localhost:3000';
+  static String get baseUrl => AppEnv.apiBaseUrl;
 
   /// Lấy danh sách danh mục từ server
   static Future<List<CategoryItem>> getCategories() async {
