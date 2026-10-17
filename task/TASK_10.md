@@ -225,6 +225,37 @@ Danh sách công việc con:
 - [x] Cập nhật tài liệu kiến trúc và Master Task
 
 Ghi chú xử lý:
-- 2026-10-17 21:02 — Đang nhận: Tiếp nhận yêu cầu thiết kế lại marker giống bản web, điều chỉnh vẽ map và điều hướng đồng bộ.
-- 2026-10-17 21:08 — Hoàn thành: Đã tái thiết kế toàn bộ Marker trên Mobile chuẩn hình học Teardrop Pin vector (tỷ lệ chuẩn Web 34x44), mũi nhọn cắm chính xác GPS, tâm tròn trắng đặc chứa Lucide icon mang màu danh mục, nhãn tên địa điểm mờ viền nhẹ. Tích hợp marker người dùng Teardrop màu ngọc với badge "Bạn" và hiệu ứng Radar Pulse tỏa sóng. Tuyến đường điều hướng Polyline vẽ sắc nét 2 lớp casing trắng và ruột ngọc, kèm cơ chế Road Connector nét đứt ra tim đường và tự động ẩn marker phụ khi điều hướng. Ứng dụng đã được biên dịch và khởi chạy trực tiếp trên Linux Desktop.
+---
+
+## Task 99. Khắc phục triệt để lỗi xoay lộn ngược bản đồ & marker, căn chỉnh điểm neo Teardrop Pin bằng computePixelAlignment và chuẩn hóa khoảng cách bước rẽ điều hướng
+
+- Mô tả:
+  1. Xử lý triệt để lỗi xoay bản đồ lộn ngược 180 độ khi điều hướng:
+     - Giữ bản đồ cố định hướng Bắc (`rotation: 0.0` North-up) chuẩn Web, đảm bảo toàn bộ tên đường phố luôn xuôi mắt, dễ đọc, không bị lộn ngược chữ trên raster tile.
+     - Tự động căn góc nhìn bao trọn toàn bộ tuyến đường (`fitCamera` với padding chuẩn) khi bắt đầu điều hướng.
+     - Chỉ xoay mũi tên phương tiện di chuyển (`NavigationVehicleMarker`) theo góc bearing của xe khi chạy xe.
+  2. Khắc phục lỗi Marker bị quay ngược đầu và lệch tọa độ:
+     - Thêm `rotate: true` vào toàn bộ `Marker` trong `MarkerLayer` để marker và nhãn tên luôn đứng thẳng đối với mắt người dùng.
+     - Sử dụng `Marker.computePixelAlignment` tính toán tọa độ điểm cắm chính xác 100% tại mũi nhọn ghim `(left: 60, top: 44)` cho ServiceMarkerPin và `(left: 35, top: 44)` cho UserLocationMarkerPin, loại bỏ hoàn toàn `Transform.translate` ước lượng.
+  3. Chuẩn hóa Banner chỉ dẫn điều hướng:
+     - Tính toán khoảng cách đến ngã rẽ tiếp theo `_navigationSteps[_currentStepIndex + 1].location`, khắc phục tình trạng hiển thị `0 m` lúc vừa bắt đầu hành trình.
+  4. Biên dịch và khởi chạy trực tiếp trên Linux Desktop.
+- Thời gian nhận: 2026-10-17 21:25
+- Thời gian cập nhật gần nhất: 2026-10-17 21:32
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Sao lưu an toàn các file `map_screen.dart`, `service_marker_pin.dart`
+- [x] Khử bỏ hoàn toàn các lệnh rotate canvas bản đồ, cố định `rotation: 0.0` chuẩn bản Web
+- [x] Thêm hàm `_fitNavigationBounds` bao trọn tuyến đường lộ trình
+- [x] Chuẩn hóa kích thước và căn chỉnh `computePixelAlignment` cho `ServiceMarkerPin` và `UserLocationMarkerPin`
+- [x] Thêm `rotate: true` cho toàn bộ Marker
+- [x] Sửa công thức tính cự ly ngã rẽ `distToNextManeuver` trong Navigation Banner
+- [x] Kiểm thử `flutter analyze` (No issues found) và build debug Linux
+- [x] Khởi chạy ứng dụng trên Linux Desktop và cập nhật tài liệu
+
+Ghi chú xử lý:
+- 2026-10-17 21:25 — Đang nhận: Tiếp nhận phản hồi ảnh lỗi bản đồ và marker bị xoay lộn ngược đầu, cự ly chỉ dẫn hiển thị 0 m.
+- 2026-10-17 21:32 — Hoàn thành: Đã xử lý triệt để toàn bộ các lỗi: Bản đồ giữ thẳng hướng Bắc 0 độ (North-up) như bản Web, chữ đường phố xuôi mắt dễ đọc, camera tự fitbounds bao trọn lộ trình; Marker có `rotate: true` và căn chuẩn xác bằng `computePixelAlignment` cắm dính chặt mũi nhọn vào tọa độ GPS; Banner chỉ đường hiển thị chính xác cự ly tới ngã rẽ tiếp theo. Ứng dụng đã được biên dịch và khởi chạy lại trên Linux Desktop.
+
 

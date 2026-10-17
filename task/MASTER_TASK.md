@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 98 | Đang ghi nhận tại TASK_10.md |
-| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 98) | Đang nhận lúc 21:02, 2026-10-17 |
-| Task gần nhất đã hoàn thành | [Task 98. Thiết kế lại Marker Teardrop Pin chuẩn Web và hoàn thiện cơ chế vẽ Map điều hướng (Polyline, Road Connector, Marker User/Service)](task/TASK_10.md#task-98-thiết-kế-lại-marker-teardrop-pin-chuẩn-web-và-hoàn-thiện-cơ-chế-vẽ-map-điều-hướng-polyline-road-connector-marker-userservice) | Hoàn thành lúc 21:08, 2026-10-17 |
-| Thống kê trạng thái | Hoàn thành: 98 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
+| Tổng số task đã tạo | 99 | Đang ghi nhận tại TASK_10.md |
+| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 99) | Đang nhận lúc 21:25, 2026-10-17 |
+| Task gần nhất đã hoàn thành | [Task 99. Khắc phục triệt để lỗi xoay lộn ngược bản đồ & marker, căn chỉnh điểm neo Teardrop Pin bằng computePixelAlignment và chuẩn hóa khoảng cách bước rẽ điều hướng](task/TASK_10.md#task-99-khắc-phục-triệt-để-lỗi-xoay-lộn-ngược-bản-đồ--marker-căn-chỉnh-điểm-neo-teardrop-pin-bằng-computepixelalignment-và-chuẩn-hóa-khoảng-cách-bước-rẽ-điều-hướng) | Hoàn thành lúc 21:32, 2026-10-17 |
+| Thống kê trạng thái | Hoàn thành: 99 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
 
 
 ---
@@ -29,7 +29,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
 | [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
-| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 8/10 | Đang mở | Ghi nhận từ Task 91 (8 Hoàn thành) |
+| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 9/10 | Đang mở | Ghi nhận từ Task 91 (9 Hoàn thành) |
 
 
 ---
@@ -38,6 +38,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 99 | Khắc phục triệt để lỗi xoay lộn ngược bản đồ & marker, căn chỉnh điểm neo Teardrop Pin bằng computePixelAlignment và chuẩn hóa khoảng cách bước rẽ điều hướng | [task/TASK_10.md](task/TASK_10.md#task-99-khắc-phục-triệt-để-lỗi-xoay-lộn-ngược-bản-đồ--marker-căn-chỉnh-điểm-neo-teardrop-pin-bằng-computepixelalignment-và-chuẩn-hóa-khoảng-cách-bước-rẽ-điều-hướng) | Hoàn thành | 2026-10-17 |
 | Task 98 | Thiết kế lại Marker Teardrop Pin chuẩn Web và hoàn thiện cơ chế vẽ Map điều hướng (Polyline, Road Connector, Marker User/Service) | [task/TASK_10.md](task/TASK_10.md#task-98-thiết-kế-lại-marker-teardrop-pin-chuẩn-web-và-hoàn-thiện-cơ-chế-vẽ-map-điều-hướng-polyline-road-connector-marker-userservice) | Hoàn thành | 2026-10-17 |
 | Task 97 | Cấu hình biến môi trường Map Key trong .env, loại bỏ lỗi watermark "API KEY REQUIRED" và sửa lỗi RenderFlex overflowed trên Marker | [task/TASK_10.md](task/TASK_10.md#task-97-cấu-hình-biến-môi-trường-map-key-trong-env-loại-bỏ-lỗi-watermark-api-key-required-và-sửa-lỗi-renderflex-overflowed-trên-marker) | Hoàn thành | 2026-10-17 |
 | Task 96 | Tái thiết kế UI Mobile đồng bộ với Web, hiển thị Map thật, kết nối API máy chủ và thêm Animation sinh động | [task/TASK_10.md](task/TASK_10.md#task-96-tái-thiết-kế-ui-mobile-đồng-bộ-với-web-hiển-thị-map-thật-kết-nối-api-máy-chủ-và-thêm-animation-sinh-động) | Hoàn thành | 2026-10-17 |

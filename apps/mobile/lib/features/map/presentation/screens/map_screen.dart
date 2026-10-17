@@ -250,9 +250,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _remainingDurationSeconds = math.max(60, (totalDist / 8.3).round());
     });
 
-    // Lia camera tới điểm xuất phát với góc xoay theo hướng xe
-    _mapController.move(_vehiclePosition, 17.5);
-    _mapController.rotate(-initialBearing);
+    // Giữ bản đồ thẳng hướng Bắc (North-up = 0) chuẩn Web và căn khung nhìn bao trọn toàn bộ tuyến đường
+    _mapController.rotate(0.0);
+    _fitNavigationBounds(route);
+  }
+
+  /// Căn góc nhìn bản đồ bao trọn tuyến đường điều hướng chuẩn Web
+  void _fitNavigationBounds(List<LatLng> points) {
+    if (points.isEmpty) return;
+    double minLat = points.first.latitude;
+    double maxLat = points.first.latitude;
+    double minLng = points.first.longitude;
+    double maxLng = points.first.longitude;
+
+    for (final p in points) {
+      if (p.latitude < minLat) minLat = p.latitude;
+      if (p.latitude > maxLat) maxLat = p.latitude;
+      if (p.longitude < minLng) minLng = p.longitude;
+      if (p.longitude > maxLng) maxLng = p.longitude;
+    }
+
+    final bounds = LatLngBounds(
+      LatLng(minLat, minLng),
+      LatLng(maxLat, maxLng),
+    );
+
+    _mapController.fitCamera(
+      CameraFit.bounds(
+        bounds: bounds,
+        padding: const EdgeInsets.fromLTRB(48, 120, 48, 170),
+      ),
+    );
   }
 
   /// Nội suy làm mịn điểm tọa độ trên tuyến đường để xe lăn bánh mượt mà
@@ -287,23 +315,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return [
       NavigationStep(
         location: route.first,
-        instruction: 'Bắt đầu đi theo đường 30 Tháng 4',
+        instruction: 'Đi thẳng theo đường chính',
         streetName: 'Đường 30 Tháng 4',
         maneuverIcon: LucideIcons.arrow_up,
       ),
       if (route.length > 20)
         NavigationStep(
-          location: route[(route.length * 0.3).round()],
+          location: route[(route.length * 0.35).round()],
           instruction: 'Rẽ phải về hướng đường Trần Văn Hoài',
-          streetName: 'Trần Văn Hoài',
+          streetName: 'Đường Trần Văn Hoài',
           maneuverIcon: LucideIcons.corner_up_right,
         ),
       if (route.length > 50)
         NavigationStep(
-          location: route[(route.length * 0.7).round()],
-          instruction: 'Rẽ trái vào ngõ tới địa chỉ điểm đến',
+          location: route[(route.length * 0.75).round()],
+          instruction: 'Tiếp tục đi thẳng tới điểm đến',
           streetName: address,
-          maneuverIcon: LucideIcons.corner_up_left,
+          maneuverIcon: LucideIcons.arrow_up,
         ),
       NavigationStep(
         location: route.last,
@@ -357,7 +385,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           currentPos,
           _navigationSteps[_currentStepIndex + 1].location,
         );
-        if (distToNext < 18.0) {
+        if (distToNext < 22.0) {
           _currentStepIndex++;
         }
       }
@@ -369,9 +397,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _remainingDurationSeconds = secRemain;
       });
 
+      // Camera pan bám sát xe mượt mà, giữ bản đồ luôn hướng Bắc để chữ đường phố không bị xoay lộn ngược
       if (_isFollowCamera) {
-        _mapController.move(currentPos, 17.5);
-        _mapController.rotate(-newBearing);
+        _mapController.move(currentPos, _mapController.camera.zoom);
       }
     });
   }
@@ -388,14 +416,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  /// Bật/tắt chế độ khóa camera bám theo hướng xe
+  /// Bật/tắt chế độ camera bám xe và đưa về tâm xe
   void _toggleFollowCamera() {
     setState(() {
       _isFollowCamera = !_isFollowCamera;
     });
     if (_isFollowCamera) {
-      _mapController.move(_vehiclePosition, 17.5);
-      _mapController.rotate(-_vehicleBearing);
+      _mapController.move(_vehiclePosition, 16.5);
+      _mapController.rotate(0.0);
     }
   }
 
@@ -430,8 +458,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? _navigationSteps[_currentStepIndex]
         : null;
 
+    // Khoảng cách tới khúc rẽ tiếp theo (hoặc tới đích nếu là bước cuối)
     final double distToNextManeuver = activeStep != null && _isNavigating
-        ? _calculateDistanceMeters(_vehiclePosition, activeStep.location)
+        ? (_currentStepIndex < _navigationSteps.length - 1
+            ? _calculateDistanceMeters(_vehiclePosition, _navigationSteps[_currentStepIndex + 1].location)
+            : _calculateDistanceMeters(_vehiclePosition, _routePoints.last))
         : 0.0;
 
     final bool hasRoadConnector = _isNavigating &&
@@ -514,6 +545,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 markers: [
                   // 1. Chế độ Điều hướng: Hiển thị xe di chuyển và điểm nối junction
                   if (_isNavigating) ...[
+                    // Marker Vị trí của bạn (nếu có đoạn nối ra tim đường)
+                    if (hasRoadConnector)
+                      Marker(
+                        point: _userPosition,
+                        width: UserLocationMarkerPin.markerWidth,
+                        height: UserLocationMarkerPin.markerHeight,
+                        alignment: UserLocationMarkerPin.markerAlignment,
+                        rotate: true,
+                        child: UserLocationMarkerPin(
+                          onTap: _recenterUser,
+                        ),
+                      ),
+
                     // Điểm nối ra tim đường (Road Junction Point)
                     if (hasRoadConnector)
                       Marker(
@@ -521,6 +565,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         width: 14,
                         height: 14,
                         alignment: Alignment.center,
+                        rotate: true,
                         child: Container(
                           decoration: BoxDecoration(
                             color: AppColors.primary,
@@ -537,26 +582,25 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         ),
                       ),
 
-                    // Marker phương tiện di chuyển 3D xoay theo bearing
+                    // Marker phương tiện di chuyển 3D xoay theo bearing của xe
                     Marker(
                       point: _vehiclePosition,
                       width: 52,
                       height: 52,
                       alignment: Alignment.center,
+                      rotate: true,
                       child: NavigationVehicleMarker(bearing: _vehicleBearing),
                     ),
                   ] else
                     // 2. Chế độ Khám phá thông thường: Hiển thị ghim "Bạn" Teardrop màu ngọc chuẩn Web
                     Marker(
                       point: _userPosition,
-                      width: 70,
-                      height: 70,
-                      alignment: Alignment.topCenter,
-                      child: Transform.translate(
-                        offset: const Offset(0, -42.5),
-                        child: UserLocationMarkerPin(
-                          onTap: _recenterUser,
-                        ),
+                      width: UserLocationMarkerPin.markerWidth,
+                      height: UserLocationMarkerPin.markerHeight,
+                      alignment: UserLocationMarkerPin.markerAlignment,
+                      rotate: true,
+                      child: UserLocationMarkerPin(
+                        onTap: _recenterUser,
                       ),
                     ),
 
@@ -571,22 +615,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
                     return Marker(
                       point: pos,
-                      width: 100,
-                      height: 72,
-                      alignment: Alignment.topCenter,
-                      child: Transform.translate(
-                        offset: const Offset(0, -42.5),
-                        child: ServiceMarkerPin(
-                          title: item.name,
-                          icon: icon,
-                          color: color,
-                          isSelected: isSelected,
-                          onTap: () {
-                            if (_isNavigating) return;
-                            setState(() => _selectedService = item);
-                            _moveToPosition(pos);
-                          },
-                        ),
+                      width: ServiceMarkerPin.markerWidth,
+                      height: ServiceMarkerPin.markerHeight,
+                      alignment: ServiceMarkerPin.markerAlignment,
+                      rotate: true,
+                      child: ServiceMarkerPin(
+                        title: item.name,
+                        icon: icon,
+                        color: color,
+                        isSelected: isSelected,
+                        onTap: () {
+                          if (_isNavigating) return;
+                          setState(() => _selectedService = item);
+                          _moveToPosition(pos);
+                        },
                       ),
                     );
                   }),
