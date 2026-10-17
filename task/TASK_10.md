@@ -135,3 +135,37 @@ Danh sách công việc con:
 Ghi chú xử lý:
 - 2026-10-17 17:36 — Đang nhận: Tiếp nhận yêu cầu chuyển sang nhánh ui/mobile, bổ sung thiết kế và chế độ điều hướng di chuyển như Google Maps cho mobile, chạy linux xem trực tiếp.
 - 2026-10-17 17:44 — Hoàn thành: Đã xây dựng hoàn chỉnh chế độ Điều hướng di chuyển Turn-by-Turn trên Flutter Mobile (NavigationTurnBanner, NavigationBottomHud, NavigationVehicleMarker, Camera Bearing Follow, Polyline tuyến đường, Simulated Drive Engine). Biên dịch và khởi chạy thành công trên Linux Desktop.
+
+---
+
+## Task 96. Tái thiết kế UI Mobile đồng bộ với Web, hiển thị Map thật, kết nối API máy chủ và thêm Animation sinh động
+
+- Mô tả:
+  1. Tái thiết kế toàn bộ UI Mobile để đồng bộ thẩm mỹ với bản Web (Frosted Glassmorphism, card chi tiết Bottom Sheet có ảnh bìa, avatar, badge danh mục, rating, nút CTA màu xanh ngọc thương hiệu `#0F6E56`).
+  2. Sửa lỗi bản đồ không hiển thị (do nhà mạng chặn `tile.openstreetmap.org` dẫn đến NXDOMAIN): Chuyển sang CartoDB Voyager Retina (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`) sắc nét cao cấp và fallback mượt mà.
+  3. Kết nối API thật với Backend Server (`http://localhost:3000`):
+     - Lấy danh sách dịch vụ lân cận thật từ `/services/nearby` tại tọa độ cố định LOCA Cần Thơ (`10.030595, 105.768795`).
+     - Lấy danh mục dịch vụ từ `/services/categories`.
+     - Lấy tuyến đường điều hướng chuẩn xác từ `/directions`.
+  4. Bổ sung hiệu ứng Animation sinh động:
+     - Radar Pulse Animation tỏa sóng liên tục tại vị trí người dùng.
+     - Animated Slide-up mượt mà cho Bottom Sheet chi tiết dịch vụ.
+     - Hiệu ứng chọn filter danh mục và tương tác marker trên bản đồ.
+  5. Cập nhật tài liệu kiến trúc và chạy trực tiếp trên Linux Desktop.
+- Thời gian nhận: 2026-10-17 18:13
+- Thời gian cập nhật gần nhất: 2026-10-17 18:21
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Sao lưu an toàn các file trước khi tái cấu trúc
+- [x] Cấu hình tile map CartoDB Voyager sắc nét thay thế OSM bị lỗi DNS
+- [x] Xây dựng Mobile API Service kết nối backend (`/services/nearby`, `/services/categories`, `/directions`)
+- [x] Thiết kế lại Bottom Sheet chi tiết dịch vụ đồng bộ giao diện Web (ảnh bìa, avatar, badges, CTA)
+- [x] Thiết kế lại Top Search Bar & Category Chips đồng bộ với Web
+- [x] Thêm Radar Pulse Animation và hiệu ứng trượt mượt mà
+- [x] Chạy kiểm thử và hiển thị trực tiếp trên Linux Desktop
+- [x] Cập nhật tài liệu kiến trúc và Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 18:13 — Đang nhận: Tiếp nhận yêu cầu tái thiết kế UI đồng bộ bản web, sửa lỗi hiển thị map, đồng bộ API server và thêm animation sinh động.
+- 2026-10-17 18:21 — Hoàn thành: Đã tái thiết kế toàn bộ UI Mobile đồng bộ với Web (`QuickPlaceSheet`, `MapSearchBar`, `CategoryChipBar`, `ServiceMarkerPin`). Bản đồ CartoDB Voyager Retina đã hiển thị mượt mà không lỗi DNS, kết nối đồng bộ API dữ liệu thật từ máy chủ (`/services/nearby`, `/services/categories`, `/directions`), bổ sung Radar Pulse Animation và đã khởi chạy trực tiếp trên Linux Desktop.

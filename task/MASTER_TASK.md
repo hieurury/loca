@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 95 | Đang ghi nhận tại TASK_10.md |
+| Tổng số task đã tạo | 96 | Đang ghi nhận tại TASK_10.md |
 | Task gần nhất đang thực hiện | Không có (Sẵn sàng nhận task mới) | Chờ yêu cầu mới |
-| Task gần nhất đã hoàn thành | [Task 95. Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux](task/TASK_10.md#task-95-bổ-sung-chế-độ-điều-hướng-di-chuyển-kiểu-google-maps-cho-ứng-dụng-mobile-flutter-và-chạy-trên-nền-tảng-linux) | Hoàn thành lúc 17:44, 2026-10-17 |
-| Thống kê trạng thái | Hoàn thành: 95 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
+| Task gần nhất đã hoàn thành | [Task 96. Tái thiết kế UI Mobile đồng bộ với Web, hiển thị Map thật, kết nối API máy chủ và thêm Animation sinh động](task/TASK_10.md#task-96-tái-thiết-kế-ui-mobile-đồng-bộ-với-web-hiển-thị-map-thật-kết-nối-api-máy-chủ-và-thêm-animation-sinh-động) | Hoàn thành lúc 18:21, 2026-10-17 |
+| Thống kê trạng thái | Hoàn thành: 96 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
 
 
 ---
@@ -29,7 +29,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
 | [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
-| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 5/10 | Đang mở | Ghi nhận từ Task 91 (5/10 Hoàn thành) |
+| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 6/10 | Đang mở | Ghi nhận từ Task 91 (6/10 Hoàn thành) |
 
 
 ---
@@ -38,6 +38,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 96 | Tái thiết kế UI Mobile đồng bộ với Web, hiển thị Map thật, kết nối API máy chủ và thêm Animation sinh động | [task/TASK_10.md](task/TASK_10.md#task-96-tái-thiết-kế-ui-mobile-đồng-bộ-với-web-hiển-thị-map-thật-kết-nối-api-máy-chủ-và-thêm-animation-sinh-động) | Hoàn thành | 2026-10-17 |
 | Task 95 | Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux | [task/TASK_10.md](task/TASK_10.md#task-95-bổ-sung-chế-độ-điều-hướng-di-chuyển-kiểu-google-maps-cho-ứng-dụng-mobile-flutter-và-chạy-trên-nền-tảng-linux) | Hoàn thành | 2026-10-17 |
 
 ---

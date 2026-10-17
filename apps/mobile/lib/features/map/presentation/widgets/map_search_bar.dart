@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
-import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_text_styles.dart';
 
 class MapSearchBar extends StatelessWidget {
@@ -28,18 +27,24 @@ class MapSearchBar extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: AppRadius.md,
-        border: Border.all(color: borderColor, width: 1),
-        boxShadow: AppShadows.md,
+        color: surfaceColor.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor.withValues(alpha: 0.8), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: Row(
         children: [
           // Icon kính lúp tìm kiếm
           const Icon(
             LucideIcons.search,
-            size: 20,
+            size: 19,
             color: AppColors.primary,
           ),
           const SizedBox(width: 10),
@@ -57,7 +62,7 @@ class MapSearchBar extends StatelessWidget {
                 hintStyle: AppTextStyles.body(color: textMuted),
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
               ),
             ),
           ),
@@ -75,7 +80,7 @@ class MapSearchBar extends StatelessWidget {
             onPressed: onFilterTap,
             icon: Icon(
               LucideIcons.sliders_horizontal,
-              size: 19,
+              size: 18,
               color: textMuted,
             ),
             splashRadius: 20,
@@ -84,24 +89,22 @@ class MapSearchBar extends StatelessWidget {
             tooltip: 'Bộ lọc dịch vụ',
           ),
 
-          // Nút hồ sơ / menu
+          // Nút hồ sơ / avatar
           if (onProfileTap != null) ...[
             const SizedBox(width: 4),
             InkWell(
               onTap: onProfileTap,
               borderRadius: AppRadius.full,
               child: Container(
-                width: 28,
-                height: 28,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   color: AppColors.primarySubtleLight,
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.primary, width: 1.5),
                 ),
-                child: const Icon(
-                  LucideIcons.user,
-                  size: 16,
-                  color: AppColors.primary,
+                child: const Center(
+                  child: Icon(LucideIcons.user, size: 16, color: AppColors.primary),
                 ),
               ),
             ),

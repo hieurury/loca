@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/service_catalog.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_text_styles.dart';
 
@@ -20,14 +19,14 @@ class CategoryChipBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
 
     return SizedBox(
-      height: 40,
+      height: 38,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         itemCount: ServiceCatalog.categories.length,
         separatorBuilder: (context, index) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
@@ -36,35 +35,44 @@ class CategoryChipBar extends StatelessWidget {
 
           return InkWell(
             onTap: () => onSelected(item.slug),
-            borderRadius: AppRadius.sm,
+            borderRadius: BorderRadius.circular(19),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? (isDark ? AppColors.primarySubtleDark : AppColors.primarySubtleLight)
-                    : surfaceColor,
-                borderRadius: AppRadius.sm,
+                    ? AppColors.primary
+                    : surfaceColor.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(19),
                 border: Border.all(
                   color: isSelected ? AppColors.primary : borderColor,
-                  width: isSelected ? 1.5 : 1,
+                  width: 1,
                 ),
-                boxShadow: isSelected ? AppShadows.sm : null,
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : AppShadows.sm,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     item.icon,
-                    size: 16,
-                    color: isSelected ? AppColors.primary : item.color,
+                    size: 15,
+                    color: isSelected ? Colors.white : item.color,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     item.name,
                     style: AppTextStyles.caption(
-                      color: isSelected ? AppColors.primary : (isSelected ? textColor : textMuted),
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected ? Colors.white : textColor,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ],

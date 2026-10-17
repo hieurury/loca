@@ -16,6 +16,7 @@ apps/mobile/
 ├── lib/
 │   ├── core/
 │   │   ├── constants/          # Danh mục dịch vụ chuẩn hoá (service_catalog.dart)
+│   │   ├── services/           # Kết nối API Backend Server (mobile_api_service.dart)
 │   │   └── theme/              # Bảng Design Tokens LOCA (app_colors, app_theme, app_radius, app_shadows, app_text_styles)
 │   ├── features/
 │   │   └── map/
@@ -23,11 +24,11 @@ apps/mobile/
 │   │           ├── screens/
 │   │           │   └── map_screen.dart             # Màn hình bản đồ trung tâm & Bộ điều khiển Turn-by-Turn Navigation
 │   │           └── widgets/
-│   │               ├── category_chip_bar.dart      # Thanh lọc danh mục trượt ngang
+│   │               ├── category_chip_bar.dart      # Thanh lọc danh mục trượt ngang dạng Pill đồng bộ Web
 │   │               ├── floating_map_controls.dart  # Nút chức năng nổi (GPS, Zoom, Theme)
-│   │               ├── map_search_bar.dart         # Ô tìm kiếm địa điểm & dịch vụ
-│   │               ├── quick_place_sheet.dart      # Bottom Sheet thông tin nhanh cơ sở
-│   │               ├── service_marker_pin.dart     # Marker dịch vụ & Marker người dùng
+│   │               ├── map_search_bar.dart         # Ô tìm kiếm địa điểm & dịch vụ dạng floating glass
+│   │               ├── quick_place_sheet.dart      # Bottom Sheet thông tin nhanh cơ sở có ảnh bìa & avatar đồng bộ Web
+│   │               ├── service_marker_pin.dart     # Marker dịch vụ & Marker vị trí người dùng kèm Radar Pulse Animation
 │   │               ├── navigation_turn_banner.dart # Banner chỉ dẫn khúc rẽ trên đỉnh kiểu Google Maps
 │   │               ├── navigation_bottom_hud.dart  # Thanh thông số hành trình ở đáy (ETA, km, mô phỏng xe)
 │   │               └── navigation_vehicle_marker.dart # Mũi tên điều hướng xe xoay theo góc di chuyển 3D
@@ -49,9 +50,24 @@ apps/mobile/
 
 ---
 
-## 4. Lịch sử thay đổi cục bộ
+## 4. Tích hợp Bản đồ & Đồng bộ Dữ liệu Máy chủ (API Sync)
+
+- **Bản đồ CartoDB Voyager Retina**: Tải mượt mà, độ nét chuẩn @2x, hiển thị trọn vẹn nhãn đường phố tiếng Việt mà không bị chặn bởi DNS nội địa.
+- **Dữ liệu Thời gian thực từ Server (`http://localhost:3000`)**:
+  - Quét dịch vụ lân cận qua `/services/nearby` tại tọa độ trung tâm cố định LOCA Cần Thơ (`10.030595, 105.768795`).
+  - Lấy danh mục dịch vụ từ `/services/categories`.
+  - Lấy tuyến đường điều hướng chuẩn xác từ API `/directions`.
+- **Hiệu ứng Animation Sinh động**:
+  - Radar Pulse Wave tỏa sóng liên tục tại vị trí người dùng.
+  - Bounce Scale Animation khi tap vào marker địa điểm.
+  - Slide-up Animation mượt mà cho Bottom Sheet chi tiết dịch vụ.
+
+---
+
+## 5. Lịch sử thay đổi cục bộ
 
 | Ngày | Thay đổi | Chi tiết |
 | --- | --- | --- |
 | 2026-09-21 | Khởi tạo khung tài liệu | Tạo thư mục và blueprint kiến trúc ứng dụng di động |
 | 2026-10-17 | Triển khai Turn-by-turn Navigation Mode | Bổ sung chế độ điều hướng di chuyển kiểu Google Maps trên Flutter, camera bearing follow, banner rẽ, HUD đáy và hỗ trợ Linux Desktop |
+| 2026-10-17 | Đồng bộ UI Web, CartoDB Tile & Server API | Thiết kế lại UI đồng bộ bản Web (Frosted card, cover, avatar, badge), cấu hình CartoDB Voyager, kết nối dữ liệu máy chủ và animation sinh động |
