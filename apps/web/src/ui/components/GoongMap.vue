@@ -59,6 +59,11 @@ interface Props {
    * Danh sách người dùng khác / tài xế lân cận hiển thị trên bản đồ
    */
   otherUsers?: NearbyUserItem[]
+  /**
+   * ID của dịch vụ đang trong phiên điều hướng active (nếu có)
+   * Khi đang điều hướng, bản đồ sẽ ẩn toàn bộ các marker khác, chỉ giữ lại marker 'Bạn' và điểm đến này
+   */
+  navigatingServiceId?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -70,6 +75,7 @@ const props = withDefaults(defineProps<Props>(), {
   services: () => [],
   selectedServiceId: null,
   otherUsers: () => [],
+  navigatingServiceId: null,
 })
 
 const emit = defineEmits<{
@@ -742,12 +748,12 @@ function renderServicePinSvg(service: NearbyServiceItem, isSelected: boolean): s
  */
 function renderServicePopupHtml(service: NearbyServiceItem): string {
   const catConfig = getCategoryConfig(service.categorySlug)
-  // safeImageUrl kiem tra protocol truoc khi dung lam src/background-image
   const avatar = safeImageUrl(service.avatarUrl) || safeImageUrl(catConfig.avatarDefault) || ''
   const cover = safeImageUrl(service.coverImageUrl) || safeImageUrl(catConfig.coverDefault) || ''
   const isOpen = service.isActive !== false && (service.operatingStatus === 'available' || service.operatingStatus === 'AVAILABLE')
   const distLabel = service.distanceMeters !== undefined ? formatDistanceLabel(service.distanceMeters) : ''
-  // Escape toan bo truong du lieu dong tu server
+  const isMobile = service.isLiveLocation || service.locationType === 'mobile'
+
   const safeName = escapeHtml(service.name)
   const safeAddress = escapeHtml(service.address)
   const safePhone = escapeHtml(service.phone)
@@ -755,7 +761,6 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
   const safeShortName = escapeHtml(catConfig.shortName)
   const safeDistLabel = escapeHtml(distLabel)
   const safeServiceId = escapeHtml(service.id)
-  // cover da qua safeImageUrl, chi cho phep https/http/tuong-doi
   const coverStyle = cover ? `background-image: url('${cover}');` : ''
 
   return `
@@ -768,8 +773,13 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
           </span>
           <span class="loca-svc-status-badge ${isOpen ? 'is-open' : 'is-closed'}">
             <span class="loca-svc-status-dot"></span>
-            <span>${isOpen ? 'Đang phục vụ' : 'Tạm nghỉ'}</span>
+            <span>${isOpen ? 'Đang hoạt động' : 'Tạm nghỉ'}</span>
           </span>
+          ${isMobile ? `
+          <span class="loca-svc-mobile-badge">
+            <span class="loca-svc-mobile-pulse"></span>
+            <span>Lưu động</span>
+          </span>` : ''}
         </div>
       </div>
 
@@ -784,6 +794,7 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
                 <span>${safeDistLabel}</span>
               </div>` : ''}
+              <span class="loca-svc-popup-type-hint">${escapeHtml(service.locationType === 'mobile' ? 'Xe lưu động' : 'Điểm cố định')}</span>
             </div>
           </div>
         </div>
@@ -804,15 +815,15 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
 
         <div class="loca-svc-popup-actions-row">
           <button type="button" class="loca-svc-popup-action-btn loca-svc-popup-nav-btn" data-action="navigate-loca" data-service-id="${safeServiceId}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
             <span>Chỉ đường</span>
           </button>
           <button type="button" class="loca-svc-popup-action-btn loca-svc-popup-detail-btn" data-action="detail" data-service-id="${safeServiceId}">
             <span>Chi tiết</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
           </button>
           <button type="button" class="loca-svc-popup-icon-btn loca-svc-popup-ext-btn" data-action="navigate-external" data-service-id="${safeServiceId}" title="Mở bản đồ ngoài (Google Maps)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </button>
         </div>
       </div>
@@ -1176,6 +1187,11 @@ function updateServiceMarkers() {
       }
     }
   }
+
+  // Áp dụng trạng thái ẩn marker nếu đang trong phiên điều hướng active
+  if (props.navigatingServiceId) {
+    applyNavigationMarkerVisibility(props.navigatingServiceId)
+  }
 }
 
 /**
@@ -1370,6 +1386,50 @@ watch(
   () => {
     updateAllServiceMarkerThemes()
   },
+)
+
+/**
+ * Ẩn toàn bộ marker dịch vụ và người dùng khác khi đang bật chế độ chỉ đường.
+ * Chỉ giữ lại duy nhất 2 ghim: Marker vị trí của "Bạn" và Marker điểm đến (navigatingId).
+ */
+function applyNavigationMarkerVisibility(navigatingId: string | null) {
+  for (const [id, entry] of serviceMarkersMap.entries()) {
+    if (!navigatingId) {
+      entry.el.classList.remove('is-nav-hidden')
+    } else {
+      if (id === navigatingId) {
+        entry.el.classList.remove('is-nav-hidden')
+      } else {
+        entry.el.classList.add('is-nav-hidden')
+      }
+    }
+  }
+
+  // Đóng toàn bộ popover khi bắt đầu điều hướng để không che khuất lộ trình
+  if (navigatingId) {
+    serviceMarkersMap.forEach((entry) => {
+      const popup = entry.marker.getPopup()
+      if (popup && popup.isOpen()) {
+        popup.remove()
+      }
+    })
+  }
+
+  for (const [, entry] of otherUserMarkersMap.entries()) {
+    if (!navigatingId) {
+      entry.el.classList.remove('is-nav-hidden')
+    } else {
+      entry.el.classList.add('is-nav-hidden')
+    }
+  }
+}
+
+watch(
+  () => props.navigatingServiceId,
+  (newNavId) => {
+    applyNavigationMarkerVisibility(newNavId || null)
+  },
+  { immediate: true },
 )
 
 /**
@@ -2232,21 +2292,29 @@ defineExpose({
   border-top-color: var(--bg-surface) !important;
 }
 
+/* Ẩn ghim bản đồ khi điều hướng (chỉ giữ lại vị trí của Bạn & Điểm đến) */
+.loca-map-marker-anchor.is-nav-hidden {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .loca-svc-popup-card {
-  width: 250px;
+  width: 284px;
   background: var(--bg-surface);
   color: var(--text-main);
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid var(--border-subtle);
   overflow: hidden;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: 0 18px 40px -8px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .loca-svc-popup-cover {
   position: relative;
   width: 100%;
-  height: 82px;
+  height: 94px;
   background-size: cover;
   background-position: center;
   background-color: #0F172A;
@@ -2374,11 +2442,51 @@ defineExpose({
   font-size: 9px;
 }
 
+.loca-svc-mobile-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 6.5px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.25);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #34D399;
+  backdrop-filter: blur(4px);
+}
+
+.loca-svc-mobile-pulse {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: #10B981;
+  box-shadow: 0 0 6px #10B981;
+  animation: loca-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes loca-ping {
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.loca-svc-popup-type-hint {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-left: 2px;
+}
+
 .loca-svc-popup-distance {
   display: inline-flex;
   align-items: center;
-  gap: 2.5px;
-  font-weight: 600;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: rgba(15, 110, 86, 0.12);
+  font-weight: 700;
   color: #0F6E56;
 }
 

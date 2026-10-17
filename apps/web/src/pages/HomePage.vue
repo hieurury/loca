@@ -494,6 +494,7 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       :map-type="currentMapType"
       :services="nearbyServices"
       :selected-service-id="selectedServiceId"
+      :navigating-service-id="navigationSession.isActive ? (navigationSession.service?.id || null) : null"
       @load="handleMapLoad"
       @moveend="handleMoveEnd"
       @select-service="handleSelectServiceFromMap"
@@ -590,11 +591,12 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       @navigate-external="handleRequestExternalNav"
     />
 
-    <!-- THANH HUD ĐIỀU HƯỚNG NỔI TRÊN ĐỈNH BẢN ĐỒ -->
+    <!-- THANH HUD ĐIỀU HƯỚNG NỔI PHÍA DƯỚI BẢN ĐỒ (THAY THẾ BOTTOM DETAIL PANEL) -->
     <NavigationHudBar
       :session="navigationSession"
       @stop="handleStopNavigation"
       @switch-vehicle="handleSwitchVehicle"
+      @navigate-external="handleRequestExternalNav"
     />
 
     <!-- MODAL CẢNH BÁO KHI ĐIỀU HƯỚNG BẢN ĐỒ NGOÀI CHO DỊCH VỤ LƯU ĐỘNG -->
