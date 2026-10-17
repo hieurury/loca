@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * UsersPage.vue — Danh sách người dùng tối giản
- * Sử dụng bộ màu nền tảng Teal 600 / Coral 400
+ * UsersPage.vue — Quản lý tài khoản người dùng
+ * Bố cục phẳng, căn chỉnh gọn gàng, đầy đủ thông tin ngày tạo
  */
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Search,
-  Users,
   RotateCcw,
 } from 'lucide-vue-next'
 import DataTable, { type Column } from '@/ui/components/DataTable.vue'
@@ -67,12 +66,27 @@ function resetFilters() {
   fetchUsers()
 }
 
+function formatDate(isoString?: string): string {
+  if (!isoString) return '—'
+  try {
+    const date = new Date(isoString)
+    return date.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+  } catch {
+    return '—'
+  }
+}
+
 const columns: Column[] = [
-  { key: 'fullName', label: 'Thành viên', width: '30%' },
+  { key: 'fullName', label: 'Thành viên', width: '28%' },
   { key: 'email', label: 'Email', width: '24%' },
-  { key: 'phone', label: 'Số điện thoại', width: '18%' },
-  { key: 'role', label: 'Vai trò', width: '14%', align: 'center' },
-  { key: 'status', label: 'Trạng thái', width: '14%', align: 'center' },
+  { key: 'phone', label: 'Số điện thoại', width: '16%' },
+  { key: 'createdAt', label: 'Ngày tạo', width: '12%', align: 'center' },
+  { key: 'role', label: 'Vai trò', width: '10%', align: 'center' },
+  { key: 'status', label: 'Trạng thái', width: '10%', align: 'center' },
 ]
 
 function handleRowClick(row: Record<string, any>) {
@@ -90,15 +104,15 @@ function onSearchInput() {
 </script>
 
 <template>
-  <div class="space-y-4 select-none max-w-6xl">
-    <!-- TIÊU ĐỀ -->
+  <div class="space-y-4 select-none w-full">
+    <!-- TIÊU ĐỀ TRANG -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div>
         <h1 class="text-xl font-bold tracking-tight text-[var(--text-main)]">
           Tài khoản người dùng
         </h1>
         <p class="text-xs text-[var(--text-muted)] mt-0.5">
-          Danh sách khách hàng và đối tác nhà cung cấp dịch vụ
+          Danh sách khách hàng và đối tác quản trị trong hệ sinh thái LOCA
         </p>
       </div>
 
@@ -107,17 +121,17 @@ function onSearchInput() {
       </span>
     </div>
 
-    <!-- TABS VAI TRÒ -->
-    <div class="flex items-center gap-1 border-b border-[var(--border-subtle)] pb-2 overflow-x-auto">
+    <!-- TABS VAI TRÒ DẠNG UNDERLINE PHẲNG -->
+    <div class="flex items-center gap-6 border-b border-[var(--border-subtle)] overflow-x-auto text-xs">
       <button
         v-for="tab in roleTabs"
         :key="tab.id"
         type="button"
         :class="[
-          'px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+          'pb-2.5 font-medium whitespace-nowrap transition-colors cursor-pointer border-b-2',
           roleFilter === tab.id
-            ? 'bg-[#0F6E56] text-white font-semibold'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)]',
+            ? 'border-[#0F6E56] text-[#0F6E56] font-semibold -mb-px'
+            : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--border-subtle)]',
         ]"
         @click="selectRoleTab(tab.id)"
       >
@@ -125,46 +139,44 @@ function onSearchInput() {
       </button>
     </div>
 
-    <!-- BỘ LỌC TÌM KIẾM -->
-    <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
-      <div class="flex flex-col sm:flex-row items-center gap-2">
-        <div class="relative flex-1 w-full">
-          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[var(--text-muted)]">
-            <Search class="w-4 h-4" />
-          </div>
-          <input
-            v-model="searchQuery"
-            type="search"
-            placeholder="Tìm theo họ tên, email, số điện thoại..."
-            class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[#0F6E56] transition-colors"
-            @input="onSearchInput"
-          />
+    <!-- BỘ LỌC TÌM KIẾM INLINE GỌN GÀNG -->
+    <div class="flex flex-col sm:flex-row items-center gap-2">
+      <div class="relative flex-1 w-full">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[var(--text-muted)]">
+          <Search class="w-4 h-4" />
         </div>
+        <input
+          v-model="searchQuery"
+          type="search"
+          placeholder="Tìm theo họ tên, email, số điện thoại..."
+          class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[#0F6E56] transition-colors"
+          @input="onSearchInput"
+        />
+      </div>
 
-        <div class="flex items-center gap-2 w-full sm:w-auto">
-          <select
-            v-model="statusFilter"
-            class="w-full sm:w-40 py-1.5 px-2.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56] transition-colors cursor-pointer"
-            @change="fetchUsers"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="active">Đang hoạt động</option>
-            <option value="locked">Đã khóa</option>
-          </select>
+      <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <select
+          v-model="statusFilter"
+          class="w-full sm:w-40 py-1.5 px-2.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56] transition-colors cursor-pointer"
+          @change="fetchUsers"
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="active">Đang hoạt động</option>
+          <option value="locked">Đã khóa</option>
+        </select>
 
-          <button
-            type="button"
-            class="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer shrink-0"
-            title="Đặt lại"
-            @click="resetFilters"
-          >
-            <RotateCcw class="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          class="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer shrink-0"
+          title="Đặt lại bộ lọc"
+          @click="resetFilters"
+        >
+          <RotateCcw class="w-4 h-4" />
+        </button>
       </div>
     </div>
 
-    <!-- DATATABLE -->
+    <!-- BẢNG DỮ LIỆU DATATABLE -->
     <DataTable
       :columns="columns"
       :rows="users"
@@ -198,6 +210,12 @@ function onSearchInput() {
       <template #cell-phone="{ value }">
         <span class="text-xs text-[var(--text-muted)] font-mono">
           {{ value || '—' }}
+        </span>
+      </template>
+
+      <template #cell-createdAt="{ value }">
+        <span class="text-xs text-[var(--text-muted)] font-mono">
+          {{ formatDate(value) }}
         </span>
       </template>
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * AdminLayout.vue — Layout Admin tối giản
- * Đồng bộ màu sắc thương hiệu Teal 600 / Coral 400 với apps/web
+ * AdminLayout.vue — Layout Admin tối giản, phẳng, chuẩn chỉ
+ * Đồng bộ màu sắc thương hiệu Teal 600 / Coral 400
  */
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -13,10 +13,8 @@ import {
   LogOut,
   Sun,
   Moon,
+  ChevronLeft,
   ChevronRight,
-  Menu,
-  X,
-  ExternalLink,
 } from 'lucide-vue-next'
 import { useAdminAuthStore } from '@/store/auth'
 import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
@@ -107,35 +105,18 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
       ]"
       style="background: var(--bg-sidebar);"
     >
-      <!-- HEADER SIDEBAR: LOGO VECTOR LOCA TEAL 600 CHUẨN CỦA APPS/WEB -->
-      <div class="flex items-center justify-between h-14 px-4 border-b border-slate-800 shrink-0">
+      <!-- HEADER SIDEBAR: LOGO VECTOR LOCA TEAL 600 -->
+      <div class="flex items-center justify-between h-14 px-3.5 border-b border-slate-800 shrink-0">
         <div v-if="sidebarOpen" class="flex items-center gap-2">
-          <!-- Vector Icon Logo LOCA độc quyền nền tảng -->
-          <div class="relative w-7 h-7 flex items-center justify-center shrink-0">
+          <!-- Vector Icon Logo LOCA gọn gàng -->
+          <div class="relative w-6 h-6 flex items-center justify-center shrink-0">
             <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
-              <defs>
-                <linearGradient id="adminBrandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#189877" />
-                  <stop offset="60%" stop-color="#0F6E56" />
-                  <stop offset="100%" stop-color="#08503E" />
-                </linearGradient>
-                <linearGradient id="adminAccentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#F27A52" />
-                  <stop offset="100%" stop-color="#D85A30" />
-                </linearGradient>
-              </defs>
               <path
                 d="M18 2C10.82 2 5 7.82 5 15C5 23.5 16.2 33.2 16.7 33.6C17.1 33.9 17.5 34.1 18 34.1C18.5 34.1 18.9 33.9 19.3 33.6C19.8 33.2 31 23.5 31 15C31 7.82 25.18 2 18 2Z"
-                fill="url(#adminBrandGrad)"
-              />
-              <path
-                d="M18 2C10.82 2 5 7.82 5 15C5 23.5 16.2 33.2 16.7 33.6C17.1 33.9 17.5 34.1 18 34.1C18.5 34.1 18.9 33.9 19.3 33.6C19.8 33.2 31 23.5 31 15C31 7.82 25.18 2 18 2Z"
-                stroke="#FFFFFF"
-                stroke-width="1.8"
-                stroke-linejoin="round"
+                fill="#0F6E56"
               />
               <circle cx="18" cy="14.5" r="5.5" fill="#FFFFFF" />
-              <polygon points="18,10.5 20.8,14.5 18,18.5 15.2,14.5" fill="url(#adminAccentGrad)" />
+              <polygon points="18,11 20.5,14.5 18,18 15.5,14.5" fill="#D85A30" />
             </svg>
           </div>
 
@@ -143,7 +124,7 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
           <div class="flex items-center tracking-tight">
             <span class="text-sm font-black text-white tracking-wide">LOCA</span>
             <span class="text-[#0F6E56] font-extrabold text-sm">.</span>
-            <span class="ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wider text-teal-300 bg-teal-900/50 uppercase">
+            <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider text-teal-300 bg-teal-900/60 uppercase">
               ADMIN
             </span>
           </div>
@@ -153,11 +134,11 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
         <button
           type="button"
           class="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          :title="sidebarOpen ? 'Thu gọn' : 'Mở rộng'"
+          :title="sidebarOpen ? 'Thu gọn sidebar' : 'Mở rộng sidebar'"
           @click="sidebarOpen = !sidebarOpen"
         >
-          <X v-if="sidebarOpen" class="w-4 h-4" />
-          <Menu v-else class="w-4 h-4" />
+          <ChevronLeft v-if="sidebarOpen" class="w-4 h-4" />
+          <ChevronRight v-else class="w-4 h-4" />
         </button>
       </div>
 
@@ -176,7 +157,7 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
             :key="item.path"
             type="button"
             :class="[
-              'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+              'w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-xs font-medium transition-colors cursor-pointer',
               isActive(item.path)
                 ? 'bg-[#0F6E56] text-white font-semibold'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800',
@@ -186,10 +167,6 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
           >
             <component :is="item.icon" class="w-4 h-4 shrink-0" />
             <span v-if="sidebarOpen" class="truncate">{{ item.name }}</span>
-            <ChevronRight
-              v-if="sidebarOpen && isActive(item.path)"
-              class="w-3.5 h-3.5 ml-auto opacity-70"
-            />
           </button>
         </div>
       </nav>
@@ -198,7 +175,7 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
       <div class="p-2 border-t border-slate-800 shrink-0">
         <div
           v-if="sidebarOpen"
-          class="flex items-center gap-2 p-1.5 rounded-lg bg-slate-800/50 mb-1.5"
+          class="flex items-center gap-2 p-1.5 rounded border border-slate-800 bg-slate-900/50 mb-1.5"
         >
           <div class="w-7 h-7 rounded-full bg-[#0F6E56] flex items-center justify-center text-white font-bold text-xs shrink-0">
             {{ userInitial }}
@@ -212,7 +189,7 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
         <button
           type="button"
           :class="[
-            'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors cursor-pointer',
+            'w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors cursor-pointer',
             !sidebarOpen && 'justify-center',
           ]"
           :title="!sidebarOpen ? 'Đăng xuất' : ''"
@@ -244,25 +221,13 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
           <!-- Toggle Theme -->
           <button
             type="button"
-            class="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+            class="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
             :title="isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'"
             @click="toggleTheme"
           >
             <Sun v-if="isDark" class="w-4 h-4 text-amber-500" />
             <Moon v-else class="w-4 h-4 text-[var(--text-muted)]" />
           </button>
-
-          <!-- Về web -->
-          <a
-            href="http://localhost:5173"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-[#0F6E56] hover:bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
-            title="Mở Cổng người dùng LOCA Web"
-          >
-            <ExternalLink class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">Web Khách</span>
-          </a>
 
           <!-- Avatar -->
           <div class="w-7 h-7 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[#0F6E56] dark:text-teal-400 font-bold text-xs flex items-center justify-center select-none">
@@ -272,7 +237,12 @@ const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUppe
       </header>
 
       <!-- VIEW -->
-      <main class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[var(--bg-app)]">
+      <main
+        :class="[
+          'flex-1 bg-[var(--bg-app)] transition-colors min-h-0',
+          route.meta?.fullscreen ? 'overflow-hidden p-0 relative flex flex-col h-full' : 'overflow-y-auto p-4 sm:p-6',
+        ]"
+      >
         <router-view />
       </main>
     </div>

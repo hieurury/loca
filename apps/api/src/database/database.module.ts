@@ -17,6 +17,7 @@ import { ServiceTypeModuleEntity } from '../services/entities/service-type-modul
 import { ServiceEntity } from '../services/entities/service.entity.js';
 import { ServicePresenceEntity } from '../services/entities/service-presence.entity.js';
 import { ServiceRevisionEntity } from '../services/entities/service-revision.entity.js';
+import { ServiceProfileEntity } from '../services/entities/service-profile.entity.js';
 import { ServiceModerationEventEntity } from '../services/entities/service-moderation-event.entity.js';
 
 /**
@@ -71,6 +72,7 @@ function requireDbEnv(key: string, devDefault?: string): string {
             ServiceEntity,
             ServicePresenceEntity,
             ServiceRevisionEntity,
+            ServiceProfileEntity,
             ServiceModerationEventEntity,
           ],
           synchronize: false, // Tuyet doi khong tu dong thay doi schema CSDL da dinh nghia

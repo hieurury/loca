@@ -35,7 +35,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'directions', service: NearbyServiceItem): void
+  (e: 'navigate-loca', service: NearbyServiceItem): void
+  (e: 'navigate-external', service: NearbyServiceItem): void
 }>()
 
 const catConfig = computed(() => {
@@ -63,12 +64,14 @@ function formatDistance(meters?: number): string {
   return `${(meters / 1000).toFixed(1)} km`
 }
 
-function handleOpenDirections() {
+function handleNavigateLoca() {
   if (!props.service) return
-  emit('directions', props.service)
-  // Mở Google Maps điều hướng tọa độ
-  const url = `https://www.google.com/maps/dir/?api=1&destination=${props.service.latitude},${props.service.longitude}`
-  window.open(url, '_blank')
+  emit('navigate-loca', props.service)
+}
+
+function handleNavigateExternal() {
+  if (!props.service) return
+  emit('navigate-external', props.service)
 }
 
 function handleCallPhone() {
@@ -191,17 +194,29 @@ function handleCallPhone() {
               @click="handleCallPhone"
             >
               <Phone class="w-3 h-3 text-[#0F6E56]" />
-              <span>Gọi điện</span>
+              <span class="hidden sm:inline">Gọi điện</span>
             </button>
 
+            <!-- Nút điều hướng ngoài (Google Maps) -->
+            <button
+              type="button"
+              class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-(--text-muted) hover:text-(--text-main) bg-(--bg-surface-subtle) hover:bg-(--border-subtle) border border-(--border-subtle) transition-all cursor-pointer"
+              title="Mở bằng ứng dụng bản đồ bên ngoài (Google Maps)"
+              @click="handleNavigateExternal"
+            >
+              <ExternalLink class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">Bản đồ ngoài</span>
+            </button>
+
+            <!-- Nút điều hướng chính LOCA -->
             <button
               type="button"
               class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#08503E] shadow-sm hover:shadow-md transition-all cursor-pointer"
-              title="Chỉ đường đến cơ sở này"
-              @click="handleOpenDirections"
+              title="Bắt đầu dẫn đường trực tiếp theo thời gian thực"
+              @click="handleNavigateLoca"
             >
-              <Navigation class="w-3 h-3" />
-              <span>Chỉ đường</span>
+              <Navigation class="w-3.5 h-3.5" />
+              <span>Dẫn đường LOCA</span>
             </button>
           </div>
         </div>

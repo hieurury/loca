@@ -49,7 +49,30 @@ export interface ServiceItem {
   hasPendingRevision: boolean
 }
 
+export interface ServiceProfileItem {
+  id: string
+  serviceId: string
+  versionNo: number
+  name: string
+  description?: string | null
+  avatarUrl?: string | null
+  backgroundUrl?: string | null
+  phone?: string | null
+  website?: string | null
+  address?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'pending' | 'approved' | 'rejected' | 'cancelled'
+  rejectionReason?: string | null
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+  createdAt: string
+}
+
 export interface ServiceDetail extends ServiceItem {
+  publishedProfileId?: string
+  pendingProfileId?: string
+  pendingProfile?: ServiceProfileItem
   pendingRevision?: {
     id: string
     revisionStatus: RevisionStatus
@@ -162,6 +185,27 @@ export const adminService = {
    */
   async rejectService(id: string, reason: string): Promise<void> {
     return adminApi.post<void>(`/services/${id}/reject`, { reason })
+  },
+
+  /**
+   * Lấy danh sách toàn bộ các phiên bản hồ sơ của dịch vụ (SERVICE_PROFILE)
+   */
+  async getServiceProfiles(id: string): Promise<ServiceProfileItem[]> {
+    return adminApi.get<ServiceProfileItem[]>(`/services/${id}/profiles`)
+  },
+
+  /**
+   * Phê duyệt một phiên bản hồ sơ cụ thể
+   */
+  async approveProfile(serviceId: string, profileId: string): Promise<void> {
+    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/approve`)
+  },
+
+  /**
+   * Từ chối một phiên bản hồ sơ cụ thể kèm lý do
+   */
+  async rejectProfile(serviceId: string, profileId: string, reason: string): Promise<void> {
+    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/reject`, { reason })
   },
 
   /**

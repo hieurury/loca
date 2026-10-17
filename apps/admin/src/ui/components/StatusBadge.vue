@@ -186,7 +186,7 @@ const sizeClasses = computed(() =>
 <template>
   <span
     :class="[
-      'inline-flex items-center rounded-full font-medium border select-none transition-colors',
+      'inline-flex items-center rounded font-medium border select-none transition-colors',
       sizeClasses,
       resolved.bg,
       resolved.text,

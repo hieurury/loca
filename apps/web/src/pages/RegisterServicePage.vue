@@ -217,11 +217,13 @@ const effectiveAvatar = computed(() =>
 
 const step1Valid = computed(() => name.value.trim().length >= 2)
 const step2Valid = computed(() => !!selectedCategory.value && !!selectedType.value)
-const step3Valid = computed(
-  () =>
-    locationTab.value === 'mobile' ||
-    (address.value.trim().length >= 3 && latitude.value !== 0 && longitude.value !== 0),
-)
+const step3Valid = computed(() => {
+  if (locationTab.value === 'fixed') {
+    return address.value.trim().length >= 3 && latitude.value !== 0 && longitude.value !== 0
+  }
+  // Mô hình lưu động: Bắt buộc dùng tọa độ vị trí hiện tại làm điểm khởi tạo (không được để trống / bằng 0)
+  return latitude.value !== 0 && longitude.value !== 0
+})
 const canGoNext = computed(() => {
   if (currentStep.value === 1) return step1Valid.value
   if (currentStep.value === 2) return step2Valid.value
@@ -235,7 +237,12 @@ function goNext() {
   if (currentStep.value < TOTAL_STEPS && canGoNext.value) {
     currentStep.value++
     if (currentStep.value === 3) {
-      setTimeout(initMap, 120)
+      setTimeout(() => {
+        initMap()
+        if (locationTab.value === 'mobile' && (!latitude.value || !longitude.value)) {
+          locateMe()
+        }
+      }, 120)
     }
   }
 }
@@ -293,6 +300,9 @@ function switchLocationTab(tab: 'fixed' | 'mobile') {
         mapInstance.resize()
       }
     })
+  } else {
+    // Khi chọn Lưu động: Tự động kích hoạt lấy tọa độ GPS vị trí hiện tại
+    locateMe()
   }
 }
 
@@ -691,9 +701,11 @@ async function handleSubmit() {
       serviceTypeSlug: selectedType.value?.slug || undefined,
       serviceConfig: Object.keys(serviceConfig.value).length ? serviceConfig.value : undefined,
       locationType: locationTab.value,
-      address: locationTab.value === 'fixed' ? address.value.trim() : 'Dịch vụ di động',
-      latitude: locationTab.value === 'fixed' ? latitude.value : 0,
-      longitude: locationTab.value === 'fixed' ? longitude.value : 0,
+      address: locationTab.value === 'fixed'
+        ? address.value.trim()
+        : (address.value.trim() || 'Dịch vụ lưu động'),
+      latitude: latitude.value,
+      longitude: longitude.value,
       avatarUrl: avatarUrl.value || selectedCategory.value?.avatarDefault || undefined,
       coverImageUrl: coverImageUrl.value || selectedCategory.value?.coverDefault || undefined,
     }
@@ -1247,15 +1259,60 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Trạng thái Di động (v-show) -->
-        <div v-show="locationTab === 'mobile'" class="p-4 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs space-y-2">
-          <div class="flex items-center gap-2 font-semibold text-[#0F6E56]">
-            <Navigation class="w-4 h-4" />
-            <span>Mô hình dịch vụ lưu động</span>
+        <!-- Trạng thái Di động: Thiết lập tọa độ khởi tạo / cuối cùng -->
+        <div v-show="locationTab === 'mobile'" class="p-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs space-y-4 shadow-xs">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 font-bold text-sm text-[#0F6E56]">
+                <Navigation class="w-4 h-4 text-[#0F6E56]" />
+                <span>Mô hình dịch vụ lưu động / Di chuyển linh hoạt</span>
+              </div>
+              <p class="text-[var(--text-muted)] text-xs leading-relaxed">
+                Hệ thống bắt buộc dùng <strong>tọa độ vị trí hiện tại</strong> để gán làm tọa độ khởi tạo ban đầu (đồng thời lưu trữ lại tọa độ hoạt động cuối cùng khi bạn tạm dừng hoặc offline).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              @click="locateMe"
+              :disabled="isLocating"
+              class="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold text-[#0F6E56] bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 transition cursor-pointer disabled:opacity-50"
+            >
+              <Loader2 v-if="isLocating" class="w-3.5 h-3.5 animate-spin" />
+              <Navigation v-else class="w-3.5 h-3.5" />
+              <span>{{ isLocating ? 'Đang định vị...' : 'Lấy vị trí GPS' }}</span>
+            </button>
           </div>
-          <p class="text-[var(--text-muted)] leading-relaxed">
-            Dành cho các mô hình không có điểm bán cố định (ví dụ: Xe ôm, Shipper, Thợ sửa chữa lưu động). Vị trí của bạn sẽ được cập nhật linh hoạt theo phiên làm việc.
-          </p>
+
+          <!-- Thông tin tọa độ khởi tạo -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-md bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
+            <div class="space-y-1">
+              <span class="text-[11px] font-medium text-[var(--text-muted)]">Tọa độ GPS ban đầu / cuối cùng:</span>
+              <div class="flex items-center gap-2 font-mono text-xs font-bold text-[var(--text-main)]">
+                <span v-if="latitude && longitude" class="px-2 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-teal-700 dark:text-teal-300">
+                  {{ latitude.toFixed(6) }}, {{ longitude.toFixed(6) }}
+                </span>
+                <span v-else class="text-rose-500 font-normal text-xs">
+                  Chưa xác định tọa độ. Vui lòng bấm "Lấy vị trí GPS".
+                </span>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <span class="text-[11px] font-medium text-[var(--text-muted)]">Địa bàn hoạt động / Vị trí neo:</span>
+              <input
+                v-model="address"
+                type="text"
+                placeholder="VD: Dịch vụ lưu động - Khu vực Ninh Kiều, Cần Thơ..."
+                class="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+            <span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span>
+            <span>Khi được duyệt, bạn có thể bật tính năng chia sẻ vị trí để khách hàng thấy xe/cơ sở di chuyển trên bản đồ theo thời gian thực.</span>
+          </div>
         </div>
       </div>
 

@@ -160,6 +160,21 @@ export class ServicesController {
   }
 
   /**
+   * PATCH /services/:id/operating-status
+   * Alias: Bật/Tắt hoạt động kinh doanh của dịch vụ (Owner / Admin)
+   */
+  @Patch(':id/operating-status')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async updateOperatingStatusAlias(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateOperatingStatusDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.updateOperatingStatus(id, user.id, dto);
+  }
+
+  /**
    * PATCH /services/:id/presence
    * Chủ dịch vụ cập nhật trạng thái vận hành & vị trí thời gian thực (live location).
    */
@@ -189,8 +204,8 @@ export class ServicesController {
   }
 
   /**
-   * GET /services/:id/revisions
-   * Lấy lịch sử revisions của dịch vụ.
+   * GET /services/:id/revisions (hoặc /services/:id/profiles)
+   * Lấy lịch sử revisions/profiles của dịch vụ.
    * Chủ sở hữu hoặc Admin mới xem được.
    */
   @Get(':id/revisions')
@@ -203,8 +218,18 @@ export class ServicesController {
     return this.servicesService.getRevisions(id, user);
   }
 
+  @Get(':id/profiles')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async getProfiles(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.getRevisions(id, user);
+  }
+
   /**
-   * DELETE /services/:id/revisions/:revisionId
+   * DELETE /services/:id/revisions/:revisionId (hoặc /services/:id/profiles/:profileId)
    * Chủ dịch vụ hủy đề xuất chỉnh sửa đang chờ duyệt
    */
   @Delete(':id/revisions/:revisionId')
@@ -216,6 +241,17 @@ export class ServicesController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.servicesService.cancelRevision(id, revisionId, user.id);
+  }
+
+  @Delete(':id/profiles/:profileId')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async cancelProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.cancelRevision(id, profileId, user.id);
   }
 
   /**
@@ -250,9 +286,8 @@ export class ServicesController {
   }
 
   /**
-   * POST /services/:id/revisions/:revisionId/approve
-   * Admin duyệt một service_revision đang pending.
-   * → Copy nội dung từ revision sang services; approval_status KHÔNG đổi.
+   * POST /services/:id/revisions/:revisionId/approve (hoặc /services/:id/profiles/:profileId/approve)
+   * Admin duyệt một service_profile/revision đang pending.
    */
   @Post(':id/revisions/:revisionId/approve')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -266,10 +301,21 @@ export class ServicesController {
     return this.servicesService.approveRevision(id, revisionId, user.id);
   }
 
+  @Post(':id/profiles/:profileId/approve')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async approveProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.approveRevision(id, profileId, user.id);
+  }
+
   /**
-   * POST /services/:id/revisions/:revisionId/reject
-   * Admin từ chối một service_revision đang pending.
-   * → KHÔNG đụng nội dung services; ghi rejection_reason vào revision + services.
+   * POST /services/:id/revisions/:revisionId/reject (hoặc /services/:id/profiles/:profileId/reject)
+   * Admin từ chối một service_profile/revision đang pending.
    */
   @Post(':id/revisions/:revisionId/reject')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -282,6 +328,19 @@ export class ServicesController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.servicesService.rejectRevision(id, revisionId, user.id, dto);
+  }
+
+  @Post(':id/profiles/:profileId/reject')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async rejectProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @Body() dto: RejectRevisionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.servicesService.rejectRevision(id, profileId, user.id, dto);
   }
 }
 

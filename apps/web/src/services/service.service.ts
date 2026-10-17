@@ -22,15 +22,19 @@ export interface NearbyServiceItem {
   latitude: number
   longitude: number
   locationType?: 'fixed' | 'mobile'
+  isLiveLocation?: boolean
   serviceTypeSlug?: string | null
   serviceConfig?: Record<string, Record<string, unknown>> | null
-  operatingStatus: 'available' | 'busy' | 'inactive' | 'offline'
-  approvalStatus: 'pending' | 'approved' | 'rejected'
+  isActive?: boolean
+  operatingStatus: 'available' | 'busy' | 'inactive' | 'offline' | 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE'
+  approvalStatus: 'pending' | 'approved' | 'rejected' | 'PENDING' | 'APPROVED' | 'REJECTED'
   categoryId: string
   categoryName?: string
   categorySlug?: string
   distanceMeters?: number
   distanceKm?: number
+  bearing?: number
+  speedKmH?: number
   createdAt?: string
 }
 
@@ -190,6 +194,20 @@ export const serviceApiService = {
   },
 
   /**
+   * Lấy lịch sử các phiên bản hồ sơ của dịch vụ (SERVICE_PROFILE)
+   */
+  async getServiceProfiles(id: string): Promise<any[]> {
+    return api.get<any[]>(`/services/${id}/profiles`)
+  },
+
+  /**
+   * Chủ dịch vụ hủy bản đề xuất chỉnh sửa đang chờ duyệt (Revision / Profile)
+   */
+  async cancelRevision(serviceId: string, revisionId: string): Promise<{ success: boolean; message: string }> {
+    return api.delete_<{ success: boolean; message: string }>(`/services/${serviceId}/revisions/${revisionId}`)
+  },
+
+  /**
    * Reverse geocoding: Toạ độ lat,lng -> Địa chỉ văn bản (Backend Proxy + Goong Fallback)
    */
   async reverseGeocode(lat: number, lng: number): Promise<{ address: string; compound?: any; name?: string }> {
@@ -279,5 +297,15 @@ export const serviceApiService = {
     } catch {
       return null
     }
+  },
+
+  /**
+   * Bật / Tắt trạng thái hoạt động kinh doanh của dịch vụ (Owner / Admin)
+   */
+  async updateOperatingStatus(
+    serviceId: string,
+    data: { isActive?: boolean; status?: string }
+  ): Promise<any> {
+    return await api.patch(`/services/${serviceId}/operating-status`, data)
   },
 }

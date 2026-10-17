@@ -36,6 +36,8 @@ export interface UserServiceInfo {
   serviceTypeSlug?: string
   serviceConfig?: Record<string, any>
   status?: 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE' | string
+  isActive?: boolean
+  isTogglingStatus?: boolean
   pausedUntil?: string | null
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | string
   rejectionReason?: string
@@ -44,6 +46,8 @@ export interface UserServiceInfo {
   createdAt: string
   categoryName?: string
   categorySlug?: string
+  hasPendingRevision?: boolean
+  pendingProfileId?: string
 }
 
 export interface UserProfile {

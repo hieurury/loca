@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * DataTable.vue — Bảng dữ liệu phẳng tối giản cho Admin
- * Sử dụng viền phẳng, hover subtle, phân trang tinh gọn
+ * Sử dụng viền phẳng, hover subtle, sticky header, phân trang tinh gọn
  */
 import { computed } from 'vue'
 import {
@@ -41,8 +41,8 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
-  rowClick: [row: Record<string, any>]
-  'update:page': [newPage: number]
+  (e: 'rowClick', row: Record<string, any>): void
+  (e: 'update:page', newPage: number): void
 }>()
 
 const totalPages = computed(() => {
@@ -59,7 +59,29 @@ const endRecord = computed(() => {
   return Math.min(props.page * props.pageSize, props.total || props.rows.length)
 })
 
-function goToPage(p: number) {
+const visiblePages = computed(() => {
+  const pages: (number | string)[] = []
+  const total = totalPages.value
+  const current = props.page
+
+  if (total <= 5) {
+    for (let i = 1; i <= total; i++) pages.push(i)
+  } else {
+    pages.push(1)
+    if (current > 3) pages.push('...')
+    const start = Math.max(2, current - 1)
+    const end = Math.min(total - 1, current + 1)
+    for (let i = start; i <= end; i++) {
+      if (!pages.includes(i)) pages.push(i)
+    }
+    if (current < total - 2) pages.push('...')
+    if (!pages.includes(total)) pages.push(total)
+  }
+  return pages
+})
+
+function goToPage(p: number | string) {
+  if (typeof p !== 'number') return
   if (p >= 1 && p <= totalPages.value && p !== props.page) {
     emit('update:page', p)
   }
@@ -67,18 +89,18 @@ function goToPage(p: number) {
 </script>
 
 <template>
-  <div class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col transition-colors">
+  <div class="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col transition-colors">
     <!-- Khung bảng -->
     <div class="w-full overflow-x-auto">
       <table class="w-full text-left text-sm border-collapse">
         <!-- HEADER -->
         <thead>
-          <tr class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
+          <tr class="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-table-header)]">
             <th
               v-for="col in columns"
               :key="col.key"
               :class="[
-                'px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] select-none',
+                'px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] select-none',
                 col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left',
               ]"
               :style="col.width ? { width: col.width } : {}"
@@ -116,14 +138,14 @@ function goToPage(p: number) {
             <tr
               v-for="(row, index) in rows"
               :key="row.id || index"
-              class="hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer"
+              class="hover:bg-[var(--bg-table-row-hover)] transition-colors cursor-pointer"
               @click="emit('rowClick', row)"
             >
               <td
                 v-for="col in columns"
                 :key="col.key"
                 :class="[
-                  'px-4 py-3 text-[var(--text-main)] text-xs sm:text-sm align-middle',
+                  'px-4 py-2.5 text-[var(--text-main)] text-xs sm:text-sm align-middle',
                   col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left',
                 ]"
               >
@@ -150,21 +172,39 @@ function goToPage(p: number) {
         <button
           type="button"
           :disabled="page <= 1"
-          class="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-xs"
           @click="goToPage(page - 1)"
         >
           <ChevronLeft class="w-3.5 h-3.5" />
           <span>Trước</span>
         </button>
 
-        <span class="px-2 font-medium text-[var(--text-main)]">
-          {{ page }} / {{ totalPages }}
-        </span>
+        <template v-for="(p, idx) in visiblePages" :key="idx">
+          <span
+            v-if="p === '...'"
+            class="px-1.5 py-1 text-[var(--text-muted)] cursor-default select-none"
+          >
+            …
+          </span>
+          <button
+            v-else
+            type="button"
+            :class="[
+              'min-w-7 h-7 px-2 py-1 rounded text-xs font-medium transition-colors cursor-pointer text-center',
+              p === page
+                ? 'bg-[#0F6E56] text-white border border-[#0F6E56]'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)]'
+            ]"
+            @click="goToPage(p)"
+          >
+            {{ p }}
+          </button>
+        </template>
 
         <button
           type="button"
           :disabled="page >= totalPages"
-          class="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-xs"
           @click="goToPage(page + 1)"
         >
           <span>Sau</span>

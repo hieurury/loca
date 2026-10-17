@@ -58,6 +58,13 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- status: PENDING | APPROVED | REJECTED | CANCELLED  (SERVICE_PROFILE)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'service_profile_status') THEN
+    CREATE TYPE service_profile_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
+  END IF;
+END $$;
+
 -- action: APPROVED | REJECTED | SUSPENDED | UNSUSPENDED  (SERVICE_MODERATION_EVENT)
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'moderation_action') THEN
@@ -289,6 +296,15 @@ CREATE TABLE IF NOT EXISTS services (
     approval_status approval_status NOT NULL DEFAULT 'PENDING',
     rejection_reason TEXT,
 
+    -- Trạng thái bật/tắt hoạt động kinh doanh (Chủ dịch vụ / Admin điều khiển)
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+
+    -- Con trỏ đến phiên bản hồ sơ đã được duyệt (APPROVED)
+    published_profile_id UUID,
+
+    -- Thời điểm bị đình chỉ gần nhất (>= created_at)
+    suspended_at    TIMESTAMPTZ,
+
     -- Thời hạn bị đình chỉ (nếu approval_status = 'SUSPENDED'; NULL = vô thời hạn)
     suspended_until TIMESTAMPTZ,
 
@@ -298,14 +314,55 @@ CREATE TABLE IF NOT EXISTS services (
     deleted_at      TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_services_owner_id       ON services (owner_id);
+CREATE INDEX IF NOT EXISTS idx_services_owner_id        ON services (owner_id);
 CREATE INDEX IF NOT EXISTS idx_services_service_type_id ON services (service_type_id);
-CREATE INDEX IF NOT EXISTS idx_services_approval       ON services (approval_status) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_services_deleted_at     ON services (deleted_at) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_services_approval        ON services (approval_status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_services_is_active       ON services (is_active) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_services_deleted_at      ON services (deleted_at) WHERE deleted_at IS NULL;
 
 -- Index không gian (GIST) cho ST_DWithin — chỉ index dịch vụ đang APPROVED
 CREATE INDEX IF NOT EXISTS idx_services_base_location_gist ON services USING GIST (base_location)
     WHERE deleted_at IS NULL AND approval_status = 'APPROVED';
+
+
+-- =============================================================================
+-- BẢNG: service_profiles
+-- Các phiên bản hồ sơ dịch vụ (nội dung chi tiết & xét duyệt phiên bản)
+-- status: PENDING | APPROVED | REJECTED | CANCELLED
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS service_profiles (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    service_id      UUID NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+    version_no      INT NOT NULL DEFAULT 1,
+    name            VARCHAR(255),
+    description     TEXT,
+    avatar_url      TEXT,
+    background_url  TEXT,
+    phone           VARCHAR(20),
+    website         VARCHAR(255),
+    address         TEXT,
+    base_location   TEXT,
+    status          service_profile_status NOT NULL DEFAULT 'PENDING',
+    rejection_reason VARCHAR(1000),
+    reviewed_by     UUID REFERENCES users (id) ON DELETE SET NULL,
+    reviewed_at     TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_profiles_service_id ON service_profiles (service_id);
+CREATE INDEX IF NOT EXISTS idx_service_profiles_reviewed_by ON service_profiles (reviewed_by);
+CREATE UNIQUE INDEX IF NOT EXISTS uidx_service_profiles_pending ON service_profiles (service_id) WHERE status = 'PENDING';
+
+-- FK từ services.published_profile_id -> service_profiles.id
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_services_published_profile'
+  ) THEN
+    ALTER TABLE services
+      ADD CONSTRAINT fk_services_published_profile
+      FOREIGN KEY (published_profile_id) REFERENCES service_profiles (id) ON DELETE SET NULL;
+  END IF;
+END $$;
 
 
 -- =============================================================================

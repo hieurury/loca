@@ -1,0 +1,34 @@
+{
+  "id": "mobile-2",
+  "name": "Cứu Hộ & Vá Xe Lưu Động 24/7 Cần Thơ",
+  "serviceId": "aaaaaaaa-4444-4aaa-8aaa-aaaaaaaaaaaa",
+  "ownerEmail": "mobile.fix@loca.vn",
+  "ownerPassword": "Loca@2026",
+  "speedKmH": 25,
+  "intervalMs": 2500,
+  "mode": "roundtrip",
+  "dwellSeconds": 12,
+  "useGoongDirections": true,
+  "origin": {
+    "lat": 10.028168,
+    "lng": 105.770373,
+    "label": "Đường 3 Tháng 2 (gần Cơm Tấm Toàn)"
+  },
+  "destination": {
+    "lat": 10.023255,
+    "lng": 105.766196,
+    "label": "54C1 Đường 3 Tháng 2"
+  },
+  "waypoints": [
+    {
+      "lat": 10.028168,
+      "lng": 105.770373,
+      "label": "Trạm A (Đường 3 Tháng 2)"
+    },
+    {
+      "lat": 10.023255,
+      "lng": 105.766196,
+      "label": "Trạm B (54C1 Đường 3 Tháng 2)"
+    }
+  ]
+}

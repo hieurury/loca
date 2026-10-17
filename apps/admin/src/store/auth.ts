@@ -1,6 +1,6 @@
 /**
  * store/auth.ts — Admin Auth Store (Pinia)
- * Tách biệt hoàn toàn với apps/web: key localStorage riêng, kiểm tra role=admin.
+ * Tách biệt hoàn toàn với apps/web: key localStorage riêng, kiểm tra role ADMIN.
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
@@ -14,6 +14,11 @@ import { ADMIN_ACCESS_TOKEN_KEY } from '../services/api.js'
 const ADMIN_REFRESH_TOKEN_KEY = 'loca_admin_refresh_token'
 const ADMIN_USER_KEY = 'loca_admin_user_profile'
 
+function isRoleAdmin(role?: string | null): boolean {
+  if (!role) return false
+  return role.toUpperCase() === 'ADMIN'
+}
+
 export const useAdminAuthStore = defineStore('adminAuth', () => {
   const user = ref<AdminUserProfile | null>(null)
   const accessToken = ref<string | null>(null)
@@ -22,7 +27,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const errorMessage = ref<string | null>(null)
 
   const isAuthenticated = computed(() => !!accessToken.value && !!user.value)
-  const isAdmin = computed(() => user.value?.role === 'admin')
+  const isAdmin = computed(() => isRoleAdmin(user.value?.role))
 
   /**
    * Khởi tạo trạng thái từ localStorage khi tải app
@@ -41,7 +46,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
         // Kiểm tra token hợp lệ ngầm
         try {
           const freshUser = await adminAuthService.getMe(savedAccess)
-          if (freshUser.role !== 'admin') {
+          if (!isRoleAdmin(freshUser.role)) {
             logout()
             return
           }
@@ -61,7 +66,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   /**
-   * Đăng nhập Admin — chỉ chấp nhận role=admin
+   * Đăng nhập Admin — chỉ chấp nhận role=ADMIN
    */
   async function login(payload: AdminLoginPayload) {
     isLoading.value = true
@@ -88,7 +93,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     }
     try {
       const res = await adminAuthService.refreshToken(refreshToken.value)
-      if (res.user.role !== 'admin') {
+      if (!isRoleAdmin(res.user.role)) {
         logout()
         return
       }

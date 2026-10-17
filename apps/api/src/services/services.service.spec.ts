@@ -4,6 +4,8 @@ import {
   ApprovalStatus,
   RevisionStatus,
   ServicePresenceStatus,
+  ServiceProfileStatus,
+  ModerationAction,
 } from './enums/services.enums.js';
 import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 
@@ -53,6 +55,7 @@ const makeMockRevision = (overrides: Record<string, any> = {}) => ({
 describe('ServicesService (Unit Tests)', () => {
   let servicesService: ServicesService;
   let mockServiceRepo: any;
+  let mockProfileRepo: any;
   let mockRevisionRepo: any;
   let mockPresenceRepo: any;
   let mockModerationRepo: any;
@@ -63,6 +66,13 @@ describe('ServicesService (Unit Tests)', () => {
     mockServiceRepo = {
       findOne: vi.fn(),
       create: vi.fn((data) => ({ id: 'new-svc-uuid', ...data })),
+      save: vi.fn((entity) => Promise.resolve(entity)),
+    };
+
+    mockProfileRepo = {
+      findOne: vi.fn(),
+      find: vi.fn(),
+      create: vi.fn((data) => ({ id: 'new-profile-uuid', versionNo: 1, ...data })),
       save: vi.fn((entity) => Promise.resolve(entity)),
     };
 
@@ -107,6 +117,7 @@ describe('ServicesService (Unit Tests)', () => {
 
     servicesService = new ServicesService(
       mockServiceRepo,
+      mockProfileRepo,
       mockRevisionRepo,
       mockPresenceRepo,
       mockModerationRepo,
@@ -324,5 +335,55 @@ describe('ServicesService (Unit Tests)', () => {
     await expect(
       servicesService.approveService('svc-uuid-001', 'admin-uuid-001'),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('(f) duyệt profile qua ServiceProfileEntity -> publishedProfileId được gán và status là APPROVED', async () => {
+    const service = makeMockService({ approvalStatus: ApprovalStatus.PENDING });
+    const profile = {
+      id: 'profile-uuid-001',
+      serviceId: 'svc-uuid-001',
+      versionNo: 1,
+      name: 'Tiệm Bánh LOCA Bakery',
+      description: 'Bánh tươi mỗi ngày',
+      status: ServiceProfileStatus.PENDING,
+      reviewedBy: null,
+      reviewedAt: null,
+    };
+
+    mockServiceRepo.findOne.mockResolvedValue(service);
+    mockProfileRepo.findOne.mockResolvedValue(profile);
+    mockPresenceRepo.findOne.mockResolvedValue(null);
+
+    const approvedService = await servicesService.approveService('svc-uuid-001', 'admin-uuid-001');
+
+    expect(approvedService.approvalStatus).toBe(ApprovalStatus.APPROVED);
+    expect(approvedService.publishedProfileId).toBe('profile-uuid-001');
+    expect(mockProfileRepo.save).toHaveBeenCalled();
+    const savedProfile = (mockProfileRepo.save as any).mock.calls[0][0];
+    expect(savedProfile.status).toBe(ServiceProfileStatus.APPROVED);
+    expect(savedProfile.reviewedBy).toBe('admin-uuid-001');
+  });
+
+  it('(g) đình chỉ dịch vụ -> suspendedAt và suspendedUntil được ghi nhận', async () => {
+    const service = makeMockService({ approvalStatus: ApprovalStatus.APPROVED });
+    mockServiceRepo.findOne.mockResolvedValue(service);
+    mockPresenceRepo.findOne.mockResolvedValue({ status: ServicePresenceStatus.AVAILABLE });
+
+    const suspendedUntil = new Date('2026-11-01');
+    const suspended = await servicesService.suspendService('svc-uuid-001', 'admin-uuid-001', {
+      suspensionReason: 'Vi phạm quy chuẩn an toàn',
+      suspendedUntil: suspendedUntil.toISOString(),
+    });
+
+    expect(suspended.approvalStatus).toBe(ApprovalStatus.SUSPENDED);
+    expect(suspended.suspendedAt).toBeInstanceOf(Date);
+    expect(mockModerationRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: ModerationAction.SUSPENDED,
+        reason: 'Vi phạm quy chuẩn an toàn',
+        actedBy: 'admin-uuid-001',
+      }),
+    );
+    expect(mockModerationRepo.save).toHaveBeenCalled();
   });
 });

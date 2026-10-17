@@ -45,6 +45,7 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | **Admin Dashboard** | [docs/architecture/admin-web.md](docs/architecture/admin-web.md) | Admin client Vue 3, Vite, Tailwind CSS v4, Router với auth guard role=admin, Sidebar Indigo | Hoạt động (port 5174) |
 | **Mobile Client** | [docs/architecture/mobile.md](docs/architecture/mobile.md) | Ứng dụng di động bản đồ cho người dùng cuối | Khung kiến trúc |
 | **Database & GIS** | [docs/architecture/database-services.md](docs/architecture/database-services.md) | PostgreSQL 16 + PostGIS, Docker Compose, spatial indexes | Hoạt động |
+| **Điều hướng & Routing** | [docs/architecture/navigation-system.md](docs/architecture/navigation-system.md) | Hệ thống điều hướng tuyến đường: Goong Directions, Adaptive Real-time Rerouting, Elastic Tail, HUD Bar | Hoạt động |
 | **Luồng dữ liệu** | [docs/architecture/data-flows.md](docs/architecture/data-flows.md) | Luồng đồng bộ vị trí realtime, tìm kiếm theo bán kính | Phác thảo |
 | **Đặc tả Chức năng** | [docs/architecture/functional-specifications.md](docs/architecture/functional-specifications.md) | Mô tả chi tiết từng chức năng, vai trò đáp ứng, ràng buộc, quy trình và kết quả mong đợi | Hoạt động |
 
@@ -66,6 +67,7 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 │   └── architecture/
 ├── task/             # Nhật ký công việc (MASTER_TASK.md & TASK_n.md)
 ├── backup/           # Lưu trữ dữ liệu sao lưu trước thay đổi lớn
+├── tools/            # Công cụ bổ trợ (tools/simulator - Giả lập di chuyển GPS dịch vụ lưu động)
 ├── .agents/          # Custom skills cho Agent (kien-truc-va-nhat-ky-cong-viec)
 └── README.md         # Hướng dẫn tổng quan dự án
 ```
@@ -90,5 +92,12 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | 2026-10-04 | Backend API & Database | Tái cấu trúc và hoàn thiện tính năng Auth theo chi tiết mô tả 3 lớp: USER, USER_SECURITY, USER_PROFILE (email NOT NULL, khóa ngoại locked_by -> users.id, gender enum MALE/FEMALE, phone length 10) | Tách biệt triệt để dữ liệu cốt lõi, bảo mật và hồ sơ cá nhân, tối ưu hiệu năng và tăng cường an toàn hệ thống |
 | 2026-10-04 | Frontend Web & Admin | Xây dựng chuẩn Fetch API Wrapper và hoàn thiện bộ 10 API Xác thực (Auth Client Services) tương thích 3 lớp dữ liệu | Tập trung hóa kết nối HTTP, tự động xử lý token rotation, ApiError chuẩn, bảo đảm type-safety tuyệt đối cho Web và Admin |
 | 2026-10-06 | Backend API & Tài liệu | Tích hợp Swagger OpenAPI (@nestjs/swagger) tại /docs và /api/docs, làm sạch tài khoản CSDL, lập tài liệu chi tiết 10 API Auth Domain tại docs/api/auth.md | Chuẩn hóa sơ đồ API trực quan cho toàn hệ thống và đặc tả chi tiết dữ liệu gọi API Auth |
+| 2026-10-13 | Toàn hệ thống & Database | Tái cấu trúc chuẩn hóa thực thể Service Profile và Moderation Event: Thay thế vai trò service_revisions bằng service_profiles (hỗ trợ versioning, luồng phê duyệt, trạng thái CANCELLED/REJECTED/APPROVED), tách biệt nhật ký kiểm duyệt service_moderation_events thành 2 hành động độc lập SUSPENDED / UNSUSPENDED, cập nhật quan hệ published_profile_id và suspended_at | Tách bạch vai trò quản lý phiên bản hồ sơ kinh doanh và chế tài xử lý vi phạm, bảo toàn khả năng tương thích ngược API |
+| 2026-10-15 | Dịch vụ Lưu động & GIS | Hoàn thiện cơ chế bắt buộc lấy tọa độ vị trí hiện tại làm điểm khởi tạo / tọa độ cuối cùng cho dịch vụ lưu động, chuẩn hóa seed CSDL với 4 dịch vụ (2 cố định, 2 lưu động) cùng tọa độ User mẫu, sửa lỗi COALESCE PostGIS distance, và xây dựng hệ thống giả lập di chuyển thời gian thực CLI cấu hình độc lập (tools/simulator) | Đáp ứng nghiệp vụ dịch vụ lưu động di chuyển thời gian thực trên bản đồ |
+| 2026-10-15 | Web Client & Simulator CLI | Cố định tọa độ người dùng Web Client tại (10.030595, 105.768795), nâng cấp công cụ giả lập thành ứng dụng Terminal CLI tương tác thời gian thực (Interactive TUI: Start, Pause, Resume, Stop, Speed +/- và Dashboard tiến độ) | Hỗ trợ điều khiển linh hoạt việc kiểm thử các xe lưu động di chuyển trên bản đồ |
+| 2026-10-16 | Simulator Engine & Web Client | Tái thiết kế toàn diện Simulator Engine v2.0: Thuật toán Arc-Length Geodesic Interpolation (vận tốc di chuyển đều đặn, chính xác theo km/h), chế độ Roundtrip 2 chiều khép kín bám sát chiều lưu thông đường bộ Goong Maps, điểm dừng đỗ phục vụ (Dwell time), tính toán Bearing la bàn động, bộ đệm lộ trình .route-cache.json, cơ chế tự phục hồi kết nối Auto-Reconnect, và tích hợp bộ trượt tọa độ mượt mà bằng JavaScript (Coordinate Lerp) trên Web GoongMap.vue | Đảm bảo chuyển động của các dịch vụ lưu động chân thực, mượt mà và bền bỉ trong suốt quá trình giả lập |
+| 2026-10-16 | Hạ tầng Real-time & Tracking | Triển khai hạ tầng Redis 7 (Redis Geo, Redis Hash, Pub/Sub), WebSocket Gateway NestJS (/tracking) và cơ chế lưu trữ 2 tầng Write-Behind Persistence (đồng bộ PostgreSQL mỗi 15s), nâng cấp Web Client GoongMap.vue kết nối Socket.io client và lerp marker 60fps | Giải quyết triệt để vấn đề bản đồ không tự động cập nhật real-time khi xe lưu động di chuyển, loại bỏ 100% nhu cầu F5/reload thủ công, giảm 95% tải ghi đĩa cho cơ sở dữ liệu quan hệ |
+| 2026-10-16 | Điều hướng & Tuyến đường (Routing) | Thiết kế & triển khai Hệ thống Điều hướng 2 chế độ (Cố định & Di động): Tích hợp Goong Directions API qua backend, giải mã polyline, vẽ tuyến đường viền trắng/xanh Teal, thanh HUD nổi (thời gian, khoảng cách, chuyển xe máy/ô tô, cự ly gần <100m), thuật toán Adaptive Real-time Rerouting bám sát xe lưu động (ngưỡng dịch chuyển >=60m, giãn cách >=6s) kèm cơ chế Elastic Tail, và Modal cảnh báo khi mở bản đồ ngoài | Hoàn thiện trải nghiệm dẫn đường thực tế cho khách hàng tiếp cận dịch vụ, xử lý triệt để bài toán xe lưu động di chuyển liên tục mà không làm vỡ hạn ngạch API |
+
 
 

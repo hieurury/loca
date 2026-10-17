@@ -82,7 +82,7 @@ const statCards = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-6 select-none max-w-6xl">
+  <div class="space-y-6 select-none w-full">
     <!-- TIÊU ĐỀ -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>

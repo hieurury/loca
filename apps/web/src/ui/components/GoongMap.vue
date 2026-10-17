@@ -80,6 +80,8 @@ const emit = defineEmits<{
   (e: 'select-service', service: NearbyServiceItem): void
   (e: 'unselect-service'): void
   (e: 'detail-service', service: NearbyServiceItem): void
+  (e: 'navigate-loca', service: NearbyServiceItem): void
+  (e: 'navigate-external', service: NearbyServiceItem): void
   (e: 'select-user', user: NearbyUserItem): void
 }>()
 
@@ -114,6 +116,12 @@ let autoHideTimer: any = null
 const COVERAGE_SOURCE_ID = 'loca-coverage-source'
 const COVERAGE_FILL_LAYER_ID = 'loca-coverage-fill'
 const COVERAGE_STROKE_LAYER_ID = 'loca-coverage-stroke'
+
+// Tuyến đường điều hướng (Navigation Route Layers)
+const ROUTE_SOURCE_ID = 'loca-navigation-route-source'
+const ROUTE_CASING_LAYER_ID = 'loca-navigation-route-casing'
+const ROUTE_INNER_LAYER_ID = 'loca-navigation-route-inner'
+let activeRouteCoords: [number, number][] = []
 
 /**
  * Tính toán URL style bản đồ Goong theo loại và theme hiện tại
@@ -242,6 +250,172 @@ function hideCoverageCircle() {
   } catch (e) {
     // Bỏ qua nếu map đang bận hoặc layer chưa tải
   }
+}
+
+/**
+ * Khởi tạo hoặc tái tạo layers vẽ tuyến đường điều hướng
+ */
+function initRouteLayers() {
+  const map = mapInstance.value
+  if (!map) return
+
+  if (!map.getSource(ROUTE_SOURCE_ID)) {
+    map.addSource(ROUTE_SOURCE_ID, {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: [],
+      },
+    })
+  }
+
+  // Lớp viền ngoài màu trắng tạo độ tương phản cao trên mọi nền bản đồ
+  if (!map.getLayer(ROUTE_CASING_LAYER_ID)) {
+    map.addLayer({
+      id: ROUTE_CASING_LAYER_ID,
+      type: 'line',
+      source: ROUTE_SOURCE_ID,
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#FFFFFF',
+        'line-width': 8,
+        'line-opacity': 0.95,
+      },
+    })
+  }
+
+  // Lớp ruột tuyến đường màu xanh nhận diện thương hiệu LOCA Teal 600
+  if (!map.getLayer(ROUTE_INNER_LAYER_ID)) {
+    map.addLayer({
+      id: ROUTE_INNER_LAYER_ID,
+      type: 'line',
+      source: ROUTE_SOURCE_ID,
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#0F6E56',
+        'line-width': 5,
+        'line-opacity': 1,
+      },
+    })
+  }
+}
+
+/**
+ * Vẽ tuyến đường điều hướng lên bản đồ
+ */
+function drawRoute(coordinates: [number, number][], fit = true) {
+  const map = mapInstance.value
+  if (!map || !coordinates || coordinates.length === 0) return
+  activeRouteCoords = [...coordinates]
+
+  initRouteLayers()
+
+  const geojson = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates,
+        },
+        properties: {},
+      },
+    ],
+  }
+
+  const source = map.getSource(ROUTE_SOURCE_ID)
+  if (source) {
+    source.setData(geojson)
+  }
+
+  if (fit) {
+    fitRouteBounds(coordinates)
+  }
+}
+
+/**
+ * Xóa tuyến đường điều hướng khỏi bản đồ
+ */
+function clearRoute() {
+  activeRouteCoords = []
+  const map = mapInstance.value
+  if (!map) return
+
+  const source = map.getSource(ROUTE_SOURCE_ID)
+  if (source) {
+    source.setData({
+      type: 'FeatureCollection',
+      features: [],
+    })
+  }
+}
+
+/**
+ * Cập nhật điểm nối cuối cùng của tuyến đường tới xe lưu động đang di chuyển
+ */
+function updateRouteTail(newDestCoords: [number, number]) {
+  if (!activeRouteCoords || activeRouteCoords.length === 0) return
+  const map = mapInstance.value
+  if (!map) return
+
+  // Co giãn điểm chốt cuối bám sát tọa độ mới của xe
+  activeRouteCoords[activeRouteCoords.length - 1] = newDestCoords
+
+  const source = map.getSource(ROUTE_SOURCE_ID)
+  if (source) {
+    source.setData({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: activeRouteCoords,
+          },
+          properties: {},
+        },
+      ],
+    })
+  }
+}
+
+/**
+ * Căn chỉnh góc nhìn bản đồ bao trọn tuyến đường điều hướng
+ */
+function fitRouteBounds(coordinates: [number, number][]) {
+  const map = mapInstance.value
+  if (!map || !coordinates || coordinates.length === 0) return
+
+  let minLng = coordinates[0][0]
+  let maxLng = coordinates[0][0]
+  let minLat = coordinates[0][1]
+  let maxLat = coordinates[0][1]
+
+  for (const [lng, lat] of coordinates) {
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+  }
+
+  map.fitBounds(
+    [
+      [minLng, minLat],
+      [maxLng, maxLat],
+    ],
+    {
+      padding: { top: 90, bottom: 90, left: 60, right: 60 },
+      maxZoom: 16.5,
+      duration: 1000,
+    },
+  )
 }
 
 let userMarkerDomElement: HTMLDivElement | null = null
@@ -502,6 +676,7 @@ interface ServiceMarkerEntry {
   popup: any
   el: HTMLElement
   service: NearbyServiceItem
+  animFrameId?: number | null
 }
 
 const serviceMarkersMap = new Map<string, ServiceMarkerEntry>()
@@ -570,13 +745,13 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
   // safeImageUrl kiem tra protocol truoc khi dung lam src/background-image
   const avatar = safeImageUrl(service.avatarUrl) || safeImageUrl(catConfig.avatarDefault) || ''
   const cover = safeImageUrl(service.coverImageUrl) || safeImageUrl(catConfig.coverDefault) || ''
-  const isOpen = service.operatingStatus === 'available'
+  const isOpen = service.isActive !== false && (service.operatingStatus === 'available' || service.operatingStatus === 'AVAILABLE')
   const distLabel = service.distanceMeters !== undefined ? formatDistanceLabel(service.distanceMeters) : ''
   // Escape toan bo truong du lieu dong tu server
   const safeName = escapeHtml(service.name)
   const safeAddress = escapeHtml(service.address)
   const safePhone = escapeHtml(service.phone)
-  const safeDesc = escapeHtml(service.description) || 'Chua co thong tin gioi thieu chi tiet.'
+  const safeDesc = escapeHtml(service.description) || 'Chưa có thông tin giới thiệu chi tiết.'
   const safeShortName = escapeHtml(catConfig.shortName)
   const safeDistLabel = escapeHtml(distLabel)
   const safeServiceId = escapeHtml(service.id)
@@ -593,7 +768,7 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
           </span>
           <span class="loca-svc-status-badge ${isOpen ? 'is-open' : 'is-closed'}">
             <span class="loca-svc-status-dot"></span>
-            <span>${isOpen ? 'Dang phuc vu' : 'Tam nghi'}</span>
+            <span>${isOpen ? 'Đang phục vụ' : 'Tạm nghỉ'}</span>
           </span>
         </div>
       </div>
@@ -627,10 +802,19 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
           </div>` : ''}
         </div>
 
-        <button type="button" class="loca-svc-popup-action-btn" data-service-id="${safeServiceId}">
-          <span>Xem chi tiet co so</span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-        </button>
+        <div class="loca-svc-popup-actions-row">
+          <button type="button" class="loca-svc-popup-action-btn loca-svc-popup-nav-btn" data-action="navigate-loca" data-service-id="${safeServiceId}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span>Chỉ đường</span>
+          </button>
+          <button type="button" class="loca-svc-popup-action-btn loca-svc-popup-detail-btn" data-action="detail" data-service-id="${safeServiceId}">
+            <span>Chi tiết</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <button type="button" class="loca-svc-popup-icon-btn loca-svc-popup-ext-btn" data-action="navigate-external" data-service-id="${safeServiceId}" title="Mở bản đồ ngoài (Google Maps)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </button>
+        </div>
       </div>
     </div>
   `
@@ -862,6 +1046,66 @@ function updateOtherUserMarkers() {
 /**
  * Cập nhật danh sách ghim dịch vụ trên bản đồ dựa theo props.services
  */
+/**
+ * Trượt mượt mà tọa độ của Marker dịch vụ di động bằng JavaScript lerp (requestAnimationFrame)
+ * Chạy trực tiếp qua marker.setLngLat native của GoongJS, đảm bảo xe lướt mượt mà dọc đường phố
+ * và hoàn toàn KHÔNG bị trôi lệch, giật lắc khi người dùng zoom hoặc pan bản đồ.
+ */
+function smoothGlideMarker(entry: ServiceMarkerEntry, targetCoords: [number, number], durationMs = 2300) {
+  if (entry.animFrameId) {
+    cancelAnimationFrame(entry.animFrameId)
+    entry.animFrameId = null
+  }
+
+  const currentLngLat = entry.marker.getLngLat()
+  if (!currentLngLat) {
+    entry.marker.setLngLat(targetCoords)
+    return
+  }
+
+  const startLng = currentLngLat.lng
+  const startLat = currentLngLat.lat
+  const [endLng, endLat] = targetCoords
+
+  const dLng = endLng - startLng
+  const dLat = endLat - startLat
+
+  // Tính khoảng cách ước lượng theo mét
+  const distMeters = Math.hypot(
+    dLng * 111320 * Math.cos((startLat * Math.PI) / 180),
+    dLat * 110574,
+  )
+
+  // Nếu vị trí gần như đứng yên (< 0.1m) không cần render lại
+  if (distMeters < 0.1) return
+
+  // Nếu vị trí nhảy quá xa (> 300m - khởi tạo/reset chặng) -> cập nhật tức thì không animate
+  if (distMeters > 300) {
+    entry.marker.setLngLat(targetCoords)
+    return
+  }
+
+  const startTime = performance.now()
+
+  function step(now: number) {
+    const elapsed = now - startTime
+    const progress = Math.min(1, elapsed / durationMs)
+    // Chuyển động tuyến tính (linear) phản ánh chính xác vận tốc đều đặn của xe
+    const curLng = startLng + dLng * progress
+    const curLat = startLat + dLat * progress
+    entry.marker.setLngLat([curLng, curLat])
+
+    if (progress < 1) {
+      entry.animFrameId = requestAnimationFrame(step)
+    } else {
+      entry.marker.setLngLat(targetCoords)
+      entry.animFrameId = null
+    }
+  }
+
+  entry.animFrameId = requestAnimationFrame(step)
+}
+
 function updateServiceMarkers() {
   const map = mapInstance.value
   if (!map) return
@@ -871,6 +1115,10 @@ function updateServiceMarkers() {
   // 1. Xóa các marker không còn nằm trong props.services
   for (const [id, entry] of serviceMarkersMap.entries()) {
     if (!currentIds.has(id)) {
+      if (entry.animFrameId) {
+        cancelAnimationFrame(entry.animFrameId)
+        entry.animFrameId = null
+      }
       entry.marker.remove()
       serviceMarkersMap.delete(id)
     }
@@ -885,7 +1133,11 @@ function updateServiceMarkers() {
     if (serviceMarkersMap.has(service.id)) {
       const entry = serviceMarkersMap.get(service.id)!
       entry.service = service
-      entry.marker.setLngLat(coords)
+      if (service.isLiveLocation || service.locationType === 'mobile') {
+        smoothGlideMarker(entry, coords, 2300)
+      } else {
+        entry.marker.setLngLat(coords)
+      }
       entry.popup.setHTML(renderServicePopupHtml(service))
     } else {
       const el = createServiceMarkerElement(service, isSelected)
@@ -1064,15 +1316,22 @@ function clearSelectedService(autoZoomOut = true) {
   }
 }
 
-// Xử lý sự kiện click nút xem chi tiết bên trong thẻ Popup
+// Xử lý sự kiện click các nút hành động bên trong thẻ Popup dịch vụ
 function handlePopupActionClick(e: MouseEvent) {
-  const target = (e.target as HTMLElement)?.closest('.loca-svc-popup-action-btn')
+  const target = (e.target as HTMLElement)?.closest('[data-action]')
   if (target) {
+    const action = target.getAttribute('data-action')
     const svcId = target.getAttribute('data-service-id')
     if (svcId) {
       const entry = serviceMarkersMap.get(svcId)
       if (entry) {
-        emit('detail-service', entry.service)
+        if (action === 'navigate-loca') {
+          emit('navigate-loca', entry.service)
+        } else if (action === 'navigate-external') {
+          emit('navigate-external', entry.service)
+        } else if (action === 'detail') {
+          emit('detail-service', entry.service)
+        }
       }
     }
   }
@@ -1447,6 +1706,10 @@ onUnmounted(() => {
     userMarkerInstance.value = null
   }
   serviceMarkersMap.forEach((entry) => {
+    if (entry.animFrameId) {
+      cancelAnimationFrame(entry.animFrameId)
+      entry.animFrameId = null
+    }
     entry.marker.remove()
   })
   serviceMarkersMap.clear()
@@ -1460,6 +1723,22 @@ onUnmounted(() => {
   }
 })
 
+function updateLiveServiceMarker(
+  serviceId: string,
+  coords: [number, number],
+  _bearing?: number,
+  _speedKmH?: number,
+  meta?: any,
+) {
+  if (serviceMarkersMap.has(serviceId)) {
+    const entry = serviceMarkersMap.get(serviceId)!
+    smoothGlideMarker(entry, coords, 1600)
+    if (meta && entry.service) {
+      Object.assign(entry.service, meta)
+    }
+  }
+}
+
 // Expose các phương thức hữu ích ra bên ngoài qua template ref
 defineExpose({
   getMapInstance: () => mapInstance.value,
@@ -1468,6 +1747,11 @@ defineExpose({
   selectService,
   clearSelectedService,
   getServiceMarkersCount: () => serviceMarkersMap.size,
+  updateLiveServiceMarker,
+  drawRoute,
+  clearRoute,
+  updateRouteTail,
+  fitRouteBounds,
   zoomIn,
   zoomOut,
   resetNorth,
@@ -2140,28 +2424,73 @@ defineExpose({
   text-overflow: ellipsis;
 }
 
+.loca-svc-popup-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
 .loca-svc-popup-action-btn {
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 9px;
-  font-size: 11.5px;
+  padding: 6.5px 8px;
+  border-radius: 8px;
+  font-size: 11px;
   font-weight: 700;
-  background-color: #0F6E56;
-  color: #FFFFFF;
-  border: none;
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
+  border: none;
+}
+
+.loca-svc-popup-nav-btn {
+  flex: 1.2;
+  background-color: #0F6E56;
+  color: #FFFFFF;
   box-shadow: 0 2px 6px rgba(15, 110, 86, 0.25);
 }
 
-.loca-svc-popup-action-btn:hover {
+.loca-svc-popup-nav-btn:hover {
   background-color: #08503E;
   transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(15, 110, 86, 0.35);
+}
+
+.loca-svc-popup-detail-btn {
+  flex: 1;
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+}
+
+.loca-svc-popup-detail-btn:hover {
+  background-color: rgba(15, 110, 86, 0.08);
+  color: #0F6E56;
+  border-color: rgba(15, 110, 86, 0.3);
+}
+
+.loca-svc-popup-icon-btn {
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.loca-svc-popup-icon-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-main);
+  border-color: var(--text-muted);
 }
 
 /* ==========================================================================

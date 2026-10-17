@@ -7,8 +7,12 @@ import MapTopNavbar from '../ui/components/MapTopNavbar.vue'
 import CategoryFilterBar from '../ui/components/CategoryFilterBar.vue'
 import ServicesResultsDrawer from '../ui/components/ServicesResultsDrawer.vue'
 import ServiceDetailBottomPanel from '../ui/components/ServiceDetailBottomPanel.vue'
+import NavigationHudBar from '../ui/components/NavigationHudBar.vue'
+import ExternalNavWarningModal from '../ui/components/ExternalNavWarningModal.vue'
 import { mapService, type MapConfigResponse } from '../services/map.service'
 import { serviceApiService, type NearbyServiceItem } from '../services/service.service'
+import { trackingSocketService } from '../services/tracking.socket'
+import { navigationService, type VehicleType } from '../services/navigation.service'
 import { useThemeStore } from '../store/theme'
 import { defaultGpsStabilizer } from '../utils/gps-filter'
 import { Store } from 'lucide-vue-next'
@@ -21,17 +25,18 @@ const mapRef = ref<InstanceType<typeof GoongMap> | null>(null)
 const currentZoom = ref<number>(12)
 const isLocating = ref<boolean>(false)
 const isAtUserLocation = ref<boolean>(false)
-const currentRadius = ref<number | null>(1.0)
+const currentRadius = ref<number | null>(3.0)
 const currentMapType = ref<MapTypeMode>('street')
 
-// Tọa độ GPS chính xác và tin cậy tuyệt đối từ thiết bị (mặc định khu vực ĐH Cần Thơ)
-const userCoords = ref<[number, number] | null>([105.7680, 10.0320])
-const userAccuracy = ref<number | null>(null)
-const gpsQualityLabel = ref<string>('')
+// Tọa độ người dùng cố định LOCA theo yêu cầu: 10.030595, 105.768795 (Ninh Kiều, Cần Thơ)
+const FIXED_USER_COORDS: [number, number] = [105.768795, 10.030595]
+const userCoords = ref<[number, number] | null>(FIXED_USER_COORDS)
+const userAccuracy = ref<number | null>(5.0)
+const gpsQualityLabel = ref<string>('Vị trí cố định LOCA')
 let watchPositionId: number | null = null
-let isFirstFix = true
 
 // Dịch vụ, Tìm kiếm và Bộ lọc
+let liveServicesTimer: ReturnType<typeof setInterval> | null = null
 const activeCategory = ref<string>('all')
 const nearbyServices = ref<NearbyServiceItem[]>([])
 const isLoadingServices = ref<boolean>(false)
@@ -40,6 +45,11 @@ const selectedServiceForDetail = ref<NearbyServiceItem | null>(null)
 const isDetailBottomPanelOpen = ref<boolean>(false)
 const isDrawerOpen = ref<boolean>(false)
 const searchKeyword = ref<string>('')
+
+// Trạng thái Điều hướng Navigation
+const navigationSession = navigationService.session
+const isExternalModalOpen = ref<boolean>(false)
+const pendingExternalService = ref<NearbyServiceItem | null>(null)
 
 
 /**
@@ -71,92 +81,32 @@ function computeStyleUrl(key: string, type: MapTypeMode, isDark: boolean): strin
 }
 
 /**
- * Khởi động theo dõi vị trí GPS duy nhất, tích hợp bộ lọc thông minh chống giật lắc (GpsSignalStabilizer)
- * - Loại bỏ các mẫu ngoại lai (outliers) có sai số quá lớn (> 140m)
- * - Vùng đệm đứng yên (Deadband ~ 8m): giữ marker cố định vững chắc, không rung giật
- * - Làm mịn tọa độ (EMA): giúp marker di chuyển êm dịu khi người dùng di chuyển thật
+ * Tạm thời chưa dùng GPS người dùng, dùng vị trí cố định do người dùng gán: 10.030595, 105.768795
  */
 function startGeolocationTracking(flyOnFirstFix = true) {
-  if (!navigator.geolocation) {
-    console.warn('Trình duyệt không hỗ trợ Geolocation API.')
-    return
-  }
+  userCoords.value = FIXED_USER_COORDS
+  userAccuracy.value = 5.0
+  gpsQualityLabel.value = 'Vị trí cố định (10.030595, 105.768795)'
+  isLocating.value = false
+  isAtUserLocation.value = true
 
-  // Nếu watcher đã đang hoạt động, chỉ cần điều hướng nếu cần
-  if (watchPositionId !== null) {
-    if (userCoords.value && flyOnFirstFix && mapRef.value) {
-      mapRef.value.flyTo(userCoords.value, 16)
-      isAtUserLocation.value = true
-      mapRef.value.playUserMarkerAnimation()
+  if (mapRef.value) {
+    mapRef.value.setUserLocation(
+      FIXED_USER_COORDS,
+      flyOnFirstFix,
+      5.0,
+      true,
+      gpsQualityLabel.value,
+    )
+    if (currentRadius.value !== null) {
+      mapRef.value.showCoverageCircle(FIXED_USER_COORDS, currentRadius.value, 5)
     }
-    return
   }
-
-  isLocating.value = true
-
-  watchPositionId = navigator.geolocation.watchPosition(
-    (pos) => {
-      // Đưa dữ liệu qua bộ lọc ổn định tín hiệu chuyên sâu
-      const filtered = defaultGpsStabilizer.filter(pos)
-
-      // Nếu mẫu bị loại bỏ (sai số quá lớn hoặc bước nhảy phi lý) -> Giữ nguyên trạng thái cũ
-      if (!filtered) {
-        console.warn('Tọa độ GPS bị loại bỏ do độ chính xác thấp hoặc tín hiệu không ổn định (accuracy:', pos.coords.accuracy, 'm)')
-        isLocating.value = false
-        return
-      }
-
-      userCoords.value = filtered.coords
-      userAccuracy.value = filtered.accuracy
-      gpsQualityLabel.value = filtered.qualityLabel
-      isLocating.value = false
-
-      if (isFirstFix) {
-        isFirstFix = false
-        isAtUserLocation.value = true
-        mapRef.value?.setUserLocation(
-          filtered.coords,
-          flyOnFirstFix,
-          filtered.accuracy,
-          true, // Kích hoạt animation nảy khi marker vừa xuất hiện lần đầu
-          filtered.qualityLabel,
-        )
-        if (currentRadius.value !== null) {
-          mapRef.value?.showCoverageCircle(filtered.coords, currentRadius.value, 5)
-        }
-        fetchNearbyServices()
-      } else {
-        // Cập nhật các lần tiếp theo:
-        if (filtered.isStationary) {
-          // Người dùng đứng yên: CỐ ĐỊNH MARKER 100%, chỉ cập nhật nội dung popup, chống giật lắc
-          mapRef.value?.updateUserMarkerInfo(
-            filtered.coords,
-            filtered.accuracy,
-            filtered.qualityLabel,
-          )
-        } else if (filtered.isPositionChanged) {
-          // Người dùng di chuyển thật: Cập nhật marker êm ái, không flyTo và không kích hoạt animation nảy
-          mapRef.value?.setUserLocation(
-            filtered.coords,
-            false,
-            filtered.accuracy,
-            false,
-            filtered.qualityLabel,
-          )
-        }
-      }
-    },
-    (err) => {
-      console.warn('Lỗi định vị Geolocation từ trình duyệt:', err.message)
-      isLocating.value = false
-    },
-    {
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 1000,
-    },
-  )
 }
+
+let unbindMove: (() => void) | null = null
+let unbindStatus: (() => void) | null = null
+let stopWatchSocket: (() => void) | null = null
 
 onMounted(async () => {
   try {
@@ -168,6 +118,7 @@ onMounted(async () => {
     )
     mapConfig.value = {
       ...rawConfig,
+      defaultCenter: FIXED_USER_COORDS,
       styleUrl: initialStyleUrl,
     }
   } catch (err) {
@@ -179,9 +130,88 @@ onMounted(async () => {
 
   // Tải danh sách dịch vụ mặc định quanh khu vực
   fetchNearbyServices()
+
+  // Kết nối Socket.io Real-time Tracking (Redis Geo backend)
+  trackingSocketService.connect()
+
+  // Lắng nghe sự kiện di chuyển thời gian thực từ WebSocket
+  unbindMove = trackingSocketService.onServiceMoved(async (evt) => {
+    // 1. Cập nhật chuyển động trượt êm mượt (lerp 60fps) trên GoongMap
+    mapRef.value?.updateLiveServiceMarker(evt.serviceId, [evt.lng, evt.lat], evt.bearing, evt.speedKmH)
+
+    // 2. Đồng bộ tọa độ trong mảng nearbyServices
+    const existingIndex = nearbyServices.value.findIndex((s) => s.id === evt.serviceId)
+    if (existingIndex !== -1) {
+      const svc = nearbyServices.value[existingIndex]
+      svc.latitude = evt.lat
+      svc.longitude = evt.lng
+      svc.isLiveLocation = true
+      if (evt.bearing !== undefined) svc.bearing = evt.bearing
+      if (evt.speedKmH !== undefined) svc.speedKmH = evt.speedKmH
+    } else {
+      // Xe mới vào vùng quan sát -> nạp bổ sung ngầm không giật màn hình
+      fetchNearbyServices(true)
+    }
+
+    // 3. Nếu người dùng đang trong phiên điều hướng trực tiếp đến xe này
+    if (
+      navigationSession.value.isActive &&
+      navigationSession.value.service?.id === evt.serviceId
+    ) {
+      const rerouted = await navigationService.handleServiceMoved(evt.serviceId, [evt.lng, evt.lat])
+      if (rerouted && navigationSession.value.routeCoordinates.length > 0) {
+        mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, false)
+      } else {
+        // Cập nhật điểm chốt cuối bám sát xe đang lăn bánh (Elastic Tail)
+        mapRef.value?.updateRouteTail([evt.lng, evt.lat])
+      }
+    }
+  })
+
+  // Lắng nghe thay đổi trạng thái hoạt động (mở/đóng cửa)
+  unbindStatus = trackingSocketService.onStatusChanged((evt) => {
+    const existing = nearbyServices.value.find((s) => s.id === evt.serviceId)
+    if (existing) {
+      existing.operatingStatus = evt.status
+      existing.isActive = evt.isActive
+    }
+  })
+
+  // Thiết lập cơ chế Polling thông minh (Adaptive Polling):
+  // Khi WebSocket online: Polling mỗi 20s để đồng bộ dữ liệu tĩnh (reviews, giá, sao)
+  // Khi WebSocket offline/mất mạng: Tự động fallback polling 3s để không mất dấu xe
+  function setupAdaptivePolling() {
+    if (liveServicesTimer) {
+      clearInterval(liveServicesTimer)
+    }
+    const interval = trackingSocketService.isConnected.value ? 20000 : 3000
+    liveServicesTimer = setInterval(() => {
+      fetchNearbyServices(true)
+    }, interval)
+  }
+
+  setupAdaptivePolling()
+  stopWatchSocket = watch(
+    () => trackingSocketService.isConnected.value,
+    (connected) => {
+      console.log(`[LOCA Real-Time] Chế độ kết nối: ${connected ? 'WebSocket (Redis Real-time)' : 'HTTP Polling Fallback'}`)
+      setupAdaptivePolling()
+      if (connected && userCoords.value) {
+        trackingSocketService.subscribeArea(userCoords.value[1], userCoords.value[0], currentRadius.value || 5.0)
+      }
+    },
+  )
 })
 
 onUnmounted(() => {
+  if (liveServicesTimer) {
+    clearInterval(liveServicesTimer)
+    liveServicesTimer = null
+  }
+  if (unbindMove) unbindMove()
+  if (unbindStatus) unbindStatus()
+  if (stopWatchSocket) stopWatchSocket()
+  trackingSocketService.disconnect()
   if (watchPositionId !== null && navigator.geolocation) {
     navigator.geolocation.clearWatch(watchPositionId)
     watchPositionId = null
@@ -247,6 +277,8 @@ function handleMapLoad(map: any) {
         mapRef.value.showCoverageCircle(userCoords.value, currentRadius.value, 5)
       }
     }
+    // Tự động tải danh sách dịch vụ lân cận ngay khi map sẵn sàng
+    fetchNearbyServices()
   }
 }
 
@@ -283,10 +315,14 @@ function handleChangeRadius(radiusKm: number | null) {
 
 /**
  * Tải danh sách dịch vụ trong phạm vi bán kính và theo danh mục đang chọn
+ * silent: true = cập nhật ngầm không bật cờ loading toàn màn hình (dùng cho realtime polling)
  */
-async function fetchNearbyServices() {
-  const coords = userCoords.value || [105.7824, 10.0342] // Fallback Cần Thơ nếu chưa có tọa độ GPS
-  isLoadingServices.value = true
+async function fetchNearbyServices(silent = false) {
+  // Mặc định tọa độ người dùng LOCA: 10.030595, 105.768795
+  const coords = userCoords.value || [105.768795, 10.030595]
+  if (!silent) {
+    isLoadingServices.value = true
+  }
   try {
     const res = await serviceApiService.getNearbyServices({
       lat: coords[1],
@@ -297,10 +333,15 @@ async function fetchNearbyServices() {
       limit: 60,
     })
     nearbyServices.value = res.items || []
+    if (!silent) {
+      console.log(`[LOCA Map] Đã nạp thành công ${nearbyServices.value.length} dịch vụ lân cận quanh tọa độ [${coords[1]}, ${coords[0]}]:`, nearbyServices.value.map(s => `${s.name} (${s.latitude}, ${s.longitude})`))
+    }
   } catch (err) {
-    console.warn('HomePage: Không thể tải danh sách dịch vụ lân cận:', err)
+    console.error('[LOCA Map] Lỗi kết nối khi tải danh sách dịch vụ lân cận:', err)
   } finally {
-    isLoadingServices.value = false
+    if (!silent) {
+      isLoadingServices.value = false
+    }
   }
 }
 
@@ -380,6 +421,68 @@ function handleUserAction(action: 'profile' | 'bookmarks' | 'settings' | 'logout
     router.push('/profile')
   }
 }
+
+/**
+ * Bắt đầu điều hướng In-App LOCA
+ */
+async function handleStartNavigateLoca(service: NearbyServiceItem) {
+  // Đóng Bottom Sheet chi tiết để giải phóng không gian quan sát
+  isDetailBottomPanelOpen.value = false
+  // Đóng Drawer danh sách dịch vụ nếu đang mở
+  isDrawerOpen.value = false
+
+  const origin = userCoords.value || FIXED_USER_COORDS
+  try {
+    const success = await navigationService.startNavigation(service, origin, 'bike')
+    if (success && navigationSession.value.routeCoordinates.length > 0) {
+      mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, true)
+    }
+  } catch (err) {
+    console.error('[LOCA Navigation] Lỗi khởi tạo tuyến đường:', err)
+  }
+}
+
+/**
+ * Hủy bỏ phiên điều hướng
+ */
+function handleStopNavigation() {
+  navigationService.stopNavigation()
+  mapRef.value?.clearRoute()
+}
+
+/**
+ * Đổi phương tiện di chuyển (xe máy / ô tô)
+ */
+async function handleSwitchVehicle(vehicle: VehicleType) {
+  const success = await navigationService.switchVehicle(vehicle)
+  if (success && navigationSession.value.routeCoordinates.length > 0) {
+    mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, false)
+  }
+}
+
+/**
+ * Xử lý yêu cầu điều hướng bằng bản đồ ngoài (Google Maps)
+ */
+function handleRequestExternalNav(service: NearbyServiceItem) {
+  if (service.locationType === 'mobile') {
+    // Dịch vụ lưu động: Hiển thị cảnh báo rủi ro mất dấu do xe di chuyển
+    pendingExternalService.value = service
+    isExternalModalOpen.value = true
+  } else {
+    // Dịch vụ cố định: Mở trực tiếp
+    openExternalGoogleMaps(service)
+  }
+}
+
+/**
+ * Mở Google Maps điều hướng tọa độ
+ */
+function openExternalGoogleMaps(service: NearbyServiceItem) {
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${service.latitude},${service.longitude}`
+  window.open(url, '_blank')
+  isExternalModalOpen.value = false
+  pendingExternalService.value = null
+}
 </script>
 
 <template>
@@ -396,6 +499,8 @@ function handleUserAction(action: 'profile' | 'bookmarks' | 'settings' | 'logout
       @select-service="handleSelectServiceFromMap"
       @unselect-service="handleUnselectServiceFromMap"
       @detail-service="handleDetailServiceFromMap"
+      @navigate-loca="handleStartNavigateLoca"
+      @navigate-external="handleRequestExternalNav"
     >
       <!-- THANH NAVIGATION NỔI & BỘ LỌC DANH MỤC TRÊN ĐỈNH -->
       <template #top>
@@ -481,6 +586,23 @@ function handleUserAction(action: 'profile' | 'bookmarks' | 'settings' | 'logout
       :service="selectedServiceForDetail"
       :is-sidebar-open="isDrawerOpen && (Boolean(searchKeyword.trim()) || activeCategory !== 'all')"
       @close="handleCloseDetailBottomPanel"
+      @navigate-loca="handleStartNavigateLoca"
+      @navigate-external="handleRequestExternalNav"
+    />
+
+    <!-- THANH HUD ĐIỀU HƯỚNG NỔI TRÊN ĐỈNH BẢN ĐỒ -->
+    <NavigationHudBar
+      :session="navigationSession"
+      @stop="handleStopNavigation"
+      @switch-vehicle="handleSwitchVehicle"
+    />
+
+    <!-- MODAL CẢNH BÁO KHI ĐIỀU HƯỚNG BẢN ĐỒ NGOÀI CHO DỊCH VỤ LƯU ĐỘNG -->
+    <ExternalNavWarningModal
+      :is-open="isExternalModalOpen"
+      :service="pendingExternalService"
+      @cancel="isExternalModalOpen = false"
+      @confirm="pendingExternalService && openExternalGoogleMaps(pendingExternalService)"
     />
   </div>
 </template>

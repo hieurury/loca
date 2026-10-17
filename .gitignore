@@ -7,16 +7,27 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Node modules
+# Node modules & build outputs
 node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
+.cache/
 
-# Environment variables
+# Environment variables & local credentials
 .env
-.env.*.local
+.env.*
 !.env.example
+*.env.local
+
+# Backups & temporary files
+backup/
+*.bak
+*.tmp
+*.temp
+*~
+.route-cache.json
 
 # Editor & OS
 .vscode/*
@@ -29,5 +40,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# Database volumes
-services/postgres_data
+# Database & service persistent volumes
+services/postgres_data/
+services/redis_data/

@@ -28,7 +28,7 @@ const canSubmit = computed(() => identifier.value.trim().length > 0 && password.
 
 function fillDemoAdmin() {
   identifier.value = 'admin@loca.vn'
-  password.value = 'admin123'
+  password.value = 'Loca@2026'
 }
 
 async function handleLogin() {

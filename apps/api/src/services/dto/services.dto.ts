@@ -97,9 +97,13 @@ export class UpdateServiceDto {
  * Tách biệt khỏi UpdateServiceDto để tránh lẫn với luồng approval.
  */
 export class UpdateOperatingStatusDto {
+  @IsBoolean({ message: 'Trạng thái hoạt động (isActive) phải là kiểu boolean' })
+  @IsOptional()
+  isActive?: boolean;
+
   @IsEnum(OperatingStatus, { message: 'Trạng thái vận hành không hợp lệ' })
-  @IsNotEmpty()
-  status: OperatingStatus;
+  @IsOptional()
+  status?: OperatingStatus;
 
   @IsOptional()
   @IsDateString({}, { message: 'pausedUntil phải đúng định dạng ISO 8601' })
@@ -137,6 +141,16 @@ export class UpdatePresenceDto {
   @Type(() => Number)
   @IsOptional()
   accuracyM?: number;
+
+  @IsNumber({}, { message: 'Góc hướng di chuyển (bearing) phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  bearing?: number;
+
+  @IsNumber({}, { message: 'Vận tốc (km/h) phải là số' })
+  @Type(() => Number)
+  @IsOptional()
+  speedKmH?: number;
 }
 
 /**

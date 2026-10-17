@@ -139,6 +139,7 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     --
     * owner_id : uuid [FK]
     * service_type_id : uuid [FK]
+    published_profile_id : uuid [FK -> service_profiles.id]
     * name : varchar(255)
     description : text
     avatar_url : text
@@ -150,6 +151,7 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     * approval_status : approval_status (PENDING | APPROVED | REJECTED | SUSPENDED)
     rejection_reason : text
     suspended_until : timestamptz
+    suspended_at : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
     deleted_at : timestamptz
@@ -167,10 +169,11 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     * updated_at : timestamptz
   }
 
-  entity "service_revisions" as service_revisions {
+  entity "service_profiles" as service_profiles {
     * id : uuid [PK]
     --
-    * service_id : uuid [FK]
+    * service_id : uuid [FK -> services.id]
+    * version_no : integer
     * name : varchar(255)
     description : text
     avatar_url : text
@@ -179,7 +182,7 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     website : varchar(255)
     address : text
     base_location : geography(Point, 4326)
-    * status : revision_status (PENDING | APPROVED | REJECTED | CANCELLED)
+    * status : service_profile_status (PENDING | APPROVED | REJECTED | CANCELLED)
     rejection_reason : varchar(1000)
     reviewed_by : uuid [FK -> users.id]
     reviewed_at : timestamptz
@@ -190,7 +193,7 @@ package "Service Domain (Dịch vụ & Vận hành)" {
     * id : uuid [PK]
     --
     * service_id : uuid [FK -> services.id]
-    * action : moderation_action (APPROVED | REJECTED | SUSPENDED | UNSUSPENDED)
+    * action : moderation_action (SUSPENDED | UNSUSPENDED)
     reason : varchar(1000)
     suspended_until : timestamptz
     * acted_by : uuid [FK -> users.id]
@@ -214,7 +217,9 @@ config_modules ||--o{ service_type_modules : "1 : N"
 users ||--o{ services : "1 : N (Resource Ownership)"
 service_types ||--o{ services : "1 : N"
 services ||--|| service_presence : "1 : 1"
-services ||--o{ service_revisions : "1 : N"
+services ||--o{ service_profiles : "1 : N (Version Profiles)"
+services }o--o| service_profiles : "published_profile_id"
+users ||--o{ service_profiles : "reviewed_by (RESTRICT)"
 services ||--o{ service_moderation_events : "1 : N"
 users ||--o{ service_moderation_events : "acted_by (RESTRICT)"
 

@@ -132,7 +132,7 @@ describe('AuthService (Unit Tests)', () => {
     mockPasswordService.comparePassword.mockResolvedValue(true);
 
     const result = await authService.login({
-      identifier: 'user@loca.vn',
+      email: 'user@loca.vn',
       password: 'password123',
     });
 
@@ -165,7 +165,7 @@ describe('AuthService (Unit Tests)', () => {
 
     await expect(
       authService.login({
-        identifier: 'user@loca.vn',
+        email: 'user@loca.vn',
         password: 'wrong_password',
       }),
     ).rejects.toThrow('Mật khẩu không chính xác');

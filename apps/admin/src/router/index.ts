@@ -43,12 +43,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Tổng quan' },
       },
 
-      // Bản đồ tổng quan hệ thống
       {
         path: 'map',
         name: 'AdminMap',
         component: MapPage,
-        meta: { title: 'Bản đồ hệ thống' },
+        meta: { title: 'Bản đồ hệ thống', fullscreen: true },
       },
 
       // Quản lý dịch vụ — có sub-routes

@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Tổng số task đã tạo | 71 | Đang ghi nhận tại TASK_8.md |
-| Task gần nhất đang thực hiện | [Task 71. Xây dựng Custom Popup thông báo/xác nhận, tính năng Chỉnh sửa và Hủy yêu cầu dịch vụ đang chờ duyệt](task/TASK_8.md#task-71-xây-dựng-custom-popup-thông-báoxác-nhận-tính-năng-chỉnh-sửa-và-hủy-yêu-cầu-dịch-vụ-đang-chờ-duyệt-tái-sử-dụng-form) | Đang thực hiện |
-| Task gần nhất đã hoàn thành | [Task 70. Khắc phục lỗi Auth khi Đăng ký dịch vụ, cơ chế Auto-refresh Token và đồng bộ thủ tục dữ liệu CreateServiceDto](task/TASK_7.md#task-70-khắc-phục-lỗi-auth-khi-đăng-ký-dịch-vụ-cơ-chế-auto-refresh-token-và-đồng-bộ-thủ-tục-dữ-liệu-createservicedto) | Hoàn thành lúc 13:57, 2026-10-10 |
-| Thống kê trạng thái | Hoàn thành: 70 | Đang làm: 1 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 98.6% |
+| Tổng số task đã tạo | 91 | Đang ghi nhận tại TASK_10.md |
+| Task gần nhất đang thực hiện | [Task 91. Chuẩn hóa .gitignore, loại bỏ các file/thư mục sao lưu và cấu hình cục bộ khỏi Git, commit và merge đẩy lên nhánh main](task/TASK_10.md#task-91-chuẩn-hóa-gitignore-loại-bỏ-các-filethư-mục-sao-lưu-và-cấu-hình-cục-bộ-khỏi-git-commit-và-merge-đẩy-lên-nhánh-main) | Đang thực hiện |
+| Task gần nhất đã hoàn thành | [Task 90. Thiết Kế & Triển Khai Hệ Thống Điều Hướng Tuyến Đường Tuyệt Đối (Goong Directions API, In-App Navigation HUD, Real-time Mobile Rerouting & External Navigation Warning)](task/TASK_9.md#task-90-thiết-kế--triển-khai-hệ-thống-điều-hướng-tuyến-đường-tuyệt-đối-goong-directions-api-in-app-navigation-hud-real-time-mobile-rerouting--external-navigation-warning) | Hoàn thành lúc 17:42, 2026-10-16 |
+| Thống kê trạng thái | Hoàn thành: 90 | Đang làm: 1 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 98.9% |
 
 
 ---
@@ -27,7 +27,9 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_5.md](task/TASK_5.md) | Task 41 - 50 | 10/10 | Đã đầy (10/10 Hoàn thành) | Lưu trữ từ Task 41 đến Task 50 |
 | [task/TASK_6.md](task/TASK_6.md) | Task 51 - 60 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 51 đến Task 60 (Đã hoàn tất đợt 6) |
 | [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
-| [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 1/10 | Đang mở | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
+| [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
+| [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
+| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 1/10 | Đang mở | Ghi nhận từ Task 91 |
 
 
 ---
@@ -36,6 +38,25 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 91 | Chuẩn hóa .gitignore, loại bỏ các file/thư mục sao lưu và cấu hình cục bộ khỏi Git, commit và merge đẩy lên nhánh main | [task/TASK_10.md](task/TASK_10.md#task-91-chuẩn-hóa-gitignore-loại-bỏ-các-filethư-mục-sao-lưu-và-cấu-hình-cục-bộ-khỏi-git-commit-và-merge-đẩy-lên-nhánh-main) | Đang làm | 2026-10-17 |
+| Task 90 | Thiết Kế & Triển Khai Hệ Thống Điều Hướng Tuyến Đường Tuyệt Đối (Goong Directions API, In-App Navigation HUD, Real-time Mobile Rerouting & External Navigation Warning) | [task/TASK_9.md](task/TASK_9.md#task-90-thiết-kế--triển-khai-hệ-thống-điều-hướng-tuyến-đường-tuyệt-đối-goong-directions-api-in-app-navigation-hud-real-time-mobile-rerouting--external-navigation-warning) | Hoàn thành | 2026-10-16 |
+| Task 89 | Triển Khai Hệ Thống Realtime Tracking Đa Tầng: Hạ Tầng Redis 7, Backend WebSocket Gateway (Socket.io), Redis Geospatial Service & Write-Behind Worker | [task/TASK_9.md](task/TASK_9.md#task-89-triển-khai-hệ-thống-realtime-tracking-đa-tầng-hạ-tầng-redis-7-backend-websocket-gateway-socketio-redis-geospatial-service--write-behind-worker) | Hoàn thành | 2026-10-16 |
+| Task 88 | Lập Kế Hoạch & Thiết Kế Kiến Trúc Hệ Thống Realtime Tracking Đa Tầng (Redis Geospatial + WebSocket Gateway + Fallback Polling) | [task/TASK_9.md](task/TASK_9.md#task-88-lập-kế-hoạch--thiết-kế-kiến-trúc-hệ-thống-realtime-tracking-đa-tầng-redis-geospatial--websocket-gateway--fallback-polling) | Hoàn thành | 2026-10-16 |
+| Task 87 | Tái Thiết Kế Toàn Diện Bộ Giả Lập Di Chuyển (Simulator Engine v2): Thuật Toán Nội Suy Cung Đường Arc-Length Đều Đặn, Lộ Trình Khép Kín Goong Directions, Điểm Dừng Phục Vụ & Mượt Hóa Chuyển Động | [task/TASK_9.md](task/TASK_9.md#task-87-tái-thiết-kế-toàn-diện-bộ-giả-lập-di-chuyển-simulator-engine-v2-thuật-toán-nội-suy-cung-đường-arc-length-đều-đặn-lộ-trình-khép-kín-goong-directions-điểm-dừng-phục-vụ--mượt-hóa-chuyển-động) | Hoàn thành | 2026-10-16 |
+| Task 86 | Khắc phục Lỗi Gửi Vị trí HTTP 401: Xây Dựng Cơ Chế Tự Động Làm Mới JWT Token & Tự Động Đăng Nhập Lại Cho Simulator | [task/TASK_9.md](task/TASK_9.md#task-86-khắc-phục-lỗi-gửi-vị-trí-http-401-xây-dựng-cơ-chế-tự-động-làm-mới-jwt-token--tự-động-đăng-nhập-lại-cho-simulator) | Hoàn thành | 2026-10-15 |
+| Task 85 | Khôi phục Dạng Marker Chuẩn Kinh Điển Dính Chặt Bản Đồ, Loại Bỏ Hiện Tượng Trôi Lệch & Lắc Lư Khi Zoom/Pan | [task/TASK_9.md](task/TASK_9.md#task-85-khôi-phục-dạng-marker-chuẩn-kinh-điển-dính-chặt-bản-đồ-loại-bỏ-hiện-tượng-trôi-lệch--lắc-lư-khi-zoompan) | Hoàn thành | 2026-10-15 |
+| Task 84 | Tích hợp Goong Directions API cho Xe Lưu Động Di Chuyển Theo Mạng Lưới Đường Phố Thực Tế & Tối Ưu Hiển Thị Chuyển Động Live Trên Bản Đồ | [task/TASK_9.md](task/TASK_9.md#task-84-tích-hợp-goong-directions-api-cho-xe-lưu-động-di-chuyển-theo-mạng-lưới-đường-phố-thực-tế--tối-ưu-hiển-thị-chuyển-động-live-trên-bản-đồ) | Hoàn thành | 2026-10-15 |
+| Task 83 | Bổ sung cơ chế Bật/Tắt hoạt động dịch vụ (DB is_active & Presence status), Tích hợp điều khiển trạng thái trên Web và Tự động kích hoạt khi mở Simulator | [task/TASK_9.md](task/TASK_9.md#task-83-bổ-sung-cơ-chế-bậttắt-hoạt-động-dịch-vụ-db-is_active--presence-status-tích-hợp-điều-khiển-trạng-thái-trên-web-và-tự-động-kích-hoạt-khi-mở-simulator) | Hoàn thành | 2026-10-15 |
+| Task 82 | Cố định vị trí người dùng trên Web Map & Xây dựng App CLI Tương tác Điều khiển Giả lập Di chuyển (Start / Pause / Resume / Stop / Dashboard) | [task/TASK_9.md](task/TASK_9.md#task-82-cố-định-vị-trí-người-dùng-trên-web-map--xây-dựng-app-cli-tương-tác-điều-khiển-giả-lập-di-chuyển-start--pause--resume--stop--dashboard) | Hoàn thành | 2026-10-15 |
+| Task 81 | Hoàn thiện Tọa độ dịch vụ lưu động khi Đăng ký, Tái khởi tạo CSDL & Xây dựng Hệ thống Giả lập Di chuyển Realtime | [task/TASK_9.md](task/TASK_9.md#task-81-hoàn-thiện-tọa-độ-dịch-vụ-lưu-động-khi-đăng-ký-tái-khởi-tạo-csdl-4-dịch-vụ--tọa-độ-user--xây-dựng-hệ-thống-giả-lập-di-chuyển-realtime) | Hoàn thành | 2026-10-15 |
+| Task 81 | Hoàn thiện Tọa độ dịch vụ lưu động khi Đăng ký, Tái khởi tạo CSDL & Xây dựng Hệ thống Giả lập Di chuyển Realtime | [task/TASK_9.md](task/TASK_9.md#task-81-hoàn-thiện-tọa-độ-dịch-vụ-lưu-động-khi-đăng-ký-tái-khởi-tạo-csdl-4-dịch-vụ--tọa-độ-user--xây-dựng-hệ-thống-giả-lập-di-chuyển-realtime) | Hoàn thành | 2026-10-15 |
+| Task 80 | Tối ưu hóa Bản đồ hệ thống Admin: Tải 100% toàn màn hình & Bộ lọc nổi | [task/TASK_8.md](task/TASK_8.md#task-80-tối-ưu-hóa-bản-đồ-hệ-thống-admin-admin-map-tải-toàn-màn-hình-100-bộ-lọc--điều-khiển-nổi-floating-controls) | Hoàn thành | 2026-10-14 |
+| Task 79 | Thiết kế lại toàn bộ UI Admin — Quản lý Người dùng và Quản lý Dịch vụ | [task/TASK_8.md](task/TASK_8.md#task-79-thiết-kế-lại-toàn-bộ-ui-admin--quản-lý-người-dùng-và-quản-lý-dịch-vụ) | Hoàn thành | 2026-10-14 |
+| Task 78 | Khởi tạo dự án Flutter Mobile (LOCA Mobile Client), thiết lập Design System Tokens và xây dựng màn hình Bản đồ cùng các thành phần cơ bản | [task/TASK_8.md](task/TASK_8.md#task-78-khởi-tạo-dự-án-flutter-mobile-loca-mobile-client-thiết-lập-design-system-tokens-và-xây-dựng-màn-hình-bản-đồ-cùng-các-thành-phần-cơ-bản) | Hoàn thành | 2026-10-13 |
+| Task 77 | Cập nhật giao diện Admin & Web để đồng bộ luồng xét duyệt hồ sơ phiên bản (Service Profiles) và đình chỉ dịch vụ | [task/TASK_8.md](task/TASK_8.md#task-77-cập-nhật-giao-diện-admin--web-để-đồng-bộ-luồng-xét-duyệt-hồ-sơ-phiên-bản-service-profiles-và-đình-chỉ-dịch-vụ) | Hoàn thành | 2026-10-13 |
+| Task 76 | Tái cấu trúc logic nghiệp vụ Services sang ServiceProfileEntity và chuẩn hóa toàn diện tài liệu kiến trúc CSDL & ERD | [task/TASK_8.md](task/TASK_8.md#task-76-tái-cấu-trúc-logic-nghiệp-vụ-services-sang-serviceprofileentity-và-chuẩn-hóa-toàn-diện-tài-liệu-kiến-trúc-csdl--erd) | Hoàn thành | 2026-10-13 |
+| Task 75 | Tái cấu trúc kiến trúc dữ liệu: Tách SERVICE_PROFILE khỏi SERVICE và chuẩn hóa SERVICE_MODERATION_EVENT | [task/TASK_8.md](task/TASK_8.md#task-75-tái-cấu-trúc-kiến-trúc-dữ-liệu-tách-service_profile-khỏi-service-và-chuẩn-hóa-service_moderation_event) | Hoàn thành | 2026-10-13 |
+| Task 74 | Tái thiết kế tỷ lệ Avatar & Background Profile và tích hợp quy trình Tải ảnh lên (Upload) có Review xem trước trước khi lưu | [task/TASK_8.md](task/TASK_8.md#task-74-tái-thiết-kế-tỷ-lệ-avatar--background-profile-và-tích-hợp-quy-trình-tải-ảnh-lên-upload-có-review-xem-trước-trước-khi-lưu) | Hoàn thành | 2026-10-10 |
 | Task 01 | Khởi tạo dự án LOCA và thiết lập nền tảng đa dịch vụ | [task/TASK_1.md](task/TASK_1.md#task-01-khởi-tạo-dự-án-loca-và-thiết-lập-nền-tảng-đa-dịch-vụ) | Hoàn thành | 2026-09-21 |
 | Task 02 | Cập nhật skill Kiến trúc và Nhật ký công việc cho dự án | [task/TASK_1.md](task/TASK_1.md#task-02-cập-nhật-skill-kiến-trúc-và-nhật-ký-công-việc-cho-dự-án) | Hoàn thành | 2026-09-21 |
 | Task 03 | Chuyển đổi thư mục kỹ năng từ .agent sang .agents | [task/TASK_1.md](task/TASK_1.md#task-03-chuyển-đổi-thư-mục-kỹ-năng-từ-agent-sang-agents) | Hoàn thành | 2026-09-21 |
@@ -106,7 +127,9 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | Task 68 | Hoàn thiện ghim Marker bản đồ, đồng bộ 2 chiều Input - Map và lưu giữ trạng thái Bản đồ tại Bước 3 | [task/TASK_7.md](task/TASK_7.md#task-68-hoàn-thiện-ghim-marker-bản-đồ-đồng-bộ-2-chiều-input---map-và-lưu-giữ-trạng-thái-bản-đồ-tại-bước-3) | Hoàn thành | 2026-10-10 |
 | Task 69 | Khắc phục triệt để lỗi tự điền địa chỉ khi pick vị trí và Cố định ghim Marker dính chặt bản đồ | [task/TASK_7.md](task/TASK_7.md#task-69-khắc-phục-triệt-để-lỗi-tự-điền-địa-chỉ-khi-pick-vị-trí-và-cố-định-ghim-marker-dính-chặt-bản-đồ-chống-trôi-dạt-khi-panzoom) | Hoàn thành | 2026-10-10 |
 | Task 70 | Khắc phục lỗi Auth khi Đăng ký dịch vụ, cơ chế Auto-refresh Token và đồng bộ thủ tục dữ liệu CreateServiceDto | [task/TASK_7.md](task/TASK_7.md#task-70-khắc-phục-lỗi-auth-khi-đăng-ký-dịch-vụ-cơ-chế-auto-refresh-token-và-đồng-bộ-thủ-tục-dữ-liệu-createservicedto) | Hoàn thành | 2026-10-10 |
-| Task 71 | Xây dựng Custom Popup thông báo/xác nhận, tính năng Chỉnh sửa và Hủy yêu cầu dịch vụ đang chờ duyệt | [task/TASK_8.md](task/TASK_8.md#task-71-xây-dựng-custom-popup-thông-báoxác-nhận-tính-năng-chỉnh-sửa-và-hủy-yêu-cầu-dịch-vụ-đang-chờ-duyệt-tái-sử-dụng-form) | Đang làm | 2026-10-10 |
+| Task 71 | Xây dựng Custom Popup thông báo/xác nhận, tính năng Chỉnh sửa và Hủy yêu cầu dịch vụ đang chờ duyệt | [task/TASK_8.md](task/TASK_8.md#task-71-xây-dựng-custom-popup-thông-báoxác-nhận-tính-năng-chỉnh-sửa-và-hủy-yêu-cầu-dịch-vụ-đang-chờ-duyệt-tái-sử-dụng-form) | Hoàn thành | 2026-10-10 |
+| Task 72 | Tái thiết kế toàn diện trang Hồ sơ cá nhân (ProfilePage): Chuẩn hóa Navigation Icon đơn độc theo cụm chức năng và Bố cục UI Dashboard tối giản, dễ tiếp cận | [task/TASK_8.md](task/TASK_8.md#task-72-tái-thiết-kế-toàn-diện-trang-hồ-sơ-cá-nhân-profilepage-chuẩn-hóa-navigation-icon-đơn-độc-theo-cụm-chức-năng-và-bố-cục-ui-dashboard-tối-giản-dễ-tiếp-cận) | Hoàn thành | 2026-10-10 |
+| Task 73 | Bổ sung ảnh bìa / Background cho thẻ hồ sơ người dùng (User Profile Card) và hoàn thiện tính năng cập nhật ảnh bìa | [task/TASK_8.md](task/TASK_8.md#task-73-bổ-sung-ảnh-bìa--background-cho-thẻ-hồ-sơ-người-dùng-user-profile-card-và-hoàn-thiện-tính-năng-cập-nhật-ảnh-bìa) | Hoàn thành | 2026-10-10 |
 
 
 

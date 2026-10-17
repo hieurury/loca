@@ -1,0 +1,34 @@
+{
+  "id": "mobile-1",
+  "name": "Xe Cà Phê Dạo Pha Phin - Chú Ba",
+  "serviceId": "aaaaaaaa-3333-4aaa-8aaa-aaaaaaaaaaaa",
+  "ownerEmail": "mobile.cafe@loca.vn",
+  "ownerPassword": "Loca@2026",
+  "speedKmH": 20,
+  "intervalMs": 2500,
+  "mode": "roundtrip",
+  "dwellSeconds": 15,
+  "useGoongDirections": true,
+  "origin": {
+    "lat": 10.026697,
+    "lng": 105.770894,
+    "label": "146X Trần Văn Hoài, Xuân Khánh"
+  },
+  "destination": {
+    "lat": 10.025261,
+    "lng": 105.774652,
+    "label": "Vincom Plaza, Đường 30 Tháng 4"
+  },
+  "waypoints": [
+    {
+      "lat": 10.026697,
+      "lng": 105.770894,
+      "label": "Trạm A (146X Trần Văn Hoài)"
+    },
+    {
+      "lat": 10.025261,
+      "lng": 105.774652,
+      "label": "Trạm B (Vincom Plaza 30/4)"
+    }
+  ]
+}
