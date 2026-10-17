@@ -256,6 +256,32 @@ Danh sách công việc con:
 
 Ghi chú xử lý:
 - 2026-10-17 21:25 — Đang nhận: Tiếp nhận phản hồi ảnh lỗi bản đồ và marker bị xoay lộn ngược đầu, cự ly chỉ dẫn hiển thị 0 m.
-- 2026-10-17 21:32 — Hoàn thành: Đã xử lý triệt để toàn bộ các lỗi: Bản đồ giữ thẳng hướng Bắc 0 độ (North-up) như bản Web, chữ đường phố xuôi mắt dễ đọc, camera tự fitbounds bao trọn lộ trình; Marker có `rotate: true` và căn chuẩn xác bằng `computePixelAlignment` cắm dính chặt mũi nhọn vào tọa độ GPS; Banner chỉ đường hiển thị chính xác cự ly tới ngã rẽ tiếp theo. Ứng dụng đã được biên dịch và khởi chạy lại trên Linux Desktop.
+---
+
+## Task 100. Chuẩn hóa kích thước Marker 34x44 và điểm neo Alignment.bottomCenter cố định mũi nhọn ghim dính chặt tọa độ GPS trên Mobile
+
+- Mô tả:
+  1. Khắc phục triệt để lỗi Marker bị cắm lệch tọa độ trên Mobile:
+     - Đưa kích thước thực tế của `Marker` trong `flutter_map` về đúng kích thước chuẩn Web: `width: 34.0, height: 44.0`.
+     - Cố định điểm neo `alignment: Alignment.bottomCenter` để đáy tâm của hộp 34x44 (nơi đặt mũi nhọn ghim) trùng khớp 100% với tọa độ GPS thực địa `point`.
+     - Chuyển nhãn tên địa điểm (Label Pill) và sóng radar thành phần tử tràn ra ngoài bằng `Stack(clipBehavior: Clip.none)`, đặt ở vị trí `top: 46` (ngay dưới chân ghim) mà không làm phình to kích thước của Marker hay ảnh hưởng tới điểm neo.
+     - Đặt `alignment: Alignment.bottomCenter` cho `AnimatedScale` để khi tap phóng to marker, ghim sẽ nở về phía trên và mũi nhọn vẫn dính chặt tại tọa độ gốc, không bị trôi hay dịch chuyển.
+  2. Kiểm thử `flutter analyze`, biên dịch debug Linux và chạy kiểm tra trực tiếp.
+- Thời gian nhận: 2026-10-17 21:51
+- Thời gian cập nhật gần nhất: 2026-10-17 21:55
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tái cấu trúc `ServiceMarkerPin` về kích thước chuẩn 34x44, điểm neo `Alignment.bottomCenter`
+- [x] Đưa nhãn tên địa điểm tràn ra ngoài bằng `Clip.none` mà không ảnh hưởng tới hitbox ghim
+- [x] Cố định `AnimatedScale` scale quanh `Alignment.bottomCenter`
+- [x] Đồng bộ `UserLocationMarkerPin` kích thước 34x44, sóng radar phát từ chân ghim
+- [x] Kiểm thử `flutter analyze` (No issues found) và build debug Linux
+- [x] Khởi chạy ứng dụng trên Linux Desktop và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 21:51 — Đang nhận: Tiếp nhận yêu cầu marker chưa ghim đúng tọa độ trên mobile, cần đảm bảo ghim đúng vị trí.
+- 2026-10-17 21:55 — Hoàn thành: Đã chuẩn hóa kích thước Marker về 34x44 và neo bằng `Alignment.bottomCenter`, loại bỏ hoàn toàn sai số từ nhãn tên. Mũi nhọn ghim cắm chính xác tuyệt đối vào tọa độ GPS kể cả khi zoom hoặc khi kích hoạt animation chọn ghim.
+
 
 

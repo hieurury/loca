@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -81,18 +80,14 @@ class TeardropPinPainter extends CustomPainter {
   }
 }
 
-/// ServiceMarkerPin — Ghim cơ sở dịch vụ Teardrop chuẩn bản Web (34x44 + Label Pill)
+/// ServiceMarkerPin — Ghim cơ sở dịch vụ Teardrop chuẩn bản Web (34x44, điểm neo tại đáy tâm x=17, y=44)
 class ServiceMarkerPin extends StatelessWidget {
-  static const double markerWidth = 120.0;
-  static const double markerHeight = 72.0;
+  /// Kích thước hitbox chuẩn của Marker trong flutter_map (khớp 100% bản Web 34x44)
+  static const double markerWidth = 34.0;
+  static const double markerHeight = 44.0;
 
-  /// Điểm neo chính xác: mũi nhọn ghim tại x=60, y=44 cắm chuẩn xác vào tọa độ GPS
-  static final Alignment markerAlignment = Marker.computePixelAlignment(
-    width: markerWidth,
-    height: markerHeight,
-    left: 60,
-    top: 44,
-  );
+  /// Điểm neo tuyệt đối: đáy tâm (Alignment.bottomCenter) cắm chính xác mũi nhọn ghim vào tọa độ GPS
+  static const Alignment markerAlignment = Alignment.bottomCenter;
 
   final String title;
   final IconData icon;
@@ -122,75 +117,73 @@ class ServiceMarkerPin extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedScale(
-        scale: isSelected ? 1.12 : 1.0,
+        scale: isSelected ? 1.15 : 1.0,
+        alignment: Alignment.bottomCenter, // Luôn scale nở lên trên, giữ mũi nhọn dính chặt tọa độ GPS
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOutBack,
         child: SizedBox(
           width: markerWidth,
           height: markerHeight,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.topCenter,
             children: [
-              // Ghim Teardrop Pin 34x44 chuẩn Web (mũi nhọn tại chân ghim y=44)
-              SizedBox(
-                width: 34,
-                height: 44,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size(34, 44),
-                      painter: TeardropPinPainter(
-                        pinColor: color,
-                        isSelected: isSelected,
-                        isUserPin: false,
-                      ),
-                    ),
-                    // Icon danh mục đặt tại tâm vòng tròn trắng (cx: 17, cy: 15.5)
-                    Positioned(
-                      top: 7.5,
-                      left: 9.0,
-                      child: Icon(
-                        icon,
-                        size: 16,
-                        color: color,
-                      ),
-                    ),
-                  ],
+              // 1. Thân ghim Teardrop Pin 34x44 chuẩn Web (mũi nhọn tại x=17, y=44)
+              CustomPaint(
+                size: const Size(markerWidth, markerHeight),
+                painter: TeardropPinPainter(
+                  pinColor: color,
+                  isSelected: isSelected,
+                  isUserPin: false,
                 ),
               ),
 
-              const SizedBox(height: 3),
-
-              // Nhãn tên dịch vụ (Label Pill) đặt ngay dưới chân ghim chuẩn Web
-              Container(
-                constraints: const BoxConstraints(maxWidth: 110),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: isSelected ? color : labelBg,
-                  borderRadius: AppRadius.sm,
-                  border: Border.all(
-                    color: isSelected ? Colors.transparent : labelBorder,
-                    width: 0.8,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isSelected ? 0.28 : 0.12),
-                      blurRadius: isSelected ? 6 : 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+              // 2. Icon danh mục đặt tại tâm vòng tròn trắng (cx: 17, cy: 15.5)
+              Positioned(
+                top: 7.5,
+                left: 9.0,
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: color,
                 ),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.caption(
-                    color: isSelected ? Colors.white : textColor,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                  ).copyWith(fontSize: 10.5),
+              ),
+
+              // 3. Nhãn tên dịch vụ (Label Pill) đặt TRÀN RA NGOÀI dưới mũi nhọn ghim (y=44) chuẩn Web
+              Positioned(
+                top: 46.0,
+                left: -70.0,
+                right: -70.0,
+                child: Center(
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 130),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: isSelected ? color : labelBg,
+                      borderRadius: AppRadius.sm,
+                      border: Border.all(
+                        color: isSelected ? Colors.transparent : labelBorder,
+                        width: 0.8,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isSelected ? 0.28 : 0.12),
+                          blurRadius: isSelected ? 6 : 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption(
+                        color: isSelected ? Colors.white : textColor,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                      ).copyWith(fontSize: 10.5),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -203,16 +196,12 @@ class ServiceMarkerPin extends StatelessWidget {
 
 /// UserLocationMarkerPin — Marker vị trí người dùng ("Bạn") Teardrop Pin màu xanh ngọc chuẩn Web
 class UserLocationMarkerPin extends StatefulWidget {
-  static const double markerWidth = 70.0;
-  static const double markerHeight = 70.0;
+  /// Kích thước hitbox chuẩn của Marker trong flutter_map (khớp 100% bản Web 34x44)
+  static const double markerWidth = 34.0;
+  static const double markerHeight = 44.0;
 
-  /// Điểm neo chính xác: mũi nhọn ghim tại x=35, y=44 cắm chuẩn xác vào tọa độ GPS
-  static final Alignment markerAlignment = Marker.computePixelAlignment(
-    width: markerWidth,
-    height: markerHeight,
-    left: 35,
-    top: 44,
-  );
+  /// Điểm neo tuyệt đối: đáy tâm (Alignment.bottomCenter) cắm chính xác mũi nhọn ghim vào tọa độ GPS
+  static const Alignment markerAlignment = Alignment.bottomCenter;
 
   final VoidCallback? onTap;
 
@@ -259,12 +248,13 @@ class _UserLocationMarkerPinState extends State<UserLocationMarkerPin>
         width: UserLocationMarkerPin.markerWidth,
         height: UserLocationMarkerPin.markerHeight,
         child: Stack(
-          alignment: Alignment.center,
+          alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
           children: [
-            // Sóng radar tỏa tròn quanh mũi nhọn ghim
+            // Sóng radar tỏa tròn quanh mũi nhọn chân ghim (tại đáy tâm x=17, y=44)
             Positioned(
-              top: 26,
+              top: 30.0,
+              left: 3.0,
               child: AnimatedBuilder(
                 animation: _pulseController,
                 builder: (context, child) {
@@ -283,47 +273,44 @@ class _UserLocationMarkerPinState extends State<UserLocationMarkerPin>
               ),
             ),
 
-            // Ghim Teardrop "Bạn" màu xanh ngọc chuẩn Web (34x44)
-            Positioned(
-              top: 0,
-              child: SizedBox(
-                width: 34,
-                height: 44,
-                child: CustomPaint(
-                  size: const Size(34, 44),
-                  painter: const TeardropPinPainter(
-                    pinColor: AppColors.primary,
-                    isSelected: false,
-                    isUserPin: true,
-                  ),
-                ),
+            // Ghim Teardrop "Bạn" màu xanh ngọc chuẩn Web (34x44, mũi nhọn tại x=17, y=44)
+            const CustomPaint(
+              size: Size(UserLocationMarkerPin.markerWidth, UserLocationMarkerPin.markerHeight),
+              painter: TeardropPinPainter(
+                pinColor: AppColors.primary,
+                isSelected: false,
+                isUserPin: true,
               ),
             ),
 
             // Badge chữ "Bạn" nhỏ nhắn bo tròn dưới chân ghim chuẩn Web
             Positioned(
-              bottom: 4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.white, width: 1.2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.35),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1.5),
+              top: 46.0,
+              left: -30.0,
+              right: -30.0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white, width: 1.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1.5),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    'Bạn',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
                     ),
-                  ],
-                ),
-                child: const Text(
-                  'Bạn',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
                   ),
                 ),
               ),
