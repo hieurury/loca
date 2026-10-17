@@ -104,4 +104,34 @@ Danh sách công việc con:
 
 Ghi chú xử lý:
 - 2026-10-17 16:56 — Đang nhận: Tiếp nhận yêu cầu chỉ hiện đường nối khi điều hướng và xoay nhãn nằm dọc theo thân đường kẻ.
-- 2026-10-17 17:01 — Hoàn thành: Đã giới hạn chỉ hiển thị đường nối nét đứt khi đang điều hướng, đưa nhãn cự ly về trung điểm và xoay dọc song song với đường kẻ. Bản đồ bình thường hoàn toàn sạch sẽ. Build test thành công.
+---
+
+## Task 95. Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux
+
+- Mô tả:
+  1. Tạo và làm việc trên nhánh mới `ui/mobile`.
+  2. Thiết kế và triển khai chế độ Điều hướng Di chuyển (Turn-by-turn Navigation Mode kiểu Google Maps) trên ứng dụng Flutter Mobile (`apps/mobile`):
+     - **Thanh chỉ dẫn điều hướng đỉnh (Turn Banner)**: Hiển thị icon hành động rẽ, khoảng cách đến ngã rẽ và tên đường tiếp theo theo phong cách Google Maps màu xanh LOCA (#0F6E56).
+     - **Thanh thông số hành trình đáy (Navigation Bottom HUD)**: Hiển thị cự ly còn lại (km), thời gian dự kiến (phút), giờ đến (ETA) và nút Dừng hành trình.
+     - **Camera xoay theo hướng di chuyển (Bearing Follow Mode)**: Camera tự động xoay góc theo hướng di chuyển của phương tiện, tâm bản đồ bám sát xe.
+     - **Tuyến đường Polyline**: Vẽ đường dẫn màu xanh ngọc viền trắng nổi bật.
+     - **Bộ mô phỏng di chuyển mượt mà (Simulated Drive Engine)**: Cho phép chạy thử nghiệm điều hướng chuyển động thực tế trên bản đồ.
+  3. Kiểm tra biên dịch và khởi chạy ứng dụng trực tiếp trên hệ điều hành Linux (`flutter run -d linux`).
+  4. Cập nhật tài liệu kiến trúc `docs/architecture/mobile.md`.
+- Thời gian nhận: 2026-10-17 17:36
+- Thời gian cập nhật gần nhất: 2026-10-17 17:44
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tạo nhánh mới `ui/mobile`
+- [x] Xây dựng widget chỉ dẫn điều hướng đỉnh màn hình (`navigation_turn_banner.dart`)
+- [x] Xây dựng widget thông số hành trình đáy màn hình (`navigation_bottom_hud.dart`)
+- [x] Xây dựng marker phương tiện điều hướng (`navigation_vehicle_marker.dart`)
+- [x] Tích hợp Navigation Mode vào `map_screen.dart` (PolylineLayer, Camera rotate/bearing, Drive simulation)
+- [x] Cập nhật tài liệu kiến trúc `docs/architecture/mobile.md`
+- [x] Kiểm tra biên dịch và chạy trên Linux desktop (`flutter build linux` và `flutter run -d linux`)
+- [x] Cập nhật nhật ký công việc và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 17:36 — Đang nhận: Tiếp nhận yêu cầu chuyển sang nhánh ui/mobile, bổ sung thiết kế và chế độ điều hướng di chuyển như Google Maps cho mobile, chạy linux xem trực tiếp.
+- 2026-10-17 17:44 — Hoàn thành: Đã xây dựng hoàn chỉnh chế độ Điều hướng di chuyển Turn-by-Turn trên Flutter Mobile (NavigationTurnBanner, NavigationBottomHud, NavigationVehicleMarker, Camera Bearing Follow, Polyline tuyến đường, Simulated Drive Engine). Biên dịch và khởi chạy thành công trên Linux Desktop.

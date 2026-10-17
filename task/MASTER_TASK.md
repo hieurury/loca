@@ -6,12 +6,12 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 ## 1. Bảng chỉ số nhanh (Quick Metrics)
 
-| Chỉ số | Giá trị | Ghi chú |
+| Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 94 | Đang ghi nhận tại TASK_10.md |
+| Tổng số task đã tạo | 95 | Đang ghi nhận tại TASK_10.md |
 | Task gần nhất đang thực hiện | Không có (Sẵn sàng nhận task mới) | Chờ yêu cầu mới |
-| Task gần nhất đã hoàn thành | [Task 94. Tinh chỉnh đường nối ra đường giao thông: Chỉ hiển thị khi đang Điều hướng và Xoay nhãn cự ly nằm dọc theo thân đường kẻ](task/TASK_10.md#task-94-tinh-chỉnh-đường-nối-ra-đường-giao-thông-chỉ-hiển-thị-khi-đang-điều-hướng-và-xoay-nhãn-cự-ly-nằm-dọc-theo-thân-đường-kẻ) | Hoàn thành lúc 17:01, 2026-10-17 |
-| Thống kê trạng thái | Hoàn thành: 94 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
+| Task gần nhất đã hoàn thành | [Task 95. Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux](task/TASK_10.md#task-95-bổ-sung-chế-độ-điều-hướng-di-chuyển-kiểu-google-maps-cho-ứng-dụng-mobile-flutter-và-chạy-trên-nền-tảng-linux) | Hoàn thành lúc 17:44, 2026-10-17 |
+| Thống kê trạng thái | Hoàn thành: 95 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
 
 
 ---
@@ -29,7 +29,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
 | [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
-| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 4/10 | Đang mở | Ghi nhận từ Task 91 (4/10 Hoàn thành) |
+| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 5/10 | Đang mở | Ghi nhận từ Task 91 (5/10 Hoàn thành) |
 
 
 ---
@@ -38,6 +38,15 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 95 | Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux | [task/TASK_10.md](task/TASK_10.md#task-95-bổ-sung-chế-độ-điều-hướng-di-chuyển-kiểu-google-maps-cho-ứng-dụng-mobile-flutter-và-chạy-trên-nền-tảng-linux) | Hoàn thành | 2026-10-17 |
+
+---
+
+## 3. Bảng tóm tắt toàn bộ danh sách task (Task Summary List)
+
+| ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
+| --- | --- | --- | --- | --- |
+| Task 95 | Bổ sung Chế độ Điều hướng Di chuyển kiểu Google Maps cho ứng dụng Mobile (Flutter) và Chạy trên nền tảng Linux | [task/TASK_10.md](task/TASK_10.md#task-95-bổ-sung-chế-độ-điều-hướng-di-chuyển-kiểu-google-maps-cho-ứng-dụng-mobile-flutter-và-chạy-trên-nền-tảng-linux) | Đang làm | 2026-10-17 |
 | Task 94 | Tinh chỉnh đường nối ra đường giao thông: Chỉ hiển thị khi đang Điều hướng và Xoay nhãn cự ly nằm dọc theo thân đường kẻ | [task/TASK_10.md](task/TASK_10.md#task-94-tinh-chỉnh-đường-nối-ra-đường-giao-thông-chỉ-hiển-thị-khi-đang-điều-hướng-và-xoay-nhãn-cự-ly-nằm-dọc-theo-thân-đường-kẻ) | Hoàn thành | 2026-10-17 |
 | Task 93 | Thiết kế & Triển khai đường kết nối từ vị trí off-road ra tuyến đường giao thông gần nhất (Access Leg / Snap Connector Line) | [task/TASK_10.md](task/TASK_10.md#task-93-thiết-kế--triển-khai-đường-kết-nối-từ-vị-trí-off-road-ra-tuyến-đường-giao-thông-gần-nhất-access-leg--snap-connector-line) | Hoàn thành | 2026-10-17 |
 | Task 92 | Tinh chỉnh UI Popover dịch vụ, Di chuyển HUD Điều hướng xuống phía dưới thay thế Bottom Detail & Ẩn các Marker khác khi đang Điều hướng | [task/TASK_10.md](task/TASK_10.md#task-92-tinh-chỉnh-ui-popover-dịch-vụ-di-chuyển-hud-điều-hướng-xuống-phía-dưới-thay-thế-bottom-detail--ẩn-các-marker-khác-khi-đang-điều-hướng) | Hoàn thành | 2026-10-17 |
