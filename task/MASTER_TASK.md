@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Tổng số task đã tạo | 92 | Đang ghi nhận tại TASK_10.md |
+| Tổng số task đã tạo | 93 | Đang ghi nhận tại TASK_10.md |
 | Task gần nhất đang thực hiện | Không có (Sẵn sàng nhận task mới) | Chờ yêu cầu mới |
-| Task gần nhất đã hoàn thành | [Task 92. Tinh chỉnh UI Popover dịch vụ, Di chuyển HUD Điều hướng xuống phía dưới thay thế Bottom Detail & Ẩn các Marker khác khi đang Điều hướng](task/TASK_10.md#task-92-tinh-chỉnh-ui-popover-dịch-vụ-di-chuyển-hud-điều-hướng-xuống-phía-dưới-thay-thế-bottom-detail--ẩn-các-marker-khác-khi-đang-điều-hướng) | Hoàn thành lúc 13:58, 2026-10-17 |
-| Thống kê trạng thái | Hoàn thành: 92 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
+| Task gần nhất đã hoàn thành | [Task 93. Thiết kế & Triển khai đường kết nối từ vị trí off-road ra tuyến đường giao thông gần nhất (Access Leg / Snap Connector Line)](task/TASK_10.md#task-93-thiết-kế--triển-khai-đường-kết-nối-từ-vị-trí-off-road-ra-tuyến-đường-giao-thông-gần-nhất-access-leg--snap-connector-line) | Hoàn thành lúc 16:35, 2026-10-17 |
+| Thống kê trạng thái | Hoàn thành: 93 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
 
 
 ---
@@ -29,7 +29,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_7.md](task/TASK_7.md) | Task 61 - 70 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 61 đến Task 70 (Đợt 7) |
 | [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
-| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 2/10 | Đang mở | Ghi nhận từ Task 91 (2/10 Hoàn thành) |
+| [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 3/10 | Đang mở | Ghi nhận từ Task 91 (3/10 Hoàn thành) |
 
 
 ---
@@ -38,6 +38,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 93 | Thiết kế & Triển khai đường kết nối từ vị trí off-road ra tuyến đường giao thông gần nhất (Access Leg / Snap Connector Line) | [task/TASK_10.md](task/TASK_10.md#task-93-thiết-kế--triển-khai-đường-kết-nối-từ-vị-trí-off-road-ra-tuyến-đường-giao-thông-gần-nhất-access-leg--snap-connector-line) | Hoàn thành | 2026-10-17 |
 | Task 92 | Tinh chỉnh UI Popover dịch vụ, Di chuyển HUD Điều hướng xuống phía dưới thay thế Bottom Detail & Ẩn các Marker khác khi đang Điều hướng | [task/TASK_10.md](task/TASK_10.md#task-92-tinh-chỉnh-ui-popover-dịch-vụ-di-chuyển-hud-điều-hướng-xuống-phía-dưới-thay-thế-bottom-detail--ẩn-các-marker-khác-khi-đang-điều-hướng) | Hoàn thành | 2026-10-17 |
 | Task 91 | Chuẩn hóa .gitignore, loại bỏ các file/thư mục sao lưu và cấu hình cục bộ khỏi Git, commit và merge đẩy lên nhánh main | [task/TASK_10.md](task/TASK_10.md#task-91-chuẩn-hóa-gitignore-loại-bỏ-các-filethư-mục-sao-lưu-và-cấu-hình-cục-bộ-khỏi-git-commit-và-merge-đẩy-lên-nhánh-main) | Hoàn thành | 2026-10-17 |
 | Task 90 | Thiết Kế & Triển Khai Hệ Thống Điều Hướng Tuyến Đường Tuyệt Đối (Goong Directions API, In-App Navigation HUD, Real-time Mobile Rerouting & External Navigation Warning) | [task/TASK_9.md](task/TASK_9.md#task-90-thiết-kế--triển-khai-hệ-thống-điều-hướng-tuyến-đường-tuyệt-đối-goong-directions-api-in-app-navigation-hud-real-time-mobile-rerouting--external-navigation-warning) | Hoàn thành | 2026-10-16 |

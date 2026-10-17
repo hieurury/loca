@@ -56,4 +56,29 @@ Ghi chú xử lý:
 - 2026-10-17 13:44 — Đang nhận: Tiếp nhận yêu cầu tạo nhánh `ui/map`, chỉnh UI popover và HUD điều hướng xuống phía dưới thay thế bottom panel, ẩn các marker khác khi chỉ đường.
 - 2026-10-17 13:47 — Đang làm: Đã tạo nhánh `ui/map`, đã sao lưu các file vào thư mục backup và triển khai các thay đổi giao diện/logic.
 - 2026-10-17 13:58 — Hoàn thành: Đã tái thiết kế Popover dịch vụ thoáng đẹp, đưa HUD điều hướng xuống dưới đáy màn hình, cô lập 2 marker Bạn và Điểm đến khi chỉ đường, khôi phục đầy đủ marker khi dừng chỉ đường. Kiểm tra build hoàn toàn thành công.
+---
 
+## Task 93. Thiết kế & Triển khai đường kết nối từ vị trí off-road ra tuyến đường giao thông gần nhất (Access Leg / Snap Connector Line)
+
+- Mô tả:
+  1. Khi vị trí người dùng (marker "Bạn") hoặc điểm dịch vụ nằm sâu trong khuôn viên, bãi đất, khu nhà (off-road) cách xa mạng lưới đường giao thông, tuyến đường chỉ đường từ Goong Directions API sẽ bắt đầu/kết thúc tại điểm snapped trên mặt đường giao thông lớn gần nhất.
+  2. Bổ sung đoạn đường nối kết nối (Access Leg / Walking Connector Line) dạng nét đứt thẩm mỹ cao từ tọa độ thực tế của người dùng ("Bạn") nối ra điểm đầu của tuyến đường giao thông (hoặc từ điểm cuối tuyến đường nối vào điểm đến đích thực).
+  3. Đảm bảo style hiển thị đồng nhất với LOCA Design System (nét đứt dashed line màu xanh ngọc #0F6E56 viền trắng mờ hoặc glow xanh lá, độ dày 3.5px, dasharray [2, 2.5] hoặc tương tự).
+  4. Đồng bộ chuyển động khi người dùng hoặc xe lưu động di chuyển thời gian thực.
+- Thời gian nhận: 2026-10-17 16:28
+- Thời gian cập nhật gần nhất: 2026-10-17 16:35
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Khảo sát luồng xử lý Route và tọa độ off-road trong `GoongMap.vue`
+- [x] Xây dựng thuật toán hình học chiếu vuông góc (`projectPointOnSegment`) và khoảng cách Haversine (`calculateHaversineMeters`)
+- [x] Xây dựng hàm `findNearestRoadPoint`: Quét các đoạn thẳng đường bộ từ vector features của bản đồ Goong (`streets` source-layer, `road-*`), tìm điểm tiếp cận gần nhất (8m - 380m) và tên đường
+- [x] Khởi tạo các GeoJSON Source & Layers (`loca-road-connector-source`, casing trắng, nét đứt màu xanh ngọc LOCA `#0F6E56`, chấm snap point)
+- [x] Bổ sung HTML Marker Pill hiển thị khoảng cách và tên đường (`...m ra Đường Trong ĐH Cần Thơ`)
+- [x] Đồng bộ khi điều hướng (kết nối vị trí Bạn ra điểm bắt đầu lộ trình) và khi xem bản đồ thông thường
+- [x] Kiểm tra typecheck và build web (`npm run build` thành công 100%)
+- [x] Cập nhật nhật ký công việc và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 16:28 — Đang nhận: Tiếp nhận yêu cầu vẽ thêm đường kẻ đi ra tuyến đường gần nhất cho các điểm nằm sâu trong khuôn viên/off-road. Đang bắt đầu khảo sát code điều hướng trong GoongMap.vue.
+- 2026-10-17 16:35 — Hoàn thành: Đã triển khai hoàn chỉnh cơ chế Snap Road Connector với thuật toán chiếu điểm lên đoạn đường bộ gần nhất. Hiển thị đường nét đứt kèm chấm tiếp cận và nhãn khoảng cách mét ra đường. Build và kiểm thử thành công.

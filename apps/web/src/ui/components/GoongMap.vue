@@ -129,6 +129,15 @@ const ROUTE_CASING_LAYER_ID = 'loca-navigation-route-casing'
 const ROUTE_INNER_LAYER_ID = 'loca-navigation-route-inner'
 let activeRouteCoords: [number, number][] = []
 
+// Đường kết nối từ vị trí off-road ra tuyến đường giao thông gần nhất (Snap Road Access Connector)
+const ROAD_CONNECTOR_SOURCE_ID = 'loca-road-connector-source'
+const ROAD_CONNECTOR_CASING_ID = 'loca-road-connector-casing'
+const ROAD_CONNECTOR_LINE_ID = 'loca-road-connector-line'
+const ROAD_CONNECTOR_POINT_CASING_ID = 'loca-road-connector-point-casing'
+const ROAD_CONNECTOR_POINT_INNER_ID = 'loca-road-connector-point-inner'
+
+let snapPillMarkerInstance: any = null
+
 /**
  * Tính toán URL style bản đồ Goong theo loại và theme hiện tại
  */
@@ -313,6 +322,353 @@ function initRouteLayers() {
 }
 
 /**
+ * Chiếu điểm P lên đoạn thẳng AB, trả về tọa độ điểm hình chiếu vuông góc (kẹp trong đoạn [A, B])
+ */
+function projectPointOnSegment(
+  p: [number, number],
+  a: [number, number],
+  b: [number, number],
+): [number, number] {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const lenSq = dx * dx + dy * dy
+  if (lenSq === 0) return [a[0], a[1]]
+
+  let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq
+  t = Math.max(0, Math.min(1, t))
+  return [a[0] + t * dx, a[1] + t * dy]
+}
+
+/**
+ * Tính khoảng cách (mét) giữa 2 tọa độ theo công thức Haversine
+ */
+function calculateHaversineMeters(c1: [number, number], c2: [number, number]): number {
+  const R = 6371e3
+  const dLat = ((c2[1] - c1[1]) * Math.PI) / 180
+  const dLng = ((c2[0] - c1[0]) * Math.PI) / 180
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((c1[1] * Math.PI) / 180) *
+      Math.cos((c2[1] * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2)
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return R * c
+}
+
+interface NearestRoadResult {
+  nearestPoint: [number, number]
+  distanceMeters: number
+  roadName: string
+}
+
+/**
+ * Tìm điểm tiếp cận và con đường gần nhất từ một tọa độ bằng cách truy vấn vector features đường bộ trên canvas bản đồ
+ */
+function findNearestRoadPoint(
+  map: any,
+  originLngLat: [number, number],
+  searchRadiusPixels = 360,
+): NearestRoadResult | null {
+  if (!map || typeof map.project !== 'function' || typeof map.queryRenderedFeatures !== 'function') {
+    return null
+  }
+
+  const centerPt = map.project(originLngLat)
+  const bbox: [[number, number], [number, number]] = [
+    [centerPt.x - searchRadiusPixels, centerPt.y - searchRadiusPixels],
+    [centerPt.x + searchRadiusPixels, centerPt.y + searchRadiusPixels],
+  ]
+
+  let features: any[] = []
+  try {
+    features = map.queryRenderedFeatures(bbox)
+  } catch {
+    return null
+  }
+
+  if (!features || features.length === 0) return null
+
+  let bestDist = Infinity
+  let bestPoint: [number, number] | null = null
+  let bestRoadName = ''
+
+  for (const f of features) {
+    if (!f.geometry) continue
+    const geomType = f.geometry.type
+    if (geomType !== 'LineString' && geomType !== 'MultiLineString') continue
+
+    const sourceLayer = f.layer?.['source-layer'] || ''
+    const layerId = f.layer?.id || ''
+    const isRoad =
+      sourceLayer === 'streets' ||
+      sourceLayer === 'road' ||
+      layerId.startsWith('road-') ||
+      layerId.startsWith('tunnel-') ||
+      layerId.startsWith('bridge-')
+
+    if (!isRoad) continue
+    if (
+      layerId.includes('runway') ||
+      layerId.includes('aeroway') ||
+      layerId.includes('ferry') ||
+      layerId.includes('-case')
+    ) {
+      continue
+    }
+
+    const lines: [number, number][][] =
+      geomType === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates
+
+    for (const line of lines) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const pA = line[i]
+        const pB = line[i + 1]
+        const proj = projectPointOnSegment(originLngLat, pA, pB)
+        const dist = calculateHaversineMeters(originLngLat, proj)
+
+        if (dist < bestDist) {
+          bestDist = dist
+          bestPoint = proj
+          bestRoadName =
+            f.properties?.name ||
+            f.properties?.name_vi ||
+            f.properties?.name_latin ||
+            f.properties?.ref ||
+            ''
+        }
+      }
+    }
+  }
+
+  // Điểm nằm ngoài đường (off-road) nếu cách từ 8m đến 380m
+  if (bestPoint && bestDist >= 8 && bestDist <= 380) {
+    return {
+      nearestPoint: bestPoint,
+      distanceMeters: Math.round(bestDist),
+      roadName: bestRoadName,
+    }
+  }
+
+  return null
+}
+
+/**
+ * Khởi tạo các layer đường nét đứt kết nối ra tuyến đường gần nhất
+ */
+function initRoadConnectorLayers() {
+  const map = mapInstance.value
+  if (!map) return
+
+  if (!map.getSource(ROAD_CONNECTOR_SOURCE_ID)) {
+    map.addSource(ROAD_CONNECTOR_SOURCE_ID, {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: [],
+      },
+    })
+  }
+
+  if (!map.getLayer(ROAD_CONNECTOR_CASING_ID)) {
+    map.addLayer({
+      id: ROAD_CONNECTOR_CASING_ID,
+      type: 'line',
+      source: ROAD_CONNECTOR_SOURCE_ID,
+      filter: ['==', '$type', 'LineString'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#FFFFFF',
+        'line-width': 5.5,
+        'line-opacity': 0.9,
+      },
+    })
+  }
+
+  if (!map.getLayer(ROAD_CONNECTOR_LINE_ID)) {
+    map.addLayer({
+      id: ROAD_CONNECTOR_LINE_ID,
+      type: 'line',
+      source: ROAD_CONNECTOR_SOURCE_ID,
+      filter: ['==', '$type', 'LineString'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#0F6E56',
+        'line-width': 3,
+        'line-dasharray': [2, 2.5],
+        'line-opacity': 1,
+      },
+    })
+  }
+
+  if (!map.getLayer(ROAD_CONNECTOR_POINT_CASING_ID)) {
+    map.addLayer({
+      id: ROAD_CONNECTOR_POINT_CASING_ID,
+      type: 'circle',
+      source: ROAD_CONNECTOR_SOURCE_ID,
+      filter: ['==', '$type', 'Point'],
+      paint: {
+        'circle-radius': 6.5,
+        'circle-color': '#FFFFFF',
+        'circle-opacity': 0.95,
+      },
+    })
+  }
+
+  if (!map.getLayer(ROAD_CONNECTOR_POINT_INNER_ID)) {
+    map.addLayer({
+      id: ROAD_CONNECTOR_POINT_INNER_ID,
+      type: 'circle',
+      source: ROAD_CONNECTOR_SOURCE_ID,
+      filter: ['==', '$type', 'Point'],
+      paint: {
+        'circle-radius': 4.5,
+        'circle-color': '#0F6E56',
+        'circle-opacity': 1,
+      },
+    })
+  }
+}
+
+/**
+ * Xóa đường kết nối ra tuyến đường gần nhất
+ */
+function clearRoadConnector() {
+  if (snapPillMarkerInstance) {
+    snapPillMarkerInstance.remove()
+    snapPillMarkerInstance = null
+  }
+  const map = mapInstance.value
+  if (!map) return
+  const source = map.getSource(ROAD_CONNECTOR_SOURCE_ID)
+  if (source) {
+    source.setData({
+      type: 'FeatureCollection',
+      features: [],
+    })
+  }
+}
+
+/**
+ * Cập nhật đường kẻ đi ra tuyến đường gần nhất:
+ * 1. Khi đang trong phiên điều hướng: Nối vị trí của Bạn ra điểm xuất phát của tuyến đường (nếu > 6m).
+ * 2. Khi ở chế độ bình thường: Chiếu vị trí Bạn ra tim/mép đường gần nhất, kèm chấm snap và nhãn cự ly.
+ */
+function updateUserRoadConnector() {
+  const map = mapInstance.value
+  if (!map || !isMapLoaded.value) return
+
+  // 1. Nếu đang trong phiên điều hướng active (có activeRouteCoords)
+  if (activeRouteCoords && activeRouteCoords.length > 0) {
+    const features: any[] = []
+
+    if (userLocation.value) {
+      const startRouteCoord = activeRouteCoords[0]
+      const distFromStart = calculateHaversineMeters(userLocation.value, startRouteCoord)
+      if (distFromStart >= 6 && distFromStart <= 450) {
+        features.push({
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [userLocation.value, startRouteCoord],
+          },
+          properties: { role: 'start_access' },
+        })
+        features.push({
+          type: 'Feature',
+          geometry: {
+            type: 'Point',
+            coordinates: startRouteCoord,
+          },
+          properties: { role: 'start_junction' },
+        })
+      }
+    }
+
+    initRoadConnectorLayers()
+    const source = map.getSource(ROAD_CONNECTOR_SOURCE_ID)
+    if (source) {
+      source.setData({
+        type: 'FeatureCollection',
+        features,
+      })
+    }
+    if (snapPillMarkerInstance) {
+      snapPillMarkerInstance.remove()
+      snapPillMarkerInstance = null
+    }
+    return
+  }
+
+  // 2. Chế độ thông thường: kiểm tra vị trí Bạn có off-road không
+  if (!userLocation.value) {
+    clearRoadConnector()
+    return
+  }
+
+  const res = findNearestRoadPoint(map, userLocation.value)
+  if (!res) {
+    clearRoadConnector()
+    return
+  }
+
+  initRoadConnectorLayers()
+  const source = map.getSource(ROAD_CONNECTOR_SOURCE_ID)
+  if (source) {
+    source.setData({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [userLocation.value, res.nearestPoint],
+          },
+          properties: { role: 'user_road_connector' },
+        },
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'Point',
+            coordinates: res.nearestPoint,
+          },
+          properties: { role: 'road_snap_point' },
+        },
+      ],
+    })
+  }
+
+  // Cập nhật marker nhãn hiển thị khoảng cách ra đường
+  const labelText = res.roadName ? `${res.distanceMeters}m ra ${res.roadName}` : `${res.distanceMeters}m ra đường`
+  if (!snapPillMarkerInstance) {
+    const el = document.createElement('div')
+    el.className = 'loca-road-snap-pill'
+    el.innerHTML = `
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg>
+      <span>${escapeHtml(labelText)}</span>
+    `
+    snapPillMarkerInstance = new goongjs.Marker({
+      element: el,
+      anchor: 'bottom',
+    })
+      .setLngLat(res.nearestPoint)
+      .addTo(map)
+  } else {
+    snapPillMarkerInstance.setLngLat(res.nearestPoint)
+    const span = snapPillMarkerInstance.getElement()?.querySelector('span')
+    if (span) {
+      span.textContent = labelText
+    }
+  }
+}
+
+/**
  * Vẽ tuyến đường điều hướng lên bản đồ
  */
 function drawRoute(coordinates: [number, number][], fit = true) {
@@ -344,6 +700,9 @@ function drawRoute(coordinates: [number, number][], fit = true) {
   if (fit) {
     fitRouteBounds(coordinates)
   }
+
+  // Vẽ thêm đường nối nét đứt ra tuyến đường gần nhất
+  updateUserRoadConnector()
 }
 
 /**
@@ -361,6 +720,9 @@ function clearRoute() {
       features: [],
     })
   }
+
+  // Khôi phục lại đường nối ra tuyến đường gần nhất cho người dùng
+  updateUserRoadConnector()
 }
 
 /**
@@ -661,6 +1023,9 @@ function setUserLocation(
       playUserMarkerAnimation()
     }, 450)
   }
+
+  // Tự động kiểm tra và vẽ đường kẻ nối ra tuyến đường gần nhất nếu đứng off-road
+  updateUserRoadConnector()
 }
 
 /**
@@ -1509,10 +1874,12 @@ async function initMap(cfg: MapConfigResponse) {
       currentZoom.value = map.getZoom()
 
       initCoverageLayers()
+      initRoadConnectorLayers()
 
       // Chỉ cắm marker nếu đã có tọa độ GPS thật của người dùng
       if (userLocation.value) {
         createOrUpdateUserMarker(userLocation.value, userAccuracy.value || undefined)
+        updateUserRoadConnector()
       }
 
       // Cắm các marker dịch vụ lân cận đã tải
@@ -1531,6 +1898,7 @@ async function initMap(cfg: MapConfigResponse) {
 
     map.on('style.load', () => {
       initCoverageLayers()
+      initRoadConnectorLayers()
       if (isCoverageVisible.value && userLocation.value) {
         renderCoverageCircle(userLocation.value, coverageRadius.value)
       }
@@ -1544,6 +1912,7 @@ async function initMap(cfg: MapConfigResponse) {
       }
       updateServiceMarkers()
       updateOtherUserMarkers()
+      updateUserRoadConnector()
     })
 
     map.on('click', (e: any) => {
@@ -1569,6 +1938,8 @@ async function initMap(cfg: MapConfigResponse) {
           center: currentCenter.value,
           zoom: currentZoom.value,
         })
+        // Cập nhật lại đường kẻ ra đường lộ khi camera di chuyển hoặc zoom thay đổi
+        updateUserRoadConnector()
       }
     })
 
@@ -1819,6 +2190,7 @@ defineExpose({
   setUserLocation,
   updateUserMarkerInfo,
   clearUserLocation,
+  updateUserRoadConnector,
   playUserMarkerAnimation,
   showCoverageCircle,
   hideCoverageCircle,
@@ -2298,6 +2670,27 @@ defineExpose({
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+.loca-road-snap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: var(--bg-surface, #ffffff);
+  color: #0F6E56;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  border: 1px solid rgba(15, 110, 86, 0.28);
+  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  margin-top: -9px;
+  transition: opacity 0.2s ease;
 }
 
 .loca-svc-popup-card {
