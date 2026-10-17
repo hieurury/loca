@@ -67,6 +67,17 @@ apps/mobile/
   - Bounce Scale Animation khi tap vào marker địa điểm.
   - Slide-up Animation mượt mà cho Bottom Sheet chi tiết dịch vụ.
 
+- **Thiết kế Marker Teardrop Pin Kinh Điển Chuẩn Web (`service_marker_pin.dart`)**:
+  - Dùng hình học Teardrop Pin vector chuẩn xác (`M 17,42.5 C 17,42.5 2.5,26.5 2.5,15.5 A 14.5,14.5 0 1,1 31.5,15.5 C 31.5,26.5 17,42.5 17,42.5 Z`).
+  - Thân ghim sơn màu danh mục, viền trắng 2.4px, đổ bóng tiếp đất mềm mại (`ground shadow`).
+  - Tâm ghim là vòng tròn trắng đặc (R=9), chứa icon Lucide danh mục mang màu thương hiệu.
+  - Nhãn tên địa điểm (Label Pill) nền trắng mờ viền nhẹ, tự động co giãn, nằm ngay dưới chân ghim.
+  - Điểm neo mũi nhọn ghim cắm chính xác tuyệt đối vào tọa độ GPS thực địa (`Offset(0, -42.5)`).
+- **Vẽ Bản Đồ & Điều Hướng Đồng Bộ Bản Web (`map_screen.dart`)**:
+  - Tuyến đường điều hướng hiển thị 2 lớp Polyline sắc nét: casing viền trắng (8.5px) và ruột xanh ngọc `AppColors.primary` (5.5px).
+  - Tự động vẽ đoạn nối nét đứt **Road Connector** kèm chấm tròn junction point khi vị trí xuất phát cách xa tim đường (> 6m).
+  - Tự động ẩn toàn bộ marker dịch vụ phụ khi đang ở chế độ điều hướng, chỉ hiển thị marker Vị trí của bạn / Xe và marker Điểm đến để tránh gây rối mắt người dùng.
+
 ---
 
 ## 5. Lịch sử thay đổi cục bộ
@@ -77,3 +88,5 @@ apps/mobile/
 | 2026-10-17 | Triển khai Turn-by-turn Navigation Mode | Bổ sung chế độ điều hướng di chuyển kiểu Google Maps trên Flutter, camera bearing follow, banner rẽ, HUD đáy và hỗ trợ Linux Desktop |
 | 2026-10-17 | Đồng bộ UI Web, CartoDB Tile & Server API | Thiết kế lại UI đồng bộ bản Web (Frosted card, cover, avatar, badge), cấu hình CartoDB Voyager, kết nối dữ liệu máy chủ và animation sinh động |
 | 2026-10-17 | Cấu hình .env, loại bỏ Watermark & fix overflow | Bổ sung file .env, class AppEnv, tile không watermark và xử lý triệt để lỗi RenderFlex overflowed trên Marker |
+| 2026-10-17 | Tái thiết kế Marker Teardrop Pin & Road Connector | Chuẩn hóa Marker Teardrop Pin vector giống 100% bản Web, icon Lucide trong tâm tròn trắng, nhãn tên, mũi nhọn cắm chuẩn GPS, vẽ đoạn nối nét đứt ra tim đường và ẩn marker phụ khi điều hướng |
+

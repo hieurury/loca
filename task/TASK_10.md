@@ -194,3 +194,37 @@ Danh sách công việc con:
 Ghi chú xử lý:
 - 2026-10-17 18:36 — Đang nhận: Tiếp nhận yêu cầu bổ sung key trong env, hiển thị map rõ ràng không lỗi và khắc phục cảnh báo overflow.
 - 2026-10-17 18:43 — Hoàn thành: Đã tạo file `.env` và `AppEnv` cho Mobile chứa toàn bộ map keys và server URLs. Bản đồ hiển thị trong trẻo, sắc nét, không còn watermark "API KEY REQUIRED". Lỗi `A RenderFlex overflowed by 22 pixels` đã được giải quyết dứt điểm. Ứng dụng đã được biên dịch và khởi chạy trực tiếp trên Linux Desktop.
+
+---
+
+## Task 98. Thiết kế lại Marker Teardrop Pin chuẩn Web và hoàn thiện cơ chế vẽ Map điều hướng (Polyline, Road Connector, Marker User/Service)
+
+- Mô tả:
+  1. Thiết kế lại Marker dịch vụ và Marker người dùng trên Mobile đồng bộ 100% hình học với bản Web (`GoongMap.vue` / `AuthMapPanel.vue`):
+     - Dạng **Teardrop Pin** kinh điển (tỷ lệ 34x44), mũi nhọn cắm chuẩn xác vào tọa độ thực địa.
+     - Thân ghim mang màu nhận diện của danh mục, viền trắng sắc nét 2.4px, đổ bóng tiếp đất.
+     - Tâm tròn màu trắng đặc (R=9), bên trong đặt Icon Lucide đại diện danh mục mang màu thương hiệu.
+     - Phía dưới có nhãn tên địa điểm (Label Pill) nền trắng mờ viền nhẹ, bo góc mềm.
+     - Marker người dùng ("Bạn"): Ghim xanh ngọc `#0F6E56` viền trắng, tâm tròn trắng, nhãn badge "Bạn" và radar pulse.
+  2. Nâng cấp cơ chế vẽ Bản đồ & Điều hướng:
+     - Tuyến đường Polyline chuẩn độ dày và bo tròn đầu (casing trắng 8px, ruột xanh ngọc `#0F6E56` 5.5px).
+     - Đoạn đường nét đứt kết nối (Road Connector) từ vị trí bạn ra tim đường khi cách đường (> 6m), kèm chấm tròn junction.
+     - Khi điều hướng: tự động ẩn toàn bộ marker phụ, chỉ giữ marker Bạn và marker Điểm đến.
+  3. Kiểm thử phân tích `flutter analyze` và chạy trực tiếp trên Linux Desktop.
+- Thời gian nhận: 2026-10-17 21:02
+- Thời gian cập nhật gần nhất: 2026-10-17 21:08
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Sao lưu an toàn các file `service_marker_pin.dart`, `map_screen.dart`
+- [x] Xây dựng widget `TeardropPinPainter` / `ServiceMarkerPin` theo chuẩn ghim hình học Web (34x44, viền trắng, tâm trắng, icon danh mục, label pill)
+- [x] Xây dựng `UserLocationMarkerPin` chuẩn Web (Teardrop ngọc, chấm trắng, badge "Bạn", radar pulse)
+- [x] Bổ sung đoạn nối nét đứt (Road Connector) ra tim đường khi điều hướng
+- [x] Tinh chỉnh anchor và alignment của Marker để mũi nhọn cắm chuẩn xác vào tọa độ
+- [x] Kiểm thử `flutter analyze` và chạy trên Linux desktop
+- [x] Cập nhật tài liệu kiến trúc và Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 21:02 — Đang nhận: Tiếp nhận yêu cầu thiết kế lại marker giống bản web, điều chỉnh vẽ map và điều hướng đồng bộ.
+- 2026-10-17 21:08 — Hoàn thành: Đã tái thiết kế toàn bộ Marker trên Mobile chuẩn hình học Teardrop Pin vector (tỷ lệ chuẩn Web 34x44), mũi nhọn cắm chính xác GPS, tâm tròn trắng đặc chứa Lucide icon mang màu danh mục, nhãn tên địa điểm mờ viền nhẹ. Tích hợp marker người dùng Teardrop màu ngọc với badge "Bạn" và hiệu ứng Radar Pulse tỏa sóng. Tuyến đường điều hướng Polyline vẽ sắc nét 2 lớp casing trắng và ruột ngọc, kèm cơ chế Road Connector nét đứt ra tim đường và tự động ẩn marker phụ khi điều hướng. Ứng dụng đã được biên dịch và khởi chạy trực tiếp trên Linux Desktop.
+

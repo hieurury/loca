@@ -434,10 +434,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? _calculateDistanceMeters(_vehiclePosition, activeStep.location)
         : 0.0;
 
+    final bool hasRoadConnector = _isNavigating &&
+        _routePoints.isNotEmpty &&
+        _calculateDistanceMeters(_userPosition, _routePoints.first) > 6.0 &&
+        _calculateDistanceMeters(_userPosition, _routePoints.first) < 500.0;
+
     return Scaffold(
       body: Stack(
         children: [
-          // ─── 1. Bản đồ CartoDB Voyager Retina chuẩn quốc tế + Fallback ───
+          // ─── 1. Bản đồ Google Maps / OSM France độ nét cao chuẩn quốc tế ───
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -466,7 +471,26 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               if (_isNavigating && _routePoints.isNotEmpty)
                 PolylineLayer(
                   polylines: [
-                    // Viền tương phản trắng
+                    // Đoạn nối ra đường chính (Road Connector) viền trắng
+                    if (hasRoadConnector)
+                      Polyline(
+                        points: [_userPosition, _routePoints.first],
+                        strokeWidth: 5.5,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        strokeCap: StrokeCap.round,
+                        strokeJoin: StrokeJoin.round,
+                      ),
+                    // Đoạn nối ra đường chính (Road Connector) ruột ngọc
+                    if (hasRoadConnector)
+                      Polyline(
+                        points: [_userPosition, _routePoints.first],
+                        strokeWidth: 3.2,
+                        color: AppColors.primary.withValues(alpha: 0.95),
+                        strokeCap: StrokeCap.round,
+                        strokeJoin: StrokeJoin.round,
+                      ),
+
+                    // Tuyến đường chính: Viền tương phản trắng
                     Polyline(
                       points: _routePoints,
                       strokeWidth: 8.5,
@@ -474,7 +498,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       strokeCap: StrokeCap.round,
                       strokeJoin: StrokeJoin.round,
                     ),
-                    // Tuyến đường màu xanh ngọc thương hiệu LOCA
+                    // Tuyến đường chính: Ruột màu xanh ngọc thương hiệu LOCA
                     Polyline(
                       points: _routePoints,
                       strokeWidth: 5.5,
@@ -485,25 +509,55 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ],
                 ),
 
-              // Marker Layer: Vị trí người dùng (Radar Pulse), Marker dịch vụ và Xe điều hướng
+              // Marker Layer: Ghim Teardrop chuẩn bản Web (Điểm xuất phát, Điểm đến và các cơ sở)
               MarkerLayer(
                 markers: [
-                  // Marker người dùng / xe di chuyển
-                  if (_isNavigating)
+                  // 1. Chế độ Điều hướng: Hiển thị xe di chuyển và điểm nối junction
+                  if (_isNavigating) ...[
+                    // Điểm nối ra tim đường (Road Junction Point)
+                    if (hasRoadConnector)
+                      Marker(
+                        point: _routePoints.first,
+                        width: 14,
+                        height: 14,
+                        alignment: Alignment.center,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2.5),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 4,
+                                offset: Offset(0, 1.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // Marker phương tiện di chuyển 3D xoay theo bearing
                     Marker(
                       point: _vehiclePosition,
                       width: 52,
                       height: 52,
                       alignment: Alignment.center,
                       child: NavigationVehicleMarker(bearing: _vehicleBearing),
-                    )
-                  else
+                    ),
+                  ] else
+                    // 2. Chế độ Khám phá thông thường: Hiển thị ghim "Bạn" Teardrop màu ngọc chuẩn Web
                     Marker(
                       point: _userPosition,
-                      width: 48,
-                      height: 48,
-                      alignment: Alignment.center,
-                      child: const UserLocationPin(),
+                      width: 70,
+                      height: 70,
+                      alignment: Alignment.topCenter,
+                      child: Transform.translate(
+                        offset: const Offset(0, -42.5),
+                        child: UserLocationMarkerPin(
+                          onTap: _recenterUser,
+                        ),
+                      ),
                     ),
 
                   // Ghim cơ sở dịch vụ đích đến (hoặc toàn bộ ghim khi không điều hướng)
@@ -517,20 +571,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
                     return Marker(
                       point: pos,
-                      width: 116,
-                      height: 88,
+                      width: 100,
+                      height: 72,
                       alignment: Alignment.topCenter,
-                      child: ServiceMarkerPin(
-                        title: item.name,
-                        icon: icon,
-                        color: color,
-                        avatarUrl: item.avatarUrl,
-                        isSelected: isSelected,
-                        onTap: () {
-                          if (_isNavigating) return;
-                          setState(() => _selectedService = item);
-                          _moveToPosition(pos);
-                        },
+                      child: Transform.translate(
+                        offset: const Offset(0, -42.5),
+                        child: ServiceMarkerPin(
+                          title: item.name,
+                          icon: icon,
+                          color: color,
+                          isSelected: isSelected,
+                          onTap: () {
+                            if (_isNavigating) return;
+                            setState(() => _selectedService = item);
+                            _moveToPosition(pos);
+                          },
+                        ),
                       ),
                     );
                   }),
