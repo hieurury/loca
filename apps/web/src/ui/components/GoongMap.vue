@@ -560,110 +560,148 @@ function clearRoadConnector() {
  * 1. Khi đang trong phiên điều hướng: Nối vị trí của Bạn ra điểm xuất phát của tuyến đường (nếu > 6m).
  * 2. Khi ở chế độ bình thường: Chiếu vị trí Bạn ra tim/mép đường gần nhất, kèm chấm snap và nhãn cự ly.
  */
+/**
+ * Cập nhật góc xoay của nhãn cự ly để luôn chạy song song dọc theo thân đường kẻ
+ */
+function updateConnectorLabelRotation() {
+  if (
+    !snapPillMarkerInstance ||
+    !mapInstance.value ||
+    !userLocation.value ||
+    !activeRouteCoords ||
+    activeRouteCoords.length === 0
+  ) {
+    return
+  }
+
+  const map = mapInstance.value
+  const startRouteCoord = activeRouteCoords[0]
+  const pA = map.project(userLocation.value)
+  const pB = map.project(startRouteCoord)
+  const dx = pB.x - pA.x
+  const dy = pB.y - pA.y
+  let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+
+  // Giữ cho chữ luôn thuận chiều đọc (không bị lộn ngược đầu)
+  if (angleDeg > 90) {
+    angleDeg -= 180
+  } else if (angleDeg < -90) {
+    angleDeg += 180
+  }
+
+  const pillEl = snapPillMarkerInstance
+    .getElement()
+    ?.querySelector('.loca-road-snap-pill') as HTMLElement | null
+  if (pillEl) {
+    pillEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`
+  }
+}
+
+/**
+ * Cập nhật đường kẻ đi ra tuyến đường gần nhất:
+ * CHỈ hiển thị khi người dùng đang trong phiên Điều hướng (activeRouteCoords.length > 0).
+ * Nhãn cự ly được đặt tại trung điểm và xoay nghiêng nằm dọc theo thân đường kẻ.
+ */
 function updateUserRoadConnector() {
   const map = mapInstance.value
   if (!map || !isMapLoaded.value) return
 
-  // 1. Nếu đang trong phiên điều hướng active (có activeRouteCoords)
-  if (activeRouteCoords && activeRouteCoords.length > 0) {
-    const features: any[] = []
-
-    if (userLocation.value) {
-      const startRouteCoord = activeRouteCoords[0]
-      const distFromStart = calculateHaversineMeters(userLocation.value, startRouteCoord)
-      if (distFromStart >= 6 && distFromStart <= 450) {
-        features.push({
-          type: 'Feature',
-          geometry: {
-            type: 'LineString',
-            coordinates: [userLocation.value, startRouteCoord],
-          },
-          properties: { role: 'start_access' },
-        })
-        features.push({
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: startRouteCoord,
-          },
-          properties: { role: 'start_junction' },
-        })
-      }
-    }
-
-    initRoadConnectorLayers()
-    const source = map.getSource(ROAD_CONNECTOR_SOURCE_ID)
-    if (source) {
-      source.setData({
-        type: 'FeatureCollection',
-        features,
-      })
-    }
-    if (snapPillMarkerInstance) {
-      snapPillMarkerInstance.remove()
-      snapPillMarkerInstance = null
-    }
-    return
-  }
-
-  // 2. Chế độ thông thường: kiểm tra vị trí Bạn có off-road không
-  if (!userLocation.value) {
+  // CHỈ hiển thị khi đang trong phiên điều hướng active
+  if (!activeRouteCoords || activeRouteCoords.length === 0 || !userLocation.value) {
     clearRoadConnector()
     return
   }
 
-  const res = findNearestRoadPoint(map, userLocation.value)
-  if (!res) {
+  const startRouteCoord = activeRouteCoords[0]
+  const distFromStart = calculateHaversineMeters(userLocation.value, startRouteCoord)
+
+  // Nếu người dùng đã đứng ngay trên mặt đường (< 6m) hoặc quá xa (> 500m), không vẽ connector
+  if (distFromStart < 6 || distFromStart > 500) {
     clearRoadConnector()
     return
   }
 
   initRoadConnectorLayers()
+
+  const features: any[] = [
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [userLocation.value, startRouteCoord],
+      },
+      properties: { role: 'start_access' },
+    },
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: startRouteCoord,
+      },
+      properties: { role: 'start_junction' },
+    },
+  ]
+
   const source = map.getSource(ROAD_CONNECTOR_SOURCE_ID)
   if (source) {
     source.setData({
       type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          geometry: {
-            type: 'LineString',
-            coordinates: [userLocation.value, res.nearestPoint],
-          },
-          properties: { role: 'user_road_connector' },
-        },
-        {
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: res.nearestPoint,
-          },
-          properties: { role: 'road_snap_point' },
-        },
-      ],
+      features,
     })
   }
 
-  // Cập nhật marker nhãn hiển thị khoảng cách ra đường
-  const labelText = res.roadName ? `${res.distanceMeters}m ra ${res.roadName}` : `${res.distanceMeters}m ra đường`
+  // Tọa độ trung điểm của đoạn nối
+  const midPoint: [number, number] = [
+    (userLocation.value[0] + startRouteCoord[0]) / 2,
+    (userLocation.value[1] + startRouteCoord[1]) / 2,
+  ]
+
+  // Tính góc xoay dọc theo đường kẻ
+  const pA = map.project(userLocation.value)
+  const pB = map.project(startRouteCoord)
+  const dx = pB.x - pA.x
+  const dy = pB.y - pA.y
+  let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+  if (angleDeg > 90) {
+    angleDeg -= 180
+  } else if (angleDeg < -90) {
+    angleDeg += 180
+  }
+
+  const distMetersRounded = Math.round(distFromStart)
+  const nearestRoad = findNearestRoadPoint(map, userLocation.value)
+  const roadSuffix = nearestRoad?.roadName ? ` ra ${nearestRoad.roadName}` : ' ra đường'
+  const labelText = `» ${distMetersRounded}m${roadSuffix}`
+
   if (!snapPillMarkerInstance) {
-    const el = document.createElement('div')
-    el.className = 'loca-road-snap-pill'
-    el.innerHTML = `
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg>
-      <span>${escapeHtml(labelText)}</span>
+    const wrap = document.createElement('div')
+    wrap.className = 'loca-road-snap-marker-wrap'
+
+    const pill = document.createElement('div')
+    pill.className = 'loca-road-snap-pill'
+    pill.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`
+    pill.innerHTML = `
+      <span class="loca-road-snap-text">${escapeHtml(labelText)}</span>
     `
+    wrap.appendChild(pill)
+
     snapPillMarkerInstance = new goongjs.Marker({
-      element: el,
-      anchor: 'bottom',
+      element: wrap,
+      anchor: 'center',
     })
-      .setLngLat(res.nearestPoint)
+      .setLngLat(midPoint)
       .addTo(map)
   } else {
-    snapPillMarkerInstance.setLngLat(res.nearestPoint)
-    const span = snapPillMarkerInstance.getElement()?.querySelector('span')
-    if (span) {
-      span.textContent = labelText
+    snapPillMarkerInstance.setLngLat(midPoint)
+    const textEl = snapPillMarkerInstance.getElement()?.querySelector('.loca-road-snap-text')
+    if (textEl) {
+      textEl.textContent = labelText
+    }
+    const pillEl = snapPillMarkerInstance
+      .getElement()
+      ?.querySelector('.loca-road-snap-pill') as HTMLElement | null
+    if (pillEl) {
+      pillEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`
     }
   }
 }
@@ -1943,6 +1981,11 @@ async function initMap(cfg: MapConfigResponse) {
       }
     })
 
+    map.on('move', () => {
+      // Giữ cho nhãn cự ly luôn bám sát góc xoay của đường kẻ khi di chuyển/xoay bản đồ
+      updateConnectorLabelRotation()
+    })
+
     map.on('webglcontextlost', (e: any) => {
       console.error('GoongMap WebGL Context Lost:', e)
       const msg = 'Mất kết nối WebGL đồ họa bản đồ. Vui lòng thử lại.'
@@ -2672,25 +2715,33 @@ defineExpose({
   pointer-events: none !important;
 }
 
+.loca-road-snap-marker-wrap {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .loca-road-snap-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
+  justify-content: center;
+  gap: 3px;
+  padding: 1.5px 8px;
   border-radius: 9999px;
   background: var(--bg-surface, #ffffff);
   color: #0F6E56;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  border: 1px solid rgba(15, 110, 86, 0.28);
-  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(15, 110, 86, 0.35);
+  box-shadow: 0 2px 8px -1px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.45);
   pointer-events: none;
   white-space: nowrap;
-  transform: translate(-50%, -100%);
-  margin-top: -9px;
-  transition: opacity 0.2s ease;
+  transform-origin: center center;
+  user-select: none;
+  transition: transform 0.08s ease-out;
 }
 
 .loca-svc-popup-card {

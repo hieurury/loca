@@ -81,4 +81,27 @@ Danh sách công việc con:
 
 Ghi chú xử lý:
 - 2026-10-17 16:28 — Đang nhận: Tiếp nhận yêu cầu vẽ thêm đường kẻ đi ra tuyến đường gần nhất cho các điểm nằm sâu trong khuôn viên/off-road. Đang bắt đầu khảo sát code điều hướng trong GoongMap.vue.
-- 2026-10-17 16:35 — Hoàn thành: Đã triển khai hoàn chỉnh cơ chế Snap Road Connector với thuật toán chiếu điểm lên đoạn đường bộ gần nhất. Hiển thị đường nét đứt kèm chấm tiếp cận và nhãn khoảng cách mét ra đường. Build và kiểm thử thành công.
+---
+
+## Task 94. Tinh chỉnh đường nối ra đường giao thông: Chỉ hiển thị khi đang Điều hướng và Xoay nhãn cự ly nằm dọc theo thân đường kẻ
+
+- Mô tả:
+  1. Chỉ hiển thị đường kẻ nối (Snap Road Connector) và nhãn cự ly khi người dùng đang trong phiên Điều hướng (Active Navigation Session). Ở chế độ xem bản đồ thông thường, ẩn hoàn toàn đường nối và nhãn để giữ bản đồ sạch sẽ, thoáng đãng.
+  2. Tinh chỉnh nhãn cự ly (ví dụ "12m ra đường"): Đặt tại trung điểm của đường nối và xoay nghiêng nằm dọc theo thân đường kẻ (parallel alignment), không để nằm ngang che ở chân đường tiếp xúc với đường chính.
+  3. Khi kết thúc điều hướng (Stop Navigation), tự động dọn sạch đường nối và nhãn.
+- Thời gian nhận: 2026-10-17 16:56
+- Thời gian cập nhật gần nhất: 2026-10-17 17:01
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Sao lưu `GoongMap.vue` (`GoongMap_20261017-1700.vue`)
+- [x] Điều chỉnh điều kiện kích hoạt: Chỉ vẽ connector khi `activeRouteCoords.length > 0` và khoảng cách giữa `userLocation` và `activeRouteCoords[0]` từ 6m đến 500m
+- [x] Cập nhật vị trí nhãn: Đặt tại trung điểm của đoạn nối thay vì ở chân đường tiếp xúc
+- [x] Xoay nhãn song song nằm dọc theo thân đường kẻ (`transform: rotate(${angleDeg}deg)`) và tự động điều chỉnh theo chuyển động của map
+- [x] Xóa sạch hoàn toàn đường nối và nhãn khi ở chế độ xem thông thường hoặc khi dừng điều hướng
+- [x] Kiểm tra typecheck và build web (`npm run build` thành công 100%)
+- [x] Cập nhật nhật ký công việc và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-17 16:56 — Đang nhận: Tiếp nhận yêu cầu chỉ hiện đường nối khi điều hướng và xoay nhãn nằm dọc theo thân đường kẻ.
+- 2026-10-17 17:01 — Hoàn thành: Đã giới hạn chỉ hiển thị đường nối nét đứt khi đang điều hướng, đưa nhãn cự ly về trung điểm và xoay dọc song song với đường kẻ. Bản đồ bình thường hoàn toàn sạch sẽ. Build test thành công.
