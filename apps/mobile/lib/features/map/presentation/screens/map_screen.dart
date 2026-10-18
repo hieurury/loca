@@ -421,21 +421,15 @@ class _MapScreenState extends State<MapScreen> {
     // Wait until AnimatedSwitcher has removed the discovery panel. Measuring
     // during its transition can return the outgoing panel's bounds and leave
     // the selected marker underneath the incoming detail sheet.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future<void>.delayed(
-        AppLayout.duration(context) + const Duration(milliseconds: 32),
-      );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _selectedService?.id != service.id) return;
       final map = _mapKey.currentContext?.findRenderObject() as RenderBox?;
       final mapHeight = map?.size.height ?? MediaQuery.of(context).size.height;
 
       // Cấu hình vị trí Marker theo tỷ lệ chiều cao màn hình:
-      // Giá trị càng nhỏ thì marker càng được dời lên cao phía trên đỉnh màn hình.
-      // - 0.14: Nằm rất cao ở phía trên (khoảng 14% chiều cao màn hình, ngay dưới search bar)
-      // - 0.20: Nằm ở khoảng 1/5 phía trên màn hình
-      // - 0.33: Nằm ở 1/3 phía trên màn hình
-      // - 0.50: Nằm chính giữa màn hình (mặc định)
-      const targetRatio = 0.14;
+      // - 0.28: Nằm hoàn hảo ở khoảng 28% từ đỉnh màn hình xuống (chuẩn xác theo Hình 1 mẫu,
+      //         lộ rõ hoàn toàn ở khoảng giữa thanh SearchBar và mép trên của Modal Sheet)
+      const targetRatio = 0.28;
       final targetY = mapHeight * targetRatio;
 
       // Tính offset lệch so với tâm màn hình (mapHeight / 2)

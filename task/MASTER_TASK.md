@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 114 | Đang ghi nhận tại TASK_12.md |
-| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 114) | — |
-| Task gần nhất đã hoàn thành | [Task 114. Điều chỉnh vị trí đích Marker lên cao hơn nữa (targetRatio = 0.14, ngay dưới SearchBar) và nạp bản cập nhật lên thiết bị](task/TASK_12.md#task-114-điều-chỉnh-vị-trí-đích-marker-lên-cao-hơn-nữa-targetratio--014-ngay-dưới-searchbar-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành lúc 20:04, 2026-10-18 |
-| Thống kê trạng thái | Hoàn thành: 114; Đang làm: 0; Đang nhận: 0; Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
+| Tổng số task đã tạo | 115 | Đang ghi nhận tại TASK_12.md |
+| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 115) | — |
+| Task gần nhất đã hoàn thành | [Task 115. Khắc phục triệt để lỗi native scrollBy không dời camera khiến Marker bị modal che (Chuyển đổi offset pixel sang Web Mercator trực tiếp theo Hình 1 mẫu)](task/TASK_12.md#task-115-khắc-phục-triệt-để-lỗi-native-scrollby-không-dời-camera-khiến-marker-bị-modal-che-chuyển-đổi-offset-pixel-sang-web-mercator-trực-tiếp-theo-hình-1-mẫu) | Hoàn thành lúc 20:09, 2026-10-18 |
+| Thống kê trạng thái | Hoàn thành: 115; Đang làm: 0; Đang nhận: 0; Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
 
 
 ---
@@ -31,7 +31,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
 | [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận từ Task 91 đến Task 100 (Đã hoàn tất đợt 10) |
 | [task/TASK_11.md](task/TASK_11.md) | Task 101 - 110 | 10/10 | Đã đầy (10/10 Hoàn thành) | Khảo sát và cải cách Mobile |
-| [task/TASK_12.md](task/TASK_12.md) | Task 111 - 120 | 4/10 | Đang mở | Ghi nhận từ Task 111 (4 Hoàn thành) |
+| [task/TASK_12.md](task/TASK_12.md) | Task 111 - 120 | 5/10 | Đang mở | Ghi nhận từ Task 111 (5 Hoàn thành) |
 
 
 ---
@@ -40,6 +40,7 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 115 | Khắc phục triệt để lỗi native scrollBy không dời camera khiến Marker bị modal che (Chuyển đổi offset pixel sang Web Mercator trực tiếp theo Hình 1 mẫu) | [task/TASK_12.md](task/TASK_12.md#task-115-khắc-phục-triệt-để-lỗi-native-scrollby-không-dời-camera-khiến-marker-bị-modal-che-chuyển-đổi-offset-pixel-sang-web-mercator-trực-tiếp-theo-hình-1-mẫu) | Hoàn thành | 2026-10-18 |
 | Task 114 | Điều chỉnh vị trí đích Marker lên cao hơn nữa (targetRatio = 0.14, ngay dưới SearchBar) và nạp bản cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-114-điều-chỉnh-vị-trí-đích-marker-lên-cao-hơn-nữa-targetratio--014-ngay-dưới-searchbar-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |
 | Task 113 | Nâng vị trí đích của Marker lên cao hơn nữa (targetRatio = 0.22) khi Target và nạp bản cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-113-nâng-vị-trí-đích-của-marker-lên-cao-hơn-nữa-targetratio--022-khi-target-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |
 | Task 112 | Tinh chỉnh vị trí đích của Marker khi Target về 1/3 chiều cao màn hình từ trên xuống và cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-112-tinh-chỉnh-vị-trí-đích-của-marker-khi-target-về-13-chiều-cao-màn-hình-từ-trên-xuống-và-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |

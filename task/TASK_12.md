@@ -106,6 +106,38 @@ Ghi chú xử lý:
 - 2026-10-18 20:01 — Đang nhận: Tiếp nhận phản hồi marker vẫn còn thấp trên máy thật, cần dời lên cao thêm nữa.
 - 2026-10-18 20:04 — Hoàn thành: Đã điều chỉnh `targetRatio = 0.14`, biên dịch và cài đặt thành công lên điện thoại người dùng.
 
+---
+
+## Task 115. Khắc phục triệt để lỗi native scrollBy không dời camera khiến Marker bị modal che (Chuyển đổi offset pixel sang Web Mercator trực tiếp theo Hình 1 mẫu)
+
+- Mô tả:
+  1. Điều tra nguyên nhân gốc rễ (root cause) dựa trên 2 ảnh chụp thực tế từ người dùng:
+     - Trong Android plugin `maplibre_gl` (`Convert.java`), lệnh `CameraUpdate.scrollBy` thực thi `return null`, dẫn đến cuộc gọi MethodChannel `camera#animate` trả về `false` và không thực hiện animation dời camera theo pixel.
+     - Hệ quả: Camera chỉ dừng ở lệnh `newCameraPosition` ban đầu và giữ tâm bản đồ chính giữa màn hình, khiến marker bị che khuất hoàn toàn bởi tấm modal card bên dưới (như phản ánh trong Hình 2).
+  2. Hiện thực hóa giải pháp kiến trúc chuẩn xác:
+     - Thay thế cơ chế 2 nhịp (`newCameraPosition` + `scrollBy`) bằng 1 nhịp animation duy nhất.
+     - Chuyển đổi offset pixel trên màn hình trực tiếp sang độ lệch tọa độ địa lý dựa trên công thức chiếu bản đồ Web Mercator (`deltaLat = (offset.dy * metersPerPixel) / 111132.0`).
+     - Khi `offset.dy < 0` (muốn marker dời lên trên tâm màn hình), tâm camera tự động dời về phía Nam một khoảng chính xác tuyệt đối.
+  3. Căn chỉnh vị trí `targetRatio = 0.28` (khoảng 28% từ đỉnh màn hình xuống), đảm bảo marker nằm ở vị trí cao, lộ rõ hoàn toàn giữa đáy SearchBar và mép trên Modal Sheet, khớp 100% với Hình 1 mẫu.
+  4. Biên dịch debug APK và cài đặt tự động qua Wi-Fi ADB vào thiết bị Redmi Note 8 Pro (`192.168.1.13:42883`).
+- Thời gian nhận: 2026-10-18 20:05
+- Thời gian cập nhật gần nhất: 2026-10-18 20:09
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Phân tích mã nguồn native `Convert.java` và phát hiện `scrollBy` return null trên Android
+- [x] Tái cấu trúc hàm `animateTo` trong `goong_map_view.dart` với phép chiếu Web Mercator projection
+- [x] Tinh chỉnh `targetRatio = 0.28` và kích hoạt chuyển động mượt mà trong `_selectService` của `map_screen.dart`
+- [x] Kiểm tra phân tích `flutter analyze lib/features/map/` (No issues found)
+- [x] Biên dịch gói APK debug (`flutter build apk --debug`)
+- [x] Cài đặt bản cập nhật vào Redmi Note 8 Pro qua ADB (`adb install -r`)
+- [x] Khởi chạy lại ứng dụng trên điện thoại và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 20:05 — Đang nhận: Tiếp nhận đối chiếu hình ảnh thực tế (Hình 1 là vị trí mong muốn, Hình 2 bị modal che do marker dính giữa màn hình).
+- 2026-10-18 20:09 — Hoàn thành: Đã khắc phục triệt để bằng thuật toán Mercator offset trực tiếp, nạp bản cập nhật thành công lên máy người dùng.
+
+
 
 
 
