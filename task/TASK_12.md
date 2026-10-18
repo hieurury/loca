@@ -81,5 +81,31 @@ Ghi chú xử lý:
 - 2026-10-18 19:56 — Đang nhận: Tiếp nhận phản hồi marker vẫn còn thấp, cần dời lên cao thêm nữa.
 - 2026-10-18 20:00 — Hoàn thành: Đã điều chỉnh `targetRatio = 0.22`, nạp bản cập nhật thành công lên máy người dùng.
 
+---
+
+## Task 114. Điều chỉnh vị trí đích Marker lên cao hơn nữa (targetRatio = 0.14, ngay dưới SearchBar) và nạp bản cập nhật lên thiết bị
+
+- Mô tả:
+  1. Tinh chỉnh lại vị trí camera khi chọn (target) một marker dịch vụ:
+     - Giảm tỷ lệ vị trí marker từ `0.22` xuống `targetRatio = 0.14` (chiếm khoảng 14% chiều cao màn hình từ trên xuống).
+     - Định vị marker nằm ngay phía dưới thanh SearchBar, đảm bảo marker nằm ở vị trí cao, thoáng nhất trên màn hình và hoàn toàn không bị bảng chi tiết QuickPlaceSheet bên dưới che khuất.
+     - Bổ sung chú thích các mốc tỷ lệ chuẩn trong code để tiện tùy biến.
+  2. Biên dịch APK debug và cài đặt cập nhật tự động lên điện thoại Redmi Note 8 Pro qua Wi-Fi ADB (`192.168.1.13:42883`).
+- Thời gian nhận: 2026-10-18 20:01
+- Thời gian cập nhật gần nhất: 2026-10-18 20:04
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Cập nhật `targetRatio = 0.14` kèm bảng mốc tỷ lệ trong `_selectService` của `map_screen.dart`
+- [x] Kiểm tra phân tích mã nguồn `flutter analyze` (No issues found)
+- [x] Biên dịch gói APK debug (`flutter build apk --debug`)
+- [x] Cài đặt bản cập nhật vào Redmi Note 8 Pro qua ADB (`adb install -r`)
+- [x] Khởi chạy lại ứng dụng trên điện thoại và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 20:01 — Đang nhận: Tiếp nhận phản hồi marker vẫn còn thấp trên máy thật, cần dời lên cao thêm nữa.
+- 2026-10-18 20:04 — Hoàn thành: Đã điều chỉnh `targetRatio = 0.14`, biên dịch và cài đặt thành công lên điện thoại người dùng.
+
+
 
 
