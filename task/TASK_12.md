@@ -1,0 +1,60 @@
+# Nhật ký công việc - Đợt 12 (Task 111 - 120)
+
+File này ghi nhận tiến độ chi tiết từ Task 111 đến Task 120 theo quy trình phát triển dự án LOCA.
+
+---
+
+## Task 111. Cấu hình quyền Android, thiết lập adb reverse và biên dịch cài đặt ứng dụng Flutter lên thiết bị di động Android qua kết nối không dây (Wi-Fi ADB)
+
+- Mô tả:
+  1. Cấu hình quyền hệ thống trong `android/app/src/main/AndroidManifest.xml` cho thiết bị di động thật:
+     - `android.permission.INTERNET` (truy cập mạng, tải tile map và API).
+     - `android.permission.ACCESS_FINE_LOCATION` & `android.permission.ACCESS_COARSE_LOCATION` (định vị GPS).
+     - `android.permission.ACCESS_NETWORK_STATE`.
+  2. Thiết lập chuyển tiếp cổng qua Wi-Fi ADB: `adb reverse tcp:3000 tcp:3000` đảm bảo ứng dụng trên điện thoại gọi API `localhost:3000` được định tuyến thẳng về máy chủ backend NestJS trên máy tính.
+  3. Biên dịch và cài đặt ứng dụng Flutter (`apps/mobile`) trực tiếp lên thiết bị di động Android kết nối không dây (Redmi Note 8 Pro - `192.168.1.13:42883`).
+  4. Xác nhận ứng dụng khởi chạy thành công trên màn hình điện thoại người dùng.
+- Thời gian nhận: 2026-10-18 19:22
+- Thời gian cập nhật gần nhất: 2026-10-18 19:28
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Kiểm tra kết nối thiết bị Android không dây (`adb devices` -> `192.168.1.13:42883`)
+- [x] Bổ sung quyền mạng và GPS vào `AndroidManifest.xml`
+- [x] Thiết lập `adb reverse tcp:3000 tcp:3000`
+- [x] Kiểm tra phân tích mã nguồn `flutter analyze` (No issues found)
+- [x] Biên dịch bản cài đặt Android (`flutter build apk --debug`) và cài lên thiết bị (`adb install -r`)
+- [x] Khởi chạy ứng dụng LOCA Mobile thành công trên điện thoại Redmi Note 8 Pro
+- [x] Cập nhật Master Task Controller
+
+Ghi chú xử lý:
+- 2026-10-18 19:22 — Đang nhận: Tiếp nhận yêu cầu cài đặt ứng dụng lên máy điện thoại vừa kết nối không dây qua ADB để kiểm thử.
+- 2026-10-18 19:25 — Đang thực hiện: Đã bổ sung quyền INTERNET và GPS trong `AndroidManifest.xml`, forward cổng 3000 qua ADB reverse và sẵn sàng biên dịch cài đặt lên thiết bị.
+- 2026-10-18 19:28 — Hoàn thành: Đã biên dịch gói APK debug thành công (`build/app/outputs/flutter-apk/app-debug.apk`), cài đặt trực tiếp vào điện thoại Redmi Note 8 Pro qua Wi-Fi ADB và khởi chạy ứng dụng thành công (PID 23499 với engine Impeller OpenGLES).
+
+---
+
+## Task 112. Tinh chỉnh vị trí đích của Marker khi Target về 1/3 chiều cao màn hình từ trên xuống và cập nhật lên thiết bị
+
+- Mô tả:
+  1. Cấu hình lại vị trí camera khi bấm chọn (target) một marker dịch vụ:
+     - Đặt vị trí marker nằm ở chính xác 1/3 chiều cao màn hình tính từ trên xuống (`targetRatio = 1.0 / 3.0`).
+     - Độ lệch offset được tính tự động theo chiều cao màn hình: `offset = Offset(0, mapHeight * targetRatio - mapHeight / 2.0)`.
+     - Đảm bảo 2/3 không gian màn hình phía dưới dành trọn cho bảng thông tin dịch vụ (QuickPlaceSheet), không bao giờ che khuất marker.
+  2. Biên dịch bản cập nhật và cài đặt tự động qua Wi-Fi ADB lên thiết bị Redmi Note 8 Pro.
+- Thời gian nhận: 2026-10-18 19:38
+- Thời gian cập nhật gần nhất: 2026-10-18 19:41
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tinh chỉnh công thức tính vị trí marker theo tỷ lệ 1/3 trong `map_screen.dart` (`targetRatio = 1.0 / 3.0`)
+- [x] Kiểm tra phân tích `flutter analyze` (No issues found)
+- [x] Biên dịch gói APK debug cập nhật (`flutter build apk --debug`)
+- [x] Đẩy và cài đặt cập nhật lên Redmi Note 8 Pro qua ADB (`adb install -r`)
+- [x] Khởi chạy lại ứng dụng trên điện thoại và đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 19:38 — Đang nhận: Tiếp nhận yêu cầu đưa marker lên vị trí 1/3 phía trên màn hình thay vì chính giữa khi target.
+- 2026-10-18 19:41 — Hoàn thành: Đã thiết lập `targetRatio = 1.0 / 3.0`, tính offset chuẩn xác, biên dịch và nạp bản cập nhật thành công lên điện thoại người dùng.
+
+

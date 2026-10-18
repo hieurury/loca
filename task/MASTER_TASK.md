@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 100 | Đang ghi nhận tại TASK_10.md |
-| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 100) | Đang nhận lúc 21:51, 2026-10-17 |
-| Task gần nhất đã hoàn thành | [Task 100. Chuẩn hóa kích thước Marker 34x44 và điểm neo Alignment.bottomCenter cố định mũi nhọn ghim dính chặt tọa độ GPS trên Mobile](task/TASK_10.md#task-100-chuẩn-hóa-kích-thước-marker-34x44-và-điểm-neo-alignmentbottomcenter-cố-định-mũi-nhọn-ghim-dính-chặt-tọa-độ-gps-trên-mobile) | Hoàn thành lúc 21:55, 2026-10-17 |
-| Thống kê trạng thái | Hoàn thành: 100 | Đang làm: 0 | Đang nhận: 0 | Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100.0% |
+| Tổng số task đã tạo | 112 | Đang ghi nhận tại TASK_12.md |
+| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 112) | — |
+| Task gần nhất đã hoàn thành | [Task 112. Tinh chỉnh vị trí đích của Marker khi Target về 1/3 chiều cao màn hình từ trên xuống và cập nhật lên thiết bị](task/TASK_12.md#task-112-tinh-chỉnh-vị-trí-đích-của-marker-khi-target-về-13-chiều-cao-màn-hình-từ-trên-xuống-và-cập-nhật-lên-thiết-bị) | Hoàn thành lúc 19:41, 2026-10-18 |
+| Thống kê trạng thái | Hoàn thành: 112; Đang làm: 0; Đang nhận: 0; Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
 
 
 ---
@@ -30,6 +30,8 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_8.md](task/TASK_8.md) | Task 71 - 80 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 71 đến Task 80 (Đợt 8) |
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
 | [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận từ Task 91 đến Task 100 (Đã hoàn tất đợt 10) |
+| [task/TASK_11.md](task/TASK_11.md) | Task 101 - 110 | 10/10 | Đã đầy (10/10 Hoàn thành) | Khảo sát và cải cách Mobile |
+| [task/TASK_12.md](task/TASK_12.md) | Task 111 - 120 | 2/10 | Đang mở | Ghi nhận từ Task 111 (2 Hoàn thành) |
 
 
 ---
@@ -38,6 +40,18 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 112 | Tinh chỉnh vị trí đích của Marker khi Target về 1/3 chiều cao màn hình từ trên xuống và cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-112-tinh-chỉnh-vị-trí-đích-của-marker-khi-target-về-13-chiều-cao-màn-hình-từ-trên-xuống-và-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |
+| Task 111 | Cấu hình quyền Android, thiết lập adb reverse và biên dịch cài đặt ứng dụng Flutter lên thiết bị di động Android qua kết nối không dây (Wi-Fi ADB) | [task/TASK_12.md](task/TASK_12.md#task-111-cấu-hình-quyền-android-thiết-lập-adb-reverse-và-biên-dịch-cài-đặt-ứng-dụng-flutter-lên-thiết-bị-di-động-android-qua-kết-nối-không-dây-wi-fi-adb) | Hoàn thành | 2026-10-18 |
+| Task 110 | Sửa 4 vấn đề marker Mobile Map: nổi bật, ghim chính xác, ổn định, không bị modal che | [task/TASK_11.md](task/TASK_11.md) | Hoàn thành | 2026-10-18 |
+| Task 109 | Tăng marker 50% và sửa focus theo trải nghiệm thiết bị | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-18 |
+| Task 108 | Tăng độ nổi bật marker LOCA Mobile | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-18 |
+| Task 107 | Marker LOCA theo danh mục và kết nối Mobile API | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-18 |
+| Task 106 | Đồng bộ Goong vector cho Mobile Android | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
+| Task 105 | Thử Goong vector trên Flutter Web | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
+| Task 104 | Hoàn thiện bản đồ và UI Mobile monochrome | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
+| Task 103 | Chạy Linux debug với khung điện thoại 6,67 inch | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
+| Task 102 | Cải cách Mobile tối giản và điều hướng | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
+| Task 101 | Khảo sát toàn bộ project LOCA | [task/TASK_11.md](TASK_11.md) | Hoàn thành | 2026-10-17 |
 | Task 100 | Chuẩn hóa kích thước Marker 34x44 và điểm neo Alignment.bottomCenter cố định mũi nhọn ghim dính chặt tọa độ GPS trên Mobile | [task/TASK_10.md](task/TASK_10.md#task-100-chuẩn-hóa-kích-thước-marker-34x44-và-điểm-neo-alignmentbottomcenter-cố-định-mũi-nhọn-ghim-dính-chặt-tọa-độ-gps-trên-mobile) | Hoàn thành | 2026-10-17 |
 | Task 99 | Khắc phục triệt để lỗi xoay lộn ngược bản đồ & marker, căn chỉnh điểm neo Teardrop Pin bằng computePixelAlignment và chuẩn hóa khoảng cách bước rẽ điều hướng | [task/TASK_10.md](task/TASK_10.md#task-99-khắc-phục-triệt-để-lỗi-xoay-lộn-ngược-bản-đồ--marker-căn-chỉnh-điểm-neo-teardrop-pin-bằng-computepixelalignment-và-chuẩn-hóa-khoảng-cách-bước-rẽ-điều-hướng) | Hoàn thành | 2026-10-17 |
 | Task 98 | Thiết kế lại Marker Teardrop Pin chuẩn Web và hoàn thiện cơ chế vẽ Map điều hướng (Polyline, Road Connector, Marker User/Service) | [task/TASK_10.md](task/TASK_10.md#task-98-thiết-kế-lại-marker-teardrop-pin-chuẩn-web-và-hoàn-thiện-cơ-chế-vẽ-map-điều-hướng-polyline-road-connector-marker-userservice) | Hoàn thành | 2026-10-17 |
