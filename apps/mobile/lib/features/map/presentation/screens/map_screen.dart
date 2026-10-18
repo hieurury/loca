@@ -430,8 +430,9 @@ class _MapScreenState extends State<MapScreen> {
       final mapHeight = map?.size.height ?? MediaQuery.of(context).size.height;
 
       // Cấu hình vị trí Marker theo tỷ lệ chiều cao màn hình:
-      // 1/3 bên trên màn hình (33.3% tính từ đỉnh xuống)
-      const targetRatio = 1.0 / 3.0;
+      // Giá trị càng nhỏ thì marker càng được dời lên cao phía trên.
+      // 0.22: Dời lên cao phía trên (chiếm khoảng 22% từ đỉnh màn hình xuống)
+      const targetRatio = 0.22;
       final targetY = mapHeight * targetRatio;
 
       // Tính offset lệch so với tâm màn hình (mapHeight / 2)
