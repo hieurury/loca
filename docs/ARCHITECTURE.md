@@ -13,7 +13,7 @@ LOCA hoạt động theo mô hình Client-Server phân tán hỗ trợ đa nền
 ```text
 +-------------------+  +---------------------+  +------------------+
 |    Client Web     |  |    Client Mobile    |  |  Admin Dashboard |
-| (Vue 3, Tailwind) |  |   (Expo / Flutter)  |  | (Vue 3, Indigo)  |
+| (Vue 3, Tailwind) |  |   (Flutter)  |  | (Vue 3, Indigo)  |
 +---------+---------+  +----------+----------+  +--------+---------+
           |                       |                       |
           +-----------+-----------+-----------+-----------+
@@ -43,7 +43,7 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | **Backend API** | [docs/architecture/backend-api.md](docs/architecture/backend-api.md) | Server NestJS, cấu trúc module, TypeORM PostgreSQL, Auth & JWT, Services module + revision workflow | Hoạt động |
 | **Frontend Web** | [docs/architecture/frontend-web.md](docs/architecture/frontend-web.md) | Web client Vue 3, Tailwind CSS v4, Router, Store Pinia, Goong Maps, Customer/Provider | Hoạt động |
 | **Admin Dashboard** | [docs/architecture/admin-web.md](docs/architecture/admin-web.md) | Admin client Vue 3, Vite, Tailwind CSS v4, Router với auth guard role=admin, Sidebar Indigo | Hoạt động (port 5174) |
-| **Mobile Client** | [docs/architecture/mobile.md](docs/architecture/mobile.md) | Ứng dụng di động bản đồ cho người dùng cuối | Khung kiến trúc |
+| **Mobile Client** | [docs/architecture/mobile.md](docs/architecture/mobile.md) | Flutter: khám phá dịch vụ, chi tiết, xem tuyến API và mô phỏng hành trình | Đã triển khai UI tối giản |
 | **Database & GIS** | [docs/architecture/database-services.md](docs/architecture/database-services.md) | PostgreSQL 16 + PostGIS, Docker Compose, spatial indexes | Hoạt động |
 | **Điều hướng & Routing** | [docs/architecture/navigation-system.md](docs/architecture/navigation-system.md) | Hệ thống điều hướng tuyến đường: Goong Directions, Adaptive Real-time Rerouting, Elastic Tail, HUD Bar | Hoạt động |
 | **Luồng dữ liệu** | [docs/architecture/data-flows.md](docs/architecture/data-flows.md) | Luồng đồng bộ vị trí realtime, tìm kiếm theo bán kính | Phác thảo |
@@ -101,3 +101,11 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 
 
 
+
+| 2026-10-17 | Mobile Flutter | Cải cách UI tối giản Teal/neutral, panel khám phá responsive, chuyển cảnh có giảm chuyển động, chỉ dẫn API thật và mô phỏng theo thời gian | Cải thiện khả năng sử dụng, bỏ dữ liệu và tuyến đường giả |
+
+| 2026-10-17 | Mobile | Monochrome, CARTO light/dark raster + vệ tinh, multi-filter dropdown, radius/radar và camera focus marker | Đồng bộ controls và xử lý đối tượng bị panel che |
+
+| 2026-10-17 | Mobile Web thử nghiệm | Thêm entry Goong vector qua maplibre_gl; chạy riêng trên localhost:5181 | Xác minh hỗ trợ Web trước khi migrate màn hình Mobile |
+| 2026-10-17 | Mobile Android | Chuyển renderer chính từ FlutterMap raster sang MapLibre + Goong vector; native annotations cho marker/radar/route và toggle controls | Đồng bộ với Web, loại CARTO/OpenStreetMap và Google raster khỏi Mobile |
+| 2026-10-18 | Mobile Android | Thêm marker pin LOCA theo danh mục, tăng kích thước và camera focus chừa vùng an toàn cho panel; kết nối APK debug tới API LAN | Phân biệt dịch vụ với POI Goong và hiển thị dữ liệu server thật rõ ràng trên thiết bị |

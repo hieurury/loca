@@ -1,16 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'app_colors.dart';
 import 'app_radius.dart';
+import 'app_layout.dart';
 
 /// AppTheme — Cấu hình ThemeData cho cả Light Mode và Dark Mode
 class AppTheme {
   AppTheme._();
 
   static ThemeData get lightTheme {
-    final interFont = GoogleFonts.inter().fontFamily;
+    const interFont = 'Roboto';
     return ThemeData(
       useMaterial3: true,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, AppLayout.control),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.md),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(AppLayout.control),
+        ),
+      ),
       brightness: Brightness.light,
       fontFamily: interFont,
       primaryColor: AppColors.primary,
@@ -21,6 +33,9 @@ class AppTheme {
         secondary: AppColors.accent,
         onSecondary: Colors.white,
         surface: AppColors.lightSurface,
+        surfaceContainerLow: AppColors.lightBackground,
+        surfaceContainerHighest: AppColors.lightSurfaceSubtle,
+        onSurfaceVariant: AppColors.lightTextMuted,
         onSurface: AppColors.lightText,
         error: AppColors.danger,
         onError: Colors.white,
@@ -44,19 +59,33 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
-    final interFont = GoogleFonts.inter().fontFamily;
+    const interFont = 'Roboto';
     return ThemeData(
       useMaterial3: true,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, AppLayout.control),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.md),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(AppLayout.control),
+        ),
+      ),
       brightness: Brightness.dark,
       fontFamily: interFont,
-      primaryColor: AppColors.primary,
+      primaryColor: AppColors.darkText,
       scaffoldBackgroundColor: AppColors.darkBackground,
       colorScheme: const ColorScheme.dark(
-        primary: AppColors.primary,
-        onPrimary: Colors.white,
+        primary: AppColors.darkText,
+        onPrimary: AppColors.darkBackground,
         secondary: AppColors.accent,
         onSecondary: Colors.white,
         surface: AppColors.darkSurface,
+        surfaceContainerLow: AppColors.darkBackground,
+        surfaceContainerHighest: AppColors.darkSurfaceSubtle,
+        onSurfaceVariant: AppColors.darkTextMuted,
         onSurface: AppColors.darkText,
         error: AppColors.danger,
         onError: Colors.white,

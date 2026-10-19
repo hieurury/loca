@@ -427,9 +427,8 @@ class _MapScreenState extends State<MapScreen> {
       final mapHeight = map?.size.height ?? MediaQuery.of(context).size.height;
 
       // Cấu hình vị trí Marker theo tỷ lệ chiều cao màn hình:
-      // - 0.28: Nằm hoàn hảo ở khoảng 28% từ đỉnh màn hình xuống (chuẩn xác theo Hình 1 mẫu,
-      //         lộ rõ hoàn toàn ở khoảng giữa thanh SearchBar và mép trên của Modal Sheet)
-      const targetRatio = 0.28;
+      // - 0.48: Dời thêm 10% xuống thấp hơn nữa, định vị sát ngay trên mép Card chi tiết
+      const targetRatio = 0.48;
       final targetY = mapHeight * targetRatio;
 
       // Tính offset lệch so với tâm màn hình (mapHeight / 2)

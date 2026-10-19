@@ -19,6 +19,9 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Override Java version for all subprojects (e.g. maplibre_gl requires Java 21
+// but the host machine only provides JDK 17). Patched directly in pub-cache.
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

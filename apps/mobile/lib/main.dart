@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'core/theme/app_theme.dart';
 import 'features/map/presentation/screens/map_screen.dart';
 
@@ -18,7 +19,9 @@ void main() {
 }
 
 class LocaApp extends StatefulWidget {
-  const LocaApp({super.key});
+  final WidgetBuilder? mapBuilder;
+
+  const LocaApp({super.key, this.mapBuilder});
 
   @override
   State<LocaApp> createState() => _LocaAppState();
@@ -29,7 +32,9 @@ class _LocaAppState extends State<LocaApp> {
 
   void _toggleTheme() {
     setState(() {
-      _themeMode = _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+      _themeMode = _themeMode == ThemeMode.light
+          ? ThemeMode.dark
+          : ThemeMode.light;
     });
   }
 
@@ -46,6 +51,7 @@ class _LocaAppState extends State<LocaApp> {
       home: MapScreen(
         onToggleTheme: _toggleTheme,
         isDark: isDark,
+        mapBuilder: widget.mapBuilder,
       ),
     );
   }

@@ -52,7 +52,9 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "loca_mobile");
   }
 
-  gtk_window_set_default_size(window, 1280, 720);
+  // Portrait phone preview: 20:9 aspect ratio, 400x900 logical pixels.
+  // A 6.67-inch physical diagonal depends on the desktop monitor DPI.
+  gtk_window_set_default_size(window, 400, 900);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

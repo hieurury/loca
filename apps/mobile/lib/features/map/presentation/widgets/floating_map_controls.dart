@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
-import '../../../../core/theme/app_colors.dart';
+
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
 
 class FloatingMapControls extends StatelessWidget {
-  final VoidCallback onMyLocationTap;
-  final VoidCallback onZoomInTap;
-  final VoidCallback onZoomOutTap;
-  final VoidCallback onToggleThemeTap;
-  final bool isDark;
-
+  final VoidCallback onMyLocationTap,
+      onZoomInTap,
+      onZoomOutTap,
+      onToggleThemeTap;
+  final bool isDark, showRadar, satellite;
+  final double radiusKm;
+  final ValueChanged<double> onRadiusChanged;
+  final ValueChanged<bool> onRadarChanged, onSatelliteChanged;
   const FloatingMapControls({
     super.key,
     required this.onMyLocationTap,
@@ -18,115 +20,124 @@ class FloatingMapControls extends StatelessWidget {
     required this.onZoomOutTap,
     required this.onToggleThemeTap,
     required this.isDark,
+    required this.radiusKm,
+    required this.showRadar,
+    required this.satellite,
+    required this.onRadiusChanged,
+    required this.onRadarChanged,
+    required this.onSatelliteChanged,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: AppRadius.md,
+        boxShadow: AppShadows.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: isDark ? 'Bản đồ sáng' : 'Bản đồ tối',
+            onPressed: onToggleThemeTap,
+            icon: Icon(isDark ? LucideIcons.sun : LucideIcons.moon, size: 20),
+          ),
+          _ToggleControl(
+            tooltip: satellite
+                ? 'Chuyển sang bản đồ đường phố'
+                : 'Chuyển sang bản đồ vệ tinh',
+            selected: satellite,
+            onPressed: () => onSatelliteChanged(!satellite),
+            icon: LucideIcons.layers,
+          ),
+          _ToggleControl(
+            tooltip: showRadar ? 'Ẩn vùng radar' : 'Hiện vùng radar',
+            selected: showRadar,
+            onPressed: () => onRadarChanged(!showRadar),
+            icon: LucideIcons.radar,
+          ),
+          PopupMenuButton<double>(
+            tooltip: 'Bán kính radar hiện tại: ${_radiusLabel(radiusKm)}',
+            onSelected: onRadiusChanged,
+            itemBuilder: (_) => [
+              ...[.5, 1.0, 3.0, 5.0, 10.0].map(
+                (radius) => CheckedPopupMenuItem(
+                  value: radius,
+                  checked: radiusKm == radius,
+                  child: Text('Bán kính ${_radiusLabel(radius)}'),
+                ),
+              ),
+            ],
+            child: SizedBox(
+              width: 48,
+              height: 32,
+              child: Center(
+                child: Text(
+                  _radiusLabel(radiusKm),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: showRadar ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Phóng to',
+            onPressed: onZoomInTap,
+            icon: const Icon(LucideIcons.plus, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Thu nhỏ',
+            onPressed: onZoomOutTap,
+            icon: const Icon(LucideIcons.minus, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Vị trí của tôi',
+            onPressed: onMyLocationTap,
+            icon: const Icon(LucideIcons.crosshair, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _radiusLabel(double value) => value < 1
+      ? '${(value * 1000).round()} m'
+      : '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1)} km';
+}
+
+class _ToggleControl extends StatelessWidget {
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onPressed;
+  final IconData icon;
+
+  const _ToggleControl({
+    required this.tooltip,
+    required this.selected,
+    required this.onPressed,
+    required this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Nút đổi theme Sáng/Tối
-        _buildButton(
-          icon: isDark ? LucideIcons.sun : LucideIcons.moon,
-          color: textMuted,
-          onTap: onToggleThemeTap,
-          surfaceColor: surfaceColor,
-          borderColor: borderColor,
-          tooltip: isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối',
-        ),
-        const SizedBox(height: 10),
-
-        // Cụm nút Zoom In & Zoom Out
-        Container(
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            borderRadius: AppRadius.sm,
-            border: Border.all(color: borderColor, width: 1),
-            boxShadow: AppShadows.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildIconButton(
-                icon: LucideIcons.plus,
-                onTap: onZoomInTap,
-                color: textMuted,
-                tooltip: 'Phóng to',
-              ),
-              Container(height: 1, width: 28, color: borderColor),
-              _buildIconButton(
-                icon: LucideIcons.minus,
-                onTap: onZoomOutTap,
-                color: textMuted,
-                tooltip: 'Thu nhỏ',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Nút My Location (GPS)
-        _buildButton(
-          icon: LucideIcons.crosshair,
-          color: AppColors.primary,
-          onTap: onMyLocationTap,
-          surfaceColor: surfaceColor,
-          borderColor: borderColor,
-          tooltip: 'Vị trí của tôi',
-        ),
-      ],
-    );
-  }
-
-  Widget _buildButton({
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-    required Color surfaceColor,
-    required Color borderColor,
-    required String tooltip,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: AppRadius.sm,
-        border: Border.all(color: borderColor, width: 1),
-        boxShadow: AppShadows.md,
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      isSelected: selected,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: selected
+            ? scheme.primaryContainer
+            : Colors.transparent,
+        foregroundColor: selected
+            ? scheme.onPrimaryContainer
+            : scheme.onSurfaceVariant,
       ),
-      child: _buildIconButton(
-        icon: icon,
-        onTap: onTap,
-        color: color,
-        tooltip: tooltip,
-      ),
-    );
-  }
-
-  Widget _buildIconButton({
-    required IconData icon,
-    required VoidCallback onTap,
-    required Color color,
-    required String tooltip,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.sm,
-        child: Tooltip(
-          message: tooltip,
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: color),
-          ),
-        ),
-      ),
+      icon: Icon(icon, size: 20),
     );
   }
 }

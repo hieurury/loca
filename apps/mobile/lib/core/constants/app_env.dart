@@ -20,15 +20,12 @@ class AppEnv {
     defaultValue: 'K08aFsn1NctLNmRcZQOivVE5rb9LZCwDiji2YG51',
   );
 
-  /// URL nguồn bản đồ đường phố không watermark và cực kỳ sắc nét
-  static const String mapTileUrl = String.fromEnvironment(
-    'MAP_TILE_URL',
-    defaultValue: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-  );
-
-  /// URL nguồn bản đồ fallback
-  static const String mapFallbackTileUrl = String.fromEnvironment(
-    'MAP_FALLBACK_TILE_URL',
-    defaultValue: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
-  );
+  static String goongStyleUrl({required bool dark, required bool satellite}) {
+    final style = satellite
+        ? 'goong_satellite.json'
+        : dark
+        ? 'goong_map_dark.json'
+        : 'goong_map_web.json';
+    return 'https://tiles.goong.io/assets/$style?api_key=$goongMapTilesKey';
+  }
 }

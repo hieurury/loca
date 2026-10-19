@@ -137,7 +137,80 @@ Ghi chú xử lý:
 - 2026-10-18 20:05 — Đang nhận: Tiếp nhận đối chiếu hình ảnh thực tế (Hình 1 là vị trí mong muốn, Hình 2 bị modal che do marker dính giữa màn hình).
 - 2026-10-18 20:09 — Hoàn thành: Đã khắc phục triệt để bằng thuật toán Mercator offset trực tiếp, nạp bản cập nhật thành công lên máy người dùng.
 
+---
+
+## Task 116. Cài đặt và khởi chạy ứng dụng LOCA Mobile lên thiết bị mới qua Wi-Fi ADB (SM-A515F / 192.168.1.44:43207)
+
+- Mô tả:
+  1. Thiết lập port reverse `adb reverse tcp:3000 tcp:3000` cho thiết bị mới (Samsung Galaxy A51 / SM-A515F qua địa chỉ `192.168.1.44:43207`).
+  2. Cài đặt gói ứng dụng `app-debug.apk` (chứa đầy đủ các bản vá tính toán Mercator offset định vị marker của Task 115) lên thiết bị mới.
+  3. Khởi chạy MainActivity trên thiết bị để người dùng trực tiếp nghiệm thu và kiểm chứng giao diện bản đồ.
+- Thời gian nhận: 2026-10-18 22:07
+- Thời gian cập nhật gần nhất: 2026-10-18 22:11
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Kiểm tra kết nối ADB và định vị thiết bị `192.168.1.44:43207` (SM-A515F Android 13)
+- [x] Thiết lập `adb reverse tcp:3000 tcp:3000`
+- [x] Cài đặt gói APK `app-debug.apk` vào thiết bị qua ADB
+- [x] Khởi chạy ứng dụng qua intent `am start` (PID: 20115)
+- [x] Đồng bộ trạng thái Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 22:07 — Đang nhận: Người dùng vừa kết nối không dây thiết bị Galaxy A51 mới, yêu cầu cài đặt ứng dụng để kiểm chứng kết quả.
+- 2026-10-18 22:08 — Đang làm: Đã đảo ngược port 3000, tiến hành nạp gói APK.
 
 
+---
 
+## Task 117. Điều chỉnh vị trí đích Marker xuống thấp hơn (targetRatio = 0.38, sát ngay phía trên mép Card chi tiết) và nạp bản cập nhật lên thiết bị
+
+- Mô tả:
+  1. Theo phản hồi trực quan từ người dùng trên thiết bị thật Galaxy A51, vị trí marker ở mức 28% đang nằm khá cao (gần thanh tìm kiếm).
+  2. Điều chỉnh `targetRatio` từ `0.28` thành `0.38` trong `_selectService` của `map_screen.dart` để hạ thấp marker xuống khoảng 38% chiều cao màn hình, định vị sát ngay phía trên mép trên của Bottom Sheet (khoảng 45%), tạo cảm giác gắn kết trực quan tự nhiên và thoáng đãng.
+  3. Kiểm tra tính toàn vẹn `flutter analyze lib/features/map/`.
+  4. Biên dịch APK debug và cài đặt cập nhật lên thiết bị Samsung Galaxy A51 (`192.168.1.44:43207`).
+- Thời gian nhận: 2026-10-18 22:28
+- Thời gian cập nhật gần nhất: 2026-10-18 22:35
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Làm rõ yêu cầu điều chỉnh độ cao marker với người dùng (chốt mốc 38% - 40%)
+- [x] Cập nhật `targetRatio = 0.38` trong `map_screen.dart`
+- [x] Kiểm tra phân tích `flutter analyze lib/features/map/` (No issues found)
+- [x] Biên dịch gói APK debug (`flutter build apk --debug`)
+- [x] Cài đặt bản cập nhật vào thiết bị Galaxy A51 qua ADB (`adb install -r`)
+- [x] Khởi chạy lại ứng dụng và chụp ảnh màn hình kiểm chứng
+- [x] Đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 22:28 — Đang nhận: Người dùng chọn hạ marker xuống thấp hơn nữa sát mép Card (mốc 38%-40%).
+
+
+---
+
+## Task 118. Tiếp tục điều chỉnh dời vị trí đích Marker xuống thấp thêm 10% (targetRatio = 0.48) và nạp bản cập nhật lên thiết bị
+
+- Mô tả:
+  1. Theo yêu cầu người dùng tiếp tục dời thêm 10% nữa để đưa marker xuống thấp hơn về phía mép thẻ thông tin dịch vụ.
+  2. Điều chỉnh `targetRatio` từ `0.38` lên `0.48` trong `_selectService` của `map_screen.dart`.
+  3. Kiểm tra tính toàn vẹn `flutter analyze lib/features/map/`.
+  4. Biên dịch APK debug và cài đặt cập nhật lên thiết bị Samsung Galaxy A51 (`192.168.1.44:43207`).
+- Thời gian nhận: 2026-10-18 22:40
+- Thời gian cập nhật gần nhất: 2026-10-18 22:49
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tiếp nhận yêu cầu dời thêm 10% từ người dùng
+- [x] Cập nhật `targetRatio = 0.48` trong `map_screen.dart`
+- [x] Kiểm tra phân tích `flutter analyze lib/features/map/` (No issues found)
+- [x] Biên dịch gói APK debug (`flutter build apk --debug`)
+- [x] Cài đặt bản cập nhật vào thiết bị Galaxy A51 qua ADB (`adb install -r`)
+- [x] Khởi chạy lại ứng dụng và chụp ảnh màn hình kiểm chứng
+- [x] Đồng bộ Master Task
+
+Ghi chú xử lý:
+- 2026-10-18 22:40 — Đang nhận: Người dùng yêu cầu tiếp tục dời marker xuống thêm 10% nữa.
+- 2026-10-18 22:42 — Đang làm: Tiến hành cập nhật `targetRatio = 0.48` trong `map_screen.dart`.
+- 2026-10-18 22:49 — Hoàn thành: Đã biên dịch, nạp bản cập nhật thành công lên Galaxy A51, chụp ảnh màn hình xác nhận marker đã hạ thấp thêm 10% về vị trí hoàn hảo sát mép trên của Card.
 

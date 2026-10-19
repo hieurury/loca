@@ -1,116 +1,112 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
-import '../../../../core/theme/app_colors.dart';
+
+import '../../../../core/constants/service_catalog.dart';
 import '../../../../core/theme/app_radius.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_shadows.dart';
+import '../../../../core/theme/app_layout.dart';
 
 class MapSearchBar extends StatelessWidget {
-  final TextEditingController? controller;
+  final TextEditingController controller;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onFilterTap;
-  final VoidCallback? onProfileTap;
-
+  final Set<String> selectedCategories;
+  final ValueChanged<Set<String>>? onCategoriesChanged;
   const MapSearchBar({
     super.key,
-    this.controller,
+    required this.controller,
     this.onChanged,
-    this.onFilterTap,
-    this.onProfileTap,
+    this.selectedCategories = const {},
+    this.onCategoriesChanged,
   });
-
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: surfaceColor.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor.withValues(alpha: 0.8), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    borderRadius: AppRadius.md,
+    child: Container(
+      decoration: const BoxDecoration(
+        borderRadius: AppRadius.md,
+        boxShadow: AppShadows.sm,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: Row(
         children: [
-          // Icon kính lúp tìm kiếm
-          const Icon(
-            LucideIcons.search,
-            size: 19,
-            color: AppColors.primary,
+          const Padding(
+            padding: EdgeInsets.only(left: AppLayout.lg),
+            child: Icon(LucideIcons.search, size: 20),
           ),
-          const SizedBox(width: 10),
-
-          // Ô nhập liệu tìm kiếm
           Expanded(
             child: TextField(
               controller: controller,
               onChanged: onChanged,
-              style: AppTextStyles.body(
-                color: isDark ? AppColors.darkText : AppColors.lightText,
-              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
-                hintText: 'Tìm dịch vụ, địa điểm lân cận...',
-                hintStyle: AppTextStyles.body(color: textMuted),
+                hintText: 'Tìm dịch vụ quanh bạn',
                 border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-            ),
-          ),
-
-          // Vạch ngăn cách tinh tế
-          Container(
-            height: 20,
-            width: 1,
-            color: borderColor,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-          ),
-
-          // Nút bộ lọc
-          IconButton(
-            onPressed: onFilterTap,
-            icon: Icon(
-              LucideIcons.sliders_horizontal,
-              size: 18,
-              color: textMuted,
-            ),
-            splashRadius: 20,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            tooltip: 'Bộ lọc dịch vụ',
-          ),
-
-          // Nút hồ sơ / avatar
-          if (onProfileTap != null) ...[
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: onProfileTap,
-              borderRadius: AppRadius.full,
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.primarySubtleLight,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.primary, width: 1.5),
-                ),
-                child: const Center(
-                  child: Icon(LucideIcons.user, size: 16, color: AppColors.primary),
+                contentPadding: const EdgeInsets.all(AppLayout.md),
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (_, value, child) => value.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'Xóa tìm kiếm',
+                          onPressed: () {
+                            controller.clear();
+                            onChanged?.call('');
+                          },
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
                 ),
               ),
             ),
-          ],
+          ),
+          MenuAnchor(
+            builder: (context, menu, child) => Tooltip(
+              message: 'Lọc danh mục',
+              child: TextButton(
+                onPressed: () {
+                  FocusScope.of(context).unfocus();
+                  menu.isOpen ? menu.close() : menu.open();
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(LucideIcons.sliders_horizontal, size: 18),
+                    if (selectedCategories.isNotEmpty) ...[
+                      const SizedBox(width: AppLayout.xs),
+                      Text('${selectedCategories.length}'),
+                    ],
+                    const Icon(LucideIcons.chevron_down, size: 14),
+                  ],
+                ),
+              ),
+            ),
+            menuChildren: [
+              CheckboxMenuButton(
+                closeOnActivate: false,
+                value: selectedCategories.isEmpty,
+                onChanged: (_) => onCategoriesChanged?.call({}),
+                child: const Text('Tất cả'),
+              ),
+              ...ServiceCatalog.categories
+                  .where((c) => c.slug != 'all')
+                  .map(
+                    (category) => CheckboxMenuButton(
+                      closeOnActivate: false,
+                      value: selectedCategories.contains(category.slug),
+                      onChanged: (value) {
+                        final next = Set<String>.of(selectedCategories);
+                        value == true
+                            ? next.add(category.slug)
+                            : next.remove(category.slug);
+                        onCategoriesChanged?.call(next);
+                      },
+                      child: Text(category.name),
+                    ),
+                  ),
+            ],
+          ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }

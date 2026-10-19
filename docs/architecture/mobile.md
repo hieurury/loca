@@ -2,7 +2,7 @@
 
 ## 1. Định hướng nền tảng
 - **Công nghệ triển khai**: **Flutter 3.x / Dart 3.x** hỗ trợ đa nền tảng (Android, iOS, Linux Desktop, macOS, Windows, Web).
-- **Thư viện GIS & Bản đồ**: `flutter_map: ^8.3.2`, `latlong2: ^0.10.1`, Goong Map Tile Layer API.
+- **Thư viện GIS & Bản đồ**: `maplibre_gl: ^0.27.1`, `latlong2: ^0.10.1`, Goong vector styles và Map Tiles API.
 - **Biểu tượng & Giao diện**: `flutter_lucide: ^1.55.0`, `google_fonts: ^9.0.0` (font chữ Inter chuẩn Design System LOCA).
 - **Định vị thiết bị**: `geolocator: ^14.1.1` (GPS độ chính xác cao).
 - **Vai trò**: Ứng dụng di động bản đồ thời gian thực dành cho người dùng di chuyển (định vị GPS chính xác cao, tra cứu dịch vụ, chế độ điều hướng rẽ từng khúc turn-by-turn kiểu Google Maps).
@@ -90,3 +90,51 @@ apps/mobile/
 | 2026-10-17 | Cấu hình .env, loại bỏ Watermark & fix overflow | Bổ sung file .env, class AppEnv, tile không watermark và xử lý triệt để lỗi RenderFlex overflowed trên Marker |
 | 2026-10-17 | Tái thiết kế Marker Teardrop Pin & Road Connector | Chuẩn hóa Marker Teardrop Pin vector giống 100% bản Web, icon Lucide trong tâm tròn trắng, nhãn tên, mũi nhọn cắm chuẩn GPS, vẽ đoạn nối nét đứt ra tim đường và ẩn marker phụ khi điều hướng |
 
+
+## Cải cách Task 102 — thiết kế triển khai
+
+Tái sử dụng widgets hiện có và bổ sung panel khám phá. Tokens khoảng cách/motion/layout nằm tại core/theme/app_layout.dart. Màn hình điều phối các trạng thái khám phá, chọn dịch vụ, tải tuyến và xem tuyến/mô phỏng. MobileApiService báo lỗi dữ liệu thay vì dùng mẫu khi request thất bại; DirectionsRoute mang steps thật từ Goong. Tiến trình mô phỏng tính theo quãng đường và thời gian thực, không phụ thuộc mật độ polyline. UI giới hạn chiều rộng trên desktop, safe area và vùng cuộn trên điện thoại.
+
+### Hiện trạng sau Task 102 (ưu tiên so với mô tả lịch sử phía trên)
+
+- `discovery_panel.dart`: danh sách ngang dịch vụ theo khoảng cách; trạng thái tải, rỗng, lỗi và tải lại.
+- Các widget search/category/detail/navigation được tái thiết kế với tokens hiện có; surface thuần, màu Teal, ảnh có placeholder khi lỗi, không rating mặc định.
+- `app_layout.dart`: spacing, kích thước control 48, max panel 480 và motion 280ms; marker scale/pulse tuân theo disableAnimations.
+- Mobile dùng font hệ thống/Roboto, không tải font online khi khởi động.
+- API danh sách rỗng giữ nguyên rỗng; lỗi có thông báo. Directions không dựng đường fallback, đọc HTML instructions/maneuver từ Goong.
+- Mô phỏng 8.3m/s theo Stopwatch, nội suy quãng đường tích lũy; bước rẽ dùng mốc dọc tuyến, ETA dùng tỷ lệ thời lượng từ API; pause/resume và Back/đóng tuyến dọn timer. Đây là xem trước/mô phỏng, chưa phải dẫn đường GPS thực tế.
+- Vị trí mẫu Cần Thơ vẫn giữ nguyên và được ghi rõ trong header. Mobile chưa có realtime tracking dịch vụ qua WebSocket.
+- Tests: MockClient kiểm tra dữ liệu rỗng/lỗi/429 và polyline/steps thật; widget kiểm tra khám phá → chi tiết → mô phỏng → Back ở 320×640, 390×844, 844×390 và chi tiết dark/chữ 1.6×.
+
+- Task 103: Linux runner mở mặc định 400×900 logical pixels (dọc 20:9) để kiểm tra bố cục điện thoại 6,67 inch; không cam kết kích thước vật lý trên desktop khi chưa hiệu chuẩn DPI.
+
+## Task 104 — monochrome và điều khiển bản đồ
+
+- Renderer vẫn FlutterMap raster. Nền đường phố đổi thành CARTO Positron (`light_all`) / Dark Matter (`dark_all`) theo theme; lớp vệ tinh tùy chọn Google raster. Nguồn tile được ghi attribution tương ứng. Đây không phải Goong Map; chỉ API điều hướng backend dùng Goong.
+- Bỏ header LOCA và hàng category. `MapSearchBar` dùng MenuAnchor/CheckboxMenuButton, Set rỗng = tất cả, OR giữa các danh mục; dropdown giữ mở và hiển thị số bộ lọc.
+- Controls có theme, street/satellite, radar toggle, radius 0.5/1/3/5/10km, zoom và recenter. Radius đồng bộ cả API nearby lẫn CircleLayer, lọc khoảng cách phía client tránh hiển thị dữ liệu cũ ngoài bán kính.
+- Camera focus 420ms, lấy chiều cao panel thực để đặt marker giữa vùng trống. Selected service vẽ cuối cùng; các service khác AnimatedOpacity 0.35. Pan bằng tay hủy camera animation.
+- Marker service tròn, vùng chạm 48, icon 20; chỉ hiện label khi chọn. User dot xanh lam riêng biệt. Palette Mobile trắng/đen than không thay Web.
+- Tests thêm dropdown nhiều danh mục/tất cả, chuyển tile light/dark, bật radar; tests luồng cũ xác minh marker trên panel ở ba kích thước.
+
+## Task 105 — Goong vector Web proof of concept
+
+Entry thử riêng lib/goong_preview.dart dùng maplibre_gl và style Goong. Không thay main.dart/Linux. Chạy flutter run -d web-server -t lib/goong_preview.dart --web-port 5181. Xác minh WebGL, tải styles/tiles/glyphs/sprites, zoom/pan và đổi sáng/tối/vệ tinh trước khi chuyển toàn màn hình Mobile.
+
+Kết quả Task 105: maplibre_gl 0.27.1 chạy Goong trên Flutter Web; đã xác minh trực quan style tối/vệ tinh, marker, zoom/recenter. Build: `flutter build web -t lib/goong_preview.dart --output build/goong-web`; serve: `python3 -m http.server 5181 --bind 127.0.0.1 --directory build/goong-web`. Bản thử không cần API local để hiển thị nền; dùng Goong Map Tiles Key cấu hình hiện có.
+
+## Task 106 — Goong vector trên Mobile Android
+
+- Màn hình chính dùng `MapLibreMap` với ba style Goong: `goong_map_web.json`, `goong_map_dark.json` và `goong_satellite.json`. `flutter_map`, CARTO/OpenStreetMap và Google raster đã được loại khỏi runtime Mobile.
+- `goong_map_view.dart` quản lý annotation native: marker dịch vụ/người dùng, z-index và opacity khi chọn, polygon radar đúng bán kính địa lý, route casing và camera animation/fitting.
+- Theme, đường phố/vệ tinh và radar là toggle trực tiếp. Bán kính hiện ngay trên control (`500 m`, `1 km`, `3 km`, `5 km`, `10 km`) và có menu riêng để đổi giá trị.
+- Android build yêu cầu JDK 21 do `maplibre_gl 0.27.1`. Đã build/cài/chạy trên Redmi Note 8 Pro Android 11; MapLibre khởi tạo GPU và Goong vector hiển thị thành công. Linux không thuộc phạm vi kiểm thử của task này.
+- `API_BASE_URL=localhost` trên điện thoại trỏ về chính điện thoại. Khi debug API máy phát triển, dùng `--dart-define=API_BASE_URL=http://<LAN-IP>:3000` hoặc `adb reverse tcp:3000 tcp:3000`.
+
+## Task 107 — Marker LOCA và dữ liệu API trên Android
+
+- `goong_map_view.dart` sinh ảnh pin teardrop 64×80 bằng Canvas, ánh xạ danh mục dịch vụ sang bảy nhóm màu/icon và đăng ký tuần tự với MapLibre để tránh tranh chấp annotation.
+- Marker thường dùng `iconSize=1.98`, marker chọn `2.43`; selection giữ z-index cao và làm mờ các marker còn lại. Tên đã có trong panel nên không dùng text annotation, tránh lỗi glyph/collision khiến icon chọn biến mất.
+- `map_screen.dart` đợi animation đổi discovery/detail panel kết thúc trước khi đo. Camera đặt mũi pin trong miền an toàn tính từ chiều cao marker thực 194.4px, search overlay và khoảng cách panel 64px, tránh dùng bounds của panel cũ.
+- APK debug trên thiết bị dùng `API_BASE_URL=http://192.168.1.21:3000`; debug manifest cho phép HTTP cleartext trong môi trường phát triển. Bản phát hành cần dùng HTTPS.
+- Đã cài và chạy trên Redmi Note 8 Pro Android 11; API `/services/nearby` trả bốn dịch vụ thật và marker hệ thống hiển thị trên Goong.

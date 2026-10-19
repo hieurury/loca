@@ -293,3 +293,37 @@ Khi xảy ra lỗi khởi tạo nghiêm trọng không thể phục hồi (thi�
 
 
 
+
+## Mobile — trải nghiệm tối giản (Task 102)
+
+- Giữ primary Teal #0F6E56, nền/surface/text theo AppColors; icon Lucide. Ghim dịch vụ dùng một màu Teal, phân biệt bằng icon.
+- Khoảng cách: 4/8/12/16/24/32; control tối thiểu 48, thumbnail 64, cover 128; panel rộng tối đa 480 trên desktop.
+- Radius: sm 6, md 10, lg 14; shadow sm/md/lg hiện có. Không gradient hoặc glass blur trang trí.
+- Motion: nhanh 180ms, chuyển panel 280ms easeOutCubic, dịch chuyển 16px; tắt chuyển động khi hệ thống yêu cầu giảm animation.
+- Phân cấp: heading 18, title 22, body 14, caption 12 từ AppTextStyles. Trạng thái dữ liệu/lỗi/không kết quả có hành động rõ ràng.
+- Khám phá: header vị trí, tìm kiếm, danh mục, danh sách dịch vụ dưới bản đồ; chi tiết có ảnh thật hoặc placeholder, một CTA chỉ đường chính.
+- Điều hướng: chỉ dùng tuyến và steps từ API; mô phỏng được ghi rõ, không tự bật; không tạo tuyến đường hoặc lời rẽ giả khi API lỗi.
+
+- Mobile dùng font hệ thống/Roboto, giữ các cỡ chữ hiện có; không tải font qua mạng khi khởi động.
+
+## Mobile monochrome — Task 104
+
+- Mobile primary #242424, hover #171717; nền light #FAFAFA, surface #FFFFFF, nền phụ #F4F4F5; dark background #111113, surface #202023, phụ #2D2D31; chữ muted light #62626A/dark #A1A1AA. Web giữ nguyên màu thương hiệu.
+- Accent địa lý #3B82F6 dùng cho vị trí của bạn, tuyến đường/radar để phân biệt trên nền trung tính. Selected marker đen nền trắng và viền tương phản; marker khác opacity 0.35 khi có selection.
+- Marker service: vòng tròn 40, icon 20, tâm neo center; nhãn chỉ hiện khi chọn. User dot 16 và vòng độ chính xác 32; camera 420ms easeInOutCubic, tắt khi disableAnimations. Khoảng cách/control theo AppLayout.
+- Bộ lọc dropdown checklist trong thanh tìm kiếm, Set rỗng = tất cả; số badge = số danh mục được chọn. Radar 0.5/1/3/5/10km, bật/tắt riêng.
+
+## Mobile Goong controls — Task 106
+
+- Nền bản đồ dùng vector style Goong sáng/tối/vệ tinh qua MapLibre; Mobile không dùng CARTO/OpenStreetMap hoặc Google raster.
+- Theme, lớp vệ tinh và radar là nút toggle trực tiếp, trạng thái chọn dùng `primaryContainer`; không mở menu chỉ để bật/tắt.
+- Bán kính radar luôn hiện dưới nút radar bằng nhãn ngắn `500 m` hoặc `n km`. Chạm nhãn mở danh sách bán kính; chọn bán kính đồng thời bật radar.
+- Marker native là vòng tròn trung tính có viền trắng, tâm rõ trên mọi style; marker được chọn tăng kích thước, lên z-index cao nhất, hiện tên, các marker khác giảm opacity.
+
+## Mobile marker LOCA — Task 107
+
+- Marker dịch vụ dùng silhouette pin 64×80 riêng của LOCA, viền trắng và tâm icon nét đơn; không dùng vòng tròn giống POI nền Goong.
+- Màu phân loại tiết chế: di chuyển `#2563EB`, ăn uống `#EA580C`, mua sắm `#16803C`, sửa chữa `#52525B`, lưu trú `#7C3AED`, chăm sóc `#DB2777`, còn lại `#242424`.
+- Kích thước native mặc định `1.98`, khi chọn `2.43` (tăng đúng 50% từ Task 108); marker được chọn ở z-index cao nhất và marker khác giảm opacity.
+- Tên dịch vụ nằm trong panel chi tiết, không lặp thành native map label. Cách này tránh glyph/collision của MapLibre làm ẩn cả marker khi chọn.
+- Khi mở chi tiết, camera đợi chuyển panel hoàn tất rồi đo lại vùng trống. Tọa độ mũi pin được giới hạn để toàn bộ chiều cao pin chọn 194.4px nằm dưới search overlay và cách panel ít nhất 64px.
