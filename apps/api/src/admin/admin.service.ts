@@ -139,6 +139,7 @@ export class AdminService {
       .createQueryBuilder()
       .select([
         's.id AS id',
+        's.published_profile_id AS "publishedProfileId"',
         's.name AS name',
         's.description AS description',
         's.avatar_url AS "avatarUrl"',
@@ -162,8 +163,8 @@ export class AdminService {
         's.website AS website',
         'sp.paused_until AS "pausedUntil"',
         's.suspended_until AS "suspendedUntil"',
-        'ST_Y(s.base_location::geometry) AS latitude',
-        'ST_X(s.base_location::geometry) AS longitude',
+        'ST_Y(COALESCE(sp.live_location::geometry, s.base_location::geometry)) AS latitude',
+        'ST_X(COALESCE(sp.live_location::geometry, s.base_location::geometry)) AS longitude',
         's.created_at AS "createdAt"',
         's.updated_at AS "updatedAt"',
         `EXISTS (SELECT 1 FROM service_revisions sr WHERE sr.service_id = s.id AND sr.status = 'PENDING') AS "hasPendingRevision"`,
@@ -250,6 +251,7 @@ export class AdminService {
       .createQueryBuilder()
       .select([
         's.id AS id',
+        's.published_profile_id AS "publishedProfileId"',
         's.name AS name',
         's.description AS description',
         's.avatar_url AS "avatarUrl"',
@@ -313,6 +315,7 @@ export class AdminService {
     return {
       id: raw.id,
       name: raw.name,
+      publishedProfileId: raw.publishedProfileId,
       description: raw.description || undefined,
       avatarUrl: raw.avatarUrl || undefined,
       coverImageUrl: raw.backgroundUrl || raw.coverImageUrl || undefined,

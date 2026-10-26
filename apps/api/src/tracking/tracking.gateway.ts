@@ -112,6 +112,10 @@ export class TrackingGateway
   /**
    * Cho phép các service khác gọi broadcast trực tiếp nếu cần
    */
+  broadcastServiceStatusChanged(payload: { serviceId: string; status: string; isActive: boolean }) {
+    this.server?.emit('service:status_changed', payload);
+  }
+
   broadcastServiceMoved(payload: LocationPayload) {
     if (this.server) {
       this.server.emit('service:moved', payload);

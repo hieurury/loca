@@ -1,3 +1,4 @@
+import { plainInstruction } from '../utils/connection-navigation';
 export interface MapConfigResponse {
   mapTilesKey: string;
   defaultCenter: [number, number];
@@ -5,7 +6,10 @@ export interface MapConfigResponse {
   styleUrl: string;
 }
 
+export interface NavigationStep { instruction: string; maneuver: string; distanceMeters: number; end: [number, number] | null }
+
 export interface DirectionsResult {
+  steps?: NavigationStep[];
   coordinates: [number, number][]; // [lng, lat] cho GeoJSON
   distanceMeters: number;
   durationSeconds: number;
@@ -14,6 +18,7 @@ export interface DirectionsResult {
   vehicle: 'bike' | 'car';
 }
 
+let directionsRetryAt = 0;
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
 
 /**
@@ -78,6 +83,7 @@ export const mapService = {
     destination: [number, number] | string,
     vehicle: 'bike' | 'car' = 'bike',
   ): Promise<DirectionsResult | null> {
+    if(Date.now()<directionsRetryAt)throw new Error('Goong đang giới hạn lượt tìm đường. Vui lòng thử lại sau.');
     const originStr =
       Array.isArray(origin) ? `${origin[1]},${origin[0]}` : origin;
     const destStr =
@@ -90,7 +96,8 @@ export const mapService = {
 
     const response = await fetch(url.toString());
     if (!response.ok) {
-      throw new Error(`Directions API error: status ${response.status}`);
+      if(response.status===429){directionsRetryAt=Date.now()+60000;throw new Error('Goong đang giới hạn lượt tìm đường. Vui lòng thử lại sau.');}
+      throw new Error('Chưa tải được tuyến đường. Vui lòng thử lại.');
     }
 
     const data = await response.json();
@@ -103,6 +110,12 @@ export const mapService = {
 
     return {
       coordinates,
+      steps: (leg?.steps || []).map((step: any) => ({
+        instruction: plainInstruction(step.html_instructions || step.instructions),
+        maneuver: typeof step.maneuver === 'string' ? step.maneuver : '',
+        distanceMeters: Number(step.distance?.value) || 0,
+        end: Number.isFinite(step.end_location?.lng) && Number.isFinite(step.end_location?.lat) ? [step.end_location.lng, step.end_location.lat] : null,
+      })),
       distanceMeters: leg?.distance?.value || 0,
       durationSeconds: leg?.duration?.value || 0,
       distanceText: leg?.distance?.text || '',

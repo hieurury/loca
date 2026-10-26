@@ -62,6 +62,7 @@ const navSections = [
     title: 'Quản trị nghiệp vụ',
     items: [
       { name: 'Quản lý dịch vụ', path: '/services', icon: Layers },
+      { name: 'Điều phối đặt xe', path: '/booking', icon: Layers },
       { name: 'Người dùng', path: '/users', icon: Users },
     ],
   },

@@ -67,12 +67,13 @@ export const adminApi = {
   async post<T>(
     path: string,
     body?: unknown,
-    opts?: { adminPrefix?: boolean },
+    opts?: { adminPrefix?: boolean; headers?: Record<string,string> },
   ): Promise<T> {
     const token = getAdminToken()
     const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
       method: 'POST',
       headers: {
+        ...opts?.headers,
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

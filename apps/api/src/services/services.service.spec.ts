@@ -112,6 +112,7 @@ describe('ServicesService (Unit Tests)', () => {
     };
 
     mockDataSource = {
+      query: vi.fn().mockResolvedValue([{id:"st-uuid-001",slug:"quan-ca-phe",categorySlug:"an-uong"}]),
       createQueryRunner: vi.fn(() => mockQueryRunner),
     };
 

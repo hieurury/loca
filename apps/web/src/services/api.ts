@@ -1,3 +1,4 @@
+import { mergeAuthProfile } from '../utils/auth-profile'
 /**
  * api.ts — HTTP Client / Fetch Wrapper chuẩn cho ứng dụng LOCA Web
  * Đóng gói toàn bộ các thao tác HTTP Request (GET, POST, PATCH, PUT, DELETE, UPLOAD),
@@ -114,6 +115,9 @@ async function tryRefreshToken(): Promise<string | null> {
           localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
         }
         if (data.user) {
+          let previous = null
+          try { previous = JSON.parse(localStorage.getItem('loca_user_profile') || 'null') } catch { /* ignore invalid cached profile */ }
+          data.user = mergeAuthProfile(previous, data.user)
           localStorage.setItem('loca_user_profile', JSON.stringify(data.user))
         }
         window.dispatchEvent(new CustomEvent('loca:token-refreshed', { detail: data }))

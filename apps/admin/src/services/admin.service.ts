@@ -37,6 +37,7 @@ export interface ServiceItem {
   website?: string
   locationType?: 'FIXED' | 'MOBILE' | 'fixed' | 'mobile'
   serviceTypeSlug?: string
+  connectionDetails?: Record<string, any>
   serviceConfig?: Record<string, any>
   approvedBy?: string
   approvedAt?: string
@@ -50,6 +51,7 @@ export interface ServiceItem {
 }
 
 export interface ServiceProfileItem {
+  connectionDetails?: Record<string, any>
   id: string
   serviceId: string
   versionNo: number
@@ -191,21 +193,21 @@ export const adminService = {
    * Lấy danh sách toàn bộ các phiên bản hồ sơ của dịch vụ (SERVICE_PROFILE)
    */
   async getServiceProfiles(id: string): Promise<ServiceProfileItem[]> {
-    return adminApi.get<ServiceProfileItem[]>(`/services/${id}/profiles`)
+    return adminApi.get<ServiceProfileItem[]>(`/services/${id}/profiles`, { adminPrefix: false })
   },
 
   /**
    * Phê duyệt một phiên bản hồ sơ cụ thể
    */
   async approveProfile(serviceId: string, profileId: string): Promise<void> {
-    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/approve`)
+    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/approve`, undefined, { adminPrefix: false })
   },
 
   /**
    * Từ chối một phiên bản hồ sơ cụ thể kèm lý do
    */
   async rejectProfile(serviceId: string, profileId: string, reason: string): Promise<void> {
-    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/reject`, { reason })
+    return adminApi.post<void>(`/services/${serviceId}/profiles/${profileId}/reject`, { rejectionReason: reason }, { adminPrefix: false })
   },
 
   /**

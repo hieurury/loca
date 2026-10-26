@@ -1,3 +1,5 @@
+import type { Response } from 'express';
+import { nearbyGeoJSON, nearbyRepresentation, NearbyVaryInterceptor } from './nearby-geojson.js';
 import {
   Controller,
   Get,
@@ -12,6 +14,9 @@ import {
   ParseUUIDPipe,
   Post,
   Delete,
+  Headers,
+  Res,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ServicesService } from './services.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -67,9 +72,20 @@ export class ServicesController {
    * Quét các dịch vụ lân cận theo bán kính không gian PostGIS (Public)
    */
   @Get('nearby')
+  @UseInterceptors(NearbyVaryInterceptor)
   @HttpCode(HttpStatus.OK)
-  async getNearbyServices(@Query() dto: NearbyServicesDto) {
-    return this.servicesService.getNearbyServices(dto);
+  async getNearbyServices(
+    @Query() dto: NearbyServicesDto,
+    @Headers('accept') accept: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.vary('Accept');
+    const representation = nearbyRepresentation(accept);
+    const result = await this.servicesService.getNearbyServices(dto);
+    if (representation === 'json') return result;
+    const collection = nearbyGeoJSON(result);
+    response.type('application/geo+json');
+    return collection;
   }
 
   /**

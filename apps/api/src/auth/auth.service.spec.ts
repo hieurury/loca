@@ -68,6 +68,31 @@ describe('AuthService (Unit Tests)', () => {
     );
   });
 
+  it('token rotation returns the same expanded service profile as getProfile', async () => {
+    const expanded = {id:'owner',services:[{id:'taxi',isActive:true,status:'AVAILABLE'}]};
+    mockTokenService.rotateRefreshToken.mockResolvedValue({tokenPair:{accessToken:'new-access',refreshToken:'new-refresh'},user:{id:'owner'}});
+    const getProfile = vi.spyOn(authService, 'getProfile').mockResolvedValue(expanded);
+    const result = await authService.refreshToken({refreshToken:'old-refresh'});
+    expect(getProfile).toHaveBeenCalledWith('owner');
+    expect(result.user).toEqual(expanded);
+  });
+
+  it('profile preserves service cover and operational state for owner controls', async () => {
+    mockUserRepository.findOne.mockResolvedValue({ id: 'owner', role: UserRole.USER, status: UserStatus.ACTIVE });
+    mockProfileRepository.findOne.mockResolvedValue(null);
+    mockUserRepository.query.mockResolvedValue([{ id: 'service', backgroundUrl: '/uploads/cover.webp', isActive: false, status: 'OFFLINE' }]);
+    const result = await authService.getProfile('owner');
+    const [sql, params] = mockUserRepository.query.mock.calls[0];
+    expect(sql).toContain('COALESCE(pub.avatar_url, s.avatar_url)');
+    expect(sql).toContain('COALESCE(pub.background_url, s.background_url)');
+    expect(sql).toContain('LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id');
+    expect(sql).toContain('s.is_active AS "isActive"');
+    expect(sql).toContain('sp.status AS status');
+    expect(sql).toContain('LEFT JOIN service_presence sp ON sp.service_id = s.id');
+    expect(params).toEqual(['owner']);
+    expect(result.services[0]).toMatchObject({ backgroundUrl: '/uploads/cover.webp', isActive: false, status: 'OFFLINE' });
+  });
+
   it('đăng ký thành công người dùng mới khi email chưa tồn tại', async () => {
     mockUserRepository.findOne.mockResolvedValue(null);
 

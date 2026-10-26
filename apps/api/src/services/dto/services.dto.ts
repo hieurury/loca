@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsObject,
   IsNotEmpty,
   IsOptional,
   IsUUID,
@@ -8,6 +9,8 @@ import {
   IsNumber,
   IsBoolean,
   IsDateString,
+  Min,
+  Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { OperatingStatus, ApprovalStatus } from '../enums/services.enums.js';
@@ -87,6 +90,10 @@ export class UpdateServiceDto {
   @IsString()
   @IsOptional()
   locationType?: string;
+
+  @IsOptional()
+  @IsObject()
+  connectionDetails?: Record<string, unknown>;
 
   @IsOptional()
   serviceConfig?: Record<string, any>;
@@ -266,6 +273,10 @@ export class CreateServiceDto {
 
   /** Cấu hình module dịch vụ bổ trợ (tùy chọn) */
   @IsOptional()
+  @IsObject()
+  connectionDetails?: Record<string, unknown>;
+
+  @IsOptional()
   serviceConfig?: Record<string, any>;
 }
 
@@ -275,10 +286,14 @@ export class CreateServiceDto {
 export class NearbyServicesDto {
   @IsNumber({}, { message: 'Vĩ độ (lat) phải là số' })
   @Type(() => Number)
+  @Min(-90)
+  @Max(90)
   lat: number;
 
   @IsNumber({}, { message: 'Kinh độ (lng) phải là số' })
   @Type(() => Number)
+  @Min(-180)
+  @Max(180)
   lng: number;
 
   @IsNumber({}, { message: 'Bán kính (radius) phải là số' })

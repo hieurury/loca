@@ -2,7 +2,7 @@
 /**
  * CategoryFilterBar.vue — Thanh bộ lọc danh mục dịch vụ nổi trên bản đồ
  * Thiết kế chuẩn Design System LOCA:
- * - Dạng thanh nổi Glassmorphism cong tròn (rounded-full)
+ * - Surface solid, sắc độ xanh theo Taste accent ladder
  * - Nút "Tất cả" + 7 danh mục chuẩn hóa (icon Lucide & màu nhận diện riêng)
  * - Tương thích mượt mà Dual Theme (Sáng/Tối)
  */
@@ -32,18 +32,19 @@ function handleSelect(slug: string) {
 
 <template>
   <nav
-    class="flex items-center gap-1.5 p-1.5 max-w-[calc(100vw-32px)] overflow-x-auto no-scrollbar rounded-full bg-(--bg-surface-glass) backdrop-blur-md border border-(--border-subtle) shadow-lg shadow-black/10 select-none transition-all duration-300 pointer-events-auto"
+    class="map-categories flex items-center gap-1 p-1 max-w-[calc(100vw-32px)] overflow-x-auto no-scrollbar rounded-md bg-(--bg-surface)  border border-(--border-subtle) shadow-sm  select-none transition-all duration-300 pointer-events-auto"
     aria-label="Bộ lọc danh mục dịch vụ"
   >
     <!-- Nút "Tất cả" -->
     <button
       type="button"
       :class="[
-        'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer',
+        'flex items-center gap-1 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer',
         activeCategory === 'all'
-          ? 'bg-[#0F6E56] text-white shadow-sm shadow-[#0F6E56]/30'
+          ? 'bg-(--color-primary) text-white '
           : 'text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle)',
       ]"
+      :aria-pressed="activeCategory === 'all'"
       @click="handleSelect('all')"
     >
       <LayoutGrid class="w-3.5 h-3.5" />
@@ -51,8 +52,8 @@ function handleSelect(slug: string) {
       <span
         v-if="totalCount !== undefined"
         :class="[
-          'text-[10px] px-1.5 py-0.2 rounded-full font-bold ml-0.5',
-          activeCategory === 'all' ? 'bg-white/25 text-white' : 'bg-(--bg-surface-subtle) text-(--text-muted)',
+          'text-[11px] px-1.5 py-0.2 rounded-md font-bold ml-0.5',
+          activeCategory === 'all' ? 'bg-(--color-primary) text-white' : 'bg-(--bg-surface-subtle) text-(--text-muted)',
         ]"
       >
         {{ totalCount }}
@@ -63,25 +64,21 @@ function handleSelect(slug: string) {
     <button
       v-for="cat in ORDERED_CATEGORIES"
       :key="cat.slug"
+      :style="{ '--category-color': cat.color }"
       type="button"
       :class="[
-        'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer',
+        'flex items-center gap-1 px-3 py-2 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer',
         activeCategory === cat.slug
-          ? 'text-white shadow-sm'
+          ? 'bg-(--color-primary) text-white'
           : 'text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle)',
       ]"
-      :style="
-        activeCategory === cat.slug
-          ? { backgroundColor: cat.color, boxShadow: `0 2px 8px ${cat.color}40` }
-          : {}
-      "
+      :aria-pressed="activeCategory === cat.slug"
       @click="handleSelect(cat.slug)"
     >
       <!-- Icon danh mục -->
       <component
         :is="cat.iconComponent"
-        class="w-3.5 h-3.5"
-        :style="activeCategory !== cat.slug ? { color: cat.color } : {}"
+        class="category-symbol w-3.5 h-3.5"
       />
       <span>{{ cat.shortName }}</span>
 
@@ -89,8 +86,8 @@ function handleSelect(slug: string) {
       <span
         v-if="countsByCategory[cat.slug] !== undefined"
         :class="[
-          'text-[10px] px-1.5 py-0.2 rounded-full font-bold ml-0.5',
-          activeCategory === cat.slug ? 'bg-white/25 text-white' : 'bg-(--bg-surface-subtle) text-(--text-muted)',
+          'text-[11px] px-1.5 py-0.2 rounded-md font-bold ml-0.5',
+          activeCategory === cat.slug ? 'bg-(--color-primary) text-white' : 'bg-(--bg-surface-subtle) text-(--text-muted)',
         ]"
       >
         {{ countsByCategory[cat.slug] }}
@@ -100,6 +97,10 @@ function handleSelect(slug: string) {
 </template>
 
 <style scoped>
+nav{border-radius:var(--radius-md);box-shadow:var(--shadow-card)}
+button{min-height:40px;border-radius:var(--radius-sm)}
+button:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+
 /* Ẩn thanh cuộn nhưng vẫn cuộn ngang mượt mà trên thiết bị di động */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

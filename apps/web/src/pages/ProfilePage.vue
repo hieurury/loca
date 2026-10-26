@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../ui/styles/account-pages.css'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -8,9 +9,7 @@ import {
   Moon,
   RotateCcw,
   LogOut,
-  Mail,
   Phone,
-  Calendar,
   CheckCircle2,
   Clock,
   Pencil,
@@ -19,7 +18,9 @@ import {
   KeyRound,
   MapPin,
   ExternalLink,
-  Coffee,
+  Mail,
+  CalendarDays,
+  Image,
   X,
   Eye,
   EyeOff,
@@ -31,11 +32,39 @@ import { useAuthStore } from '../store/auth.js'
 import { useThemeStore } from '../store/theme.js'
 import { serviceApiService } from '../services/service.service.js'
 import { api } from '../services/api.js'
+import { CATEGORIES_MAP, getCategoryConfig } from '../constants/categories'
+import type { UserServiceInfo } from '../services/auth.service'
 import ActionModal from '../ui/components/ActionModal.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
+
+
+function serviceIcon(service: UserServiceInfo) {
+  return CATEGORIES_MAP[service.categorySlug || '']?.iconComponent || Store
+}
+function serviceEnabled(service: UserServiceInfo) {
+  return service.isActive !== false && !['OFFLINE', 'offline'].includes(service.status || '')
+}
+function serviceStatus(service: UserServiceInfo) {
+  if (!serviceEnabled(service)) return 'Đã tắt hoạt động'
+  if (service.status?.toUpperCase() === 'BUSY') return 'Đang bận'
+  if (service.status?.toUpperCase() === 'PAUSED') return 'Tạm dừng'
+  return 'Đang hoạt động'
+}
+const failedImages = ref<Record<string, boolean>>({})
+function usableImage(url?: string | null) {
+  return url && !failedImages.value[url] ? resolveImageUrl(url) : ''
+}
+function serviceImage(service: UserServiceInfo, kind: 'cover' | 'avatar') {
+  const category = getCategoryConfig(service.categorySlug)
+  const candidates = kind === 'cover'
+    ? [service.backgroundUrl, service.coverImageUrl, category.coverDefault]
+    : [service.avatarUrl, category.avatarDefault]
+  return candidates.find((url) => usableImage(url)) || ''
+}
+function markImageFailed(url?: string | null) { if (url) failedImages.value[url] = true }
 
 // Trạng thái trang
 const isLoading = ref(true)
@@ -270,7 +299,7 @@ function handleSelectAvatarFile(e: Event) {
   }
   pendingAvatarFile.value = file
   pendingAvatarPreview.value = URL.createObjectURL(file)
-  showNotification('Đã tải ảnh đại diện vào chế độ xem trước. Hãy kiểm tra và bấm "Lưu ảnh ngay"!')
+  showNotification('Ảnh đại diện mới chưa được lưu.')
   input.value = ''
 }
 
@@ -289,7 +318,7 @@ function handleSelectBgFile(e: Event) {
   }
   pendingBgFile.value = file
   pendingBgPreview.value = URL.createObjectURL(file)
-  showNotification('Đã tải ảnh bìa vào chế độ xem trước. Hãy kiểm tra và bấm "Lưu ảnh ngay"!')
+  showNotification('Ảnh bìa mới chưa được lưu.')
   input.value = ''
 }
 
@@ -609,282 +638,52 @@ async function handleModalConfirm() {
 </script>
 
 <template>
-  <div class="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-main)] transition-colors duration-150 flex flex-col font-sans">
-    <!-- ================= 1. HEADER NAVIGATION ĐỒNG BỘ HỆ THỐNG ================= -->
-    <!-- Bỏ vùng đệm, chuyển sang các icon đơn độc theo cụm chức năng -->
-    <header class="sticky top-0 z-40 w-full border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md transition-colors">
-      <div class="max-w-6xl mx-auto h-14 sm:h-15 px-4 sm:px-6 flex items-center justify-between gap-4">
-        <!-- Khu vực bên trái: Logo & Thương hiệu LOCA -->
-        <router-link
-          to="/"
-          class="flex items-center gap-2.5 group transition-transform active:scale-98 select-none"
-          title="Trang chủ LOCA Maps"
-        >
-          <!-- Vector Icon Logo LOCA độc quyền -->
-          <div class="relative w-8 h-8 flex items-center justify-center shrink-0">
-            <svg
-              viewBox="0 0 36 36"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              class="w-full h-full drop-shadow-sm group-hover:scale-105 transition-transform duration-200"
-            >
-              <defs>
-                <linearGradient id="profileBrandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#189877" />
-                  <stop offset="60%" stop-color="#0F6E56" />
-                  <stop offset="100%" stop-color="#08503E" />
-                </linearGradient>
-                <linearGradient id="profileAccentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#F27A52" />
-                  <stop offset="100%" stop-color="#D85A30" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M18 2C10.82 2 5 7.82 5 15C5 23.5 16.2 33.2 16.7 33.6C17.1 33.9 17.5 34.1 18 34.1C18.5 34.1 18.9 33.9 19.3 33.6C19.8 33.2 31 23.5 31 15C31 7.82 25.18 2 18 2Z"
-                fill="url(#profileBrandGrad)"
-              />
-              <path
-                d="M18 2C10.82 2 5 7.82 5 15C5 23.5 16.2 33.2 16.7 33.6C17.1 33.9 17.5 34.1 18 34.1C18.5 34.1 18.9 33.9 19.3 33.6C19.8 33.2 31 23.5 31 15C31 7.82 25.18 2 18 2Z"
-                stroke="#FFFFFF"
-                stroke-width="1.8"
-                stroke-linejoin="round"
-              />
-              <circle cx="18" cy="14.5" r="5.5" fill="#FFFFFF" />
-              <polygon points="18,10.5 20.8,14.5 18,18.5 15.2,14.5" fill="url(#profileAccentGrad)" />
-            </svg>
-          </div>
-
-          <!-- Nhãn thương hiệu -->
-          <div class="flex items-center tracking-tight">
-            <span class="text-base font-bold text-[var(--text-main)]">LOCA</span>
-            <span class="text-[#0F6E56] font-extrabold text-base">.</span>
-            <span class="text-xs font-semibold text-[var(--text-muted)] ml-2 pl-2 border-l border-[var(--border-subtle)]">
-              Hồ sơ cá nhân
-            </span>
-          </div>
-        </router-link>
-
-        <!-- Khu vực bên phải: Các nhóm chức năng với icon đơn độc, bỏ vùng đệm, gom nhóm đúng chức năng -->
-        <nav class="flex items-center gap-1 sm:gap-1.5" aria-label="Thao tác nhanh">
-          <!-- CỤM 1: ĐIỀU HƯỚNG HỆ THỐNG (Về bản đồ, Đăng ký dịch vụ mới) -->
-          <div class="flex items-center gap-1">
-            <!-- Icon Về bản đồ -->
-            <router-link
-              to="/"
-              class="relative group w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[#0F6E56] hover:bg-[var(--bg-surface-subtle)] active:scale-95 transition-all cursor-pointer"
-              title="Về bản đồ khám phá"
-              aria-label="Về bản đồ khám phá"
-            >
-              <Compass class="w-5 h-5 transition-transform group-hover:scale-105" />
-              <span class="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 px-2 py-0.5 text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] rounded-md shadow-md whitespace-nowrap z-50">
-                Về bản đồ
-              </span>
-            </router-link>
-
-            <!-- Icon Đăng ký dịch vụ mới -->
-            <button
-              type="button"
-              class="relative group w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[#0F6E56] hover:bg-[var(--bg-surface-subtle)] active:scale-95 transition-all cursor-pointer"
-              title="Đăng ký dịch vụ mới"
-              aria-label="Đăng ký dịch vụ mới"
-              @click="handleRegisterService"
-            >
-              <Store class="w-5 h-5 transition-transform group-hover:scale-105" />
-              <span class="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 px-2 py-0.5 text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] rounded-md shadow-md whitespace-nowrap z-50">
-                Đăng ký dịch vụ
-              </span>
-            </button>
-          </div>
-
-          <!-- Vạch phân cách mỏng giữa cụm 1 và cụm 2 -->
-          <div class="w-px h-5 bg-[var(--border-subtle)] mx-1" />
-
-          <!-- CỤM 2: TIỆN ÍCH HỆ THỐNG (Đổi Theme Sáng/Tối, Làm mới dữ liệu) -->
-          <div class="flex items-center gap-1">
-            <!-- Nút Theme -->
-            <button
-              type="button"
-              class="relative group w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] active:scale-95 transition-all cursor-pointer"
-              :title="themeStore.isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'"
-              aria-label="Chuyển đổi giao diện Sáng hoặc Tối"
-              @click="themeStore.toggleTheme"
-            >
-              <Sun v-if="themeStore.isDark" class="w-5 h-5 text-amber-400 transition-transform group-hover:rotate-45" />
-              <Moon v-else class="w-5 h-5 text-[var(--text-muted)] group-hover:text-indigo-500 transition-transform group-hover:-rotate-12" />
-              <span class="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 px-2 py-0.5 text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] rounded-md shadow-md whitespace-nowrap z-50">
-                {{ themeStore.isDark ? 'Giao diện Sáng' : 'Giao diện Tối' }}
-              </span>
-            </button>
-
-            <!-- Nút Tải lại dữ liệu hồ sơ -->
-            <button
-              type="button"
-              class="relative group w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[#0F6E56] hover:bg-[var(--bg-surface-subtle)] active:scale-95 transition-all cursor-pointer"
-              :class="{ 'opacity-60': isRefreshing }"
-              title="Tải lại dữ liệu hồ sơ"
-              aria-label="Tải lại dữ liệu hồ sơ"
-              @click="handleRefreshData"
-            >
-              <RotateCcw class="w-4.5 h-4.5 transition-transform" :class="{ 'animate-spin': isRefreshing, 'group-hover:rotate-180 duration-300': !isRefreshing }" />
-              <span class="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 px-2 py-0.5 text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] rounded-md shadow-md whitespace-nowrap z-50">
-                Làm mới
-              </span>
-            </button>
-          </div>
-
-          <!-- Vạch phân cách mỏng giữa cụm 2 và cụm 3 -->
-          <div class="w-px h-5 bg-[var(--border-subtle)] mx-1" />
-
-          <!-- CỤM 3: TÀI KHOẢN & PHIÊN LÀM VIỆC (Đăng xuất) -->
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              class="relative group w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 active:scale-95 transition-all cursor-pointer"
-              title="Đăng xuất khỏi tài khoản"
-              aria-label="Đăng xuất tài khoản"
-              @click="handleLogout"
-            >
-              <LogOut class="w-5 h-5 transition-transform group-hover:translate-x-0.5" />
-              <span class="pointer-events-none absolute -bottom-8 right-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 px-2 py-0.5 text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-main)] border border-[var(--border-subtle)] rounded-md shadow-md whitespace-nowrap z-50">
-                Đăng xuất
-              </span>
-            </button>
-          </div>
+  <div class="account-page profile-page min-h-screen bg-[var(--bg-app)] text-[var(--text-main)]">
+    <header class="profile-header">
+      <div class="profile-header-inner">
+        <router-link to="/" class="profile-back"><Compass :size="20" /><span>Về bản đồ</span></router-link>
+        <nav aria-label="Tài khoản" class="profile-toolbar">
+          <button type="button" :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" @click="themeStore.toggleTheme"><Sun v-if="themeStore.isDark" :size="18" /><Moon v-else :size="18" /></button>
+          <button type="button" aria-label="Làm mới hồ sơ" @click="handleRefreshData"><RotateCcw :size="18" :class="{ 'animate-spin': isRefreshing }" /></button>
+          <button type="button" aria-label="Đăng xuất" @click="handleLogout"><LogOut :size="18" /><span>Đăng xuất</span></button>
         </nav>
       </div>
     </header>
-
-    <!-- ================= 2. BỐ CỤC NỘI DUNG CHÍNH (GỌN GÀNG, TRỰC QUAN, DỄ TIẾP CẬN) ================= -->
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <!-- Loading Skeleton nếu đang tải ban đầu -->
-      <div v-if="isLoading" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
-        <div class="lg:col-span-4 h-96 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]" />
-        <div class="lg:col-span-8 h-96 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]" />
-      </div>
-
-      <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        <!-- ================= 2.1. CỘT TRÁI: THẺ HỒ SƠ CÁ NHÂN & THAO TÁC TÀI KHOẢN ================= -->
-        <aside class="lg:col-span-4 space-y-6">
-          <div class="border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-2xl overflow-hidden shadow-xs transition-colors">
-            <!-- Input file ẩn để chọn ảnh đại diện & ảnh bìa trực tiếp từ máy -->
-            <input
-              ref="avatarFileInputRef"
-              type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp"
-              class="hidden"
-              @change="handleSelectAvatarFile"
-            />
-            <input
-              ref="bgFileInputRef"
-              type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp"
-              class="hidden"
-              @change="handleSelectBgFile"
-            />
-
-            <!-- VÙNG ẢNH BÌA / BACKGROUND COVER CỦA THẺ USER (TỶ LỆ NỔI BẬT HÀI HÒA) -->
-            <div class="relative h-44 sm:h-52 w-full bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] overflow-hidden group/bg">
-              <!-- Ảnh bìa người dùng (hoặc đang xem trước nếu vừa chọn file) -->
-              <img
-                v-if="effectiveBgUrl"
-                :src="resolveImageUrl(effectiveBgUrl)"
-                alt="Ảnh bìa hồ sơ"
-                class="w-full h-full object-cover transition-transform duration-700 group-hover/bg:scale-103"
-              />
-              <!-- Lớp phủ bóng gradient tạo chiều sâu và độ tương phản -->
-              <div
-                v-if="effectiveBgUrl"
-                class="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-black/25 pointer-events-none"
-              />
-              <!-- Ảnh bìa mặc định khi chưa có ảnh: Gradient thương hiệu LOCA sang trọng & họa tiết tọa độ -->
-              <div
-                v-else
-                class="w-full h-full relative bg-gradient-to-br from-[#063B2F] via-[#0F6E56] to-emerald-700 dark:from-[#031d17] dark:via-[#093d30] dark:to-slate-900"
-              >
-                <!-- Họa tiết điểm tọa độ & ánh sáng tâm -->
-                <div
-                  class="absolute inset-0 opacity-20 dark:opacity-25"
-                  style="background-image: radial-gradient(rgba(255,255,255,0.7) 1px, transparent 1px); background-size: 20px 20px;"
-                />
-                <div class="absolute -top-16 -left-16 w-56 h-56 rounded-full bg-emerald-400/25 blur-3xl pointer-events-none" />
-                <div class="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-teal-300/20 blur-3xl pointer-events-none" />
-              </div>
-
-              <!-- Nút đổi ảnh bìa nổi bật góc trên bên phải -->
-              <button
-                type="button"
-                class="absolute top-3.5 right-3.5 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/40 hover:bg-black/60 text-white border border-white/20 backdrop-blur-md shadow-md transition-all cursor-pointer hover:scale-103 active:scale-97 z-10"
-                title="Tải ảnh bìa mới từ máy"
-                @click="triggerBgFileSelect"
-              >
-                <Camera class="w-3.5 h-3.5 text-emerald-300" />
-                <span>Đổi ảnh bìa</span>
-              </button>
-            </div>
-
-            <!-- Thân thẻ thông tin cá nhân -->
-            <div class="px-5 sm:px-6 pb-6 space-y-5">
-              <!-- Phần Avatar gối lên mép dưới của Background Cover -->
-              <div class="flex flex-col items-center text-center -mt-13 sm:-mt-15">
-                <!-- Avatar hình tròn viền kép tinh xảo gối lên mép dưới Background -->
-                <div class="relative w-26 h-26 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-tr from-[#0F6E56] via-emerald-500 to-teal-300 ring-4 ring-[var(--bg-surface)] shrink-0 shadow-xl mb-3 group/avatar">
-                  <div class="w-full h-full rounded-full overflow-hidden bg-[var(--bg-surface)] flex items-center justify-center">
-                    <img
-                      v-if="effectiveAvatarUrl"
-                      :src="resolveImageUrl(effectiveAvatarUrl)"
-                      :alt="currentUser?.fullName"
-                      class="w-full h-full rounded-full object-cover"
-                    />
-                    <div
-                      v-else
-                      class="w-full h-full rounded-full bg-gradient-to-br from-[#0F6E56]/20 to-[#0F6E56]/5 text-[#0F6E56] flex items-center justify-center font-bold text-3xl select-none"
-                    >
-                      {{ userInitial }}
-                    </div>
-                  </div>
-
-                  <!-- Nút Camera tròn nhỏ ở góc dưới của Avatar -->
-                  <button
-                    type="button"
-                    class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#0F6E56] hover:bg-[#08503E] text-white ring-2 ring-[var(--bg-surface)] shadow-md flex items-center justify-center cursor-pointer transition-all hover:scale-110 active:scale-95 z-10"
-                    title="Tải ảnh đại diện mới từ máy"
-                    @click="triggerAvatarFileSelect"
-                  >
-                    <Camera class="w-4 h-4" />
-                  </button>
-                </div>
-
-                <!-- Tên người dùng -->
-                <h1 class="text-lg sm:text-xl font-bold text-[var(--text-main)] tracking-tight">
-                  {{ currentUser?.fullName || 'Người dùng LOCA' }}
-                </h1>
-
-                <!-- Badge vai trò -->
-                <div class="mt-1.5">
-                  <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold border border-[#0F6E56]/20 bg-[#0F6E56]/10 text-[#0F6E56]">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#0F6E56]" />
-                    {{ roleText }}
-                  </span>
-                </div>
-
-                <!-- Thời gian tham gia -->
-                <p class="text-xs text-[var(--text-muted)] mt-2 flex items-center gap-1.5">
-                  <Calendar class="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                  <span>Thành viên từ {{ joinDateFormatted }}</span>
-                </p>
-              </div>
-
-              <!-- KHỐI REVIEW / XEM TRƯỚC ẢNH TẢI LÊN (BẮT BUỘC REVIEW XONG MỚI LƯU) -->
+    <main class="profile-main">
+      <div class="profile-page-heading"><div><h1 class="profile-title">Hồ sơ của tôi</h1><p>Quản lý thông tin cá nhân và dịch vụ của bạn.</p></div></div>
+      <div v-if="isLoading" class="profile-loading" role="status">Đang tải hồ sơ…</div>
+      <template v-else>
+        <section class="profile-overview" aria-label="Thông tin tài khoản">
+          <input ref="avatarFileInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="handleSelectAvatarFile" />
+          <input ref="bgFileInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="handleSelectBgFile" />
+          <div class="profile-cover" :class="{ 'has-image': usableImage(effectiveBgUrl) }">
+            <img v-if="usableImage(effectiveBgUrl)" :src="usableImage(effectiveBgUrl)" alt="Ảnh bìa hồ sơ" @error="markImageFailed(effectiveBgUrl)" />
+            <div v-else class="profile-cover-empty"><Image :size="24"/><span>Ảnh bìa hồ sơ</span></div>
+            <button type="button" class="profile-cover-button" @click="triggerBgFileSelect"><Camera :size="16"/><span>{{ effectiveBgUrl ? 'Đổi ảnh bìa' : 'Thêm ảnh bìa' }}</span></button>
+          </div>
+          <div class="profile-overview-body">
+          <div class="profile-identity-row">
+            <button type="button" class="profile-avatar" aria-label="Đổi ảnh đại diện" @click="triggerAvatarFileSelect">
+              <img v-if="usableImage(effectiveAvatarUrl)" :src="usableImage(effectiveAvatarUrl)" alt="Ảnh đại diện" @error="markImageFailed(effectiveAvatarUrl)" />
+              <span v-else>{{ userInitial }}</span><span class="profile-avatar-camera"><Camera :size="16"/></span>
+            </button>
+            <div class="profile-identity"><h2>{{ currentUser?.fullName || 'Người dùng LOCA' }}</h2><p>{{ roleText }}</p><p class="profile-joined"><CalendarDays :size="14"/>Tham gia {{ joinDateFormatted }}</p></div>
+            <div class="profile-account-actions"><button type="button" class="profile-edit-button" @click="openEditProfileModal"><Pencil :size="16"/>Sửa hồ sơ</button><button type="button" @click="openChangePasswordModal"><KeyRound :size="16"/>Đổi mật khẩu</button></div>
+          </div>
+          <dl class="profile-contact-row">
+            <div class="profile-contact-item"><Mail :size="20"/><div><dt class="profile-label">Email</dt><dd>{{ currentUser?.email || 'Chưa cập nhật' }}</dd><span v-if="currentUser?.emailVerifiedAt" class="profile-verified"><CheckCircle2 :size="14"/>Đã xác minh</span></div></div>
+            <div class="profile-contact-item"><Phone :size="20"/><div><dt class="profile-label">Số điện thoại</dt><dd :class="{ 'text-[var(--text-muted)]': !currentUser?.phone }">{{ currentUser?.phone || 'Chưa cập nhật' }}</dd></div></div>
+          </dl>
               <div
                 v-if="hasPendingImages"
-                class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-2.5 animate-in fade-in duration-200"
+                class="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-2.5 animate-in fade-in duration-200"
               >
                 <div class="flex items-start gap-2.5">
-                  <Eye class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <Eye class="w-4 h-4 text-amber-600 dark:text-[var(--text-muted)] shrink-0 mt-0.5" />
                   <div class="text-xs flex-1">
                     <p class="font-bold">Đang xem trước ảnh mới</p>
-                    <p class="text-[11px] opacity-85 mt-0.5">
-                      Ảnh mới chưa được lưu vào hệ thống. Bạn có thể kiểm tra hình ảnh hiển thị trên thẻ hồ sơ, sau đó bấm "Lưu ảnh ngay" để cập nhật.
+                    <p class="text-xs opacity-85 mt-0.5">
+                      Kiểm tra ảnh rồi lưu thay đổi.
                     </p>
                   </div>
                 </div>
@@ -892,132 +691,33 @@ async function handleModalConfirm() {
                   <button
                     type="button"
                     :disabled="isUploadingImages"
-                    class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer disabled:opacity-50"
+                    class="px-3 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer disabled:opacity-50"
                     @click="cancelPendingImages"
                   >
-                    Hủy xem trước
+                    Hủy
                   </button>
                   <button
                     type="button"
                     :disabled="isUploadingImages"
-                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0F6E56] hover:bg-[#08503E] text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    class="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                     @click="savePendingImages"
                   >
                     <span v-if="isUploadingImages" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>{{ isUploadingImages ? 'Đang tải lên...' : 'Lưu ảnh ngay' }}</span>
+                    <span>{{ isUploadingImages ? 'Đang tải lên...' : 'Lưu ảnh' }}</span>
                   </button>
                 </div>
               </div>
 
-            <!-- Khối chỉ số nhanh (Quick Metrics) -->
-            <div class="grid grid-cols-3 gap-2 py-3 px-3 rounded-xl bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] text-center">
-              <div>
-                <p class="text-base sm:text-lg font-bold text-[var(--text-main)]">
-                  {{ activeServices.length }}
-                </p>
-                <p class="text-[11px] font-medium text-[var(--text-muted)]">
-                  Đã duyệt
-                </p>
-              </div>
-              <div class="border-x border-[var(--border-subtle)]">
-                <p class="text-base sm:text-lg font-bold" :class="hasPending ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--text-main)]'">
-                  {{ pendingServices.length }}
-                </p>
-                <p class="text-[11px] font-medium text-[var(--text-muted)]">
-                  Chờ duyệt
-                </p>
-              </div>
-              <div>
-                <p class="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                  Chuẩn
-                </p>
-                <p class="text-[11px] font-medium text-[var(--text-muted)]">
-                  Trạng thái
-                </p>
-              </div>
-            </div>
 
-            <!-- Khối chi tiết liên hệ -->
-            <div class="space-y-3 pt-1 text-xs sm:text-sm">
-              <!-- Email -->
-              <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-[var(--bg-surface-subtle)]/50 border border-[var(--border-subtle)]/70">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <Mail class="w-4 h-4 text-[#0F6E56] shrink-0" />
-                  <div class="min-w-0 flex-1">
-                    <p class="text-[11px] font-medium text-[var(--text-muted)]">Email đăng nhập</p>
-                    <p class="font-medium text-[var(--text-main)] truncate text-xs sm:text-sm">
-                      {{ currentUser?.email || 'Chưa cập nhật' }}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  v-if="currentUser?.emailVerifiedAt"
-                  class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md shrink-0 border border-emerald-200 dark:border-emerald-900/50"
-                >
-                  <CheckCircle2 class="w-3 h-3" />
-                  Đã xác minh
-                </span>
-              </div>
-
-              <!-- Số điện thoại -->
-              <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-[var(--bg-surface-subtle)]/50 border border-[var(--border-subtle)]/70">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <Phone class="w-4 h-4 text-[#0F6E56] shrink-0" />
-                  <div class="min-w-0 flex-1">
-                    <p class="text-[11px] font-medium text-[var(--text-muted)]">Số điện thoại</p>
-                    <p class="font-medium text-[var(--text-main)] truncate text-xs sm:text-sm">
-                      {{ currentUser?.phone || 'Chưa cập nhật' }}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  v-if="currentUser?.phone"
-                  class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md shrink-0 border border-emerald-200 dark:border-emerald-900/50"
-                >
-                  <CheckCircle2 class="w-3 h-3" />
-                  Đã xác minh
-                </span>
-                <span
-                  v-else
-                  class="text-[10px] text-[var(--text-muted)] bg-[var(--bg-surface)] px-2 py-0.5 rounded-md shrink-0 border border-[var(--border-subtle)]"
-                >
-                  Chưa có
-                </span>
-              </div>
-            </div>
-
-            <!-- Các nút thao tác tài khoản -->
-            <div class="pt-2 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-                @click="openEditProfileModal"
-              >
-                <Pencil class="w-3.5 h-3.5 text-[#0F6E56]" />
-                <span>Sửa thông tin</span>
-              </button>
-
-              <button
-                type="button"
-                class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-                @click="openChangePasswordModal"
-              >
-                <KeyRound class="w-3.5 h-3.5 text-amber-500" />
-                <span>Đổi mật khẩu</span>
-              </button>
-            </div>
           </div>
-        </div>
-      </aside>
-
-        <!-- ================= 2.2. CỘT PHẢI: QUẢN LÝ DỊCH VỤ CỦA TÔI ================= -->
-        <section class="lg:col-span-8 space-y-4">
+        </section>
+        <section class="profile-services space-y-4">
           <!-- Header khối dịch vụ -->
-          <div class="border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-2xl p-5 sm:p-6 shadow-xs space-y-5 transition-colors">
+          <div class="profile-services-panel space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 class="text-base sm:text-lg font-bold text-[var(--text-main)] flex items-center gap-2">
-                  <Store class="w-5 h-5 text-[#0F6E56]" />
+                  <Store class="w-5 h-5 text-[var(--text-main)]" />
                   <span>Dịch vụ của tôi</span>
                   <span
                     v-if="hasServices"
@@ -1026,15 +726,13 @@ async function handleModalConfirm() {
                     {{ userServices.length }}
                   </span>
                 </h2>
-                <p class="text-xs text-[var(--text-muted)] mt-0.5">
-                  Quản lý các cơ sở kinh doanh và dịch vụ được định vị trên bản đồ LOCA.
-                </p>
               </div>
 
               <!-- Nút CTA đăng ký dịch vụ mới -->
               <button
+                v-if="hasServices"
                 type="button"
-                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer shadow-xs shrink-0"
+                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]  text-white text-sm font-semibold transition-all cursor-pointer shadow-xs shrink-0"
                 @click="handleRegisterService"
               >
                 <Plus class="w-4 h-4" />
@@ -1043,21 +741,22 @@ async function handleModalConfirm() {
             </div>
 
             <!-- Segmented Tabs: Hoạt động / Chờ duyệt (khi đã có dịch vụ) -->
-            <div v-if="hasServices" class="flex gap-1 p-1 bg-[var(--bg-surface-subtle)] rounded-xl w-fit border border-[var(--border-subtle)]">
+            <div v-if="hasServices" class="flex gap-1 p-1 bg-[var(--bg-surface-subtle)] rounded-md w-fit border border-[var(--border-subtle)]">
               <button
                 type="button"
+                :aria-pressed="serviceTab === 'active'"
                 @click="serviceTab = 'active'"
-                class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer"
+                class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer"
                 :class="serviceTab === 'active'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xs font-semibold'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'"
               >
-                <CheckCircle2 class="w-3.5 h-3.5" :class="serviceTab === 'active' ? 'text-[#0F6E56]' : ''" />
-                <span>Đang hoạt động</span>
+                <CheckCircle2 class="w-3.5 h-3.5" :class="serviceTab === 'active' ? 'text-[var(--text-main)]' : ''" />
+                <span>Đã duyệt</span>
                 <span
                   v-if="activeServices.length"
-                  class="ml-0.5 px-1.5 py-0.2 rounded-full text-[11px] font-bold"
-                  :class="serviceTab === 'active' ? 'bg-[#0F6E56]/15 text-[#0F6E56]' : 'text-[var(--text-muted)]'"
+                  class="ml-0.5 px-1.5 py-0.2 rounded-full text-xs font-bold"
+                  :class="serviceTab === 'active' ? 'bg-[var(--bg-surface-subtle)] text-[var(--text-main)]' : 'text-[var(--text-muted)]'"
                 >
                   {{ activeServices.length }}
                 </span>
@@ -1065,17 +764,18 @@ async function handleModalConfirm() {
 
               <button
                 type="button"
+                :aria-pressed="serviceTab === 'pending'"
                 @click="serviceTab = 'pending'"
-                class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer"
+                class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer"
                 :class="serviceTab === 'pending'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xs font-semibold'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'"
               >
-                <Clock class="w-3.5 h-3.5" :class="serviceTab === 'pending' ? 'text-amber-500' : ''" />
-                <span>Chờ xét duyệt</span>
+                <Clock class="w-3.5 h-3.5" :class="serviceTab === 'pending' ? 'text-[var(--text-muted)]' : ''" />
+                <span>Cần xử lý</span>
                 <span
                   v-if="hasPending"
-                  class="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold border border-amber-200 dark:border-amber-800/60"
+                  class="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-xs font-bold border border-amber-200 dark:border-amber-800/60"
                 >
                   {{ pendingServices.length }}
                 </span>
@@ -1085,133 +785,30 @@ async function handleModalConfirm() {
             <!-- ================= DANH SÁCH DỊCH VỤ ================= -->
             <!-- 1. TAB HOẠT ĐỘNG -->
             <div v-if="hasServices && serviceTab === 'active'" class="pt-1">
-              <div v-if="activeServices.length" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <article
-                  v-for="service in activeServices"
-                  :key="service.id"
-                  class="group border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0F6E56]/40 rounded-xl overflow-hidden flex flex-col transition-all shadow-2xs hover:shadow-sm"
-                >
-                  <!-- Ảnh bìa dịch vụ gọn gàng -->
-                  <div class="relative h-36 w-full bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] overflow-hidden">
-                    <img
-                      v-if="service.coverImageUrl"
-                      :src="service.coverImageUrl"
-                      :alt="service.name"
-                      class="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-                    />
-                    <div v-else class="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
-                      <Coffee class="w-8 h-8 stroke-[1.25]" />
-                    </div>
-
-                    <!-- Badge danh mục -->
-                    <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--bg-surface)]/90 backdrop-blur-xs text-[var(--text-main)] border border-[var(--border-subtle)] shadow-2xs">
-                      {{ service.categoryName || 'Dịch vụ' }}
-                    </span>
-
-                    <!-- Trạng thái hoạt động -->
-                    <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--bg-surface)]/90 backdrop-blur-xs text-[var(--text-main)] border border-[var(--border-subtle)] flex items-center gap-1.5 shadow-2xs">
-                      <span
-                        class="w-1.5 h-1.5 rounded-full"
-                        :class="{
-                          'bg-emerald-500': service.status === 'AVAILABLE' || service.status === 'available',
-                          'bg-amber-500': service.status === 'BUSY' || service.status === 'busy',
-                          'bg-orange-500': service.status === 'PAUSED' || service.status === 'paused',
-                          'bg-gray-400': service.status === 'OFFLINE' || service.status === 'offline' || service.status === 'inactive',
-                        }"
-                      />
-                      <span>
-                        {{
-                          (service.status === 'AVAILABLE' || service.status === 'available')
-                            ? 'Mở cửa'
-                            : (service.status === 'BUSY' || service.status === 'busy')
-                            ? 'Đang bận'
-                            : (service.status === 'PAUSED' || service.status === 'paused')
-                            ? 'Tạm dừng'
-                            : 'Đóng cửa'
-                        }}
-                      </span>
-                    </span>
+              <div v-if="activeServices.length" class="profile-service-list">
+                <article v-for="service in activeServices" :key="service.id" class="profile-service-card">
+                  <div class="profile-service-media" :class="{ 'has-image': usableImage(serviceImage(service, 'cover')) }">
+                    <img v-if="usableImage(serviceImage(service, 'cover'))" :src="usableImage(serviceImage(service, 'cover'))" :alt="'Ảnh bìa ' + service.name" @error="markImageFailed(serviceImage(service, 'cover'))"/>
+                    <component v-else :is="serviceIcon(service)" :size="40" :stroke-width="1.5"/>
+                    <div v-if="usableImage(serviceImage(service, 'avatar'))" class="profile-service-avatar"><img :src="usableImage(serviceImage(service, 'avatar'))" :alt="'Ảnh đại diện ' + service.name" @error="markImageFailed(serviceImage(service, 'avatar'))"/></div>
                   </div>
-
-                  <!-- Thân card thông tin -->
-                  <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
-                    <div class="space-y-1">
-                      <h3 class="text-sm font-bold text-[var(--text-main)] group-hover:text-[#0F6E56] transition-colors truncate">
-                        {{ service.name }}
-                      </h3>
-                      <p class="text-xs text-[var(--text-muted)] leading-relaxed line-clamp-2">
-                        {{ service.description || 'Chưa có mô tả chi tiết cho cơ sở này.' }}
-                      </p>
-                    </div>
-
-                    <div class="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                      <div class="flex items-start gap-1.5">
-                        <MapPin class="w-3.5 h-3.5 text-[#0F6E56] shrink-0 mt-0.5" />
-                        <span class="text-[var(--text-main)] leading-relaxed truncate">{{ service.address }}</span>
-                      </div>
-                      <div v-if="service.phone" class="flex items-center gap-1.5">
-                        <Phone class="w-3.5 h-3.5 text-[#0F6E56] shrink-0" />
-                        <span class="text-[var(--text-main)]">{{ service.phone }}</span>
-                      </div>
-                    </div>
-
-                    <!-- Dải thông báo bản sửa đổi chờ duyệt nếu có -->
-                    <div
-                      v-if="service.hasPendingRevision"
-                      class="p-2.5 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between gap-2 text-[11px]"
-                    >
-                      <div class="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-medium truncate">
-                        <Clock class="w-3.5 h-3.5 shrink-0 text-amber-600" />
-                        <span class="truncate">Đang có bản cập nhật chờ duyệt</span>
-                      </div>
-                      <button
-                        type="button"
-                        class="text-rose-600 dark:text-rose-400 font-bold hover:underline shrink-0 cursor-pointer"
-                        @click.stop="promptCancelService(service)"
-                      >
-                        Hủy đề xuất
-                      </button>
-                    </div>
-
-                    <!-- Thao tác nhanh -->
-                    <div class="pt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        :disabled="(service as any).isTogglingStatus"
-                        class="py-1.5 px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-                        :class="[
-                          ((service as any).isActive !== false && service.status !== 'OFFLINE' && service.status !== 'offline')
-                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-100 dark:hover:bg-rose-900/40'
-                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
-                        ]"
-                        @click.stop="toggleServiceOperatingStatus(service)"
-                        :title="((service as any).isActive !== false && service.status !== 'OFFLINE') ? 'Nhấn để đóng cửa / tắt hoạt động' : 'Nhấn để mở cửa / bật hoạt động'"
-                      >
-                        <Power class="w-3.5 h-3.5" />
-                        <span>{{ ((service as any).isActive !== false && service.status !== 'OFFLINE') ? 'Tắt hoạt động' : 'Bật hoạt động' }}</span>
-                      </button>
-
-                      <router-link
-                        to="/"
-                        class="flex-1 min-w-[100px] py-1.5 px-2.5 rounded-lg bg-[#0F6E56] hover:bg-[#08503E] text-white font-medium text-xs text-center transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <ExternalLink class="w-3.5 h-3.5" />
-                        <span>Xem bản đồ</span>
-                      </router-link>
-                      <button
-                        type="button"
-                        class="py-1.5 px-3 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] font-medium text-xs transition-colors cursor-pointer"
-                        @click="handleEditService(service.id)"
-                      >
-                        Chỉnh sửa
-                      </button>
+                  <div class="profile-service-content">
+                    <div class="profile-service-meta"><span class="profile-service-category"><component :is="serviceIcon(service)" :size="14"/>{{ service.categoryName || 'Dịch vụ' }}</span><span class="profile-service-status" :class="{ enabled: serviceEnabled(service) }"><span class="status-dot"/>{{ serviceStatus(service) }}</span></div>
+                    <h3>{{ service.name }}</h3>
+                    <p v-if="service.description" class="profile-service-description">{{ service.description }}</p>
+                    <div class="profile-service-contact"><p v-if="service.address"><MapPin :size="16"/><span>{{ service.address }}</span></p><p v-if="service.phone"><Phone :size="16"/><span>{{ service.phone }}</span></p></div>
+                    <div v-if="service.hasPendingRevision" class="profile-revision-note"><span><Clock :size="16"/>Có bản cập nhật chờ duyệt</span><button type="button" @click.stop="promptCancelService(service)">Hủy đề xuất</button></div>
+                    <div class="profile-service-actions">
+                      <button type="button" class="service-edit" @click="handleEditService(service.id)"><Pencil :size="16"/>Chỉnh sửa</button>
+                      <router-link to="/"><ExternalLink :size="16"/>Xem bản đồ</router-link>
+                      <button type="button" class="service-power" :disabled="service.isTogglingStatus" @click.stop="toggleServiceOperatingStatus(service)"><Power :size="16"/>{{ service.isTogglingStatus ? 'Đang cập nhật…' : serviceEnabled(service) ? 'Tắt hoạt động' : 'Bật hoạt động' }}</button>
                     </div>
                   </div>
                 </article>
               </div>
 
               <!-- Chưa có dịch vụ nào đã duyệt -->
-              <div v-else class="border border-dashed border-[var(--border-subtle)] rounded-xl p-8 text-center space-y-2">
+              <div v-else class="border border-dashed border-[var(--border-subtle)] rounded-md p-8 text-center space-y-2">
                 <Store class="w-8 h-8 text-[var(--text-muted)] mx-auto opacity-70" />
                 <p class="text-sm font-medium text-[var(--text-main)]">Chưa có dịch vụ nào được phê duyệt hoạt động</p>
                 <p class="text-xs text-[var(--text-muted)]">Các hồ sơ bạn gửi đang chờ quản trị viên xét duyệt tại tab bên cạnh.</p>
@@ -1224,28 +821,27 @@ async function handleModalConfirm() {
                 <div
                   v-for="service in pendingServices"
                   :key="service.id"
-                  @click="handleEditService(service.id)"
-                  class="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0F6E56]/40 transition-all cursor-pointer shadow-2xs"
+                  class="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 p-4 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-hover)] transition-all cursor-pointer shadow-2xs"
                 >
                   <div class="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div class="w-12 h-12 rounded-lg overflow-hidden bg-[var(--bg-surface-subtle)] shrink-0 border border-[var(--border-subtle)] flex items-center justify-center">
-                      <img v-if="service.avatarUrl" :src="service.avatarUrl" :alt="service.name" class="w-full h-full object-cover" />
-                      <Store v-else class="w-6 h-6 text-[var(--text-muted)]" />
+                    <div class="w-12 h-12 rounded-md overflow-hidden bg-[var(--bg-surface-subtle)] shrink-0 border border-[var(--border-subtle)] flex items-center justify-center">
+                      <img v-if="usableImage(serviceImage(service, 'avatar'))" :src="usableImage(serviceImage(service, 'avatar'))" :alt="service.name" @error="markImageFailed(serviceImage(service, 'avatar'))" class="w-full h-full object-cover" />
+                      <component v-else :is="serviceIcon(service)" class="w-6 h-6 text-[var(--text-muted)]" />
                     </div>
 
                     <div class="flex-1 min-w-0">
                       <div class="flex items-center gap-2">
-                        <p class="font-bold text-sm text-[var(--text-main)] truncate group-hover:text-[#0F6E56] transition-colors">
+                        <p class="font-bold text-sm text-[var(--text-main)] truncate group-hover:text-[var(--text-main)] transition-colors">
                           {{ service.name }}
                         </p>
-                        <span class="text-[11px] text-[var(--text-muted)] hidden sm:inline">(Bấm để sửa)</span>
+
                       </div>
                       <p class="text-xs text-[var(--text-muted)] mt-0.5 truncate">{{ service.address }}</p>
 
                       <!-- Lý do từ chối nếu có -->
                       <div
                         v-if="(service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected') && service.rejectionReason"
-                        class="text-xs text-rose-600 dark:text-rose-400 mt-2 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-200 dark:border-rose-900/60 leading-relaxed"
+                        class="text-xs text-rose-600 dark:text-rose-400 mt-2 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-md border border-rose-200 dark:border-rose-900/60 leading-relaxed"
                       >
                         <span class="font-bold">Lý do từ chối:</span> {{ service.rejectionReason }}
                       </div>
@@ -1253,7 +849,7 @@ async function handleModalConfirm() {
                       <!-- Lý do đình chỉ nếu có -->
                       <div
                         v-if="(service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended') && service.suspensionReason"
-                        class="text-xs text-amber-700 dark:text-amber-300 mt-2 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/60 leading-relaxed"
+                        class="text-xs text-amber-700 dark:text-amber-300 mt-2 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-md border border-amber-200 dark:border-amber-900/60 leading-relaxed"
                       >
                         <span class="font-bold">Lý do đình chỉ:</span> {{ service.suspensionReason }}
                         <span v-if="service.suspendedUntil"> (Hết hạn lúc: {{ new Date(service.suspendedUntil).toLocaleString('vi-VN') }})</span>
@@ -1261,7 +857,7 @@ async function handleModalConfirm() {
                       <!-- Thông báo bản cập nhật chờ duyệt -->
                       <div
                         v-if="service.hasPendingRevision && (service.approvalStatus === 'APPROVED' || service.approvalStatus === 'approved')"
-                        class="text-xs text-teal-700 dark:text-teal-300 mt-2 bg-teal-50 dark:bg-teal-950/40 p-2.5 rounded-lg border border-teal-200 dark:border-teal-900/60 leading-relaxed"
+                        class="text-xs text-teal-700 dark:text-teal-300 mt-2 bg-teal-50 dark:bg-teal-950/40 p-2.5 rounded-md border border-teal-200 dark:border-teal-900/60 leading-relaxed"
                       >
                         <span class="font-bold">Đang chờ duyệt:</span> Cơ sở đang hoạt động công khai. Bản sửa đổi thông tin mới đang được admin xét duyệt.
                       </div>
@@ -1293,7 +889,7 @@ async function handleModalConfirm() {
                     <button
                       type="button"
                       @click.stop="handleEditService(service.id)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#0F6E56] hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 transition cursor-pointer"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-[var(--text-main)] hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 transition cursor-pointer"
                       title="Chỉnh sửa hồ sơ"
                     >
                       <Pencil class="w-3.5 h-3.5" />
@@ -1303,7 +899,7 @@ async function handleModalConfirm() {
                     <button
                       type="button"
                       @click.stop="promptCancelService(service)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
                       title="Hủy yêu cầu xét duyệt"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -1314,7 +910,7 @@ async function handleModalConfirm() {
               </div>
 
               <!-- Chưa có yêu cầu nào chờ duyệt -->
-              <div v-else class="border border-dashed border-[var(--border-subtle)] rounded-xl p-8 text-center space-y-2">
+              <div v-else class="border border-dashed border-[var(--border-subtle)] rounded-md p-8 text-center space-y-2">
                 <CheckCircle2 class="w-8 h-8 text-emerald-500 mx-auto opacity-70" />
                 <p class="text-sm font-medium text-[var(--text-main)]">Không có yêu cầu nào đang chờ xét duyệt</p>
                 <p class="text-xs text-[var(--text-muted)]">Tất cả các dịch vụ của bạn đã được duyệt hoặc chưa gửi yêu cầu mới.</p>
@@ -1324,54 +920,55 @@ async function handleModalConfirm() {
             <!-- 3. TRƯỜNG HỢP CHƯA CÓ DỊCH VỤ NÀO -->
             <div
               v-else-if="!hasServices"
-              class="border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]/40 rounded-xl p-6 sm:p-8 text-center space-y-4"
+              class="border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] rounded-md p-6 sm:p-8 text-center space-y-4"
             >
-              <div class="w-12 h-12 rounded-2xl bg-[#0F6E56]/10 text-[#0F6E56] flex items-center justify-center mx-auto">
+              <div class="w-12 h-12 rounded-md bg-[var(--bg-surface-subtle)] text-[var(--text-main)] flex items-center justify-center mx-auto">
                 <Store class="w-6 h-6" />
               </div>
 
               <div class="max-w-md mx-auto space-y-1.5">
                 <h3 class="text-sm sm:text-base font-bold text-[var(--text-main)]">
-                  Bạn chưa có dịch vụ nào trên bản đồ LOCA
+                  Chưa có dịch vụ
                 </h3>
                 <p class="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Trở thành đối tác cung cấp dịch vụ địa phương ngay hôm nay. Hồ sơ của bạn sẽ được hiển thị công khai trên bản đồ sau khi được xét duyệt.
+                  Đăng ký dịch vụ để hiển thị trên bản đồ sau khi được duyệt.
                 </p>
               </div>
 
               <div class="pt-1">
                 <button
                   type="button"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer shadow-xs"
+                  class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]  text-white text-sm font-semibold transition-all cursor-pointer shadow-xs"
                   @click="handleRegisterService"
                 >
                   <Plus class="w-4 h-4" />
-                  <span>Bắt đầu đăng ký dịch vụ</span>
+                  <span>Đăng ký dịch vụ</span>
                 </button>
               </div>
             </div>
           </div>
         </section>
-      </div>
+      </template>
     </main>
-
     <!-- ================= 3. MODALS TIỆN ÍCH ================= -->
     <!-- 3.1. MODAL CHỈNH SỬA THÔNG TIN CÁ NHÂN -->
     <!-- 3.1. MODAL CHỈNH SỬA THÔNG TIN CÁ NHÂN & TẢI ẢNH LÊN -->
     <div
       v-if="isEditProfileOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50  animate-in fade-in duration-150 overflow-y-auto"
       @click.self="isEditProfileOpen = false"
     >
-      <div class="w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-xl space-y-5 animate-in zoom-in-95 duration-150 my-6">
+      <div role="dialog" aria-modal="true" aria-label="Sửa hồ sơ"
+      class="account-dialog w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6 shadow-xl space-y-5 animate-in zoom-in-95 duration-150 my-6">
         <div class="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
           <div class="flex items-center gap-2">
-            <Pencil class="w-4 h-4 text-[#0F6E56]" />
-            <h3 class="text-base font-bold text-[var(--text-main)]">Chỉnh sửa hồ sơ cá nhân</h3>
+            <Pencil class="w-4 h-4 text-[var(--text-main)]" />
+            <h3 class="text-base font-bold text-[var(--text-main)]">Sửa hồ sơ</h3>
           </div>
           <button
             type="button"
-            class="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded-lg hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer"
+            class="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded-md hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer"
+            aria-label="Đóng"
             @click="isEditProfileOpen = false"
           >
             <X class="w-4 h-4" />
@@ -1397,35 +994,37 @@ async function handleModalConfirm() {
 
           <!-- Họ và tên -->
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-[var(--text-main)] block">
+            <label for="field-editForm-fullName" class="text-xs font-semibold text-[var(--text-main)] block">
               Họ và tên <span class="text-rose-500">*</span>
             </label>
             <input
+              id="field-editForm-fullName"
               v-model="editForm.fullName"
               type="text"
               required
               placeholder="Nhập họ và tên đầy đủ"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all"
+              class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all"
             />
           </div>
 
           <!-- Số điện thoại -->
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-[var(--text-main)] block">
+            <label for="field-editForm-phone" class="text-xs font-semibold text-[var(--text-main)] block">
               Số điện thoại
             </label>
             <input
+              id="field-editForm-phone"
               v-model="editForm.phone"
               type="tel"
               placeholder="Ví dụ: 0912345678"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all"
+              class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all"
             />
           </div>
 
           <!-- Ảnh đại diện Avatar -->
-          <div class="space-y-2 p-3.5 rounded-xl bg-[var(--bg-surface-subtle)]/60 border border-[var(--border-subtle)]">
+          <div class="space-y-2 p-3.5 rounded-md bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
             <label class="text-xs font-semibold text-[var(--text-main)] block">
-              Ảnh đại diện (Avatar)
+              Ảnh đại diện
             </label>
             <div class="flex items-center gap-4">
               <!-- Khung xem trước Avatar tròn -->
@@ -1436,7 +1035,7 @@ async function handleModalConfirm() {
                   alt="Xem trước avatar"
                   class="w-full h-full object-cover"
                 />
-                <div v-else class="text-base font-bold text-[#0F6E56]">
+                <div v-else class="text-base font-bold text-[var(--text-main)]">
                   {{ userInitial }}
                 </div>
               </div>
@@ -1446,7 +1045,7 @@ async function handleModalConfirm() {
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
-                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F6E56] hover:bg-[#08503E] text-white flex items-center gap-1.5 cursor-pointer shadow-2xs transition-all"
+                    class="px-3 py-1.5 rounded-md text-xs font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center gap-1.5 cursor-pointer shadow-2xs transition-all"
                     @click="editAvatarFileInputRef?.click()"
                   >
                     <Upload class="w-3.5 h-3.5" />
@@ -1455,37 +1054,38 @@ async function handleModalConfirm() {
                   <button
                     v-if="editModalAvatarPreview || editForm.avatarUrl"
                     type="button"
-                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+                    class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
                     title="Xóa ảnh đại diện"
                     @click="removeModalAvatar"
                   >
                     Xóa
                   </button>
                 </div>
-                <p v-if="editModalAvatarFile" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                <p v-if="editModalAvatarFile" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                   Đã chọn: {{ editModalAvatarFile.name }} (Chờ lưu)
                 </p>
-                <p v-else class="text-[11px] text-[var(--text-muted)]">
+                <p v-else class="text-xs text-[var(--text-muted)]">
                   Chấp nhận JPG, PNG, WebP (Tối đa 5MB)
                 </p>
               </div>
             </div>
             <!-- Nhập link URL nếu có -->
             <input
+              aria-label="Liên kết ảnh đại diện"
               v-model="editForm.avatarUrl"
               type="url"
-              placeholder="Hoặc dán URL ảnh đại diện: https://example.com/avatar.jpg"
-              class="w-full px-3 py-2 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
+              placeholder="Hoặc nhập liên kết ảnh"
+              class="w-full px-3 py-2 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
             />
           </div>
 
           <!-- Ảnh bìa Background Cover -->
-          <div class="space-y-2 p-3.5 rounded-xl bg-[var(--bg-surface-subtle)]/60 border border-[var(--border-subtle)]">
+          <div class="space-y-2 p-3.5 rounded-md bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
             <label class="text-xs font-semibold text-[var(--text-main)] block">
-              Ảnh bìa trang cá nhân (Background Cover)
+              Ảnh bìa
             </label>
             <!-- Khung xem trước tỷ lệ ngang -->
-            <div class="relative h-24 w-full rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center">
+            <div class="relative h-24 w-full rounded-md overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center">
               <img
                 v-if="editModalBgPreview || editForm.backgroundUrl"
                 :src="resolveImageUrl(editModalBgPreview || editForm.backgroundUrl)"
@@ -1494,9 +1094,9 @@ async function handleModalConfirm() {
               />
               <div
                 v-else
-                class="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#0F6E56]/15 to-emerald-500/10 text-xs text-[var(--text-muted)] font-medium"
+                class="w-full h-full flex items-center justify-center text-xs text-[var(--text-muted)] font-medium bg-[var(--bg-surface-subtle)]"
               >
-                Chưa có ảnh bìa (Đang dùng nền mặc định)
+                Chưa có ảnh bìa
               </div>
             </div>
 
@@ -1504,7 +1104,7 @@ async function handleModalConfirm() {
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F6E56] hover:bg-[#08503E] text-white flex items-center gap-1.5 cursor-pointer shadow-2xs transition-all"
+                  class="px-3 py-1.5 rounded-md text-xs font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center gap-1.5 cursor-pointer shadow-2xs transition-all"
                   @click="editBgFileInputRef?.click()"
                 >
                   <Upload class="w-3.5 h-3.5" />
@@ -1513,33 +1113,34 @@ async function handleModalConfirm() {
                 <button
                   v-if="editModalBgPreview || editForm.backgroundUrl"
                   type="button"
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+                  class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
                   title="Xóa ảnh bìa"
                   @click="removeModalBg"
                 >
                   Xóa
                 </button>
               </div>
-              <p v-if="editModalBgFile" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate max-w-[200px]">
+              <p v-if="editModalBgFile" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium truncate max-w-[200px]">
                 Đã chọn: {{ editModalBgFile.name }}
               </p>
-              <p v-else class="text-[11px] text-[var(--text-muted)]">
+              <p v-else class="text-xs text-[var(--text-muted)]">
                 Tối đa 5MB
               </p>
             </div>
             <!-- Nhập link URL nếu có -->
             <input
+              aria-label="Liên kết ảnh bìa"
               v-model="editForm.backgroundUrl"
               type="url"
-              placeholder="Hoặc dán URL ảnh bìa: https://example.com/cover.jpg"
-              class="w-full px-3 py-2 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
+              placeholder="Hoặc nhập liên kết ảnh"
+              class="w-full px-3 py-2 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
             />
           </div>
 
           <div class="pt-2 flex items-center justify-end gap-2.5">
             <button
               type="button"
-              class="px-4 py-2 rounded-xl border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-colors cursor-pointer"
+              class="px-4 py-2 rounded-md border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-colors cursor-pointer"
               @click="isEditProfileOpen = false"
             >
               Hủy bỏ
@@ -1547,10 +1148,10 @@ async function handleModalConfirm() {
             <button
               type="submit"
               :disabled="isSavingProfile"
-              class="px-4 py-2 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] text-white text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+              class="px-4 py-2 rounded-md bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
             >
               <span v-if="isSavingProfile" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              <span>{{ isSavingProfile ? 'Đang tải lên & lưu...' : 'Lưu thay đổi' }}</span>
+              <span>{{ isSavingProfile ? 'Đang lưu…' : 'Lưu thay đổi' }}</span>
             </button>
           </div>
         </form>
@@ -1560,18 +1161,20 @@ async function handleModalConfirm() {
     <!-- 3.2. MODAL ĐỔI MẬT KHẨU -->
     <div
       v-if="isChangePasswordOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50  animate-in fade-in duration-150"
       @click.self="isChangePasswordOpen = false"
     >
-      <div class="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-xl space-y-5 animate-in zoom-in-95 duration-150">
+      <div role="dialog" aria-modal="true" aria-label="Đổi mật khẩu"
+      class="account-dialog w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6 shadow-xl space-y-5 animate-in zoom-in-95 duration-150">
         <div class="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
           <div class="flex items-center gap-2">
-            <KeyRound class="w-4 h-4 text-amber-500" />
-            <h3 class="text-base font-bold text-[var(--text-main)]">Đổi mật khẩu tài khoản</h3>
+            <KeyRound class="w-4 h-4 text-[var(--text-muted)]" />
+            <h3 class="text-base font-bold text-[var(--text-main)]">Đổi mật khẩu</h3>
           </div>
           <button
             type="button"
-            class="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded-lg hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer"
+            class="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded-md hover:bg-[var(--bg-surface-subtle)] transition-colors cursor-pointer"
+            aria-label="Đóng"
             @click="isChangePasswordOpen = false"
           >
             <X class="w-4 h-4" />
@@ -1581,20 +1184,22 @@ async function handleModalConfirm() {
         <form @submit.prevent="handleChangePassword" class="space-y-4">
           <!-- Mật khẩu hiện tại -->
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-[var(--text-main)] block">
+            <label for="field-passwordForm-currentPassword" class="text-xs font-semibold text-[var(--text-main)] block">
               Mật khẩu hiện tại <span class="text-rose-500">*</span>
             </label>
             <div class="relative">
               <input
-                v-model="passwordForm.currentPassword"
+                id="field-passwordForm-currentPassword"
+              v-model="passwordForm.currentPassword"
                 :type="showCurrentPassword ? 'text' : 'password'"
                 required
                 placeholder="Nhập mật khẩu đang dùng"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
+                class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
               />
               <button
                 type="button"
                 class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                :aria-label="showCurrentPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
                 @click="showCurrentPassword = !showCurrentPassword"
               >
                 <EyeOff v-if="showCurrentPassword" class="w-4 h-4" />
@@ -1605,21 +1210,23 @@ async function handleModalConfirm() {
 
           <!-- Mật khẩu mới -->
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-[var(--text-main)] block">
+            <label for="field-passwordForm-newPassword" class="text-xs font-semibold text-[var(--text-main)] block">
               Mật khẩu mới <span class="text-rose-500">*</span>
             </label>
             <div class="relative">
               <input
-                v-model="passwordForm.newPassword"
+                id="field-passwordForm-newPassword"
+              v-model="passwordForm.newPassword"
                 :type="showNewPassword ? 'text' : 'password'"
                 required
                 minlength="6"
                 placeholder="Tối thiểu 6 ký tự"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
+                class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
               />
               <button
                 type="button"
                 class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                :aria-label="showNewPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
                 @click="showNewPassword = !showNewPassword"
               >
                 <EyeOff v-if="showNewPassword" class="w-4 h-4" />
@@ -1630,21 +1237,23 @@ async function handleModalConfirm() {
 
           <!-- Xác nhận mật khẩu mới -->
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-[var(--text-main)] block">
+            <label for="field-passwordForm-confirmPassword" class="text-xs font-semibold text-[var(--text-main)] block">
               Xác nhận mật khẩu mới <span class="text-rose-500">*</span>
             </label>
             <div class="relative">
               <input
-                v-model="passwordForm.confirmPassword"
+                id="field-passwordForm-confirmPassword"
+              v-model="passwordForm.confirmPassword"
                 :type="showConfirmPassword ? 'text' : 'password'"
                 required
                 minlength="6"
                 placeholder="Nhập lại mật khẩu mới"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
+                class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-sm focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition-all pr-10"
               />
               <button
                 type="button"
                 class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                :aria-label="showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
                 @click="showConfirmPassword = !showConfirmPassword"
               >
                 <EyeOff v-if="showConfirmPassword" class="w-4 h-4" />
@@ -1656,7 +1265,7 @@ async function handleModalConfirm() {
           <div class="pt-2 flex items-center justify-end gap-2.5">
             <button
               type="button"
-              class="px-4 py-2 rounded-xl border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-colors cursor-pointer"
+              class="px-4 py-2 rounded-md border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)] text-xs font-semibold transition-colors cursor-pointer"
               @click="isChangePasswordOpen = false"
             >
               Hủy bỏ
@@ -1664,7 +1273,7 @@ async function handleModalConfirm() {
             <button
               type="submit"
               :disabled="isSavingPassword"
-              class="px-4 py-2 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] text-white text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-50"
+              class="px-4 py-2 rounded-md bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-50"
             >
               {{ isSavingPassword ? 'Đang cập nhật...' : 'Xác nhận đổi' }}
             </button>
@@ -1676,9 +1285,10 @@ async function handleModalConfirm() {
     <!-- 3.3. TOAST THÔNG BÁO GÓC MÀN HÌNH -->
     <div
       v-if="notificationMessage"
-      class="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-[var(--bg-surface)] text-[var(--text-main)] text-xs sm:text-sm border border-[var(--border-subtle)] shadow-xl flex items-center gap-2 animate-in fade-in duration-150"
+      role="status"
+      class="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-md bg-[var(--bg-surface)] text-[var(--text-main)] text-sm border border-[var(--border-subtle)] shadow-xl flex items-center gap-2 animate-in fade-in duration-150"
     >
-      <CheckCircle2 class="w-4 h-4 text-[#0F6E56] shrink-0" />
+      <CheckCircle2 class="w-4 h-4 text-[var(--text-main)] shrink-0" />
       <span>{{ notificationMessage }}</span>
     </div>
 

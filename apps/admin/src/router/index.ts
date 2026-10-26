@@ -50,6 +50,8 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Bản đồ hệ thống', fullscreen: true },
       },
 
+      { path: 'booking', name: 'AdminBooking', component: () => import('../pages/booking/BookingControlPage.vue'), meta: { title: 'Điều phối & cấu hình đặt xe' } },
+
       // Quản lý dịch vụ — có sub-routes
       {
         path: 'services',

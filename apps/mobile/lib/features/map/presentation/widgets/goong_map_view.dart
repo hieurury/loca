@@ -1,3 +1,6 @@
+import '../../../../core/widgets/service_icon.dart';
+import '../../../../core/theme/app_layout.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -7,15 +10,16 @@ import 'package:latlong2/latlong.dart' as geo;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../../core/services/mobile_api_service.dart';
+import '../../../../core/theme/app_colors.dart';
 
 enum LocaMarkerCategory {
-  transport('transport', Color(0xFF2563EB)),
-  food('food', Color(0xFFEA580C)),
-  grocery('grocery', Color(0xFF16803C)),
-  repair('repair', Color(0xFF52525B)),
-  hotel('hotel', Color(0xFF7C3AED)),
-  wellness('wellness', Color(0xFFDB2777)),
-  other('other', Color(0xFF242424));
+  transport('transport', AppColors.catTransport),
+  food('food', AppColors.catFood),
+  grocery('grocery', AppColors.catGrocery),
+  repair('repair', AppColors.catRepair),
+  hotel('hotel', AppColors.catHotel),
+  wellness('wellness', AppColors.catBeauty),
+  other('other', AppColors.catOther);
 
   final String assetName;
   final Color color;
@@ -60,6 +64,12 @@ enum LocaMarkerCategory {
 }
 
 class GoongMapView extends StatefulWidget {
+  final List<Map<String, dynamic>> requests;
+  final ValueChanged<Map<String, dynamic>>? onRequestTap;
+  final bool showUser;
+  final bool userMoving;
+  final double userBearing;
+  final VoidCallback? onUserTap;
   final String styleUrl;
   final geo.LatLng initialCenter;
   final double initialZoom;
@@ -78,6 +88,12 @@ class GoongMapView extends StatefulWidget {
 
   const GoongMapView({
     super.key,
+    this.showUser = true,
+    this.userMoving = false,
+    this.userBearing = 0,
+    this.onUserTap,
+    this.requests = const [],
+    this.onRequestTap,
     required this.styleUrl,
     required this.initialCenter,
     required this.initialZoom,
@@ -102,6 +118,7 @@ class GoongMapView extends StatefulWidget {
 class GoongMapViewState extends State<GoongMapView> {
   ml.MapLibreMapController? _controller;
   bool _styleLoaded = false;
+  bool _imagesReady = false, _syncing = false, _syncAgain = false;
   int _syncVersion = 0;
   double _zoom = 15.5;
 
@@ -116,13 +133,26 @@ class GoongMapViewState extends State<GoongMapView> {
   String _buildSyncHash() {
     final buf = StringBuffer();
     buf.write(widget.styleUrl);
-    buf.write('|nav=${widget.isNavigating}');
+    buf.write(
+      '|nav=${widget.isNavigating}|self=${widget.showUser}|moving=${widget.userMoving}|heading=${widget.userBearing}',
+    );
     buf.write('|sel=${widget.selectedService?.id ?? ""}');
     buf.write('|radar=${widget.showRadar}');
     buf.write('|r=${widget.radiusKm}');
-    buf.write('|veh=${widget.vehiclePosition.latitude.toStringAsFixed(6)},'
-        '${widget.vehiclePosition.longitude.toStringAsFixed(6)}');
-    buf.write('|svc=${widget.services.map((s) => s.id).join(",")}');
+    buf.write(
+      '|veh=${widget.vehiclePosition.latitude.toStringAsFixed(6)},'
+      '${widget.vehiclePosition.longitude.toStringAsFixed(6)}',
+    );
+    buf.write(
+      '|user=${widget.userPosition.latitude},${widget.userPosition.longitude}',
+    );
+    buf.write(
+      '|route=${widget.routePoints.map((p) => '${p.latitude},${p.longitude}').join(';')}',
+    );
+    buf.write('|requests=${widget.requests}');
+    buf.write(
+      '|svc=${widget.services.map((s) => '${s.id}:${s.latitude}:${s.longitude}').join(',')}',
+    );
     return buf.toString();
   }
 
@@ -137,7 +167,10 @@ class GoongMapViewState extends State<GoongMapView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.styleUrl != widget.styleUrl) {
       _styleLoaded = false;
-      _controller?.setStyle(widget.styleUrl);
+      _imagesReady = false;
+      _syncVersion++;
+      // MapLibre's widget options update applies the style once.
+
       return;
     }
     _scheduleSyncAnnotations();
@@ -158,7 +191,6 @@ class GoongMapViewState extends State<GoongMapView> {
     _syncDebounce?.cancel();
     _syncDebounce = Timer(const Duration(milliseconds: 80), () {
       if (!mounted) return;
-      _lastSyncHash = hash;
       _syncAnnotations();
     });
   }
@@ -224,9 +256,9 @@ class GoongMapViewState extends State<GoongMapView> {
       ml.CameraUpdate.newLatLngBounds(
         bounds,
         left: 44,
-        top: 132,
+        top: math.min(132, MediaQuery.sizeOf(context).height * .2),
         right: 44,
-        bottom: 184,
+        bottom: math.min(360, MediaQuery.sizeOf(context).height * .45),
       ),
       duration: const Duration(milliseconds: 520),
     );
@@ -238,6 +270,19 @@ class GoongMapViewState extends State<GoongMapView> {
   }
 
   void _onSymbolTapped(ml.Symbol symbol) {
+    if (symbol.data?['kind'] == 'user') {
+      widget.onUserTap?.call();
+      return;
+    }
+    final requestId = symbol.data?['requestId'];
+    if (requestId != null) {
+      for (final request in widget.requests) {
+        if (request['id'] == requestId) {
+          widget.onRequestTap?.call(request);
+          return;
+        }
+      }
+    }
     final id = symbol.data?['serviceId'] as String?;
     if (id == null) return;
     for (final service in widget.services) {
@@ -250,11 +295,33 @@ class GoongMapViewState extends State<GoongMapView> {
 
   Future<void> _onStyleLoaded() async {
     _styleLoaded = true;
-    _lastSyncHash = ''; // Reset để buộc sync sau khi style mới tải xong
+    _lastSyncHash = '';
+    _imagesReady = false;
     await _syncAnnotations();
   }
 
   Future<void> _syncAnnotations() async {
+    if (_syncing) {
+      _syncAgain = true;
+      return;
+    }
+    if (!_styleLoaded || _controller == null) return;
+    final hash = _buildSyncHash();
+    if (hash == _lastSyncHash) return;
+    _syncing = true;
+    try {
+      await _performSync();
+      _lastSyncHash = hash;
+    } finally {
+      _syncing = false;
+      if (_syncAgain || hash != _buildSyncHash()) {
+        _syncAgain = false;
+        _scheduleSyncAnnotations();
+      }
+    }
+  }
+
+  Future<void> _performSync() async {
     final controller = _controller;
     if (!_styleLoaded || controller == null) return;
     final version = ++_syncVersion;
@@ -266,10 +333,16 @@ class GoongMapViewState extends State<GoongMapView> {
         controller.clearFills(),
       ]);
       if (version != _syncVersion || !mounted) return;
-      for (final category in LocaMarkerCategory.values) {
-        await _registerServiceMarker(controller, category);
+      if (!_imagesReady) {
+        for (final category in LocaMarkerCategory.values) {
+          await _registerServiceMarker(controller, category);
+        }
+        await _registerUserMarker(controller);
+        await _registerUserMarker(controller, moving: true);
+        await _registerVehicleMarker(controller, bike: false);
+        await _registerVehicleMarker(controller, bike: true);
+        _imagesReady = true;
       }
-      await _registerUserMarker(controller);
       if (version != _syncVersion || !mounted) return;
 
       if (widget.showRadar && !widget.isNavigating) {
@@ -283,7 +356,7 @@ class GoongMapViewState extends State<GoongMapView> {
         );
       }
 
-      if (widget.isNavigating && widget.routePoints.isNotEmpty) {
+      if (widget.routePoints.isNotEmpty) {
         final route = widget.routePoints.map(_point).toList();
         await controller.addLine(
           ml.LineOptions(
@@ -297,7 +370,7 @@ class GoongMapViewState extends State<GoongMapView> {
         await controller.addLine(
           ml.LineOptions(
             geometry: route,
-            lineColor: '#242424',
+            lineColor: '#10745F',
             lineWidth: 5.5,
             lineOpacity: 1,
             lineJoin: 'round',
@@ -307,19 +380,25 @@ class GoongMapViewState extends State<GoongMapView> {
 
       final symbols = <ml.SymbolOptions>[];
       final data = <Map<String, dynamic>>[];
-      symbols.add(
-        ml.SymbolOptions(
-          geometry: _point(
-            widget.isNavigating ? widget.vehiclePosition : widget.userPosition,
+      if (widget.showUser) {
+        symbols.add(
+          ml.SymbolOptions(
+            geometry: _point(
+              widget.isNavigating
+                  ? widget.vehiclePosition
+                  : widget.userPosition,
+            ),
+            iconImage: widget.userMoving ? 'loca-user-moving' : 'loca-user',
+            iconSize: widget.isNavigating ? .85 : .75,
+            iconRotate: widget.isNavigating
+                ? widget.vehicleBearing
+                : widget.userBearing,
+            iconAnchor: 'center',
+            zIndex: 30,
           ),
-          iconImage: 'loca-user',
-          iconSize: widget.isNavigating ? 1.05 : .85,
-          iconRotate: widget.isNavigating ? widget.vehicleBearing : 0,
-          iconAnchor: 'center',
-          zIndex: 30,
-        ),
-      );
-      data.add(const {'kind': 'user'});
+        );
+      }
+      if (widget.showUser) data.add(const {'kind': 'user'});
 
       for (final service in widget.services) {
         if (widget.isNavigating && service.id != widget.selectedService?.id) {
@@ -330,13 +409,84 @@ class GoongMapViewState extends State<GoongMapView> {
         symbols.add(
           ml.SymbolOptions(
             geometry: ml.LatLng(service.latitude, service.longitude),
-            iconImage: 'loca-${category.assetName}',
-            // iconSize=1.0 → ảnh được render đúng pixel-perfect (96×120 native)
-            // selected dùng 1.3 để phân biệt rõ mà không quá to
-            iconSize: selected ? 1.3 : 1.0,
+            iconImage: service.isMobile
+                ? (service.name.toLowerCase().contains('bike') ||
+                          service.name.toLowerCase().contains('ôm')
+                      ? 'loca-bike'
+                      : 'loca-car')
+                : 'loca-${category.assetName}',
+            // Native annotations need enough visual weight above basemap POIs.
+            iconSize: selected
+                ? AppLayout.selectedMapMarkerScale
+                : AppLayout.mapMarkerScale,
             iconOpacity: widget.selectedService == null || selected ? 1 : .35,
-            iconAnchor: 'bottom',
+            iconAnchor: service.isMobile ? 'center' : 'bottom',
             zIndex: selected ? 40 : 10,
+          ),
+        );
+        data.add({'serviceId': service.id});
+      }
+      for (final request in widget.requests) {
+        final point = request['pickup'] as Map;
+        symbols.add(
+          ml.SymbolOptions(
+            geometry: ml.LatLng(
+              (point['lat'] as num).toDouble(),
+              (point['lng'] as num).toDouble(),
+            ),
+            iconImage: 'loca-user',
+            iconSize: .8,
+          ),
+        );
+        data.add({'requestId': request['id']});
+        final lines =
+            (request['mapLabel'] ?? request['requirement'] ?? 'Yêu cầu dịch vụ')
+                .toString()
+                .split('\n');
+        final title = lines.first;
+        final content = lines.skip(1).join(' ');
+        final imageId = 'loca-request-${request['id']}';
+        await _registerBubble(controller, imageId, title, content);
+        symbols.add(
+          ml.SymbolOptions(
+            geometry: ml.LatLng(
+              (point['lat'] as num).toDouble(),
+              (point['lng'] as num).toDouble(),
+            ),
+            iconImage: imageId,
+            iconSize: .5,
+            iconAnchor: 'bottom',
+            iconOffset: const Offset(0, -48),
+            zIndex: 45,
+          ),
+        );
+        data.add({'requestId': request['id']});
+      }
+      if (widget.selectedService case final service?) {
+        await _registerBubble(
+          controller,
+          'loca-selection',
+          service.name,
+          service.categoryName,
+          artKind: ServiceIconKind.fromCategory(
+            service.categorySlug,
+            service.categoryName,
+            service.name,
+          ),
+        );
+        symbols.add(
+          ml.SymbolOptions(
+            geometry: ml.LatLng(service.latitude, service.longitude),
+            iconImage: 'loca-selection',
+            iconSize: AppLayout.mapLabelScale,
+            iconAnchor: 'bottom',
+            iconOffset: Offset(
+              0,
+              service.isMobile
+                  ? AppLayout.mobilePopoverOffset
+                  : AppLayout.fixedPopoverOffset,
+            ),
+            zIndex: 50,
           ),
         );
         data.add({'serviceId': service.id});
@@ -402,7 +552,12 @@ class GoongMapViewState extends State<GoongMapView> {
         ..strokeWidth = 2
         ..color = category.color.withValues(alpha: .30),
     );
-    _drawCategoryGlyph(canvas, badgeCenter, category);
+    ServiceIcon.paintGlyph(
+      canvas,
+      Rect.fromCenter(center: badgeCenter, width: 58, height: 58),
+      ServiceIconKind.values[category.index],
+      category.color,
+    );
 
     final image = await recorder.endRecording().toImage(w.toInt(), h.toInt());
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -426,9 +581,12 @@ class GoongMapViewState extends State<GoongMapView> {
       ..moveTo(cx + offset.dx, tipY + offset.dy)
       ..cubicTo(
         // Cạnh phải xuống mũi nhọn
-        cx + bodyR * 0.52 + offset.dx, tipY - h * 0.18 + offset.dy,
-        cx + bodyR + offset.dx, cx + h * 0.06 + offset.dy,
-        cx + bodyR + offset.dx, cx + offset.dy,
+        cx + bodyR * 0.52 + offset.dx,
+        tipY - h * 0.18 + offset.dy,
+        cx + bodyR + offset.dx,
+        cx + h * 0.06 + offset.dy,
+        cx + bodyR + offset.dx,
+        cx + offset.dy,
       )
       ..arcToPoint(
         Offset(cx - bodyR + offset.dx, cx + offset.dy),
@@ -437,135 +595,20 @@ class GoongMapViewState extends State<GoongMapView> {
       )
       ..cubicTo(
         // Cạnh trái từ tròn xuống mũi nhọn
-        cx - bodyR + offset.dx, cx + h * 0.06 + offset.dy,
-        cx - bodyR * 0.52 + offset.dx, tipY - h * 0.18 + offset.dy,
-        cx + offset.dx, tipY + offset.dy,
+        cx - bodyR + offset.dx,
+        cx + h * 0.06 + offset.dy,
+        cx - bodyR * 0.52 + offset.dx,
+        tipY - h * 0.18 + offset.dy,
+        cx + offset.dx,
+        tipY + offset.dy,
       )
       ..close();
   }
 
-  void _drawCategoryGlyph(
-    Canvas canvas,
-    Offset center,
-    LocaMarkerCategory category,
-  ) {
-    final paint = Paint()
-      ..color = category.color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    switch (category) {
-      case LocaMarkerCategory.transport:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 26, height: 14),
-            const Radius.circular(4),
-          ),
-          paint,
-        );
-        canvas.drawCircle(center + const Offset(-8, 8), 3, paint);
-        canvas.drawCircle(center + const Offset(8, 8), 3, paint);
-      case LocaMarkerCategory.food:
-        canvas.drawLine(
-          center + const Offset(-7, -11),
-          center + const Offset(-7, 11),
-          paint,
-        );
-        canvas.drawLine(
-          center + const Offset(-11, -11),
-          center + const Offset(-11, -3),
-          paint,
-        );
-        canvas.drawLine(
-          center + const Offset(-3, -11),
-          center + const Offset(-3, -3),
-          paint,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: center + const Offset(8, -4),
-            width: 10,
-            height: 14,
-          ),
-          paint,
-        );
-        canvas.drawLine(
-          center + const Offset(8, 3),
-          center + const Offset(8, 11),
-          paint,
-        );
-      case LocaMarkerCategory.grocery:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: center + const Offset(0, 3),
-              width: 22,
-              height: 20,
-            ),
-            const Radius.circular(3),
-          ),
-          paint,
-        );
-        canvas.drawArc(
-          Rect.fromCenter(
-            center: center + const Offset(0, -7),
-            width: 13,
-            height: 13,
-          ),
-          math.pi,
-          math.pi,
-          false,
-          paint,
-        );
-      case LocaMarkerCategory.repair:
-        canvas.drawLine(
-          center + const Offset(-10, 10),
-          center + const Offset(10, -10),
-          paint,
-        );
-        canvas.drawCircle(center + const Offset(-10, 10), 4, paint);
-        canvas.drawCircle(center + const Offset(10, -10), 5, paint);
-      case LocaMarkerCategory.hotel:
-        canvas.drawLine(
-          center + const Offset(-11, -10),
-          center + const Offset(-11, 11),
-          paint,
-        );
-        canvas.drawLine(
-          center + const Offset(-11, 6),
-          center + const Offset(12, 6),
-          paint,
-        );
-        canvas.drawRect(
-          Rect.fromLTWH(center.dx - 5, center.dy - 4, 17, 10),
-          paint,
-        );
-      case LocaMarkerCategory.wellness:
-        canvas.drawLine(
-          center + const Offset(0, -12),
-          center + const Offset(0, 12),
-          paint,
-        );
-        canvas.drawLine(
-          center + const Offset(-12, 0),
-          center + const Offset(12, 0),
-          paint,
-        );
-        canvas.drawCircle(center, 4, paint);
-      case LocaMarkerCategory.other:
-        for (final offset in const [
-          Offset(-7, -7),
-          Offset(7, -7),
-          Offset(-7, 7),
-          Offset(7, 7),
-        ]) {
-          canvas.drawCircle(center + offset, 3, paint);
-        }
-    }
-  }
-
-  Future<void> _registerUserMarker(ml.MapLibreMapController controller) async {
+  Future<void> _registerUserMarker(
+    ml.MapLibreMapController controller, {
+    bool moving = false,
+  }) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     const center = Offset(28, 28);
@@ -577,13 +620,134 @@ class GoongMapViewState extends State<GoongMapView> {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.drawCircle(center, 20, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 16, Paint()..color = const Color(0xFF3B82F6));
-    canvas.drawCircle(center, 5, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 16, Paint()..color = AppColors.primary);
+    if (moving) {
+      final arrow = Path()
+        ..moveTo(28, 16)
+        ..lineTo(37, 37)
+        ..lineTo(28, 32)
+        ..lineTo(19, 37)
+        ..close();
+      canvas.drawPath(arrow, Paint()..color = Colors.white);
+    } else {
+      canvas.drawCircle(center, 5, Paint()..color = Colors.white);
+    }
     final image = await recorder.endRecording().toImage(56, 56);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     if (bytes != null) {
-      await controller.addImage('loca-user', bytes.buffer.asUint8List());
+      await controller.addImage(
+        moving ? 'loca-user-moving' : 'loca-user',
+        bytes.buffer.asUint8List(),
+      );
+    }
+  }
+
+  Future<void> _registerVehicleMarker(
+    ml.MapLibreMapController controller, {
+    required bool bike,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawCircle(const Offset(48, 48), 46, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      const Offset(48, 48),
+      40,
+      Paint()..color = LocaMarkerCategory.transport.color,
+    );
+    ServiceIcon.paintGlyph(
+      canvas,
+      const Rect.fromLTWH(10, 10, 76, 76),
+      bike ? ServiceIconKind.bike : ServiceIconKind.transport,
+      Colors.white,
+    );
+    final image = await recorder.endRecording().toImage(96, 96);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (bytes != null) {
+      await controller.addImage(
+        bike ? 'loca-bike' : 'loca-car',
+        bytes.buffer.asUint8List(),
+      );
+    }
+  }
+
+  Future<void> _registerBubble(
+    ml.MapLibreMapController controller,
+    String id,
+    String title,
+    String detail, {
+    ServiceIconKind? artKind,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final dark = widget.styleUrl.contains('dark');
+    final left = artKind == null ? 20.0 : 96.0;
+    final top = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: TextStyle(
+          fontSize: 28,
+          height: 1.15,
+          fontWeight: FontWeight.w700,
+          color: dark ? AppColors.darkText : AppColors.lightText,
+        ),
+      ),
+      maxLines: 1,
+      ellipsis: '…',
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 240);
+    final body = TextPainter(
+      text: TextSpan(
+        text: detail,
+        style: TextStyle(
+          fontSize: 24,
+          height: 1.15,
+          color: dark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
+        ),
+      ),
+      maxLines: 1,
+      ellipsis: '…',
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 240);
+    final width = math.max(top.width, body.width) + left + 20;
+    const height = 104.0, tail = 16.0;
+    final background = dark ? AppColors.darkSurface : AppColors.lightSurface;
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(4, 4, width, height),
+      const Radius.circular(20),
+    );
+    canvas.drawShadow(
+      Path()..addRRect(rect),
+      Colors.black.withValues(alpha: .18),
+      4,
+      true,
+    );
+    canvas.drawRRect(rect, Paint()..color = background);
+    final pointer = Path()
+      ..moveTo(width / 2 - 12, height + 3)
+      ..lineTo(width / 2 + 12, height + 3)
+      ..lineTo(width / 2, height + tail)
+      ..close();
+    canvas.drawPath(pointer, Paint()..color = background);
+    if (artKind != null) {
+      ServiceIcon.paintGlyph(
+        canvas,
+        const Rect.fromLTWH(16, 20, 64, 64),
+        artKind,
+        dark ? AppColors.primaryDark : AppColors.primary,
+      );
+    }
+    top.paint(canvas, Offset(left, 20));
+    if (detail.isNotEmpty) body.paint(canvas, Offset(left, 58));
+    final image = await recorder.endRecording().toImage(
+      (width + 8).ceil(),
+      (height + tail).ceil(),
+    );
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (bytes != null) {
+      await controller.addImage(id, bytes.buffer.asUint8List());
     }
   }
 

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "xanh-sm",
+    "name": "Xanh SM",
+    "vehicle": "car",
+    "bookingEnabled": true,
+    "speedKmH": 25,
+    "intervalMs": 2500,
+    "mode": "roundtrip",
+    "dwellSeconds": 15,
+    "origin": { "lat": 10.029052, "lng": 105.772427 },
+    "destination": { "lat": 10.035861, "lng": 105.765978 }
+  },
+  {
+    "id": "grab-bike",
+    "name": "GrabBike",
+    "vehicle": "bike",
+    "bookingEnabled": true,
+    "speedKmH": 25,
+    "intervalMs": 2500,
+    "mode": "roundtrip",
+    "dwellSeconds": 15,
+    "origin": { "lat": 10.033931, "lng": 105.775214 },
+    "destination": { "lat": 10.022108, "lng": 105.765530 }
+  }
+]

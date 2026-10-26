@@ -7,6 +7,7 @@ import { ServicesModule } from './services/services.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { UploadModule } from './upload/upload.module.js';
 import { TrackingModule } from './tracking/tracking.module.js';
+import { ServiceRequestsModule } from './service-requests/service-requests.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { TrackingModule } from './tracking/tracking.module.js';
     AdminModule,
     UploadModule,
     TrackingModule,
+    ServiceRequestsModule,
   ],
   controllers: [],
   providers: [],

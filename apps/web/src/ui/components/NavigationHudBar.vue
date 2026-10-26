@@ -13,6 +13,7 @@
  * - Nút "Dừng chỉ đường" nổi bật và nút "Google Maps" tiện lợi
  */
 import { computed } from 'vue'
+import {useLiveAddress} from '../../utils/live-address'
 import {
   X,
   Bike,
@@ -40,9 +41,11 @@ const emit = defineEmits<{
 }>()
 
 const isMobileService = computed(() => {
-  return props.session.service?.locationType === 'mobile'
+  return props.session.service?.locationType === 'mobile' || props.session.service?.isLiveLocation === true
 })
 
+const liveAddress=useLiveAddress(()=>({id:props.session.service?.id || '',point:props.session.service?.isLiveLocation && Number.isFinite(props.session.service.longitude) && Number.isFinite(props.session.service.latitude) ? [props.session.service.longitude,props.session.service.latitude] : null,enabled:props.session.isActive && isMobileService.value}));
+const displayAddress=computed(()=>isMobileService.value ? liveAddress.address.value || liveAddress.message.value || (liveAddress.loading.value?'Đang cập nhật địa chỉ…':'Vị trí hiện tại trên bản đồ') : props.session.service?.address || '');
 const catConfig = computed(() => {
   if (!props.session.service) return null
   return getCategoryConfig(props.session.service.categorySlug)
@@ -67,7 +70,7 @@ function handleExternal() {
   <Transition name="bottom-hud-slide">
     <div
       v-if="session.isActive"
-      class="fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 pointer-events-none flex justify-center px-3 sm:px-4 select-none"
+      class="map-navigation-hud fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 pointer-events-none flex justify-center px-3 sm:px-4 select-none"
     >
       <div
         :class="[
@@ -113,8 +116,8 @@ function handleExternal() {
                   {{ catConfig.shortName }}
                 </span>
               </div>
-              <span class="text-[11px] text-(--text-muted) truncate block mt-0.5" :title="session.service?.address">
-                {{ session.service?.address || 'Cần Thơ' }}
+              <span v-if="displayAddress" class="text-[11px] text-(--text-muted) truncate block mt-0.5" :title="displayAddress">
+                {{ displayAddress }}
               </span>
             </div>
           </div>

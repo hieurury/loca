@@ -10,7 +10,6 @@ import { computed } from 'vue'
 import {
   X,
   MapPin,
-  Phone,
   Navigation,
   Search,
   Store,
@@ -63,13 +62,13 @@ const radiusLabel = computed(() => {
     <aside
       v-if="isOpen"
       :class="[
-        'fixed top-20 left-4 z-30 w-88 sm:w-96 max-w-[calc(100vw-32px)] flex flex-col rounded-2xl bg-(--bg-surface)/95 backdrop-blur-xl border border-(--border-subtle) shadow-2xl shadow-black/25 overflow-hidden transition-all duration-300 pointer-events-auto',
+        'map-results fixed top-36 left-4 z-30 w-88 sm:w-96 max-w-[calc(100vw-32px)] flex flex-col rounded-md bg-(--bg-surface)  border border-(--border-subtle) shadow-sm  overflow-hidden transition-all duration-300 pointer-events-auto',
         isBottomPanelOpen ? 'bottom-92 lg:bottom-6' : 'bottom-6',
       ]"
       aria-label="Danh sách kết quả dịch vụ"
     >
       <!-- HEADER -->
-      <div class="p-4 border-b border-(--border-subtle) flex items-center justify-between gap-3 bg-(--bg-surface-glass)">
+      <div class="map-results-heading p-4 border-b border-(--border-subtle) flex items-center justify-between gap-3 bg-(--bg-surface)">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <Store class="w-4 h-4 text-(--color-primary)" />
@@ -143,7 +142,7 @@ const radiusLabel = computed(() => {
             </button>
             <button
               type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F6E56] hover:bg-[#08503E] text-white cursor-pointer transition-colors shadow-sm"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-(--color-primary) hover:bg-(--color-primary-hover) text-white cursor-pointer transition-colors shadow-sm"
               @click="emit('change-radius', 10.0)"
             >
               Mở rộng 10 km
@@ -156,11 +155,17 @@ const radiusLabel = computed(() => {
           v-for="svc in services"
           :key="svc.id"
           :class="[
-            'group p-3 rounded-xl border transition-all duration-200 cursor-pointer relative overflow-hidden',
+            'map-result-card group p-3 rounded-md border transition-all duration-200 cursor-pointer relative overflow-hidden',
             selectedServiceId === svc.id
               ? 'bg-(--bg-surface) border-[#0F6E56] ring-2 ring-[#0F6E56]/20 shadow-md'
               : 'bg-(--bg-surface) hover:bg-(--bg-surface-subtle) border-(--border-subtle) shadow-sm hover:shadow',
           ]"
+          :aria-label="svc.name"
+          :aria-pressed="selectedServiceId === svc.id"
+          role="button"
+          tabindex="0"
+          @keydown.enter.prevent="emit('select-service', svc)"
+          @keydown.space.prevent="emit('select-service', svc)"
           @click="emit('select-service', svc)"
         >
           <!-- Thẻ category & khoảng cách hàng trên cùng -->
@@ -168,8 +173,8 @@ const radiusLabel = computed(() => {
             <div class="flex items-center gap-1.5">
               <!-- Category Badge -->
               <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold text-white shadow-xs"
-                :style="{ backgroundColor: getCategoryConfig(svc.categorySlug).color }"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium text-(--text-muted)"
+
               >
                 <component
                   :is="getCategoryConfig(svc.categorySlug).iconComponent"
@@ -184,16 +189,16 @@ const radiusLabel = computed(() => {
               >
                 <span
                   class="w-1.5 h-1.5 rounded-full"
-                  :class="svc.operatingStatus === 'available' ? 'bg-[#10B981]' : 'bg-(--text-muted)'"
+                  :class="svc.isActive !== false && svc.operatingStatus.toLowerCase() === 'available' ? 'bg-[#10B981]' : 'bg-(--text-muted)'"
                 />
-                {{ svc.operatingStatus === 'available' ? 'Mở cửa' : 'Tạm nghỉ' }}
+                {{ svc.isActive !== false && svc.operatingStatus.toLowerCase() === 'available' ? (svc.locationType === 'mobile' || svc.isLiveLocation ? 'Sẵn sàng' : 'Mở cửa') : 'Tạm nghỉ' }}
               </span>
             </div>
 
             <!-- Khoảng cách -->
             <div
               v-if="svc.distanceMeters !== undefined"
-              class="flex items-center gap-1 text-xs font-bold text-[#0F6E56]"
+              class="flex items-center gap-1 text-xs font-bold text-(--text-main)"
             >
               <Navigation class="w-3 h-3" />
               <span>{{ formatDistance(svc.distanceMeters) }}</span>
@@ -205,7 +210,7 @@ const radiusLabel = computed(() => {
             <img
               :src="svc.avatarUrl || getCategoryConfig(svc.categorySlug).avatarDefault"
               :alt="svc.name"
-              class="w-12 h-12 rounded-xl object-cover border border-(--border-subtle) shrink-0 bg-(--bg-surface-subtle)"
+              class="w-12 h-12 rounded-md object-cover border border-(--border-subtle) shrink-0 bg-(--bg-surface-subtle)"
             />
 
             <div class="flex-1 min-w-0">
@@ -217,12 +222,9 @@ const radiusLabel = computed(() => {
               </p>
               <div class="flex items-center gap-1 text-xs text-(--text-muted) mt-1 truncate">
                 <MapPin class="w-3.5 h-3.5 shrink-0 text-(--text-muted)" />
-                <span class="truncate">{{ svc.address }}</span>
+                <span class="truncate">{{ svc.locationType === 'mobile' || svc.isLiveLocation ? 'Vị trí hiện tại trên bản đồ' : svc.address }}</span>
               </div>
-              <div v-if="svc.phone" class="flex items-center gap-1 text-xs text-(--text-muted) mt-0.5 truncate">
-                <Phone class="w-3.5 h-3.5 shrink-0 text-(--text-muted)" />
-                <span class="truncate">{{ svc.phone }}</span>
-              </div>
+
             </div>
           </div>
         </article>
@@ -232,6 +234,9 @@ const radiusLabel = computed(() => {
 </template>
 
 <style scoped>
+aside{box-shadow:var(--shadow-card);border-radius:var(--radius-md)}
+button:focus-visible,article:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+
 /* Hiệu ứng trượt Drawer mượt mà */
 .drawer-slide-enter-active,
 .drawer-slide-leave-active {

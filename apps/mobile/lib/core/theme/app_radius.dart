@@ -9,12 +9,12 @@ class AppRadius {
   static const double smValue = 6.0;
   static const BorderRadius sm = BorderRadius.all(Radius.circular(smValue));
 
-  /// 10px: Thẻ (card) dịch vụ, modal nhỏ, danh sách
-  static const double mdValue = 10.0;
+  /// 8px: Thẻ (card) dịch vụ, modal nhỏ, danh sách
+  static const double mdValue = 8.0;
   static const BorderRadius md = BorderRadius.all(Radius.circular(mdValue));
 
-  /// 14px: Bottom sheet trên mobile, modal chính, khung bản đồ
-  static const double lgValue = 14.0;
+  /// 16px: Bottom sheet trên mobile, modal chính, khung bản đồ
+  static const double lgValue = 16.0;
   static const BorderRadius lg = BorderRadius.all(Radius.circular(lgValue));
 
   /// 9999px: Status badge tròn, nút icon tròn (FAB)

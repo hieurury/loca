@@ -20,6 +20,16 @@ import { ServiceRevisionEntity } from '../services/entities/service-revision.ent
 import { ServiceProfileEntity } from '../services/entities/service-profile.entity.js';
 import { ServiceModerationEventEntity } from '../services/entities/service-moderation-event.entity.js';
 
+// Service Requests domain entities
+import {
+  ServiceModuleConfigEntity,
+  CustomerDemandEntity,
+  ServiceRequestEntity,
+  ServiceTripSessionEntity,
+  ServiceCancellationEntity,
+  UserPenaltyEntity,
+} from '../service-requests/entities/index.js';
+
 /**
  * Lay bien moi truong bat buoc.
  * Khong co fallback cho cac bien sensitive (password, host trong production).
@@ -74,6 +84,13 @@ function requireDbEnv(key: string, devDefault?: string): string {
             ServiceRevisionEntity,
             ServiceProfileEntity,
             ServiceModerationEventEntity,
+            // Service Requests domain
+            ServiceModuleConfigEntity,
+            CustomerDemandEntity,
+            ServiceRequestEntity,
+            ServiceTripSessionEntity,
+            ServiceCancellationEntity,
+            UserPenaltyEntity,
           ],
           synchronize: false, // Tuyet doi khong tu dong thay doi schema CSDL da dinh nghia
           logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : false,
@@ -83,4 +100,4 @@ function requireDbEnv(key: string, devDefault?: string): string {
   ],
   exports: [TypeOrmModule],
 })
-export class DatabaseModule {}
+export class DatabaseModule { }

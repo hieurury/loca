@@ -245,11 +245,11 @@ export class AuthService {
     const tokenPair = await this.tokenService.createTokenPair(user, dto.deviceInfo);
 
     // 8. Lấy thông tin profile để trả về
-    const profile = await this.profileRepository.findOne({ where: { userId: user.id } });
+    const profile = await this.getProfile(user.id);
 
     return {
       ...tokenPair,
-      user: this.buildPublicProfile(user, profile),
+      user: profile,
     };
   }
 
@@ -259,11 +259,12 @@ export class AuthService {
   async refreshToken(dto: RefreshTokenDto, deviceInfo?: string): Promise<AuthResponse> {
     const { tokenPair, user } = await this.tokenService.rotateRefreshToken(dto.refreshToken, deviceInfo);
 
-    const profile = await this.profileRepository.findOne({ where: { userId: user.id } });
+    // Keep the expanded identity contract identical to /auth/me.
+    const profile = await this.getProfile(user.id);
 
     return {
       ...tokenPair,
-      user: this.buildPublicProfile(user, profile),
+      user: profile,
     };
   }
 
@@ -293,14 +294,16 @@ export class AuthService {
     const profile = await this.profileRepository.findOne({ where: { userId } });
 
     const services = await this.userRepository.query(
-      `SELECT s.id, s.name, s.description, s.avatar_url as "avatarUrl",
-              s.background_url as "backgroundUrl", s.phone, s.website, s.address,
-              s.approval_status as "approvalStatus",
+      `SELECT s.id, s.name, s.description, COALESCE(pub.avatar_url, s.avatar_url) as "avatarUrl",
+              COALESCE(pub.background_url, s.background_url) as "backgroundUrl", s.phone, s.website, s.address,
+              s.approval_status as "approvalStatus", s.is_active AS "isActive", sp.status AS status,
               s.rejection_reason as "rejectionReason",
               s.created_at as "createdAt",
               st.name as "serviceTypeName", st.slug as "serviceTypeSlug",
               sc.name as "categoryName", sc.slug as "categorySlug"
        FROM services s
+       LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
+       LEFT JOIN service_presence sp ON sp.service_id = s.id
        LEFT JOIN service_types st ON s.service_type_id = st.id
        LEFT JOIN service_categories sc ON st.category_id = sc.id
        WHERE s.owner_id = $1 AND s.deleted_at IS NULL

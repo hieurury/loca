@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignInSignUp</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100;200;300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
+    <style type="text/tailwindcss">
+      @theme inline {
+        --color-background: var(--background);
+        --color-foreground: var(--foreground);
+        --color-primary: var(--primary);
+        --color-primary-foreground: var(--primary-foreground);
+        --color-secondary: var(--secondary);
+        --color-secondary-foreground: var(--secondary-foreground);
+        --color-muted: var(--muted);
+        --color-muted-foreground: var(--muted-foreground);
+        --color-accent: var(--accent);
+        --color-accent-foreground: var(--accent-foreground);
+        --color-destructive: var(--destructive);
+        --color-destructive-foreground: var(--destructive-foreground);
+        --color-card: var(--card);
+        --color-card-foreground: var(--card-foreground);
+        --color-popover: var(--popover);
+        --color-popover-foreground: var(--popover-foreground);
+        --color-border: var(--border);
+        --color-input: var(--input);
+        --color-ring: var(--ring);
+        --color-chart-1: var(--chart-1);
+        --color-chart-2: var(--chart-2);
+        --color-chart-3: var(--chart-3);
+        --color-chart-4: var(--chart-4);
+        --color-chart-5: var(--chart-5);
+
+        --font-sans: var(--font-sans);
+        --font-heading: var(--font-heading, var(--font-sans));
+        --font-serif: var(--font-serif);
+        --font-mono: var(--font-mono);
+      }
+
+      @theme {
+        --radius-xs: calc(var(--radius) - 8px);
+        --radius-sm: calc(var(--radius) - 4px);
+        --radius-md: calc(var(--radius) - 2px);
+        --radius-lg: var(--radius);
+        --radius-xl: calc(var(--radius) + 4px);
+        --radius-2xl: calc(var(--radius) + 8px);
+        --radius-3xl: calc(var(--radius) + 16px);
+        --radius-4xl: calc(var(--radius) + 24px);
+      }
+
+      * {
+        corner-shape: var(--shape, round);
+      }
+
+      .rounded-full,
+      .rounded-none,
+      .rounded-t-full,
+      .rounded-t-none,
+      .rounded-r-full,
+      .rounded-r-none,
+      .rounded-b-full,
+      .rounded-b-none,
+      .rounded-l-full,
+      .rounded-l-none,
+      .rounded-s-full,
+      .rounded-s-none,
+      .rounded-e-full,
+      .rounded-e-none,
+      .rounded-tl-full,
+      .rounded-tl-none,
+      .rounded-tr-full,
+      .rounded-tr-none,
+      .rounded-bl-full,
+      .rounded-bl-none,
+      .rounded-br-full,
+      .rounded-br-none,
+      .rounded-ss-full,
+      .rounded-ss-none,
+      .rounded-se-full,
+      .rounded-se-none,
+      .rounded-es-full,
+      .rounded-es-none,
+      .rounded-ee-full,
+      .rounded-ee-none {
+        corner-shape: round;
+      }
+
+      @utility rounded-* {
+        border-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-t-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-r-* {
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-b-* {
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-l-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-tl-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-tr-* {
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-bl-* {
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-br-* {
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-s-* {
+        border-start-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-end-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-e-* {
+        border-start-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-end-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-ss-* {
+        border-start-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-se-* {
+        border-start-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-es-* {
+        border-end-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-ee-* {
+        border-end-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+
+      @layer base {
+        * {
+          @apply border-border outline-ring/50;
+        }
+        body {
+          @apply bg-background text-foreground font-sans;
+        }
+      }
+
+      :root {
+        --shape: round;
+        --shape-multiplier: 1;
+
+        --background: #fafaf9;
+        --foreground: #1c1c1e;
+        --primary: #1c1c1e;
+        --primary-foreground: #ffffff;
+        --secondary: #f0f0ee;
+        --secondary-foreground: #1c1c1e;
+        --muted: #f2f2f0;
+        --muted-foreground: #5f6064;
+        --accent: #0e7c7b;
+        --accent-foreground: #ffffff;
+        --destructive: #b3261e;
+        --destructive-foreground: #ffffff;
+        --card: #ffffff;
+        --card-foreground: #1c1c1e;
+        --popover: #ffffff;
+        --popover-foreground: #1c1c1e;
+        --border: #e3e3e0;
+        --input: #f2f2f0;
+        --ring: #0e7c7b;
+        --chart-1: #0e7c7b;
+        --chart-2: #2e7d32;
+        --chart-3: #b26a00;
+        --chart-4: #4a5a8a;
+        --chart-5: #8a8a8e;
+
+        --font-sans: "Roboto", sans-serif;
+        --font-heading: "Roboto", sans-serif;
+        --font-serif: "Playfair Display", serif;
+        --font-mono: "JetBrains Mono", monospace;
+
+        --radius: 0.5rem;
+      }
+
+      /* Prevent layout shift for icons without explicit dimensions */
+      iconify-icon:not([width]):not([height]) {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+      }
+
+      /* Hide scrollbars */
+      *,
+      *::before,
+      *::after {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      *::-webkit-scrollbar {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="flex flex-col h-screen w-full max-w-[430px] mx-auto bg-background text-foreground">
+      <div class="flex items-center gap-2 px-2 pt-2 pb-1">
+        <button class="size-12 flex items-center justify-center rounded-lg" aria-label="Quay lại">
+          <iconify-icon
+            icon="solar:arrow-left-linear"
+            width="24"
+            height="24"
+          ></iconify-icon></button
+        ><span class="text-base font-medium">Tài khoản LOCA</span>
+      </div>
+      <div class="flex-1 overflow-y-auto px-4 pt-4 pb-6 flex flex-col gap-5">
+        <div class="flex flex-col gap-1">
+          <h1 class="font-heading text-2xl font-medium">Đăng ký tài khoản</h1>
+          <p class="text-sm text-muted-foreground">
+            Tạo tài khoản để gửi yêu cầu tới dịch vụ gần bạn.
+          </p>
+        </div>
+        <div role="tablist" class="grid grid-cols-2 p-1 rounded-lg bg-muted border border-border">
+          <button role="tab" class="min-h-12 rounded-md text-base text-muted-foreground">
+            Đăng nhập</button
+          ><button
+            role="tab"
+            class="min-h-12 rounded-md bg-card border border-border text-base font-medium"
+            aria-selected
+          >
+            Đăng ký
+          </button>
+        </div>
+        <form class="flex flex-col gap-4">
+          <div class="flex flex-col gap-1.5">
+            <label for="name" class="text-sm font-medium">Họ và tên</label
+            ><input
+              id="name"
+              type="text"
+              class="min-h-12 w-full px-3 rounded-lg bg-input border border-border text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Nhập họ và tên"
+              autocomplete="name"
+            />
+            <p class="text-sm text-destructive flex items-center gap-1">
+              <iconify-icon icon="solar:danger-circle-linear" width="16" height="16"></iconify-icon
+              >Vui lòng nhập họ và tên.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="email" class="text-sm font-medium">Email</label
+            ><input
+              id="email"
+              type="email"
+              class="min-h-12 w-full px-3 rounded-lg bg-input border border-destructive text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              inputmode="email"
+              placeholder="ten@email.com"
+              aria-invalid
+              autocomplete="email"
+              value="nguyenvan.an@email"
+            />
+            <p class="text-sm text-destructive flex items-center gap-1">
+              <iconify-icon icon="solar:danger-circle-linear" width="16" height="16"></iconify-icon
+              >Email chưa đúng định dạng, ví dụ ten@email.com.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="phone" class="text-sm font-medium"
+              >Số điện thoại
+              <span class="text-muted-foreground font-normal">(không bắt buộc)</span></label
+            ><input
+              id="phone"
+              type="tel"
+              class="min-h-12 w-full px-3 rounded-lg bg-input border border-border text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              inputmode="tel"
+              placeholder="09xx xxx xxx"
+              autocomplete="tel"
+            />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="password" class="text-sm font-medium">Mật khẩu</label>
+            <div class="relative">
+              <input
+                id="password"
+                type="password"
+                class="min-h-12 w-full pl-3 pr-14 rounded-lg bg-input border border-border text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                placeholder="Tối thiểu 8 ký tự"
+                autocomplete="new-password"
+              /><button
+                type="button"
+                class="absolute right-0 top-0 size-12 flex items-center justify-center"
+                aria-label="Hiện mật khẩu"
+              >
+                <iconify-icon
+                  icon="solar:eye-linear"
+                  class="text-muted-foreground"
+                  width="20"
+                  height="20"
+                ></iconify-icon>
+              </button>
+            </div>
+            <p class="text-sm text-muted-foreground">Dùng ít nhất 8 ký tự.</p>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="confirm" class="text-sm font-medium">Nhập lại mật khẩu</label>
+            <div class="relative">
+              <input
+                id="confirm"
+                type="password"
+                class="min-h-12 w-full pl-3 pr-14 rounded-lg bg-input border border-border text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                placeholder="Nhập lại mật khẩu"
+                autocomplete="new-password"
+              /><button
+                type="button"
+                class="absolute right-0 top-0 size-12 flex items-center justify-center"
+                aria-label="Hiện mật khẩu"
+              >
+                <iconify-icon
+                  icon="solar:eye-linear"
+                  class="text-muted-foreground"
+                  width="20"
+                  height="20"
+                ></iconify-icon>
+              </button>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 p-3 rounded-lg border border-border bg-card">
+            <iconify-icon
+              icon="solar:letter-linear"
+              class="mt-0.5 text-muted-foreground"
+              width="20"
+              height="20"
+            ></iconify-icon>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium">Xác minh email</p>
+              <p class="text-sm text-muted-foreground">
+                Sau khi đăng ký, chúng tôi sẽ gửi liên kết xác minh tới email của bạn. Chưa xác
+                minh, bạn chưa thể gửi yêu cầu.
+              </p>
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="min-h-12 w-full rounded-lg bg-primary text-primary-foreground text-base font-medium"
+          >
+            Đăng ký
+          </button>
+        </form>
+        <p class="text-sm text-center text-muted-foreground">
+          Đã có tài khoản? <span class="text-foreground font-medium underline">Đăng nhập</span>
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

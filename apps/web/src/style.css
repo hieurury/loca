@@ -1,52 +1,66 @@
 @import "tailwindcss";
 
+/* Bundled Be Vietnam Pro: Vietnamese glyphs, no runtime font request. */
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:400; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-400.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:500; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-500.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:600; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-600.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:700; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-700.ttf") format("truetype"); }
+
 @theme {
-  --color-teal-600: #0F6E56;
-  --color-teal-700: #08503E;
-  --color-teal-50: #E6F4F1;
-  --color-coral-400: #D85A30;
-  --color-coral-500: #BF4B24;
-  --color-coral-50: #FBECE8;
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --color-teal-600: #11695D;
+  --color-teal-700: #0B5148;
+  --color-teal-50: #E7F3EE;
+  --color-coral-400: #B84D43;
+  --color-coral-500: #983D35;
+  --color-coral-50: #FAEBE8;
 
-  --color-primary: #0F6E56;
-  --color-primary-hover: #08503E;
-  --color-primary-subtle: #E6F4F1;
+  --color-primary: #11695D;
+  --color-primary-hover: #0B5148;
+  --color-primary-ink: #11695D;
+  --color-primary-subtle: #E7F3EE;
 
-  --color-accent: #D85A30;
-  --color-accent-hover: #BF4B24;
-  --color-accent-subtle: #FBECE8;
+  --color-accent: #B84D43;
+  --color-accent-hover: #983D35;
+  --color-accent-ink: #B84D43;
+  --color-accent-subtle: #FAEBE8;
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  --radius-full: 9999px;
 }
 
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
   color-scheme: light;
 
   /* Theme Sáng (Light Mode) - Nền sáng nhẹ Neutral */
-  --bg-app: #F8FAFC;
+  --bg-app: #F4F7F5;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F1F5F9;
-  --bg-surface-glass: rgba(255, 255, 255, 0.90);
-  --border-subtle: #E2E8F0;
-  --border-hover: #CBD5E1;
+  --bg-surface-subtle: #EDF3EF;
+  --bg-surface-glass: #FFFFFF;
+  --border-subtle: #DBE5DE;
+  --border-hover: #BACCC2;
 
-  --text-main: #0F172A;
-  --text-muted: #64748B;
-  --text-disabled: #94A3B8;
+  --text-main: #20352E;
+  --text-muted: #5C7066;
+  --text-disabled: #65776E;
 
-  --color-primary: #0F6E56;
-  --color-primary-hover: #08503E;
-  --color-primary-subtle: #E6F4F1;
+  --color-primary: #11695D;
+  --color-primary-hover: #0B5148;
+  --color-primary-ink: #11695D;
+  --color-primary-subtle: #E7F3EE;
 
-  --color-accent: #D85A30;
-  --color-accent-hover: #BF4B24;
-  --color-accent-subtle: #FBECE8;
+  --color-accent: #B84D43;
+  --color-accent-hover: #983D35;
+  --color-accent-ink: #B84D43;
+  --color-accent-subtle: #FAEBE8;
 
-  --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 8px 24px -4px rgba(15, 23, 42, 0.12);
+  --shadow-card: none;
+  --shadow-card-hover: none;
   --shadow-dropdown: 0 10px 25px -3px rgba(15, 23, 42, 0.15), 0 4px 6px -2px rgba(15, 23, 42, 0.05);
 }
 
@@ -54,27 +68,29 @@
   color-scheme: dark;
 
   /* Theme Tối (Dark Mode) - Neutral nền tối sâu */
-  --bg-app: #0B1120;
-  --bg-surface: #1E293B;
-  --bg-surface-subtle: #334155;
-  --bg-surface-glass: rgba(30, 41, 59, 0.90);
-  --border-subtle: #334155;
-  --border-hover: #475569;
+  --bg-app: #111714;
+  --bg-surface: #1B231F;
+  --bg-surface-subtle: #2A3530;
+  --bg-surface-glass: #1B231F;
+  --border-subtle: #2A3530;
+  --border-hover: #405249;
 
-  --text-main: #F8FAFC;
-  --text-muted: #94A3B8;
-  --text-disabled: #64748B;
+  --text-main: #F4F7F5;
+  --text-muted: #B2C4B9;
+  --text-disabled: #91A69A;
 
-  --color-primary: #0F6E56;
+  --color-primary: #11695D;
   --color-primary-hover: #148A6D;
-  --color-primary-subtle: #0A3F32;
+  --color-primary-ink: #8CDBBC;
+  --color-primary-subtle: #183F34;
 
-  --color-accent: #D85A30;
+  --color-accent: #B84D43;
   --color-accent-hover: #E46A42;
-  --color-accent-subtle: #4C1D0E;
+  --color-accent-ink: #F0A59A;
+  --color-accent-subtle: #3E2522;
 
-  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.25);
-  --shadow-card-hover: 0 8px 28px -4px rgba(0, 0, 0, 0.55);
+  --shadow-card: none;
+  --shadow-card-hover: none;
   --shadow-dropdown: 0 12px 30px -3px rgba(0, 0, 0, 0.6), 0 4px 8px -2px rgba(0, 0, 0, 0.3);
 }
 
@@ -86,11 +102,9 @@ body {
   transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Tiện ích glassmorphism dùng chung theo design system */
+/* Legacy surface class retained for existing components; solid fill. */
 .glass-panel {
   background-color: var(--bg-surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
 }
@@ -98,3 +112,42 @@ body {
 .glass-panel:hover {
   border-color: var(--border-hover);
 }
+
+:root {
+  --marker-hit: 44px;
+  --marker-disc: 36px;
+  --marker-self: 40px;
+  --marker-icon: 18px;
+  --marker-label: 12px;
+  --marker-gap: 8px;
+  --marker-outline: #FFFFFF;
+  --marker-on-color: #FFFFFF;
+  --marker-z-self: 60;
+  --marker-z-selected: 50;
+  --marker-z-peer: 10;
+}
+:root {
+  --marker-pointer-width: 20px;
+  --marker-pointer-height: 16px;
+  --marker-pointer-outset: 12px;
+}
+
+/* Consented public request: same bubble on requester and eligible provider maps. */
+.loca-request-bubble { position:absolute; bottom:calc(100% + 16px); left:50%; transform:translateX(calc(-50% + var(--request-bubble-shift,0px))); width:max-content; max-width:min(220px,58vw); padding:12px; border-radius:var(--radius-md); background:var(--bg-surface); color:var(--text-main); box-shadow:var(--shadow-dropdown); text-align:left; pointer-events:auto; cursor:pointer; white-space:normal; z-index:4; }
+.loca-request-bubble::after { content:""; position:absolute; bottom:-6px; left:calc(50% - 6px - var(--request-bubble-shift,0px)); width:12px; height:12px; transform:rotate(45deg); background:var(--bg-surface); }
+.loca-request-bubble strong { display:block; font-size:12px; color:var(--text-muted); line-height:1.4; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; overflow-wrap:anywhere; }
+.loca-request-bubble p { margin:0; font-size:14px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+/* One quiet, keyboard-visible interaction language across Web routes. */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+::selection { background:var(--color-primary-subtle); color:var(--text-main); }
+button, input, select, textarea { font:inherit; }
+@media(prefers-reduced-motion:reduce) {
+  *, *::before, *::after { scroll-behavior:auto!important; transition-duration:0s!important; animation-duration:.01ms!important; animation-iteration-count:1!important; }
+}
+
+.dark :is(.text-\(--color-primary\), .hover\:text-\(--color-primary\):hover) { color:var(--color-primary-ink); }
+.dark :is(.text-\(--color-accent\), .hover\:text-\(--color-accent\):hover) { color:var(--color-accent-ink); }

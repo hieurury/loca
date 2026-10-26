@@ -1,0 +1,1409 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { io, type Socket } from "socket.io-client";
+import {
+  Car, Motorbike,
+  MapPin,
+  Navigation,
+  Bell,
+  X,
+  Clock,
+  UserRound, RotateCcw, ArrowRight, ChevronRight, Pencil, Layers, CheckCircle2,
+} from "lucide-vue-next";
+import { useAuthStore } from "@/store/auth";
+import { api, API_BASE_URL } from "@/services/api";
+import { mapService, type DirectionsResult } from "@/services/map.service";
+import { serviceApiService, type NearbyServiceItem } from "@/services/service.service";
+import { setConnectionLock } from "@/services/connection-lock";
+import { distanceM } from "@/utils/map-markers";
+import { simulatedBookingLocation } from "@/utils/booking-location";
+const props = defineProps<{ currentLocation?: {lat: number; lng: number} | null; radarKm?: number | null; serviceLocations?: NearbyServiceItem[] }>();
+const details = ref<NearbyServiceItem | null>(null);
+const driverRoute = ref<DirectionsResult | null>(null);
+const customerRoute = ref<DirectionsResult | null>(null);
+const origin = ref<any>(null);
+const pickupLabel = ref("");
+const previewRoutes = ref<any[]>([]);
+let detailGeneration = 0;
+let locationGeneration = 0;
+const emit = defineEmits<{
+  (e: "pick-point", value: "pickup" | "destination" | null): void;
+  (e: "map-session", value: any): void;
+  (e: "route", value: any): void;
+  (e: "preview-routes", value: any[]): void;
+  (e: "draft-points", value: any[]): void;
+  (e: "focus-meeting", value: any): void;
+  (e: "panel-state", value: boolean): void;
+  (e: "waiting-map", value: any): void;
+  (e: "booking-services", value: any[]): void;
+  (e: "public-requests", value: any[]): void;
+}>();
+const auth = useAuthStore(),
+  opened = ref(false),
+  view = ref<"activity" | "booking" | "catalog" | "request">("activity");
+const snapshot = ref<any>(null),
+  busy = ref(false),
+  error = ref(""),
+  notice = ref(""),
+  online = ref(false);
+const mode = ref("direct"),
+  serviceId = ref(""),
+  serviceTypeId = ref(""),
+  duration = ref(300);
+const editingRequestId=ref(''),showRequestDetails=ref(false);
+function editPublicRequest(r:any){
+ editingRequestId.value=r.id;serviceTypeId.value=r.serviceTypeId;mode.value='public';requirement.value=r.requirement || '';duration.value=Math.round((r.expiresAt-r.createdAt)/1000);pickup.value={...r.pickup};pickupLabel.value='Vị trí yêu cầu';view.value='request';error.value='';notice.value='';
+}
+function cancelPending(r:any){return act({type:'cancel',requestId:r.id,expectedStatus:r.status});}
+const requestCategoryId=ref(''),requirement=ref('');
+const requestTypes=computed(()=>snapshot.value?.serviceTypes || []);
+const requestCategories=computed(()=>Array.from(new Map(requestTypes.value.filter((t:any)=>t.categoryId).map((t:any)=>[t.categoryId,{id:t.categoryId,name:t.categoryName}])).values()) as {id:string;name:string}[]);
+const categoryTypes=computed(()=>requestTypes.value.filter((t:any)=>t.categoryId===requestCategoryId.value));
+const selectedRequestType=computed(()=>requestTypes.value.find((t:any)=>t.id===serviceTypeId.value));
+const allowedDurations=computed(()=>[300,600,900].filter(n=>n>=(snapshot.value?.policy?.publicMinSeconds || 60)&&n<=(snapshot.value?.policy?.publicMaxSeconds || 900)));
+async function chooseRequestType(type:any){
+ serviceTypeId.value=type.id;mode.value='public';view.value='request';requirement.value='';duration.value=allowedDurations.value[0] || 300;pickup.value=null;destination.value=null;await locate();
+}
+function openRequests(){
+ if(active.value || ownPending.value){opened.value=!opened.value;view.value='activity';return;}
+ opened.value=!opened.value;view.value='catalog';requestCategoryId.value='';notice.value='';error.value='';refresh();
+}
+function focusRequest(id:string){if(active.value)return;selectedId.value=id;view.value='activity';opened.value=true;notice.value='';}
+const pickup = ref<any>(null),
+  destination = ref<any>(null),
+  picking = ref<"pickup" | "destination" | null>(null),
+  reviewRoute = ref<DirectionsResult | null>(null),
+  estimating = ref(false),
+  routeError = ref("");
+const showHistory = ref(false),
+  lastOperated = ref(""),
+  requestedService = ref<Partial<NearbyServiceItem> | null>(null);
+const rejectId=ref(""), rejectionReason=ref("");
+async function rejectRequest(r:any){
+ const result=await act({type:"reject",requestId:r.id,reason:rejectionReason.value.trim()});
+ if(result){rejectId.value="";rejectionReason.value="";}
+}
+const reason = ref(""),
+  cancelId = ref(""),
+  now = ref(Date.now()),
+  gpsId = ref(""),
+  selectedId = ref("");
+let socket: Socket | undefined,
+  poll: ReturnType<typeof setInterval> | undefined,
+  tick: ReturnType<typeof setInterval> | undefined,
+  gpsWatch: number | undefined,
+  generation = 0,
+  sendingGps = false;
+let closed = false;
+let refreshSequence=0;
+const uncertainKeys = new Map<string, string>();
+let estimateGeneration = 0;
+let previewTargetKey = '';
+let lastPreviewAt = 0;
+let lastPreviewOrigin: any = null, lastPreviewDriver: any = null;
+let liveEstimateTimer: ReturnType<typeof setTimeout> | undefined;
+const mine = computed(
+    () => snapshot.value?.services.filter((s: any) => s.mine) ?? [],
+  ),
+  choices = computed(
+    () => snapshot.value?.services.filter((s: any) => !s.mine) ?? [],
+  );
+const selectedService = computed(() =>
+    choices.value.find((s: any) => s.id === serviceId.value),
+  ),
+  me = computed(() => auth.user?.id);
+const requests = computed(() =>
+  [...(snapshot.value?.requests ?? [])].reverse(),
+);
+const activeRequests = computed(() =>
+  requests.value.filter((r: any) =>
+    ["PENDING_ACCEPTANCE", "PENDING_OFFERS", "ACCEPTED"].includes(r.status),
+  ),
+);
+const active = computed(
+  () =>
+    requests.value.find(
+      (r: any) => r.id === selectedId.value && r.status === "ACCEPTED",
+    ) ?? requests.value.find((r: any) => r.status === "ACCEPTED"),
+);
+const ownPending = computed(() =>
+  requests.value.find(
+    (r: any) =>
+      r.customerId === me.value &&
+      ["PENDING_ACCEPTANCE", "PENDING_OFFERS"].includes(r.status),
+  ),
+);
+const ownPublicRequest=computed(()=>ownPending.value?.status==='PENDING_OFFERS'?ownPending.value:null);
+const locked = computed(() => !!active.value || !!ownPending.value);
+const focusedRequest = computed(
+  () =>
+    active.value ??
+    ownPending.value ??
+    requests.value.find((r: any) => r.id === selectedId.value),
+);
+// Compact customer state only; provider actions and public offers retain their own flow.
+const waitingCard = computed(() => {
+  const r = focusedRequest.value;
+  return view.value === "activity" && !showHistory.value && r?.customerId === me.value &&
+    r.serviceId && ["PENDING_ACCEPTANCE", "EXPIRED", "REJECTED"].includes(r.status) ? r : null;
+});
+const waitingService = ref<NearbyServiceItem | null>(null);
+const retrying = ref(false);
+watch(() => ownPending.value?.id, async id => {
+  const r = ownPending.value;
+  waitingService.value = null;
+  if (!id || !r?.serviceId) return;
+  if (details.value?.id === r.serviceId) waitingService.value = details.value;
+  try {
+    const service = await serviceApiService.getServiceById(r.serviceId);
+    if (!closed && ownPending.value?.id === id && service.id === r.serviceId) waitingService.value = service;
+  } catch { /* Missing public coordinates must not be replaced by an invented driver position. */ }
+});
+watch(() => [ownPending.value?.id, waitingService.value, props.currentLocation], () => {
+  const r = ownPending.value;
+  emit("waiting-map", r?.status === "PENDING_ACCEPTANCE" ? {
+    request: r, service: waitingService.value,
+    customer: props.currentLocation || origin.value || r.pickup,
+  } : null);
+});
+let waitingRouteAttempt='';
+watch(()=>[ownPending.value?.id,waitingService.value],async()=>{
+ const r=ownPending.value,service=waitingService.value;const g=generation;
+ if(!r?.serviceId){waitingRouteAttempt='';return;}
+ if(!service || waitingRouteAttempt===r.id || previewRoutes.value.some(route=>route.role==='driver'&&route.coordinates?.length>1))return;
+ if(!Number.isFinite(service.latitude)||!Number.isFinite(service.longitude))return;
+ waitingRouteAttempt=r.id;
+ try{
+  const vehicle=/bike|xe-om|ôm/i.test((service.serviceTypeSlug || '')+' '+service.name)?'bike':'car';
+  const route=await mapService.getDirections([service.longitude,service.latitude],[r.pickup.lng,r.pickup.lat],vehicle);
+  if(closed || g!==generation || ownPending.value?.id!==r.id || !route)return;
+  previewRoutes.value=[{...route,role:'driver',label:'Tài xế đến điểm đón'}];emit('preview-routes',previewRoutes.value);
+ }catch{ /* Never invent geometry if routing is unavailable. Existing preview stays visible. */ }
+});
+async function retryRequest(r: any) {
+  if (busy.value || retrying.value) return;
+  retrying.value = true;
+  try {
+  await refresh();
+  if (!snapshot.value?.services.some((s: any) => s.id === r.serviceId && s.available)) {
+    error.value = "Dịch vụ hiện chưa nhận yêu cầu mới. Hãy thử lại sau hoặc chọn phương tiện khác.";
+    return;
+  }
+  const created = await act({type: "create", serviceId: r.serviceId, serviceTypeId: r.serviceTypeId,
+    pickup: r.pickup, ...(r.destination ? {destination: r.destination} : {})});
+  if (created) { selectedId.value = created.id; lastOperated.value = created.id; showHistory.value = false; notice.value = ""; }
+  } finally { retrying.value = false; }
+}
+const incoming = computed(() =>
+  requests.value.filter(
+    (r: any) =>
+      r.customerId !== me.value &&
+      r.status === "PENDING_ACCEPTANCE" &&
+      snapshot.value?.services.some((s:any)=>s.mine && s.id===r.serviceId) &&
+      seconds(r.expiresAt) > 0,
+  ),
+);
+const visibleRequests = computed(() => requests.value.filter((r:any) =>
+  ["PENDING_ACCEPTANCE", "PENDING_OFFERS", "ACCEPTED"].includes(r.status)));
+const unavailableReason = computed(() => {
+  if (!snapshot.value) return "Đang kiểm tra khả năng nhận yêu cầu…";
+  if(mode.value==='public')return !selectedRequestType.value?'Chọn loại dịch vụ.':!pickup.value?'Chọn vị trí yêu cầu trên bản đồ.':!requirement.value.trim()?'Nhập nội dung yêu cầu.':!allowedDurations.value.includes(Number(duration.value))?'Chọn thời hạn hợp lệ.':'';
+  const service = snapshot.value.services.find((s:any) => s.id === serviceId.value);
+  if (service?.mine) return "Bạn không thể đặt dịch vụ của chính mình.";
+  if (!service) return "Dịch vụ chưa được bật tính năng đặt phương tiện nên hiện chưa thể gửi yêu cầu.";
+  if (!service.available) return "Dịch vụ hiện chưa sẵn sàng nhận khách hoặc đã hết chỗ. Vui lòng thử lại sau.";
+  if (!pickup.value) return "Chưa có điểm đón. Bấm Chọn điểm đón để chọn trên bản đồ.";
+  return "";
+});
+const positions = computed(() =>
+  active.value ? (snapshot.value?.positions?.[active.value.id] ?? {}) : {},
+);
+const pending = (r: any) =>
+  ["PENDING_ACCEPTANCE", "PENDING_OFFERS"].includes(r.status);
+const provider = (r: any) => mine.value.some((s: any) => s.id === r.serviceId);
+const offers = (r: any) =>
+  snapshot.value?.offers.filter((o: any) => o.requestId === r.id) ?? [];
+const booking = (r: any) =>
+  snapshot.value?.bookings.find((b: any) => b.requestId === r.id);
+const serviceName = (id: string) =>
+  snapshot.value?.services.find((s: any) => s.id === id)?.name ??
+  "Dịch vụ đặt xe";
+const labels: Record<string, string> = {
+  PENDING_ACCEPTANCE: "Đang chờ dịch vụ phản hồi",
+  PENDING_OFFERS: "Đang tìm dịch vụ",
+  ACCEPTED: "Đã kết nối",
+  COMPLETED: "Đã gặp nhau",
+  REJECTED: "Dịch vụ đã từ chối",
+  CANCELLED: "Đã hủy",
+  EXPIRED: "Đã hết thời gian tìm kiếm",
+  PENDING: "Đang chờ bạn chọn",
+  WITHDRAWN: "Đã rút đề nghị",
+  INVALIDATED: "Đề nghị không còn hiệu lực",
+};
+const seconds = (at: number) => Math.max(0, Math.ceil((at - now.value) / 1000));
+const timeLeft = (at: number) => {
+  const remaining = seconds(at);
+  return remaining > 60 ? `Còn ${Math.ceil(remaining / 60)} phút` : `Còn ${remaining} giây`;
+};
+const eligibleServices = (r: any) => mine.value.filter((s: any) => r.eligibleServiceIds?.includes(s.id));
+const canOfferServices = (r: any) => eligibleServices(r).filter((s: any) => !offers(r).some((o: any) => o.serviceId === s.id && o.status === 'PENDING'));
+const requestTypeName = (r: any) => requestTypes.value.find((t: any) => t.id === r.serviceTypeId)?.name || 'Đặt phương tiện';
+const serviceIcon = (id:string) => {
+ const service=snapshot.value?.services.find((s:any)=>s.id===id);
+ const name=requestTypes.value.find((t:any)=>t.id===service?.serviceTypeId)?.name || service?.name || '';
+ return /bike|xe ôm/i.test(name) ? Motorbike : Car;
+};
+const readyToReview = computed(
+  () =>
+    !!pickup.value &&
+    (mode.value === "public"
+      ? !!selectedRequestType.value && !!requirement.value.trim() && allowedDurations.value.includes(Number(duration.value))
+      : !!selectedService.value?.available),
+);
+function stopGps() {
+  if (gpsWatch !== undefined) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = undefined;
+  gpsId.value = "";
+}
+async function refresh() {
+  if (!auth.isAuthenticated) return;
+  const g = generation, sequence=++refreshSequence;
+  try {
+    const next = await api.get<any>("/connections", {params:{radarKm:props.radarKm ?? 5}});
+    if (
+      closed ||
+      g !== generation || sequence!==refreshSequence ||
+      !auth.isAuthenticated ||
+      next.serverTime < (snapshot.value?.serverTime ?? 0)
+    )
+      return;
+    const previousFocus = active.value?.id ?? ownPending.value?.id ?? (opened.value && view.value==='activity' ? selectedId.value : undefined);
+    snapshot.value = next;
+    if(error.value==='Không đồng bộ được yêu cầu. Kiểm tra kết nối và thử làm mới.' || error.value==='Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.')error.value='';
+    setConnectionLock(next.requests.find((r:any)=>r.status === "ACCEPTED")?.id || "");
+    emit("booking-services", next.services);
+    now.value = next.serverTime;
+    if (!serviceTypeId.value)
+      serviceTypeId.value = next.serviceTypes[0]?.id ?? "";
+    if (
+      gpsId.value &&
+      !next.requests.some(
+        (r: any) => r.id === gpsId.value && r.status === "ACCEPTED",
+      )
+    )
+      stopGps();
+    if (active.value || ownPending.value) {
+      selectedId.value = (active.value ?? ownPending.value).id;
+      if(active.value || previousFocus !== (active.value ?? ownPending.value).id)opened.value = true;
+      if(editingRequestId.value!==ownPending.value?.id || active.value)view.value = "activity";
+      if (previousFocus !== (active.value?.id ?? ownPending.value?.id))
+        showHistory.value = false;
+    } else if(previousFocus){
+      const ended=next.requests.find((r:any)=>r.id===previousFocus);
+      if(!ended || (['CANCELLED','COMPLETED'].includes(ended.status) || (ended.status==='REJECTED' && ended.customerId!==me.value)) || (!ended.serviceId&&ended.status==='EXPIRED')){opened.value=false;notice.value='';cancelId.value='';selectedId.value='';editingRequestId.value='';}
+    }
+  } catch (e: any) {
+    if (closed || g !== generation || sequence!==refreshSequence) return;
+    error.value =
+      e.statusCode === 401
+        ? "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục."
+        : "Không đồng bộ được yêu cầu. Kiểm tra kết nối và thử làm mới.";
+  }
+}
+async function act(command: any) {
+  if (busy.value) return null;
+  busy.value = true;
+  error.value = "";
+  notice.value = "";
+  const payload = JSON.stringify(command),
+    key = uncertainKeys.get(payload) ?? crypto.randomUUID();
+  try {
+    const result = await api.post<any>(
+      "/connections/commands",
+      { command },
+      { headers: { "Idempotency-Key": key } },
+    );
+    uncertainKeys.delete(payload);
+    if (command.requestId) lastOperated.value = command.requestId;
+    await refresh();
+    notice.value = "";
+    return result;
+  } catch (e: any) {
+    if (!e.statusCode || e.statusCode >= 500) uncertainKeys.set(payload, key);
+    else uncertainKeys.delete(payload);
+    error.value = e.message ?? "Không thể xử lý. Hãy thử lại.";
+    await refresh();
+    return null;
+  } finally {
+    busy.value = false;
+  }
+}
+function choosePoint(which: "pickup" | "destination") {
+  picking.value = which;
+  emit("pick-point", which);
+  if(view.value!=="request")view.value = "booking";
+}
+function pickPoint(p: { lat: number; lng: number }) {
+  if (!picking.value) return;
+  if (picking.value === "pickup") { pickup.value = p; pickupLabel.value = "Điểm đón bạn chọn"; }
+  else destination.value = p;
+  picking.value = null;
+  emit("pick-point", null);
+  reviewRoute.value = null;
+  emit("route", null);
+}
+async function locate() {
+  error.value = "";
+  if (props.currentLocation) {
+    origin.value = { ...props.currentLocation };
+    pickup.value = { ...props.currentLocation };
+    pickupLabel.value = "Vị trí hiện tại của bạn";
+    return;
+  }
+  if (simulatedBookingLocation && auth.user?.services?.length === 0) {
+    origin.value = { ...simulatedBookingLocation };
+    pickup.value = { ...simulatedBookingLocation };
+    pickupLabel.value = simulatedBookingLocation.label;
+    return;
+  }
+  if (simulatedBookingLocation) { error.value = "Chưa xác định được vị trí của bạn. Bạn có thể chọn điểm đón trên bản đồ."; return; }
+  if (!navigator.geolocation) { error.value = "Không lấy được GPS. Chọn điểm đón trên bản đồ."; return; }
+  const g = ++locationGeneration;
+  navigator.geolocation.getCurrentPosition(p => {
+    if (closed || g !== locationGeneration || !["booking","request"].includes(view.value)) return;
+    origin.value = { lat: p.coords.latitude, lng: p.coords.longitude };
+    // Do not overwrite a point manually chosen while GPS was loading.
+    if (!pickup.value) { pickup.value = { ...origin.value }; pickupLabel.value = "Vị trí hiện tại của bạn"; }
+  }, () => { error.value = "Chưa lấy được GPS. Chọn điểm đón trên bản đồ."; },
+  { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+}
+async function loadDetails() {
+  const g = ++detailGeneration;
+  details.value = requestedService.value?.id === serviceId.value ? requestedService.value as NearbyServiceItem : null;
+  if (mode.value !== "direct" || !serviceId.value) return;
+  try {
+    const data = await serviceApiService.getServiceById(serviceId.value);
+    if (!closed && g === detailGeneration && data.id === serviceId.value) details.value = { ...data, coverImageUrl: data.coverImageUrl || (data as any).backgroundUrl || details.value?.coverImageUrl };
+  } catch { /* Keep the public map card if the detail request is unavailable. */ }
+}
+async function estimatePreview() {
+  // Transition to waiting preserves the exact preview geometry for this service.
+  if(ownPending.value?.serviceId && view.value==='activity'){
+    estimating.value=false;return;
+  }
+  const g = ++estimateGeneration;
+  const targetKey = JSON.stringify([opened.value,view.value,mode.value,serviceId.value,pickup.value,destination.value]);
+  if (targetKey !== previewTargetKey) {
+    previewTargetKey = targetKey;
+    driverRoute.value = customerRoute.value = reviewRoute.value = null;
+    previewRoutes.value = [];
+    emit("preview-routes", []);
+  }
+  routeError.value = "";
+  estimating.value = false;
+  if (!opened.value || view.value !== "booking" || !pickup.value) return;
+  const target = { ...pickup.value };
+  const driver = props.serviceLocations?.find(s=>s.id===serviceId.value) || details.value;
+  lastPreviewAt = Date.now();
+  lastPreviewOrigin = origin.value ? { ...origin.value } : null;
+  lastPreviewDriver = driver ? { lat:driver.latitude,lng:driver.longitude } : null;
+  const vehicle = details.value?.serviceTypeSlug === "xe-om" || details.value?.serviceTypeSlug?.includes("motorbike") || /bike|ôm/i.test(details.value?.name || "") ? "bike" : "car";
+  const plans = [
+    ...(mode.value === "direct" && Number.isFinite(driver?.latitude) && Number.isFinite(driver?.longitude)
+      ? [{ role: "driver", label: "Tài xế đến điểm đón", from: {lat: driver!.latitude, lng: driver!.longitude}, to: target, vehicle }] : []),
+    ...(origin.value ? [{ role: "customer", label: "Bạn đến điểm đón", from: { ...origin.value }, to: target, vehicle: "bike" }] : []),
+    ...(destination.value ? [{ role: "trip", label: "Chuyến đi dự kiến", from: target, to: { ...destination.value }, vehicle }] : []),
+  ];
+  estimating.value = true;
+  const results = await Promise.all(plans.map(async plan => {
+    if (Math.abs(plan.from.lat-plan.to.lat) + Math.abs(plan.from.lng-plan.to.lng) < 0.00001)
+      return { ...plan, result: { coordinates: [], distanceMeters: 0, durationSeconds: 0, distanceText: "0 m", durationText: "0 phút", vehicle: plan.vehicle } };
+    try { return { ...plan, result: await mapService.getDirections([plan.from.lng, plan.from.lat], [plan.to.lng, plan.to.lat], plan.vehicle as "bike" | "car") }; }
+    catch (e:any) { return { ...plan, result: null, error: e.message }; }
+  }));
+  if (closed || g !== estimateGeneration || view.value !== "booking" || !opened.value) return;
+  estimating.value = false;
+  for (const item of results) {
+    if (item.role === "driver") driverRoute.value = item.result as DirectionsResult;
+    if (item.role === "customer") customerRoute.value = item.result as DirectionsResult;
+    if (item.role === "trip") reviewRoute.value = item.result as DirectionsResult;
+  }
+  if (results.some(r => !r.result) || (mode.value === "direct" && !details.value?.latitude))
+    routeError.value = (results.find(r => (r as any).error) as any)?.error || "Chưa tính được một số tuyến. Bạn vẫn có thể gửi điểm đón.";
+  previewRoutes.value = results.filter(r => r.result).map(r => ({ ...r.result, role: r.role, label: r.label, point: r.from }));
+  emit("preview-routes", previewRoutes.value);
+}
+watch(() => [mode.value, serviceId.value], loadDetails);
+watch(() => [opened.value, view.value, pickup.value, destination.value, details.value, mode.value], estimatePreview);
+function scheduleLiveEstimate() {
+  if (!opened.value || view.value !== 'booking' || liveEstimateTimer) return;
+  liveEstimateTimer = setTimeout(() => {
+    liveEstimateTimer = undefined;
+    if (!opened.value || view.value !== 'booking') return;
+    const driver=props.serviceLocations?.find(s=>s.id===serviceId.value) || details.value;
+    const moved=(a:any,b:any,meters:number)=>a&&b&&distanceM([a.lng,a.lat],[b.lng,b.lat])>=meters;
+    if (moved(lastPreviewOrigin,origin.value,5) || moved(lastPreviewDriver,driver?{lat:driver.latitude,lng:driver.longitude}:null,60)) void estimatePreview();
+  }, Math.max(0,6000-(Date.now()-lastPreviewAt)));
+}
+watch(()=>[origin.value,props.serviceLocations?.map(s=>[s.id,s.latitude,s.longitude])],scheduleLiveEstimate);
+watch(() => props.currentLocation, value => {
+  if (!value) return;
+  origin.value = { ...value };
+  if (pickup.value && pickupLabel.value === "Vị trí hiện tại của bạn" && distanceM([value.lng,value.lat],[pickup.value.lng,pickup.value.lat])>=5) pickupLabel.value="Vị trí khi bạn chọn điểm đón";
+  // Fill a missing initial point, but never drag a chosen rendezvous with the account.
+  if (opened.value && view.value === 'booking' && !pickup.value) { pickup.value={...value};pickupLabel.value="Vị trí hiện tại của bạn"; }
+});
+async function create() {
+  if (!readyToReview.value) return;
+  if(editingRequestId.value){
+    const result=await act({type:'edit',requestId:editingRequestId.value,requirement:requirement.value.trim(),pickup:{lat:pickup.value.lat,lng:pickup.value.lng},durationSeconds:Number(duration.value)});
+    if(result){editingRequestId.value='';view.value='activity';notice.value='';}
+    return;
+  }
+  const r = await act({
+    type: "create",
+    ...(mode.value === "direct" ? { serviceId: serviceId.value } : {}),
+    serviceTypeId:
+      mode.value === "direct"
+        ? selectedService.value.serviceTypeId
+        : serviceTypeId.value,
+    pickup: { lat: pickup.value.lat, lng: pickup.value.lng },
+    ...(destination.value ? { destination: { lat: destination.value.lat, lng: destination.value.lng } } : {}),
+    ...(mode.value === "public"
+      ? { durationSeconds: Number(duration.value), requirement:requirement.value.trim() }
+      : {}),
+  });
+  if (r) {
+    view.value = "activity";
+    showHistory.value = false;
+    selectedId.value = r.id;
+    lastOperated.value = r.id;
+    notice.value = "";
+  }
+}
+function start(service?: Partial<NearbyServiceItem> & {id:string}) {
+  if (!service) { openActivity(); return; }
+  opened.value = true;
+  error.value = "";
+  notice.value = "";
+  showHistory.value = false;
+  if (locked.value) {
+    view.value = "activity";
+    return;
+  }
+  view.value = "booking";
+  mode.value = service ? "direct" : "public";
+  requestedService.value = service ?? null;
+  if (service) serviceId.value = service.id;
+  locationGeneration++;
+  destination.value = null;
+  pickup.value = null;
+  picking.value = null;
+  emit("pick-point", null);
+  loadDetails();
+  locate();
+  refresh();
+}
+function showIncoming() {
+  const r = incoming.value[0];
+  if (!r) return;
+  selectedId.value = r.id;
+  showHistory.value = !!active.value;
+  opened.value = true;
+  view.value = "activity";
+  error.value = "";
+  notice.value = "";
+}
+function closePanel() {
+  if (active.value) return;
+  opened.value = false;
+  picking.value = null;
+  emit("pick-point", null);
+  detailGeneration++;
+  locationGeneration++;
+  clearTimeout(liveEstimateTimer);liveEstimateTimer=undefined;
+}
+function openActivity() {
+  opened.value = locked.value ? true : !opened.value;
+  view.value = "activity";
+  refresh();
+}
+function shareGps(r: any) {
+  if (!navigator.geolocation) {
+    error.value = "GPS không khả dụng; phiên kết nối vẫn được giữ.";
+    return;
+  }
+  stopGps();
+  gpsId.value = r.id;
+  gpsWatch = navigator.geolocation.watchPosition(
+    async (p) => {
+      if (sendingGps || gpsId.value !== r.id) return;
+      sendingGps = true;
+      try {
+        await api.post(
+          "/connections/commands",
+          {
+            command: {
+              type: "position",
+              requestId: r.id,
+              source: "gps",
+              point: { lat: p.coords.latitude, lng: p.coords.longitude },
+            },
+          },
+          { headers: { "Idempotency-Key": crypto.randomUUID() } },
+        );
+        await refresh();
+      } catch (e: any) {
+        error.value = e.message;
+        stopGps();
+      } finally {
+        sendingGps = false;
+      }
+    },
+    () => {
+      error.value = "Mất GPS. Hãy thử chia sẻ lại; không cần tạo booking mới.";
+      stopGps();
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 },
+  );
+}
+async function endGps() {
+  const id = gpsId.value;
+  stopGps();
+  if (id) await act({ type: "stopPosition", requestId: id });
+}
+watch(
+  () =>
+    JSON.stringify([
+      active.value?.id, snapshot.value?.serverTime, booking(active.value || {}), busy.value, error.value, online.value, gpsId.value,
+      Object.entries(positions.value).map(([id, p]: any) => [id, p.point]),
+    ]),
+  () => {
+    emit(
+      "map-session",
+      active.value
+        ? {
+            request: active.value,
+            positions: positions.value,
+            actorId: me.value,
+            service: snapshot.value?.services.find((s:any)=>s.id===active.value.serviceId),
+            booking: booking(active.value),
+            serverTime: snapshot.value?.serverTime,
+            busy: busy.value, error: error.value, online: online.value, gpsSharing: !!gpsId.value,
+          }
+        : null,
+    );
+  },
+);
+watch(() => active.value?.id, () => emit("route", null));
+watch(
+  () => [pickup.value, destination.value, view.value, opened.value, previewRoutes.value, props.serviceLocations?.map(s=>[s.id,s.latitude,s.longitude]), origin.value],
+  () => {
+    emit(
+      "draft-points",
+      opened.value && ["booking","request"].includes(view.value)
+        ? [
+            ...previewRoutes.value.filter(r => r.role === "driver").map(r => {
+              const driver = props.serviceLocations?.find(s=>s.id===serviceId.value) || details.value;
+              return {id: "preview-driver", name: `${driver?.name || 'Tài xế'} · ${r.durationText}`, activityLabel: `${r.label} · ${r.distanceText}`, latitude: driver?.latitude ?? r.point.lat, longitude: driver?.longitude ?? r.point.lng, role: "provider", markerKind: "vehicle", serviceTypeSlug: driver?.serviceTypeSlug};
+            }),
+            ...(pickup.value
+              ? [
+                  {
+                    id: "draft-pickup",
+                    name: "Điểm đón",
+                    markerKind: "pickup",
+                    activityLabel: "Điểm hẹn",
+                    latitude: pickup.value.lat,
+                    longitude: pickup.value.lng,
+                    role: "customer",
+                  },
+                ]
+              : []),
+            ...(destination.value
+              ? [
+                  {
+                    id: "draft-destination",
+                    name: "Điểm đến đã chọn",
+                    markerKind: "destination",
+                    activityLabel: "Điểm hẹn",
+                    latitude: destination.value.lat,
+                    longitude: destination.value.lng,
+                    role: "provider",
+                  },
+                ]
+              : []),
+          ]
+        : [],
+    );
+  },
+);
+watch(
+  () => [auth.accessToken, auth.user?.id] as const,
+  ([token, actorId], previous) => {
+    generation++;
+    const sameActor = !!token && !!actorId && previous?.[1] === actorId;
+    if (!sameActor) {
+      snapshot.value = null;
+      if (!token || (previous?.[1] && previous[1] !== actorId)) setConnectionLock("");
+      emit("booking-services", []);
+      selectedId.value = "";
+      requestedService.value = null;
+      pickup.value = null;
+      destination.value = null;
+      picking.value = null;
+      reviewRoute.value = null;
+      notice.value = "";
+      error.value = "";
+      opened.value = false;
+      uncertainKeys.clear();
+      stopGps();
+      emit("pick-point", null);
+      emit("map-session", null);
+      emit("route", null);
+    }
+    socket?.disconnect();
+    online.value = false;
+    if (!token) return;
+    socket = io(`${API_BASE_URL}/connections`, { auth: { token } });
+    socket.on("connect", () => {
+      online.value = true;
+      refresh();
+    });
+    socket.on("disconnect", () => {
+      online.value = false;
+    });
+    socket.on("connections:changed", refresh);
+    refresh();
+  },
+  { immediate: true },
+);
+watch(() => [opened.value, view.value], () => {
+  if (!opened.value || view.value !== "booking") {
+    picking.value = null;
+    emit("pick-point", null);
+  }
+});
+watch(()=>[snapshot.value,now.value],()=>{
+ emit('public-requests',requests.value.filter((r:any)=>r.status==='PENDING_OFFERS'&&r.expiresAt>now.value).map((r:any)=>({id:'public-request-'+r.id,name:r.customerId===me.value?'Yêu cầu của bạn':(requestTypes.value.find((t:any)=>t.id===r.serviceTypeId)?.name || 'Yêu cầu dịch vụ'),requestType:requestTypes.value.find((t:any)=>t.id===r.serviceTypeId)?.name || 'Yêu cầu dịch vụ',activityLabel:r.requirement || 'Đang tìm dịch vụ',latitude:r.pickup.lat,longitude:r.pickup.lng,markerKind:'request',requestOwner:r.customerId===me.value,role:'customer'})));
+});
+watch(()=>props.radarKm,()=>void refresh());
+watch(opened, (value) => emit("panel-state", value), { immediate: true });
+onMounted(() => {
+  poll = setInterval(refresh, 3000);
+  tick = setInterval(() => (now.value += 1000), 1000);
+});
+onUnmounted(() => {
+  emit("panel-state", false);
+  emit("draft-points", []);
+  emit("preview-routes", []);
+  emit("waiting-map", null);
+  emit("booking-services", []);
+  emit("public-requests", []);
+  detailGeneration++;
+  closed = true;
+  clearTimeout(liveEstimateTimer);
+  generation++;
+  estimateGeneration++;
+  socket?.disconnect();
+  if (poll) clearInterval(poll);
+  if (tick) clearInterval(tick);
+  stopGps();
+  emit("map-session", null);
+  emit("route", null);
+});
+defineExpose({ start, pickPoint, openActivity, closePanel, focusRequest,
+  confirmActive: () => active.value ? act({type: "confirm",requestId:active.value.id}) : null,
+  cancelActive: (reason:string) => active.value ? act({type:"cancel",requestId:active.value.id,expectedStatus:"ACCEPTED",reason}) : null,
+  shareActive: () => active.value && shareGps(active.value),
+  stopSharingActive: endGps,
+});
+</script>
+<template>
+  <button
+    v-if="!active"
+    class="connection-launch"
+    :aria-expanded="opened"
+    @click="openRequests"
+  >
+    <Bell :size="18" /><span>Yêu cầu dịch vụ</span
+    ><b v-if="activeRequests.length">{{ activeRequests.length }}</b>
+  </button>
+  <button
+    v-if="
+      !active && incoming.length &&
+      !(
+        opened &&
+        view === 'activity' &&
+        (showHistory ||
+          (focusedRequest &&
+            incoming.some((r: any) => r.id === focusedRequest.id)))
+      )
+    "
+    class="incoming-notification"
+    @click="showIncoming"
+    aria-label="Xem yêu cầu dịch vụ mới"
+  >
+    <Bell :size="20" /><span
+      ><strong>Yêu cầu dịch vụ mới</strong
+      ><small
+        >{{ incoming.length }} yêu cầu · Còn
+        {{ seconds(incoming[0].expiresAt) }} giây để phản hồi</small
+      ></span
+    >
+  </button>
+  <aside
+    v-if="opened && !active"
+    class="connection-panel"
+    aria-label="Đặt phương tiện và yêu cầu dịch vụ"
+  >
+    <header class="panel-header">
+      <span class="panel-heading-icon" aria-hidden="true"><component :is="view === 'booking' ? Car : view === 'catalog' ? Layers : Bell" :size="22" /></span>
+      <div>
+        <h2>
+          {{
+            active
+              ? "Kết nối riêng"
+              : waitingCard?.status === "REJECTED" ? "Yêu cầu bị từ chối" : ownPending
+                ? "Đang yêu cầu dịch vụ"
+                : view === "booking"
+                    ? "Đặt xe"
+                    : view === "request" ? "Thiết lập yêu cầu" : mine.length ? "Yêu cầu gần bạn" : "Yêu cầu dịch vụ"
+          }}
+        </h2>
+        <p v-if="active" class="muted">
+          Phiên kết nối được giữ đến khi hai bên xác nhận đã gặp hoặc hủy.
+        </p>
+        <p v-else-if="!online" class="muted">Đang kiểm tra cập nhật…</p>
+      </div>
+      <button
+        v-if="!active"
+        class="icon"
+        aria-label="Đóng bảng đặt xe"
+        @click="closePanel"
+      >
+        <X :size="20" />
+      </button>
+    </header>
+    <div class="panel-body">
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="notice" role="status" class="notice">{{ notice }}</p>
+      <template v-if="!auth.isAuthenticated"
+        ><h3>Đăng nhập để đặt phương tiện</h3>
+        <p>Bạn vẫn có thể khám phá dịch vụ và bản đồ.</p>
+        <RouterLink to="/login" class="button primary"
+          >Đăng nhập</RouterLink
+        ></template
+      >
+      <template v-else-if="view === 'catalog'">
+        <template v-if="!requestCategoryId">
+          <h3>Chọn danh mục dịch vụ</h3>
+
+          <div class="request-options"><button v-for="category in requestCategories" :key="category.id" @click="requestCategoryId=category.id"><Layers :size="24" />{{ category.name }}<ChevronRight :size="18" /></button></div>
+          <p v-if="snapshot && !requestCategories.length" class="empty">Chưa có loại dịch vụ được cấp quyền nhận yêu cầu.</p>
+        </template>
+        <template v-else>
+          <button class="text-button" @click="requestCategoryId=''">Quay lại danh mục</button>
+          <h3>{{ requestCategories.find(c=>c.id===requestCategoryId)?.name }}</h3>
+          <div class="request-options"><button v-for="type in categoryTypes" :key="type.id" @click="chooseRequestType(type)"><component :is="/xe ôm|bike/i.test(type.name) ? Motorbike : Car" :size="24" />{{ type.name }}<ChevronRight :size="18" /></button></div>
+        </template>
+        <button v-if="incoming.length" class="text-button" @click="showIncoming">Xem {{ incoming.length }} yêu cầu mới</button>
+      </template>
+      <template v-else-if="view === 'request'">
+        <button v-if="!editingRequestId" class="text-button" @click="view='catalog'">Đổi loại dịch vụ</button>
+        <button v-else class="text-button" @click="editingRequestId='';view='activity'">Quay lại yêu cầu</button>
+        <h3>{{ selectedRequestType?.name }}</h3>
+        <label>Nội dung yêu cầu<textarea v-model="requirement" maxlength="1000" required placeholder="Bạn cần dịch vụ hỗ trợ điều gì?" /></label>
+        <fieldset class="request-duration"><legend>Hiển thị trong</legend><div class="duration-options" role="group" aria-label="Thời gian tồn tại"><button v-for="seconds in allowedDurations" :key="seconds" type="button" :aria-pressed="Number(duration)===seconds" @click="duration=seconds"><Clock :size="16" />{{seconds/60}} phút</button></div></fieldset>
+        <p v-if="editingRequestId" class="muted">Thời hạn tính từ lúc gửi yêu cầu ban đầu. Lưu thay đổi sẽ yêu cầu nhà cung cấp gửi lại đề nghị.</p>
+        <div class="pickup-row"><button class="pickup-select" @click="choosePoint('pickup')"><MapPin :size="20" /><span>Chọn vị trí yêu cầu</span></button><p>{{ pickupLabel || "Chưa chọn vị trí" }}</p></div>
+        <p v-if="picking" role="status">Chạm bản đồ để đặt vị trí yêu cầu.</p>
+        <p class="muted">Nhà cung cấp phù hợp gần bạn có thể xem vị trí và nội dung này đến khi yêu cầu kết thúc.</p>
+      </template>
+      <template v-else-if="view === 'booking'">
+        <div v-if="routeError" class="route-failure" role="status"><p>{{ routeError }}</p><button type="button" :disabled="estimating" @click="estimatePreview">Thử lại tuyến</button></div>
+        <article v-if="mode === 'direct' && (requestedService || selectedService)" class="booking-service">
+          <div class="booking-identity">
+            <img v-if="details?.avatarUrl" :src="details.avatarUrl" :alt="`Ảnh ${details.name}`" class="booking-avatar" />
+            <span v-else class="booking-avatar avatar-empty"><component :is="details?.serviceTypeSlug === 'xe-om' ? Motorbike : Car" :size="28" /></span>
+            <div><p class="booking-type">{{ requestTypes.find((t:any)=>t.id===selectedService?.serviceTypeId)?.name || (/bike|xe-om/i.test(details?.serviceTypeSlug || '') ? 'Xe ôm' : 'Phương tiện đi lại') }}</p><h3>{{ details?.name || selectedService?.name || requestedService?.name }}</h3><p v-if="selectedService?.available" class="availability">Sẵn sàng nhận yêu cầu</p></div>
+          </div>
+        </article>
+        <section class="route-preview" aria-label="Thời gian di chuyển dự kiến" aria-live="polite">
+          <h3>Đường đến điểm đón</h3>
+          <p v-if="estimating" role="status">Đang tính đường đi…</p>
+          <p v-if="mode === 'direct'"><component :is="details?.serviceTypeSlug === 'xe-om' ? Motorbike : Car" :size="16" /><span>Tài xế đến đón</span><strong>{{ driverRoute ? `${driverRoute.durationText} · ${driverRoute.distanceText}` : 'Chưa có ước tính' }}</strong></p>
+          <p><UserRound :size="16" /><span>Bạn đến điểm đón</span><strong>{{ customerRoute ? (customerRoute.distanceMeters === 0 && origin && pickup && Math.abs(origin.lat-pickup.lat)+Math.abs(origin.lng-pickup.lng)<0.00001 ? 'Bạn đang ở điểm đón' : customerRoute.distanceMeters === 0 ? 'Đang cập nhật ước tính…' : `${customerRoute.durationText} · ${customerRoute.distanceText}`) : 'Chưa có ước tính' }}</strong></p>
+          <p v-if="reviewRoute"><Navigation :size="16" /><span>Chuyến đi</span><strong>{{ reviewRoute.durationText }} · {{ reviewRoute.distanceText }}</strong></p>
+          <small>Ước tính theo đường xe, có thể thay đổi theo giao thông. Chưa xác lập giá cước.</small>
+        </section>
+        <div class="pickup-row">
+          <button class="pickup-select" @click="choosePoint('pickup')"><MapPin :size="20" /><span>Chọn điểm đón</span></button>
+          <div class="pickup-value"><small>Điểm đón</small><p>{{ pickupLabel || "Chưa chọn vị trí" }}</p></div>
+        </div>
+        <p v-if="picking" role="status">Chạm vào bản đồ để chọn điểm đón.</p>
+      </template>
+      <template v-else-if="ownPublicRequest">
+        <section class="public-request-summary" aria-label="Yêu cầu dịch vụ đang chờ">
+          <h3>{{ requestTypes.find((t:any)=>t.id===ownPublicRequest.serviceTypeId)?.name || 'Yêu cầu dịch vụ' }}</h3>
+          <p class="public-request-content">{{ ownPublicRequest.requirement }}</p>
+          <button class="request-detail-button full" :aria-expanded="showRequestDetails" @click="showRequestDetails=!showRequestDetails">Chi tiết danh sách yêu cầu<span class="offer-total">{{ offers(ownPublicRequest).filter((o:any)=>o.status==='PENDING'&&seconds(o.expiresAt)>0).length }} đề nghị<ChevronRight :size="18" /></span></button>
+          <div class="public-request-actions"><button class="full" :disabled="busy" @click="cancelPending(ownPublicRequest)">Hủy yêu cầu</button><button class="primary full" :disabled="busy" @click="editPublicRequest(ownPublicRequest)"><Pencil :size="16" />Chỉnh sửa</button></div>
+          <section v-if="showRequestDetails" class="request-offer-list" aria-label="Danh sách phản hồi">
+            <h4>Danh sách phản hồi</h4>
+            <p v-if="!offers(ownPublicRequest).length" class="muted">Chưa có nhà cung cấp gửi đề nghị.</p>
+            <article v-for="offer in offers(ownPublicRequest)" :key="offer.id" class="offer"><div class="offer-identity"><span class="offer-avatar" aria-hidden="true"><component :is="serviceIcon(offer.serviceId)" :size="24" /></span><div><strong>{{ serviceName(offer.serviceId) }}</strong><p>{{ labels[offer.status] || offer.status }}</p></div></div>
+              <div v-if="offer.status==='PENDING'&&seconds(Math.min(offer.expiresAt,ownPublicRequest.expiresAt))>0" class="actions"><button class="primary" :disabled="busy" @click="act({type:'select',offerId:offer.id})">Chọn dịch vụ<ArrowRight :size="16" /></button><button :disabled="busy" @click="act({type:'rejectOffer',offerId:offer.id})">Bỏ qua</button></div>
+            </article>
+          </section>
+        </section>
+      </template>
+      <template v-else-if="waitingCard">
+        <section class="waiting-state" :aria-label="waitingCard.status === 'REJECTED' ? 'Dịch vụ từ chối yêu cầu' : waitingCard.status === 'EXPIRED' ? 'Dịch vụ chưa phản hồi' : 'Đang kết nối với phương tiện'">
+          <div class="connection-signal" :class="{'is-expired': waitingCard.status !== 'PENDING_ACCEPTANCE'}" aria-hidden="true">
+            <span class="signal-end"><UserRound :size="28" /></span>
+            <span class="signal-line"><i></i><i></i><i></i></span>
+            <span class="signal-end"><Car :size="28" /></span>
+          </div>
+          <template v-if="waitingCard.status === 'REJECTED'">
+            <h3>{{ serviceName(waitingCard.serviceId) }} đã từ chối yêu cầu</h3>
+            <div class="rejection-copy" role="status"><h4>Lý do từ chối</h4><p>{{ waitingCard.rejectionReason || 'Yêu cầu cũ chưa có lý do từ chối được lưu.' }}</p></div>
+            <button class="primary full" :disabled="busy || retrying" @click="retryRequest(waitingCard)"><RotateCcw :size="18" />{{ busy || retrying ? 'Đang gửi…' : 'Đặt lại' }}</button>
+          </template>
+          <template v-else-if="waitingCard.status === 'EXPIRED'">
+            <h3 role="status">Không nhận được phản hồi</h3>
+            <p class="muted">{{ serviceName(waitingCard.serviceId) }} chưa phản hồi trong thời gian chờ.</p>
+            <button class="primary full" :disabled="busy || retrying" @click="retryRequest(waitingCard)"><RotateCcw :size="18" />{{ busy || retrying ? 'Đang gửi…' : 'Đặt lại' }}</button>
+          </template>
+          <template v-else>
+            <h3>Đang chờ tài xế phản hồi</h3>
+            <p class="muted">{{ serviceName(waitingCard.serviceId) }}</p>
+            <div class="waiting-clock" role="timer" aria-label="Thời gian chờ phản hồi"><Clock :size="16" /><span>{{ timeLeft(waitingCard.expiresAt) }}</span></div>
+            <p v-if="!seconds(waitingCard.expiresAt)" class="muted" role="status">Đang kiểm tra phản hồi…</p>
+            <button class="full" :disabled="busy" @click="cancelPending(waitingCard)">Hủy yêu cầu</button>
+          </template>
+        </section>
+      </template>
+      <template v-else>
+        <div v-if="!visibleRequests.length" class="empty">
+          <Bell :size="28" aria-hidden="true" />
+          <h3>{{ mine.length ? 'Chưa có yêu cầu gần bạn' : 'Chưa có yêu cầu đang chờ' }}</h3>
+          <p>{{ mine.length ? 'Yêu cầu phù hợp trong radar sẽ xuất hiện tại đây.' : 'Chọn dịch vụ trên bản đồ hoặc tạo yêu cầu mới.' }}</p>
+        </div>
+        <article
+          v-for="r in visibleRequests"
+          :key="r.id"
+          class="request-card"
+          :data-request-id="r.id"
+        >
+          <div class="request-meta">
+            <span class="request-kind"><component :is="r.serviceId ? serviceIcon(r.serviceId) : Bell" :size="16" />{{ r.serviceId ? 'Yêu cầu trực tiếp' : 'Khách đang cần' }}</span>
+            <span v-if="pending(r)" class="deadline" :class="{ urgent: seconds(r.expiresAt) <= 30 }" role="timer" aria-label="Thời gian chờ phản hồi"><Clock :size="14" />{{ timeLeft(r.expiresAt) }}</span>
+            <span v-else class="status">{{ labels[r.status] }}</span>
+          </div>
+          <h3 class="request-title">{{ requestTypeName(r) }}</h3>
+          <p v-if="r.requirement" class="request-content">{{ r.requirement }}</p>
+          <button class="request-location text-button" @click="emit('focus-meeting', r.pickup)"><MapPin :size="18" />{{ r.serviceId ? 'Xem điểm đón' : 'Xem vị trí yêu cầu' }}</button>
+          <p v-if="pending(r) && !seconds(r.expiresAt)" class="muted" role="status">Đang kiểm tra kết quả yêu cầu…</p>
+          <div
+            class="actions"
+            v-if="r.status === 'PENDING_ACCEPTANCE' && provider(r) && rejectId!==r.id"
+          >
+            <button
+              class="primary"
+              :disabled="busy || !seconds(r.expiresAt)"
+              @click="act({ type: 'accept', requestId: r.id })"
+            >
+              Nhận yêu cầu</button
+            ><button
+              :disabled="busy || !seconds(r.expiresAt)"
+              @click="rejectId=r.id;rejectionReason=''"
+            >
+              Từ chối
+            </button>
+          </div>
+          <form v-if="r.status==='PENDING_ACCEPTANCE' && provider(r) && rejectId===r.id" @submit.prevent="rejectRequest(r)">
+            <label :for="'reject-reason-'+r.id">Lý do từ chối</label>
+            <textarea :id="'reject-reason-'+r.id" v-model="rejectionReason" required maxlength="1000" rows="3" placeholder="Cho khách biết vì sao bạn chưa thể nhận yêu cầu" />
+            <div class="actions"><button type="submit" class="primary" :disabled="busy || !rejectionReason.trim() || !seconds(r.expiresAt)">Xác nhận từ chối</button><button type="button" :disabled="busy" @click="rejectId=''">Quay lại</button></div>
+          </form>
+          <div
+            v-if="r.status === 'PENDING_OFFERS' && r.customerId !== me"
+            class="actions"
+          >
+            <button
+              v-for="s in canOfferServices(r)"
+              :key="s.id"
+              class="primary"
+              :disabled="
+                busy ||
+                !s.available ||
+                !seconds(r.expiresAt) ||
+                offers(r).some(
+                  (o: any) => o.serviceId === s.id && o.status === 'PENDING',
+                )
+              "
+              @click="act({ type: 'offer', requestId: r.id, serviceId: s.id, radarKm:props.radarKm ?? 5 })"
+            >
+              {{ eligibleServices(r).length > 1 ? `Gửi đề nghị · ${s.name}` : "Gửi đề nghị" }}<ArrowRight :size="18" />
+            </button>
+          </div>
+          <div v-for="o in offers(r)" :key="o.id" class="offer" :class="{'is-own-offer':r.customerId!==me}">
+            <strong v-if="r.customerId === me || eligibleServices(r).length > 1">{{ serviceName(o.serviceId) }}</strong>
+            <p><CheckCircle2 v-if="o.status==='PENDING' && r.customerId!==me" :size="20" class="offer-sent-icon" aria-hidden="true" />
+              {{
+                o.status === "ACCEPTED"
+                  ? "Đề nghị đã được chọn"
+                  : o.status === "REJECTED"
+                    ? "Khách đã bỏ qua"
+                    : o.status === "EXPIRED"
+                      ? "Đề nghị đã hết hạn"
+                      : o.status === "PENDING" && r.customerId !== me ? "Đã gửi đề nghị" : (labels[o.status] ?? o.status)
+              }}<span v-if="o.status === 'PENDING' && (r.customerId === me || o.expiresAt < r.expiresAt)">
+                · {{ timeLeft(Math.min(o.expiresAt, r.expiresAt)) }}</span
+              >
+            </p>
+            <div
+              v-if="o.status === 'PENDING' && r.status === 'PENDING_OFFERS'"
+              class="actions"
+            >
+              <template v-if="r.customerId === me"
+                ><button
+                  class="primary"
+                  :disabled="
+                    busy || !seconds(Math.min(o.expiresAt, r.expiresAt))
+                  "
+                  @click="act({ type: 'select', offerId: o.id })"
+                >
+                  Chọn phương tiện</button
+                ><button
+                  :disabled="busy"
+                  @click="act({ type: 'rejectOffer', offerId: o.id })"
+                >
+                  Bỏ qua
+                </button></template
+              ><button
+                v-else
+                :disabled="busy"
+                @click="act({ type: 'withdrawOffer', offerId: o.id })"
+              >
+                Rút đề nghị
+              </button>
+            </div>
+          </div>
+          <template
+            v-if="
+              (pending(r) && r.customerId === me) || r.status === 'ACCEPTED'
+            "
+            ><button
+              v-if="cancelId !== r.id"
+              class="text-button danger"
+              @click="
+                pending(r) ? cancelPending(r) : (cancelId = r.id);
+                reason = '';
+              "
+            >
+              Hủy yêu cầu
+            </button>
+            <form
+              v-else
+              @submit.prevent="
+                act({
+                  type: 'cancel',
+                  requestId: r.id,
+                  expectedStatus: r.status,
+                  reason,
+                }).then((result) => {
+                  if (result) cancelId = '';
+                })
+              "
+            >
+              <label
+                >Lý do hủy<textarea
+                  v-model="reason"
+                  required
+                  maxlength="1000"
+                />
+              </label>
+              <p v-if="r.status === 'ACCEPTED'" class="muted">
+                Hủy sẽ đóng kết nối và chia sẻ vị trí; trường hợp hủy được xem
+                xét riêng, không tự động tính phạt.
+              </p>
+              <div class="actions">
+                <button class="primary" :disabled="busy || !reason.trim()">
+                  Xác nhận hủy</button
+                ><button type="button" @click="cancelId = ''">
+                  Giữ yêu cầu
+                </button>
+              </div>
+            </form></template
+          >
+          <p v-if="r.status === 'COMPLETED'" class="notice">
+            Hai bên đã xác nhận gặp nhau. Chia sẻ vị trí riêng đã kết thúc.
+          </p>
+          <p v-if="['EXPIRED', 'REJECTED'].includes(r.status)">
+            Chưa ghép nối thành công. Bạn có thể chọn dịch vụ khác hoặc tìm
+            phương tiện mới.
+          </p>
+        </article>
+      </template>
+    </div>
+    <footer v-if="auth.isAuthenticated && ['booking','request'].includes(view)" class="booking-footer">
+        <p v-if="unavailableReason" id="booking-unavailable" role="status" class="booking-unavailable">{{ unavailableReason }}</p>
+        <button
+          class="primary full"
+          :disabled="busy || !readyToReview"
+          :aria-describedby="unavailableReason ? 'booking-unavailable' : undefined"
+          @click="create"
+        >
+          {{ busy ? "Đang gửi yêu cầu…" : view === "request" ? (editingRequestId ? "Lưu thay đổi" : "Xác nhận yêu cầu") : "Đặt phương tiện" }}
+        </button>
+    </footer>
+  </aside>
+</template>
+<style scoped>
+.route-failure { padding:16px; margin-bottom:16px; background:var(--bg-surface-subtle); border-radius:var(--radius-md); font-size:14px; line-height:1.5; }
+.route-failure button { margin-top:8px; min-height:44px; padding:8px 16px; background:var(--bg-surface); border-radius:var(--radius-sm); }
+.connection-launch {
+  position: absolute;
+  right: 24px;
+  bottom: 32px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: var(--shadow-dropdown);
+  cursor: pointer;
+}
+.connection-launch b {
+  background: var(--color-primary);
+  color: white;
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+.connection-panel {
+  position: absolute;
+  z-index: 45;
+  left: 16px;
+  top: 144px;
+  bottom: 24px;
+  width: min(384px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dropdown);
+  overflow: hidden;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.panel-body {
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+p {
+  font-size: 14px;
+  margin: 8px 0;
+}
+p svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.muted,
+small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.error,
+.danger {
+  color: var(--color-danger, #ef4444);
+}
+.notice {
+  color: var(--color-primary);
+}
+button,
+.button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  font-size: 14px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.primary {
+  background: var(--color-primary);
+  color: white;
+}
+.full {
+  width: 100%;
+  margin-top: 16px;
+}
+.icon {
+  padding: 8px;
+  background: transparent;
+}
+.actions,
+.mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.mode button {
+  flex: 1;
+}
+.mode button[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: white;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  margin: 12px 0;
+}
+input,
+select,
+textarea {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  width: 100%;
+}
+.check {
+  flex-direction: row;
+  align-items: center;
+}
+.check input {
+  width: auto;
+}
+.journey,
+.summary {
+  padding: 16px;
+  background: var(--bg-surface-subtle);
+  border-radius: var(--radius-md);
+  margin: 16px 0;
+}
+.journey button {
+  display: flex;
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  background: var(--bg-surface);
+  margin: 8px 0;
+}
+.journey small {
+  display: block;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.status {
+  font-size: 12px;
+  color: var(--color-primary);
+}
+.request-card {
+  padding: 16px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.offer {
+  padding: 12px;
+  background: var(--bg-surface-subtle);
+  border-radius: var(--radius-sm);
+  margin: 12px 0;
+}
+.text-button {
+  background: transparent;
+  padding: 8px 0;
+}
+.empty {
+  padding: 24px 0;
+  color: var(--text-muted);
+}
+@media (max-width: 640px) {
+  .connection-panel {
+    right: 12px;
+    left: 12px;
+    top: auto;
+    bottom: 16px;
+    width: auto;
+    max-height: 55dvh;
+  }
+  .connection-launch {
+    right: 16px;
+    bottom: 24px;
+  }
+}
+
+.incoming-notification {
+  position: absolute;
+  right: 24px;
+  top: 144px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: left;
+  max-width: calc(100vw - 32px);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.incoming-notification strong,
+.incoming-notification small {
+  display: block;
+}
+.incoming-notification strong {
+  font-size: 14px;
+}
+.incoming-notification small {
+  margin-top: 4px;
+}
+
+
+button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .incoming-notification {
+    top: 144px;
+    left: 16px;
+    right: 16px;
+  }
+}
+</style>
+
+<style scoped>
+.rejection-copy { padding:16px; margin:16px 0; background:var(--bg-surface-subtle); border-radius:var(--radius-md); text-align:left; overflow-wrap:anywhere; white-space:pre-wrap; }.rejection-copy h4 { font-size:14px; margin-bottom:8px; }
+.public-request-summary h3 { font-size:24px; line-height:1.4; margin:0 0 16px; }.public-request-content { font-size:18px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; margin-bottom:24px; }.request-detail-button { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:16px; text-align:left; background:var(--bg-surface-subtle); }.request-detail-button span { font-size:14px; color:var(--text-muted); }.public-request-actions { display:flex; gap:12px; margin-top:16px; }.request-offer-list { margin-top:24px; }
+.request-options { display:grid; gap:8px; margin:16px 0; }.request-options button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; padding:12px 16px; background:var(--bg-surface-subtle); border-radius:var(--radius-sm); text-align:left; }
+.route-failure { padding:16px; margin-bottom:16px; background:var(--bg-surface-subtle); border-radius:var(--radius-md); font-size:14px; line-height:1.5; }
+.route-failure button { margin-top:8px; min-height:44px; padding:8px 16px; background:var(--bg-surface); border-radius:var(--radius-sm); }
+.booking-service { margin-bottom: 16px; }
+.booking-cover { width: 100%; height: 128px; object-fit: cover; border-radius: var(--radius-md); margin-bottom: 12px; }
+.booking-identity { display: flex; gap: 12px; align-items: center; }
+.booking-identity h3 { font-size: 18px; line-height: 1.4; }
+.booking-avatar { width: 56px; height: 56px; flex-shrink: 0; object-fit: cover; border-radius: var(--radius-md); }
+.avatar-empty { display: grid; place-items: center; background: var(--bg-surface-subtle); color: var(--color-primary); }
+.service-facts { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; color: var(--text-muted); font-size: 12px; }
+.service-facts span, .service-phone { display: inline-flex; align-items: center; gap: 8px; }
+.service-phone { color: var(--text-main); font-size: 14px; min-height: 44px; }
+.availability { color: var(--color-primary); }
+.route-preview { padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.route-preview p { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.route-preview strong { margin-left: auto; font-size: 12px; }
+.journey { margin: 16px 0; padding: 8px; }
+.journey button { min-height: 56px; }
+.booking-footer { padding: 12px 16px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+.booking-footer .full { margin-top: 0; min-height: 48px; }
+</style>
+
+<style scoped>
+.request-options { display:grid; gap:8px; margin:16px 0; }.request-options button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; padding:12px 16px; background:var(--bg-surface-subtle); border-radius:var(--radius-sm); text-align:left; }
+.route-failure { padding:16px; margin-bottom:16px; background:var(--bg-surface-subtle); border-radius:var(--radius-md); font-size:14px; line-height:1.5; }
+.route-failure button { margin-top:8px; min-height:44px; padding:8px 16px; background:var(--bg-surface); border-radius:var(--radius-sm); }
+.waiting-state { padding: 24px 0; text-align: center; }
+.connection-signal { display: flex; align-items: center; gap: 16px; margin: 16px 0 32px; color: var(--color-primary); }
+.signal-end { color: var(--text-main); display: grid; place-items: center; width: 64px; height: 64px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
+.signal-line { position: relative; flex: 1; height: 2px; background: var(--border-subtle); overflow: hidden; }
+.signal-line i { position: absolute; top: 0; left: 0; width: 24px; height: 2px; background: var(--color-primary); animation: connection-pulse 1.8s linear infinite; }
+.signal-line i:nth-child(2) { animation-delay: -.6s; }
+.signal-line i:nth-child(3) { animation-delay: -1.2s; }
+@keyframes connection-pulse { from { left: -24px; } to { left: 100%; } }
+.is-expired, .is-expired .signal-end { color: var(--text-muted); }
+.is-expired .signal-line i { display: none; }
+.waiting-state h3 { font-size: 18px; }
+.waiting-state .muted { font-size: 14px; line-height: 1.6; }
+.waiting-clock { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 32px 0; }
+.waiting-clock strong { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.waiting-clock span { font-size: 14px; color: var(--text-muted); }
+.waiting-state button { min-height: 48px; }
+@media (prefers-reduced-motion: reduce) { .signal-line i { animation: none; left: 40%; } }
+</style>
+
+<style scoped>
+.request-options { display:grid; gap:8px; margin:16px 0; }.request-options button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; padding:12px 16px; background:var(--bg-surface-subtle); border-radius:var(--radius-sm); text-align:left; }
+.route-failure { padding:16px; margin-bottom:16px; background:var(--bg-surface-subtle); border-radius:var(--radius-md); font-size:14px; line-height:1.5; }
+.route-failure button { margin-top:8px; min-height:44px; padding:8px 16px; background:var(--bg-surface); border-radius:var(--radius-sm); }
+.booking-service { text-align: center; margin: -16px -16px 16px; }
+.booking-cover { width: 100%; height: 192px; margin: 0; border-radius: 0; overflow: hidden; background: var(--bg-surface-subtle); display: grid; place-items: center; color: var(--text-muted); }
+.booking-cover img { width: 100%; height: 192px; min-height: 0; object-fit: cover; display: block; }
+.booking-identity { position: relative; flex-direction: column; gap: 12px; padding: 0 16px; margin-top: -40px; }
+.booking-avatar { width: 80px; height: 80px; border-radius: var(--radius-full); border: 4px solid var(--bg-surface); box-shadow: var(--shadow-card); }
+.booking-identity h3 { font-size: 18px; }
+.service-facts { justify-content: center; padding: 0 16px; }
+.booking-service .availability { margin-bottom: 16px; }
+.pickup-row { display: flex; gap: 12px; align-items: center; margin: 16px 0; }
+.pickup-select { flex-direction: column; width: 96px; min-height: 72px; flex-shrink: 0; color: var(--text-main); }
+.pickup-select span { font-size: 12px; }
+.pickup-value { min-width: 0; }
+.pickup-value small { font-size: 14px; }
+.pickup-value p { margin: 4px 0; font-weight: 600; overflow-wrap: anywhere; }
+.route-preview { background: var(--bg-surface-subtle); border: 0; border-radius: var(--radius-md); padding: 16px; margin: 16px 0; }
+.route-preview h3 { font-size: 18px; margin-bottom: 16px; }
+.route-preview p { align-items: flex-start; margin: 16px 0; }
+.route-preview strong { display: block; margin: 0; width: 100%; font-size: 22px; font-weight: 700; color: var(--text-main); }
+.route-preview small { display: block; line-height: 1.6; }
+.booking-unavailable { color: var(--text-main); font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+</style>
+
+<style scoped>
+.request-card { padding:24px 0; }
+.request-card:first-child { border-top:0; padding-top:0; }
+.request-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+.request-kind, .deadline { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); }
+.deadline { padding:4px 8px; background:var(--bg-surface-subtle); border-radius:var(--radius-sm); font-variant-numeric:tabular-nums; }
+.deadline.urgent { color:var(--color-accent); }
+.request-title { font-size:24px; line-height:1.3; margin:0 0 12px; }
+.request-content { font-size:18px; line-height:1.5; margin:0 0 16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.request-location { display:flex; align-items:center; gap:8px; color:var(--text-muted); margin-bottom:16px; }
+.request-card > .actions > .primary { flex:1; min-height:48px; }
+.empty { display:grid; gap:12px; text-align:center; justify-items:center; padding:32px 0; }
+.empty h3 { color:var(--text-main); font-size:18px; }
+.empty p { line-height:1.5; margin:0; }
+.waiting-clock { margin:24px 0; }
+</style>

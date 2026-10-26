@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MapDiscovery</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100;200;300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
+    <style type="text/tailwindcss">
+      @theme inline {
+        --color-background: var(--background);
+        --color-foreground: var(--foreground);
+        --color-primary: var(--primary);
+        --color-primary-foreground: var(--primary-foreground);
+        --color-secondary: var(--secondary);
+        --color-secondary-foreground: var(--secondary-foreground);
+        --color-muted: var(--muted);
+        --color-muted-foreground: var(--muted-foreground);
+        --color-accent: var(--accent);
+        --color-accent-foreground: var(--accent-foreground);
+        --color-destructive: var(--destructive);
+        --color-destructive-foreground: var(--destructive-foreground);
+        --color-card: var(--card);
+        --color-card-foreground: var(--card-foreground);
+        --color-popover: var(--popover);
+        --color-popover-foreground: var(--popover-foreground);
+        --color-border: var(--border);
+        --color-input: var(--input);
+        --color-ring: var(--ring);
+        --color-chart-1: var(--chart-1);
+        --color-chart-2: var(--chart-2);
+        --color-chart-3: var(--chart-3);
+        --color-chart-4: var(--chart-4);
+        --color-chart-5: var(--chart-5);
+
+        --font-sans: var(--font-sans);
+        --font-heading: var(--font-heading, var(--font-sans));
+        --font-serif: var(--font-serif);
+        --font-mono: var(--font-mono);
+      }
+
+      @theme {
+        --radius-xs: calc(var(--radius) - 8px);
+        --radius-sm: calc(var(--radius) - 4px);
+        --radius-md: calc(var(--radius) - 2px);
+        --radius-lg: var(--radius);
+        --radius-xl: calc(var(--radius) + 4px);
+        --radius-2xl: calc(var(--radius) + 8px);
+        --radius-3xl: calc(var(--radius) + 16px);
+        --radius-4xl: calc(var(--radius) + 24px);
+      }
+
+      * {
+        corner-shape: var(--shape, round);
+      }
+
+      .rounded-full,
+      .rounded-none,
+      .rounded-t-full,
+      .rounded-t-none,
+      .rounded-r-full,
+      .rounded-r-none,
+      .rounded-b-full,
+      .rounded-b-none,
+      .rounded-l-full,
+      .rounded-l-none,
+      .rounded-s-full,
+      .rounded-s-none,
+      .rounded-e-full,
+      .rounded-e-none,
+      .rounded-tl-full,
+      .rounded-tl-none,
+      .rounded-tr-full,
+      .rounded-tr-none,
+      .rounded-bl-full,
+      .rounded-bl-none,
+      .rounded-br-full,
+      .rounded-br-none,
+      .rounded-ss-full,
+      .rounded-ss-none,
+      .rounded-se-full,
+      .rounded-se-none,
+      .rounded-es-full,
+      .rounded-es-none,
+      .rounded-ee-full,
+      .rounded-ee-none {
+        corner-shape: round;
+      }
+
+      @utility rounded-* {
+        border-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-t-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-r-* {
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-b-* {
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-l-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-tl-* {
+        border-top-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-tr-* {
+        border-top-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-bl-* {
+        border-bottom-left-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-br-* {
+        border-bottom-right-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-s-* {
+        border-start-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-end-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-e-* {
+        border-start-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+        border-end-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-ss-* {
+        border-start-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-se-* {
+        border-start-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-es-* {
+        border-end-start-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+      @utility rounded-ee-* {
+        border-end-end-radius: calc(
+          --value(--radius-*, [length], [percentage]) * var(--shape-multiplier, 1)
+        );
+      }
+
+      @layer base {
+        * {
+          @apply border-border outline-ring/50;
+        }
+        body {
+          @apply bg-background text-foreground font-sans;
+        }
+      }
+
+      :root {
+        --shape: round;
+        --shape-multiplier: 1;
+
+        --background: #fafaf9;
+        --foreground: #1c1c1e;
+        --primary: #1c1c1e;
+        --primary-foreground: #ffffff;
+        --secondary: #f0f0ee;
+        --secondary-foreground: #1c1c1e;
+        --muted: #f2f2f0;
+        --muted-foreground: #5f6064;
+        --accent: #0e7c7b;
+        --accent-foreground: #ffffff;
+        --destructive: #b3261e;
+        --destructive-foreground: #ffffff;
+        --card: #ffffff;
+        --card-foreground: #1c1c1e;
+        --popover: #ffffff;
+        --popover-foreground: #1c1c1e;
+        --border: #e3e3e0;
+        --input: #f2f2f0;
+        --ring: #0e7c7b;
+        --chart-1: #0e7c7b;
+        --chart-2: #2e7d32;
+        --chart-3: #b26a00;
+        --chart-4: #4a5a8a;
+        --chart-5: #8a8a8e;
+
+        --font-sans: "Roboto", sans-serif;
+        --font-heading: "Roboto", sans-serif;
+        --font-serif: "Playfair Display", serif;
+        --font-mono: "JetBrains Mono", monospace;
+
+        --radius: 0.5rem;
+      }
+
+      /* Prevent layout shift for icons without explicit dimensions */
+      iconify-icon:not([width]):not([height]) {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+      }
+
+      /* Hide scrollbars */
+      *,
+      *::before,
+      *::after {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      *::-webkit-scrollbar {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      class="relative flex flex-col h-screen w-full max-w-[430px] mx-auto bg-background text-foreground overflow-hidden"
+    >
+      <div class="absolute inset-0">
+        <img
+          alt="Bản đồ khu vực Cần Thơ"
+          src="https://ggrhecslgdflloszjkwl.supabase.co/storage/v1/object/public/generation-assets/placeholder/portrait.png"
+          class="w-full h-full object-cover"
+        />
+        <div
+          class="absolute top-[38%] left-[30%] size-6 rounded-full bg-accent border-2 border-card"
+        ></div>
+        <div
+          class="absolute top-[46%] left-[62%] size-6 rounded-full bg-accent border-2 border-card"
+        ></div>
+        <div
+          class="absolute top-[30%] left-[70%] size-4 rounded-full bg-accent/70 border-2 border-card"
+        ></div>
+        <div
+          class="absolute top-[52%] left-[48%] size-5 rounded-full bg-primary border-[3px] border-card"
+        ></div>
+      </div>
+      <div class="relative z-10 px-4 pt-3 flex flex-col gap-3">
+        <div class="flex items-center gap-2">
+          <div
+            class="flex-1 min-h-12 flex items-center gap-2 rounded-lg bg-card border border-border px-3 shadow-sm"
+          >
+            <iconify-icon
+              icon="solar:magnifer-linear"
+              class="text-muted-foreground"
+              width="20"
+              height="20"
+            ></iconify-icon
+            ><span class="text-base text-muted-foreground">Tìm dịch vụ gần bạn</span>
+          </div>
+          <button
+            class="size-12 flex items-center justify-center rounded-lg bg-card border border-border shadow-sm"
+            aria-label="Tài khoản"
+          >
+            <iconify-icon icon="solar:user-circle-linear" width="24" height="24"></iconify-icon>
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <div
+            class="flex items-center gap-2 min-h-12 px-3 rounded-lg bg-card border border-border shadow-sm"
+          >
+            <span class="text-sm font-medium">LOCA</span
+            ><span class="text-sm text-muted-foreground">Cần Thơ</span>
+          </div>
+          <div class="flex gap-2 overflow-hidden">
+            <span
+              class="min-h-12 px-4 inline-flex items-center rounded-lg bg-primary text-primary-foreground text-sm font-medium"
+              >Tất cả</span
+            ><span
+              class="min-h-12 px-4 inline-flex items-center rounded-lg bg-card border border-border text-sm"
+              >Xe ôm</span
+            ><span
+              class="min-h-12 px-4 inline-flex items-center rounded-lg bg-card border border-border text-sm"
+              >Giao hàng</span
+            >
+          </div>
+        </div>
+      </div>
+      <div class="absolute right-4 top-[38%] z-10 flex flex-col gap-2">
+        <button
+          class="size-12 flex items-center justify-center rounded-lg bg-card border border-border shadow-md"
+          aria-label="Vị trí của tôi"
+        >
+          <iconify-icon
+            icon="solar:gps-linear"
+            class="text-accent"
+            width="24"
+            height="24"
+          ></iconify-icon></button
+        ><button
+          class="size-12 flex items-center justify-center rounded-lg bg-card border border-border shadow-md"
+          aria-label="Chủ đề sáng tối"
+        >
+          <iconify-icon icon="solar:moon-linear" width="24" height="24"></iconify-icon></button
+        ><button
+          class="h-12 px-3 flex items-center justify-center rounded-lg bg-card border border-border shadow-md text-sm font-medium"
+          aria-label="Bán kính tìm kiếm"
+        >
+          1 km
+        </button>
+      </div>
+      <div
+        class="relative z-10 mt-auto bg-card border-t border-border rounded-t-2xl px-4 pt-2 pb-6 flex flex-col gap-3"
+      >
+        <div class="mx-auto h-1 w-10 rounded-full bg-border"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="font-heading text-base font-medium">Gần bạn</h2>
+          <button
+            class="min-h-12 min-w-12 flex items-center justify-center"
+            aria-label="Mở rộng danh sách"
+          >
+            <iconify-icon icon="solar:alt-arrow-up-linear" width="20" height="20"></iconify-icon>
+          </button>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-lg border border-border">
+          <img
+            alt
+            src="https://randomuser.me/api/portraits/men/32.jpg"
+            class="size-12 rounded-full object-cover"
+          />
+          <div class="flex-1 min-w-0">
+            <p class="text-base font-medium truncate">Xanh SM</p>
+            <p class="text-sm text-muted-foreground truncate">Xe công nghệ · 0,4 km</p>
+            <p class="text-sm font-medium text-accent flex items-center gap-1">
+              <span class="size-2 rounded-full bg-accent"></span>Đang hoạt động
+            </p>
+          </div>
+          <button
+            class="min-h-12 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium"
+          >
+            Yêu cầu
+          </button>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-lg border border-border">
+          <img
+            alt
+            src="https://randomuser.me/api/portraits/women/44.jpg"
+            class="size-12 rounded-full object-cover"
+          />
+          <div class="flex-1 min-w-0">
+            <p class="text-base font-medium truncate">GrabBike</p>
+            <p class="text-sm text-muted-foreground truncate">Xe ôm · 0,7 km</p>
+            <p class="text-sm font-medium text-muted-foreground flex items-center gap-1">
+              <span class="size-2 rounded-full bg-muted-foreground"></span>Tạm nghỉ
+            </p>
+          </div>
+          <button
+            class="min-h-12 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium"
+          >
+            Yêu cầu
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

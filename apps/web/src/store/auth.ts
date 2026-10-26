@@ -1,3 +1,4 @@
+import { mergeAuthProfile } from '../utils/auth-profile'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import {
@@ -35,7 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
           refreshToken.value = e.detail.refreshToken
         }
         if (e.detail?.user) {
-          user.value = e.detail.user
+          user.value = mergeAuthProfile(user.value, e.detail.user)
         }
       }) as EventListener)
 
@@ -145,10 +146,10 @@ export const useAuthStore = defineStore('auth', () => {
   function setAuthData(access: string, refresh: string, profile: UserProfile) {
     accessToken.value = access
     refreshToken.value = refresh
-    user.value = profile
+    user.value = mergeAuthProfile(user.value, profile)
     localStorage.setItem(ACCESS_TOKEN_KEY, access)
     localStorage.setItem(REFRESH_TOKEN_KEY, refresh)
-    localStorage.setItem(USER_KEY, JSON.stringify(profile))
+    localStorage.setItem(USER_KEY, JSON.stringify(user.value))
   }
 
   function clearAuthData() {
@@ -179,8 +180,8 @@ export const useAuthStore = defineStore('auth', () => {
     isLoading.value = true
     try {
       const updated = await authApiService.updateProfile(payload, accessToken.value)
-      user.value = updated
-      localStorage.setItem(USER_KEY, JSON.stringify(updated))
+      user.value = mergeAuthProfile(user.value, updated)
+      localStorage.setItem(USER_KEY, JSON.stringify(user.value))
       return updated
     } finally {
       isLoading.value = false

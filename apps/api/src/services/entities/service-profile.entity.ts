@@ -94,6 +94,10 @@ export class ServiceProfileEntity {
   @Column({ name: 'base_location', type: 'text', nullable: true })
   baseLocation: string | null;
 
+  /** Public connection facts are approved with this exact profile version. */
+  @Column({ name: 'connection_details', type: 'jsonb', default: () => "'{}'::jsonb" })
+  connectionDetails: Record<string, unknown>;
+
   // --- Trạng thái xét duyệt ---
   @Column({
     type: 'enum',

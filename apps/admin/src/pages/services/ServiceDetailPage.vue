@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConnectionFacts from '@/ui/components/ConnectionFacts.vue'
 /**
  * ServiceDetailPage.vue — Chi tiết dịch vụ chuẩn nghiệp vụ Admin LOCA
  * Thiết kế chuẩn Design System: Teal 600 (#0F6E56) / Coral 400 (#D85A30)
@@ -119,6 +120,7 @@ function hasFieldChanged(field: keyof ServiceProfileItem, p1?: ServiceProfileIte
 
 async function loadData() {
   loading.value = true
+  error.value = null
   try {
     service.value = await adminService.getService(route.params.id as string)
     try {
@@ -129,6 +131,7 @@ async function loadData() {
       }
     } catch {
       profiles.value = []
+      throw new Error('Không thể tải lịch sử hồ sơ để kiểm duyệt. Vui lòng thử lại.')
     }
   } catch (err: any) {
     error.value = err.message || 'Không thể tải thông tin dịch vụ'
@@ -296,6 +299,7 @@ async function handleUnsuspend() {
 </script>
 
 <template>
+  <div class="mb-4"><RouterLink :to="{path:'/booking',query:{serviceId:String(route.params.id)}}" class="text-primary font-semibold">Cấu hình tiếp nhận & giới hạn đặt xe</RouterLink></div>
   <div class="space-y-4 w-full select-none pb-16">
     <!-- TOAST THÔNG BÁO -->
     <Transition
@@ -680,6 +684,15 @@ async function handleUnsuspend() {
                     </div>
                   </div>
 
+                  <div v-if="Object.keys(prof.connectionDetails || {}).length || (publishedProfile && Object.keys(publishedProfile.connectionDetails || {}).length)" class="p-3 border border-[var(--border-subtle)] rounded-md">
+                    <p class="text-xs font-semibold">Thông tin kết nối của phiên bản v{{prof.versionNo}}</p>
+                    <ConnectionFacts :details="prof.connectionDetails" />
+                    <div v-if="publishedProfile && prof.id !== publishedProfile.id">
+                      <p class="text-xs font-semibold">Đối chiếu bản đang công khai</p>
+                      <ConnectionFacts :details="publishedProfile.connectionDetails" />
+                      <p v-if="!Object.keys(publishedProfile.connectionDetails || {}).length" class="text-xs">Bản công khai chưa có thông tin chuyên biệt.</p>
+                    </div>
+                  </div>
                   <!-- CHI TIẾT TRƯỜNG THÔNG TIN -->
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>

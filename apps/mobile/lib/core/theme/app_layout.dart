@@ -7,6 +7,20 @@ class AppLayout {
       thumbnail = 64,
       cover = 128,
       panelWidth = 480;
+  static const double nearbyCardWidth = 280, nearbyCardHeight = 144;
+  // Mobile map composition: compact services and comfortable touch targets.
+  static const double serviceAvatar = 40,
+      icon = 20,
+      iconSmall = 16,
+      sheetRadius = 16,
+      cardRadius = 8;
+  static const double categoryArtHeight = 48, authArtHeight = 80;
+  static const double sheetMaxFraction = .55, controlsTopFraction = .24;
+  static const double mapMarkerScale = .85,
+      selectedMapMarkerScale = 1.05,
+      mapLabelScale = 1.75;
+  // Native icon offsets are logical pixels; PNG dimensions are image pixels.
+  static const double mobilePopoverOffset = -10, fixedPopoverOffset = -26;
   static const Duration fast = Duration(milliseconds: 180);
   static const Duration motion = Duration(milliseconds: 280);
   static Duration duration(BuildContext context) =>

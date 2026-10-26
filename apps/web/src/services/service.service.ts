@@ -1,3 +1,4 @@
+import { decodeNearbyGeoJSON } from './nearby-geojson'
 /**
  * service.service.ts — Service API Client cho Web
  */
@@ -14,16 +15,20 @@ export interface ServiceCategory {
 export interface NearbyServiceItem {
   id: string
   name: string
+  ownerId?: string
+  locationSharingEnabled?: boolean
   description?: string | null
   avatarUrl?: string | null
   coverImageUrl?: string | null
   phone?: string | null
+  website?: string | null
   address: string
   latitude: number
   longitude: number
   locationType?: 'fixed' | 'mobile'
   isLiveLocation?: boolean
   serviceTypeSlug?: string | null
+  connectionDetails?: Record<string, any>
   serviceConfig?: Record<string, Record<string, unknown>> | null
   isActive?: boolean
   operatingStatus: 'available' | 'busy' | 'inactive' | 'offline' | 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE'
@@ -35,6 +40,7 @@ export interface NearbyServiceItem {
   distanceKm?: number
   bearing?: number
   speedKmH?: number
+  locationSampleAt?: number
   createdAt?: string
 }
 
@@ -69,6 +75,7 @@ export interface CreateServicePayload {
   backgroundUrl?: string
   locationType?: 'fixed' | 'mobile'
   /** Cấu hình module: { order_food: true, delivery: true } */
+  connectionDetails?: Record<string, any>
   serviceConfig?: Record<string, any>
 }
 
@@ -120,11 +127,13 @@ export const serviceApiService = {
     if (params.keyword) query.set('keyword', params.keyword)
     if (params.limit) query.set('limit', String(params.limit))
 
-    const res = await fetch(`${API_BASE_URL}/services/nearby?${query.toString()}`)
+    const res = await fetch(`${API_BASE_URL}/services/nearby?${query.toString()}`, { headers: { Accept: 'application/geo+json' } })
     if (!res.ok) {
       throw new Error('Không thể quét dịch vụ lân cận')
     }
-    return res.json()
+    const contentType = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+    if (contentType !== 'application/geo+json') throw new Error('API chưa hỗ trợ GeoJSON cho bản đồ')
+    return decodeNearbyGeoJSON(await res.json())
   },
 
   /**

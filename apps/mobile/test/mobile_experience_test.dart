@@ -182,43 +182,42 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
   });
-  testWidgets('Dropdown keeps multiple categories and All resets them', (
-    tester,
-  ) async {
-    Set<String> selected = {};
-    final controller = TextEditingController();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, update) => MapSearchBar(
-              controller: controller,
-              selectedCategories: selected,
-              onCategoriesChanged: (value) => update(() => selected = value),
+  testWidgets(
+    'Category sheet keeps multiple choices and All resets them',
+    (tester) async {
+      Set<String> selected = {};
+      final controller = TextEditingController();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, update) => MapSearchBar(
+                controller: controller,
+                selectedCategories: selected,
+                onCategoriesChanged: (value) => update(() => selected = value),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.byTooltip('Lọc danh mục'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CheckboxMenuButton, 'Ẩm thực & Đồ uống'),
-    );
-    await tester.pumpAndSettle();
-    expect(selected, {'an-uong'});
-    await tester.tap(
-      find.widgetWithText(CheckboxMenuButton, 'Sửa chữa & Kỹ thuật'),
-    );
-    await tester.pumpAndSettle();
-    expect(selected.length, 2);
-    expect(find.text('2'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Tất cả'));
-    await tester.pumpAndSettle();
-    expect(selected, isEmpty);
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-  });
+      );
+      await tester.tap(find.byTooltip('Lọc danh mục'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ẩm thực & Đồ uống'));
+      await tester.pumpAndSettle();
+      expect(selected, {'an-uong'});
+      await tester.ensureVisible(find.text('Sửa chữa & Kỹ thuật'));
+      await tester.tap(find.text('Sửa chữa & Kỹ thuật'));
+      await tester.pumpAndSettle();
+      expect(selected.length, 2);
+      expect(find.text('2'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(FilterChip, 'Tất cả'));
+      await tester.tap(find.widgetWithText(FilterChip, 'Tất cả'));
+      await tester.pumpAndSettle();
+      expect(selected, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
   testWidgets('Map toggles are direct and radar shows its current radius', (
     tester,
   ) async {

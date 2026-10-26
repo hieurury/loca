@@ -71,16 +71,8 @@ const apiArg = args.find((a) => a.startsWith('--api='));
 const isHeadless = args.includes('--headless') || !process.stdin.isTTY;
 
 const API_BASE = apiArg ? apiArg.split('=')[1] : (process.env.API_BASE || 'http://localhost:3000');
-const CONFIGS_DIR = path.join(__dirname, 'configs');
-const CACHE_FILE = path.join(CONFIGS_DIR, '.route-cache.json');
-const GOONG_API_KEY =
-  process.env.VITE_GOONG_API_KEY ||
-  process.env.GOONG_API_KEY ||
-  'koWLsUj8bzVctiHU9fJVVHcHsbnJlz6iaFj1W5Yx';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TOÁN HỌC & XỬ LÝ KHÔNG GIAN ĐỊA LÝ (GEODESICS & MATH)
-// ─────────────────────────────────────────────────────────────────────────────
+const CONFIGS_DIR = process.env.LOCA_SIMULATOR_CONFIG_DIR || '';
+const CACHE_FILE = CONFIGS_DIR ? path.join(CONFIGS_DIR, '.route-cache.json') : null;
 
 /**
  * Tính khoảng cách địa lý chính xác (mét) theo công thức Haversine
@@ -249,7 +241,7 @@ function interpolateUniformArcLength(rawPoints, stepDistMeters) {
   const lastRaw = clean[clean.length - 1];
   const lastStep = steps[steps.length - 1];
   if (
-    haversineDistanceMeters(lastStep.lat, lastStep.lng, lastRaw.lat, lastRaw.lng) > 1.0
+    haversineDistanceMeters(lastStep.lat, lastStep.lng, lastRaw.lat, lastRaw.lng) > 0
   ) {
     const prevPt = clean[clean.length - 2];
     steps.push({
@@ -277,7 +269,7 @@ class RouteCache {
 
   load() {
     try {
-      if (fs.existsSync(this.filePath)) {
+      if (this.filePath && fs.existsSync(this.filePath)) {
         this.cache = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
       }
     } catch (e) {
@@ -287,19 +279,20 @@ class RouteCache {
 
   save() {
     try {
+      if (!this.filePath) return;
       fs.writeFileSync(this.filePath, JSON.stringify(this.cache, null, 2), 'utf-8');
     } catch (e) {
       // Ignore cache write error
     }
   }
 
-  get(origin, destination) {
-    const key = `${origin.lat.toFixed(6)},${origin.lng.toFixed(6)}_TO_${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}`;
+  get(origin, destination, vehicle) {
+    const key = `${vehicle}_${origin.lat.toFixed(6)},${origin.lng.toFixed(6)}_TO_${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}`;
     return this.cache[key] || null;
   }
 
-  set(origin, destination, data) {
-    const key = `${origin.lat.toFixed(6)},${origin.lng.toFixed(6)}_TO_${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}`;
+  set(origin, destination, data, vehicle) {
+    const key = `${vehicle}_${origin.lat.toFixed(6)},${origin.lng.toFixed(6)}_TO_${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}`;
     this.cache[key] = data;
     this.save();
   }
@@ -308,19 +301,19 @@ class RouteCache {
 const routeCache = new RouteCache();
 
 /**
- * Gọi Goong Directions API với cơ chế tự động nạp Cache & Fallback an toàn
+ * Gọi proxy Goong Directions, cache theo phương tiện; lỗi thì dừng.
  */
-async function fetchGoongLeg(origin, destination, apiKey = GOONG_API_KEY) {
+async function fetchGoongLeg(origin, destination, vehicle = 'bike') {
   // 1. Kiểm tra Cache trước
-  const cached = routeCache.get(origin, destination);
+  const cached = routeCache.get(origin, destination, vehicle);
   if (cached && cached.points && cached.points.length > 1) {
     return cached;
   }
 
   // 2. Gọi Goong Directions API
   try {
-    const url = `https://rsapi.goong.io/Direction?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&vehicle=bike&api_key=${apiKey}`;
-    const res = await fetch(url);
+    const url = `${API_BASE}/directions?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&vehicle=${vehicle}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const data = await res.json();
       if (data.routes && data.routes.length > 0) {
@@ -336,7 +329,7 @@ async function fetchGoongLeg(origin, destination, apiKey = GOONG_API_KEY) {
             startAddress: leg.start_address || origin.label || '',
             endAddress: leg.end_address || destination.label || '',
           };
-          routeCache.set(origin, destination, result);
+          routeCache.set(origin, destination, result, vehicle);
           return result;
         }
       }
@@ -345,19 +338,7 @@ async function fetchGoongLeg(origin, destination, apiKey = GOONG_API_KEY) {
     // API bận hoặc mất mạng
   }
 
-  // 3. Fallback: Nếu không gọi được API, tự động nội suy đoạn thẳng nối 2 điểm
-  const fallbackPoints = [
-    { lat: origin.lat, lng: origin.lng },
-    { lat: destination.lat, lng: destination.lng },
-  ];
-  const dist = haversineDistanceMeters(origin.lat, origin.lng, destination.lat, destination.lng);
-  return {
-    points: fallbackPoints,
-    distanceText: `${(dist / 1000).toFixed(2)} km`,
-    durationText: 'Tự động',
-    startAddress: origin.label || 'Điểm đầu',
-    endAddress: destination.label || 'Điểm cuối',
-  };
+  throw new Error('Không lấy được tuyến Goong hợp lệ; dừng mô phỏng.');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -422,7 +403,6 @@ class ServiceSimulator {
 
     // Trạng thái: 'IDLE' | 'RUNNING' | 'DWELLING' | 'PAUSED' | 'STOPPED' | 'ERROR' | 'CONNECTING'
     this.status = 'IDLE';
-    this.isOperating = true;
 
     this.token = null;
     this.timer = null;
@@ -491,7 +471,7 @@ class ServiceSimulator {
 
     if (mode === 'roundtrip') {
       // 1. Chặng đi: Origin -> Destination
-      const outbound = await fetchGoongLeg(origin, destination);
+      const outbound = await fetchGoongLeg(origin, destination, this.config.vehicle || 'bike');
       const outboundSteps = interpolateUniformArcLength(outbound.points, stepDist);
       this.legs.push(outboundSteps);
       this.legDetails.push({
@@ -502,7 +482,7 @@ class ServiceSimulator {
       });
 
       // 2. Chặng về: Destination -> Origin (Tự động tìm theo đường phố thực tế)
-      const inbound = await fetchGoongLeg(destination, origin);
+      const inbound = await fetchGoongLeg(destination, origin, this.config.vehicle || 'bike');
       const inboundSteps = interpolateUniformArcLength(inbound.points, stepDist);
       this.legs.push(inboundSteps);
       this.legDetails.push({
@@ -518,7 +498,7 @@ class ServiceSimulator {
       );
     } else {
       // Chế độ 1 chặng đơn giản
-      const legData = await fetchGoongLeg(origin, destination);
+      const legData = await fetchGoongLeg(origin, destination, this.config.vehicle || 'bike');
       const steps = interpolateUniformArcLength(legData.points, stepDist);
       this.legs.push(steps);
       this.legDetails.push({
@@ -635,55 +615,11 @@ class ServiceSimulator {
       if (this.status === 'ERROR' || this.status === 'CONNECTING') {
         const ok = await this.authenticate();
         if (ok) {
-          this.status = 'RUNNING';
+          this.status = 'IDLE';
           this.start();
         }
       }
     }, 4000);
-  }
-
-  /**
-   * Bật / Tắt trạng thái hoạt động kinh doanh (AVAILABLE ⇄ OFFLINE)
-   */
-  async toggleOperating(isRetry = false) {
-    this.isOperating = !this.isOperating;
-    const targetStatus = this.isOperating ? 'AVAILABLE' : 'OFFLINE';
-    const hasToken = await this.ensureValidToken();
-    if (!hasToken) return;
-
-    try {
-      const res = await fetch(`${API_BASE}/services/${this.config.serviceId}/operating-status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.token}`,
-        },
-        body: JSON.stringify({
-          isActive: this.isOperating,
-          status: targetStatus,
-        }),
-      });
-
-      if (res.status === 401 && !isRetry) {
-        this.token = null;
-        const reauthOk = await this.authenticate();
-        if (reauthOk) {
-          this.isOperating = !this.isOperating; // hoàn cờ trước retry
-          return await this.toggleOperating(true);
-        }
-      }
-
-      if (res.ok) {
-        logger.log(
-          `[${this.config.name}] ${this.isOperating ? 'ĐÃ BẬT HOẠT ĐỘNG (Online/Sẵn sàng)' : 'ĐÃ TẮT HOẠT ĐỘNG (Offline/Đóng cửa)'}`,
-          this.isOperating ? 'success' : 'warn',
-        );
-      } else {
-        logger.log(`[${this.config.name}] Đổi trạng thái lỗi: HTTP ${res.status}`, 'error');
-      }
-    } catch (err) {
-      logger.log(`[${this.config.name}] Lỗi kết nối API: ${err.message}`, 'error');
-    }
   }
 
   /**
@@ -701,13 +637,12 @@ class ServiceSimulator {
           Authorization: `Bearer ${this.token}`,
         },
         body: JSON.stringify({
-          status: this.isOperating ? 'AVAILABLE' : 'OFFLINE',
-          locationSharingEnabled: this.isOperating,
+          locationSharingEnabled: true,
           latitude: coords.lat,
           longitude: coords.lng,
           accuracyM: 3.5,
-          bearing: coords.bearing || 0,
-          speedKmH: this.config.speedKmH || 25,
+          bearing: this.currentBearing || 0,
+          speedKmH: this.speedKmH,
         }),
       });
 
@@ -768,7 +703,9 @@ class ServiceSimulator {
 
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
-      this.tick();
+      if (this.ticking) return;
+      this.ticking = true;
+      this.tick().catch(() => { this.status = 'ERROR'; }).finally(() => { this.ticking = false; });
     }, this.intervalMs);
   }
 
@@ -789,7 +726,9 @@ class ServiceSimulator {
     this.tick();
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
-      this.tick();
+      if (this.ticking) return;
+      this.ticking = true;
+      this.tick().catch(() => { this.status = 'ERROR'; }).finally(() => { this.ticking = false; });
     }, this.intervalMs);
   }
 
@@ -799,16 +738,7 @@ class ServiceSimulator {
       this.timer = null;
     }
     this.status = 'STOPPED';
-    this.currentLegIndex = 0;
-    this.currentStepIndex = 0;
-    this.dwellRemaining = 0;
-
-    if (this.legs[0] && this.legs[0].length > 0) {
-      this.coords = { lat: this.legs[0][0].lat, lng: this.legs[0][0].lng };
-      this.currentBearing = this.legs[0][0].bearing || 0;
-      this.sendPresence(this.coords);
-    }
-    logger.log(`[${this.config.name}] Đã dừng và hoàn nguyên về điểm xuất phát.`, 'dim');
+    logger.log(`[${this.config.name}] Đã dừng phát vị trí tại điểm hiện tại.`, 'dim');
   }
 
   /**
@@ -870,7 +800,9 @@ class ServiceSimulator {
       );
     }
 
-    // Tiến bước tiếp theo
+    // Chỉ tiến khi server đã nhận vị trí.
+    if (!ok) return;
+    await this.syncPrivatePosition(this.coords);
     this.currentStepIndex++;
 
     // Kiểm tra chạm đích của chặng hiện tại
@@ -890,6 +822,23 @@ class ServiceSimulator {
           'dim',
         );
       }
+    }
+  }
+
+  async syncPrivatePosition(point) {
+    const headers = { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' };
+    const res = await fetch(`${API_BASE}/connections`, { headers, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error('Không đọc được phiên kết nối của tài xế');
+    const snapshot = await res.json();
+    const active = (snapshot.requests || []).filter(r => r.status === 'ACCEPTED' && r.serviceId === this.config.serviceId);
+    if (active.length && !snapshot.simulationEnabled) throw new Error('Server chưa cho phép vị trí mô phỏng trong kết nối');
+    for (const request of active) {
+      const sent = await fetch(`${API_BASE}/connections/commands`, {
+        method: 'POST', headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ command: { type: 'position', requestId: request.id, point, source: 'simulation' } }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!sent.ok) throw new Error('Không gửi được vị trí riêng trong kết nối');
     }
   }
 
@@ -994,18 +943,6 @@ class SimulatorTUI {
         allSelected ? 'Đã bỏ chọn tất cả các xe' : 'Đã chọn toàn bộ tất cả các xe',
         'action',
       );
-      this.render();
-      return;
-    }
-
-    // Phím T: Bật / Tắt trạng thái hoạt động kinh doanh của các xe đã chọn
-    if (key.name === 't') {
-      const targets = this.simulators.filter((s) => s.selected);
-      if (targets.length === 0) {
-        logger.log('Chưa chọn xe nào để đổi trạng thái hoạt động! Nhấn [1..N] để chọn.', 'warn');
-      } else {
-        for (const sim of targets) sim.toggleOperating();
-      }
       this.render();
       return;
     }
@@ -1153,9 +1090,7 @@ class SimulatorTUI {
       const nameStr = rawName.length > 30 ? rawName.slice(0, 29) + '…' : rawName.padEnd(30);
 
       // Trạng thái hoạt động
-      const opStr = sim.isOperating
-        ? `${C.brightGreen}[BẬT]${C.reset}     `
-        : `${C.dim}[TẮT]${C.reset}     `;
+      const opStr = `${C.dim}Trên app${C.reset}  `;
 
       // Status badge
       let statusStr = '';
@@ -1249,7 +1184,7 @@ class SimulatorTUI {
       `${C.bold}${C.brightYellow}┌─ BẢNG ĐIỀU KHIỂN & PHÍM TẮT TƯƠNG TÁC (INTERACTIVE CONTROLS) ────────────────────────────────────────────┐${C.reset}`,
     );
     out.push(
-      `│  ${C.bold}[1..${this.simulators.length}]${C.reset} Bật/Tắt chọn xe  ${C.dim}│${C.reset}  ${C.bold}[A]${C.reset} Chọn tất cả     ${C.dim}│${C.reset}  ${C.bold}${C.brightCyan}[T]${C.reset} Bật/Tắt hoạt động  ${C.dim}│${C.reset}  ${C.bold}${C.brightYellow}[P]${C.reset} Tạm dừng      │`,
+      `│  ${C.bold}[1..${this.simulators.length}]${C.reset} Bật/Tắt chọn xe  ${C.dim}│${C.reset}  ${C.bold}[A]${C.reset} Chọn tất cả     ${C.dim}│${C.reset}  ${C.bold}${C.brightYellow}[P]${C.reset} Tạm dừng      │`,
     );
     out.push(
       `│  ${C.bold}${C.brightGreen}[S / Space]${C.reset} Chạy lại      ${C.dim}│${C.reset}  ${C.bold}${C.brightGreen}[R]${C.reset} Tiếp tục        ${C.dim}│${C.reset}  ${C.bold}${C.brightMagenta}[D]${C.reset} Dừng đỗ/Đi tiếp    ${C.dim}│${C.reset}  ${C.bold}${C.brightCyan}[W]${C.reset} Nhảy chặng    │`,
@@ -1291,8 +1226,8 @@ class SimulatorTUI {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function main() {
-  if (!fs.existsSync(CONFIGS_DIR)) {
-    console.error(`${C.red}Thư mục cấu hình không tồn tại: ${CONFIGS_DIR}${C.reset}`);
+  if (!CONFIGS_DIR || !fs.existsSync(CONFIGS_DIR)) {
+    console.error(`${C.red}Cần LOCA_SIMULATOR_CONFIG_DIR trỏ tới cấu hình tài khoản riêng ngoài repository: ${CONFIGS_DIR}${C.reset}`);
     process.exit(1);
   }
 
@@ -1327,7 +1262,9 @@ async function main() {
   process.on('SIGTERM', () => tui.shutdown());
 }
 
-main().catch((err) => {
+export { decodePolyline, interpolateUniformArcLength, haversineDistanceMeters, fetchGoongLeg, ServiceSimulator };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) main().catch((err) => {
   console.error(`${C.red}Lỗi ngoài ý muốn: ${err.message}${C.reset}`);
   process.exit(1);
 });

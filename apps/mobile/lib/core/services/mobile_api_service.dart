@@ -21,6 +21,7 @@ class NearbyService {
   final double? distanceMeters;
   final double? distanceKm;
   final String operatingStatus;
+  final bool isMobile;
 
   const NearbyService({
     required this.id,
@@ -37,6 +38,7 @@ class NearbyService {
     this.distanceMeters,
     this.distanceKm,
     this.operatingStatus = 'AVAILABLE',
+    this.isMobile = false,
   });
 
   factory NearbyService.fromJson(Map<String, dynamic> json) {
@@ -67,6 +69,8 @@ class NearbyService {
           ? parseDouble(json['distanceKm'], 0)
           : null,
       operatingStatus: json['operatingStatus']?.toString() ?? 'OFFLINE',
+      isMobile:
+          json['locationType'] == 'mobile' || json['isLiveLocation'] == true,
     );
   }
 }
@@ -142,7 +146,7 @@ class MobileApiService {
     try {
       final response = await http
           .get(Uri.parse('$baseUrl/services/categories'))
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         final List<dynamic> list = jsonDecode(response.body);
         return list.map((item) => CategoryItem.fromJson(item)).toList();
@@ -186,12 +190,21 @@ class MobileApiService {
         },
       );
 
-      final response = await (client?.get ?? http.get)(uri)
-          .timeout(const Duration(seconds: 4));
+      final response = await (client?.get ?? http.get)(
+        uri,
+        headers: {'Accept': 'application/geo+json'},
+      ).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final List<dynamic> items = data['items'] ?? [];
-        return items.map((item) => NearbyService.fromJson(item)).toList();
+        if (response.headers['content-type']
+                ?.split(';')
+                .first
+                .trim()
+                .toLowerCase() !=
+            'application/geo+json') {
+          throw const FormatException('API chưa hỗ trợ GeoJSON');
+        }
+        return decodeNearbyGeoJSON(data);
       }
     } catch (e) {
       debugPrint('Error fetching nearby services from API: $e');
@@ -217,7 +230,7 @@ class MobileApiService {
       );
 
       final res = await (client?.get ?? http.get)(uri)
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final routes = data['routes'] as List<dynamic>?;
@@ -231,7 +244,9 @@ class MobileApiService {
               route['overview_polyline']?['points'] as String? ?? '';
           final decodedPoints = decodePolyline(polylineStr);
 
-          if (decodedPoints.isNotEmpty) {
+          if (decodedPoints.length >= 2 &&
+              leg?['distance']?['value'] is num &&
+              leg?['duration']?['value'] is num) {
             return DirectionsRoute(
               points: decodedPoints,
               steps: ((leg?['steps'] as List<dynamic>?) ?? [])
@@ -240,10 +255,14 @@ class MobileApiService {
                         RouteInstruction.fromJson(step as Map<String, dynamic>),
                   )
                   .toList(),
-              distanceMeters: leg?['distance']?['value'] ?? 1000,
-              durationSeconds: leg?['duration']?['value'] ?? 300,
-              distanceText: leg?['distance']?['text'] ?? '1.0 km',
-              durationText: leg?['duration']?['text'] ?? '5 phút',
+              distanceMeters: (leg['distance']['value'] as num).round(),
+              durationSeconds: (leg['duration']['value'] as num).round(),
+              distanceText:
+                  leg['distance']['text']?.toString() ??
+                  '${leg['distance']['value']} m',
+              durationText:
+                  leg['duration']['text']?.toString() ??
+                  '${((leg['duration']['value'] as num) / 60).ceil()} phút',
             );
           }
         }
@@ -286,4 +305,44 @@ class MobileApiService {
     }
     return poly;
   }
+}
+
+/// Wire adapter: preserve native UI models; never substitute a sample location.
+List<NearbyService> decodeNearbyGeoJSON(dynamic data) {
+  if (data is! Map ||
+      data['type'] != 'FeatureCollection' ||
+      data['features'] is! List) {
+    throw const FormatException('Invalid FeatureCollection');
+  }
+  return (data['features'] as List).map((dynamic item) {
+    if (item is! Map ||
+        item['type'] != 'Feature' ||
+        item['id'] is! String ||
+        (item['id'] as String).trim().isEmpty ||
+        item['geometry'] is! Map ||
+        item['geometry']['type'] != 'Point' ||
+        item['properties'] is! Map) {
+      throw const FormatException('Invalid service Feature');
+    }
+    final coordinates = item['geometry']['coordinates'];
+    if (coordinates is! List ||
+        coordinates.length != 2 ||
+        coordinates[0] is! num ||
+        coordinates[1] is! num ||
+        !(coordinates[0] as num).isFinite ||
+        !(coordinates[1] as num).isFinite ||
+        (coordinates[0] as num).abs() > 180 ||
+        (coordinates[1] as num).abs() > 90) {
+      throw const FormatException('Invalid service position');
+    }
+    final properties = Map<String, dynamic>.from(item['properties'] as Map);
+    final distance = properties['distanceMeters'];
+    return NearbyService.fromJson({
+      ...properties,
+      'id': item['id'],
+      'longitude': coordinates[0],
+      'latitude': coordinates[1],
+      if (distance is num) 'distanceKm': distance / 1000,
+    });
+  }).toList();
 }

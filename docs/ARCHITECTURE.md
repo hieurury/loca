@@ -46,6 +46,7 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | **Mobile Client** | [docs/architecture/mobile.md](docs/architecture/mobile.md) | Flutter: khám phá dịch vụ, chi tiết, xem tuyến API và mô phỏng hành trình | Đã triển khai UI tối giản |
 | **Database & GIS** | [docs/architecture/database-services.md](docs/architecture/database-services.md) | PostgreSQL 16 + PostGIS, Docker Compose, spatial indexes | Hoạt động |
 | **Điều hướng & Routing** | [docs/architecture/navigation-system.md](docs/architecture/navigation-system.md) | Hệ thống điều hướng tuyến đường: Goong Directions, Adaptive Real-time Rerouting, Elastic Tail, HUD Bar | Hoạt động |
+| **Yêu cầu Dịch vụ & Đặt xe** | [docs/architecture/service-request-ride-hailing.md](docs/architecture/service-request-ride-hailing.md) | Phân hệ Service Request 2 chiều, module Đặt phương tiện (Ride Hailing), đếm ngược 30s, Socket Gateway, xác nhận kết tập và chế tài vi phạm | Thiết kế kiến trúc |
 | **Luồng dữ liệu** | [docs/architecture/data-flows.md](docs/architecture/data-flows.md) | Luồng đồng bộ vị trí realtime, tìm kiếm theo bán kính | Phác thảo |
 | **Đặc tả Chức năng** | [docs/architecture/functional-specifications.md](docs/architecture/functional-specifications.md) | Mô tả chi tiết từng chức năng, vai trò đáp ứng, ràng buộc, quy trình và kết quả mong đợi | Hoạt động |
 
@@ -109,3 +110,8 @@ Hệ thống được chia nhỏ thành các module tài liệu độc lập nh�
 | 2026-10-17 | Mobile Web thử nghiệm | Thêm entry Goong vector qua maplibre_gl; chạy riêng trên localhost:5181 | Xác minh hỗ trợ Web trước khi migrate màn hình Mobile |
 | 2026-10-17 | Mobile Android | Chuyển renderer chính từ FlutterMap raster sang MapLibre + Goong vector; native annotations cho marker/radar/route và toggle controls | Đồng bộ với Web, loại CARTO/OpenStreetMap và Google raster khỏi Mobile |
 | 2026-10-18 | Mobile Android | Thêm marker pin LOCA theo danh mục, tăng kích thước và camera focus chừa vùng an toàn cho panel; kết nối APK debug tới API LAN | Phân biệt dịch vụ với POI Goong và hiển thị dữ liệu server thật rõ ràng trên thiết bị |
+| 2026-10-19 | Service Request & Đặt phương tiện | Thiết kế kiến trúc kỹ thuật module Yêu cầu dịch vụ & Đặt xe 2 chiều (Service Request - Ride Hailing), 6 bảng CSDL mới, quy trình ghép nối 30s, giao thức kết tập Rendezvous và chính sách xử phạt | Đáp ứng yêu cầu nghiệp vụ kết nối khách hàng và tài xế thời gian thực |
+
+## Hợp đồng trao đổi địa lý GeoJSON
+
+Quyết định thiết kế 2026-10-24: dùng [GeoJSON contract](architecture/geojson-contract.md) cho lớp dữ liệu bản đồ, triển khai tuần tự theo Task149. Giữ PostGIS/Goong và JSON nghiệp vụ; cùng resource URL dùng Accept chọn JSON/GeoJSON, Vary:Accept phân biệt cache; realtime giữ /tracking và chọn định dạng qua handshake. Không dùng prefix phiên bản; JSON mặc định giữ tương thích. P1 mới hoàn thành tài liệu/source mapping, chưa đổi runtime.

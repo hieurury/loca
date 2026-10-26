@@ -80,7 +80,7 @@ async function handleLogin() {
   }
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   if (!emailRegex.test(emailTrimmed)) {
-    localError.value = 'Địa chỉ email không đúng định dạng (ví dụ: user@loca.vn)'
+    localError.value = 'Email không hợp lệ. Ví dụ: ten@email.com'
     return
   }
   if (!loginForm.password) {
@@ -94,7 +94,7 @@ async function handleLogin() {
       email: emailTrimmed,
       password: loginForm.password,
     })
-    successMessage.value = 'Đăng nhập thành công! Đang chuyển hướng...'
+    successMessage.value = 'Đã đăng nhập. Đang chuyển trang…'
     setTimeout(() => {
       const redirect = (route.query.redirect as string) || '/'
       router.push(redirect)
@@ -114,7 +114,7 @@ async function handleRegister() {
     return
   }
   if (!registerForm.password || registerForm.password.length < 6) {
-    localError.value = 'Mật khẩu phải có tối thiểu 6 ký tự'
+    localError.value = 'Mật khẩu cần ít nhất 6 ký tự'
     return
   }
 
@@ -126,7 +126,7 @@ async function handleRegister() {
       phone: registerForm.phone.trim() || undefined,
       password: registerForm.password,
     })
-    successMessage.value = 'Đăng ký tài khoản thành công! Đang khởi tạo phiên làm việc...'
+    successMessage.value = 'Đã tạo tài khoản. Đang mở bản đồ…'
     setTimeout(() => {
       router.push('/')
     }, 800)
@@ -139,7 +139,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
 </script>
 
 <template>
-  <main class="min-h-screen w-full flex flex-col lg:flex-row bg-(--bg-app) text-(--text-main) transition-colors duration-200">
+  <main class="auth-page min-h-screen w-full flex flex-col lg:flex-row bg-(--bg-app) text-(--text-main) transition-colors duration-200">
     <!-- ================= CỘT TRÁI: BẢN ĐỒ HOẠT CẢNH (DESKTOP ONLY) ================= -->
     <section class="hidden lg:flex lg:w-1/2 xl:w-5/12 relative overflow-hidden select-none">
       <!-- Goong Map thực - chiếm toàn bộ cột, không overlay -->
@@ -153,20 +153,21 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
       <div class="flex items-center justify-between w-full mb-6 sm:mb-10">
         <router-link
           to="/"
-          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle) active:scale-95 transition-all"
+          class="inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle) transition-colors"
         >
-          <ArrowLeft class="w-4 h-4 text-[#0F6E56]" />
-          <span>Về bản đồ LOCA</span>
+          <ArrowLeft class="w-4 h-4 text-(--color-primary)" />
+          <span>Về bản đồ</span>
         </router-link>
 
         <button
           type="button"
-          class="w-9 h-9 flex items-center justify-center rounded-xl text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle) active:scale-95 transition-all cursor-pointer"
+          class="w-10 h-10 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle) transition-colors cursor-pointer"
+          :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'"
           :title="themeStore.isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'"
           @click="themeStore.toggleTheme"
         >
-          <Sun v-if="themeStore.isDark" class="w-4 h-4 text-amber-400" />
-          <Moon v-else class="w-4 h-4 text-slate-600" />
+          <Sun v-if="themeStore.isDark" class="w-4 h-4 text-(--text-muted)" />
+          <Moon v-else class="w-4 h-4 text-(--text-muted)" />
         </button>
       </div>
 
@@ -174,48 +175,44 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
       <div class="w-full max-w-md mx-auto my-auto">
         <!-- Logo hiển thị trên Mobile (Ẩn trên desktop vì cột trái đã có) -->
         <div class="lg:hidden flex items-center justify-center gap-2 mb-6">
-          <div class="w-9 h-9 rounded-2xl bg-linear-to-tr from-[#0F6E56] to-[#189877] flex items-center justify-center shadow-md">
+          <div class="w-10 h-10 rounded-md bg-(--color-primary) flex items-center justify-center shadow-none">
             <Compass class="w-5 h-5 text-white" />
           </div>
-          <span class="text-xl font-black text-(--text-main) tracking-wide">LOCA<span class="text-[#0F6E56]">.</span></span>
+          <span class="text-xl font-black text-(--text-main) tracking-wide">LOCA<span class="text-(--color-primary)">.</span></span>
         </div>
 
         <!-- Tiêu đề trang -->
         <div class="text-center sm:text-left mb-6">
-          <h2 class="text-2xl sm:text-3xl font-bold text-(--text-main) tracking-tight">
+          <h1 class="text-2xl sm:text-3xl font-bold text-(--text-main) tracking-tight">
             {{ currentTab === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}
-          </h2>
-          <p class="text-xs sm:text-sm text-(--text-muted) mt-1.5">
-            {{
-              currentTab === 'login'
-                ? 'Chào mừng bạn quay lại với LOCA Maps'
-                : 'Đăng ký tài khoản để khám phá và kết nối tiện ích'
-            }}
-          </p>
+          </h1>
+
         </div>
 
         <!-- Bộ chuyển đổi Tab (Đăng nhập / Đăng ký) -->
-        <div class="flex p-1 mb-6 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle)">
+        <div class="auth-switch flex p-1 mb-6 rounded-md bg-(--bg-surface-subtle)" aria-label="Tài khoản">
           <button
             type="button"
-            class="flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer text-center"
+            class="flex-1 py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer text-center"
             :class="[
               currentTab === 'login'
-                ? 'bg-white dark:bg-slate-800 text-[#0F6E56] shadow-xs font-bold'
+                ? 'bg-(--bg-surface) text-(--text-main) shadow-xs font-bold'
                 : 'text-(--text-muted) hover:text-(--text-main)',
             ]"
+            :aria-pressed="currentTab === 'login'"
             @click="switchTab('login')"
           >
             Đăng nhập
           </button>
           <button
             type="button"
-            class="flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer text-center"
+            class="flex-1 py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer text-center"
             :class="[
               currentTab === 'register'
-                ? 'bg-white dark:bg-slate-800 text-[#0F6E56] shadow-xs font-bold'
+                ? 'bg-(--bg-surface) text-(--text-main) shadow-xs font-bold'
                 : 'text-(--text-muted) hover:text-(--text-main)',
             ]"
+            :aria-pressed="currentTab === 'register'"
             @click="switchTab('register')"
           >
             Đăng ký
@@ -225,7 +222,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
         <!-- Thông báo lỗi (Alert Banner) -->
         <div
           v-if="displayError"
-          class="mb-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-start gap-3 text-rose-600 dark:text-rose-400 text-xs sm:text-sm animate-in fade-in duration-200"
+          role="alert" class="auth-message auth-error"
         >
           <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
           <span class="leading-relaxed">{{ displayError }}</span>
@@ -234,61 +231,68 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
         <!-- Thông báo thành công -->
         <div
           v-if="successMessage"
-          class="mb-4 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3 text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm animate-in fade-in duration-200"
+          role="status" class="auth-message auth-success"
         >
           <CheckCircle2 class="w-4 h-4 shrink-0" />
           <span class="font-semibold">{{ successMessage }}</span>
         </div>
 
+        <div class="auth-form-stage">
         <!-- ================= FORM ĐĂNG NHẬP ================= -->
         <form
-          v-if="currentTab === 'login'"
-          class="space-y-4"
+          class="auth-form"
+          :class="{ 'auth-form-inactive': currentTab !== 'login' }"
+          :inert="currentTab !== 'login'"
+          :aria-hidden="currentTab !== 'login'"
           @submit.prevent="handleLogin"
         >
           <div>
-            <label class="block text-xs font-medium text-(--text-main) mb-1.5">
-              Địa chỉ Email
+            <label for="login-email" class="block text-sm font-medium text-(--text-main) mb-2">
+              Email
             </label>
             <div class="relative">
-              <Mail class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <Mail class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="login-email"
                 v-model="loginForm.email"
                 type="email"
-                placeholder="Nhập địa chỉ email của bạn"
+                placeholder="ten@email.com"
                 required
                 autocomplete="username"
-                class="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
             </div>
           </div>
 
           <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-xs font-medium text-(--text-main)">
+            <div class="flex items-center justify-between mb-2">
+              <label for="login-password" class="block text-sm font-medium text-(--text-main)">
                 Mật khẩu
               </label>
               <a
                 href="#"
-                class="text-xs text-[#0F6E56] hover:underline"
-                @click.prevent="localError = 'Tính năng khôi phục mật khẩu sẽ được hỗ trợ qua email trong bản cập nhật tới.'"
+                class="text-xs text-(--color-primary) hover:underline"
+                @click.prevent="localError = 'Chưa hỗ trợ đặt lại mật khẩu.'"
               >
                 Quên mật khẩu?
               </a>
             </div>
             <div class="relative">
-              <Lock class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <Lock class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="login-password"
                 v-model="loginForm.password"
                 :type="showPassword ? 'text' : 'password'"
                 placeholder="Nhập mật khẩu"
                 required
                 autocomplete="current-password"
-                class="w-full pl-10 pr-11 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
               <button
                 type="button"
-                class="absolute right-3.5 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                class="absolute auth-password-toggle right-1 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                :aria-label="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
+                :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
               >
                 <EyeOff v-if="showPassword" class="w-4 h-4" />
@@ -300,98 +304,96 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
           <button
             type="submit"
             :disabled="authStore.isLoading"
-            class="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            class="auth-submit w-full mt-2 py-3 px-4 rounded-md bg-(--color-primary) hover:bg-(--color-primary-hover) text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Loader2 v-if="authStore.isLoading" class="w-4 h-4 animate-spin" />
-            <span>{{ authStore.isLoading ? 'Đang xác thực...' : 'Đăng nhập' }}</span>
+            <span>{{ authStore.isLoading ? 'Đang đăng nhập…' : 'Đăng nhập' }}</span>
           </button>
 
-          <p class="text-center text-xs text-(--text-muted) pt-1">
-            Chưa có tài khoản?
-            <button
-              type="button"
-              class="font-semibold text-[#0F6E56] hover:underline cursor-pointer ml-1"
-              @click="switchTab('register')"
-            >
-              Đăng ký ngay
-            </button>
-          </p>
         </form>
 
         <!-- ================= FORM ĐĂNG KÝ (TINH GỌN, KHÔNG CHÚ THÍCH DÀI DÒNG) ================= -->
         <form
-          v-else
-          class="space-y-3.5"
+          class="auth-form"
+          :class="{ 'auth-form-inactive': currentTab !== 'register' }"
+          :inert="currentTab !== 'register'"
+          :aria-hidden="currentTab !== 'register'"
           @submit.prevent="handleRegister"
         >
           <div>
-            <label class="block text-xs font-medium text-(--text-main) mb-1.5">
+            <label for="register-name" class="block text-sm font-medium text-(--text-main) mb-2">
               Họ và tên
             </label>
             <div class="relative">
-              <User class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <User class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="register-name"
                 v-model="registerForm.fullName"
                 type="text"
                 placeholder="Nguyễn Văn A"
                 required
                 autocomplete="name"
-                class="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
             </div>
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-(--text-main) mb-1.5">
+            <label for="register-email" class="block text-sm font-medium text-(--text-main) mb-2">
               Email
             </label>
             <div class="relative">
-              <Mail class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <Mail class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="register-email"
                 v-model="registerForm.email"
                 type="email"
-                placeholder="name@example.com"
+                placeholder="ten@email.com"
                 required
                 autocomplete="email"
-                class="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
             </div>
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-(--text-main) mb-1.5">
-              Số điện thoại
+            <label for="register-phone" class="block text-sm font-medium text-(--text-main) mb-2">
+              Số điện thoại <span class="text-(--text-muted) font-normal">(không bắt buộc)</span>
             </label>
             <div class="relative">
-              <Phone class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <Phone class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="register-phone"
                 v-model="registerForm.phone"
                 type="tel"
-                placeholder="Số điện thoại (tùy chọn)"
+                placeholder="Nhập số điện thoại"
                 autocomplete="tel"
-                class="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
             </div>
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-(--text-main) mb-1.5">
+            <label for="register-password" class="block text-sm font-medium text-(--text-main) mb-2">
               Mật khẩu
             </label>
             <div class="relative">
-              <Lock class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
+              <Lock class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
               <input
+                id="register-password"
                 v-model="registerForm.password"
                 :type="showPassword ? 'text' : 'password'"
                 placeholder="Tối thiểu 6 ký tự"
                 required
                 minlength="6"
                 autocomplete="new-password"
-                class="w-full pl-10 pr-11 py-2.5 text-xs sm:text-sm bg-(--bg-surface-subtle) border border-(--border-subtle) rounded-xl text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-[#0F6E56] focus:ring-2 focus:ring-[#0F6E56]/20 transition-all"
+                class="auth-input"
               />
               <button
                 type="button"
-                class="absolute right-3.5 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                class="absolute auth-password-toggle right-1 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                :aria-label="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
+                :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
               >
                 <EyeOff v-if="showPassword" class="w-4 h-4" />
@@ -403,30 +405,22 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
           <button
             type="submit"
             :disabled="authStore.isLoading"
-            class="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#0F6E56] hover:bg-[#08503E] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            class="auth-submit w-full mt-2 py-3 px-4 rounded-md bg-(--color-primary) hover:bg-(--color-primary-hover) text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Loader2 v-if="authStore.isLoading" class="w-4 h-4 animate-spin" />
             <span>{{ authStore.isLoading ? 'Đang tạo tài khoản...' : 'Đăng ký' }}</span>
           </button>
 
-          <p class="text-center text-xs text-(--text-muted) pt-1">
-            Đã có tài khoản?
-            <button
-              type="button"
-              class="font-semibold text-[#0F6E56] hover:underline cursor-pointer ml-1"
-              @click="switchTab('login')"
-            >
-              Đăng nhập ngay
-            </button>
-          </p>
         </form>
 
+        </div>
+
         <!-- Lời nhắc điều khoản dịch vụ -->
-        <p class="text-center text-[11px] text-(--text-muted) mt-6 leading-relaxed">
+        <p class="text-center text-xs text-(--text-muted) mt-6 leading-relaxed">
           Bằng việc tiếp tục, bạn đồng ý với
-          <a href="#" class="text-[#0F6E56] hover:underline">Điều khoản</a>
+          <a href="#" class="text-(--color-primary) hover:underline">Điều khoản</a>
           và
-          <a href="#" class="text-[#0F6E56] hover:underline">Chính sách bảo mật</a>
+          <a href="#" class="text-(--color-primary) hover:underline">Chính sách bảo mật</a>
           của LOCA Maps.
         </p>
       </div>
@@ -438,3 +432,31 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
     </section>
   </main>
 </template>
+
+<style scoped>
+.auth-page{background:var(--bg-surface)}
+.auth-page > section:last-child{background:var(--bg-surface)}
+.auth-page h1{font-weight:600;letter-spacing:-.04em;line-height:1.2}
+.auth-page .auth-switch{border:1px solid var(--border-subtle);padding:4px}
+.auth-page .auth-input{background:var(--bg-app)}
+.auth-page a{color:var(--text-main)}
+.auth-page a[href="#"]{text-decoration:underline;text-underline-offset:4px}
+.auth-page button,.auth-page a,.auth-page input{transition:background-color .15s,border-color .15s,color .15s}
+.auth-page button:focus-visible,.auth-page a:focus-visible{outline:2px solid var(--color-primary);outline-offset:4px}
+.auth-input{width:100%;min-height:48px;padding:12px 48px 12px 40px;font-size:16px;line-height:24px;background:var(--bg-surface);border:1px solid var(--border-hover);border-radius:var(--radius-sm);color:var(--text-main)}
+.auth-input::placeholder{color:var(--text-muted)}
+.auth-input:hover{border-color:var(--text-muted)}
+.auth-input:focus{outline:2px solid var(--color-primary);outline-offset:2px;border-color:var(--color-primary)}
+/* Inactive form retains its state without reserving an empty registration-sized gap. */
+.auth-form-stage{display:block}
+.auth-form{grid-area:1 / 1;display:flex;flex-direction:column;gap:16px;min-width:0}
+.auth-form-inactive{display:none}
+.auth-form .auth-submit{margin-top:8px}
+.auth-switch button{min-height:40px;border-radius:var(--radius-sm)}
+.auth-password-toggle{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:var(--radius-sm)}
+.auth-submit{min-height:48px;border-radius:var(--radius-sm);box-shadow:none}
+.auth-message{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding:12px;border-radius:var(--radius-sm);font-size:14px;line-height:1.5;background:var(--bg-surface-subtle);color:var(--text-main)}
+.auth-error{border-left:4px solid var(--color-accent)}
+.auth-success{border-left:4px solid var(--color-primary)}
+@media(prefers-reduced-motion:reduce){.auth-page *{transition:none!important;animation:none!important}}
+</style>

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
-import '../../../../core/constants/service_catalog.dart';
+import 'category_sheet.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_layout.dart';
@@ -25,7 +25,7 @@ class MapSearchBar extends StatelessWidget {
     child: Container(
       decoration: const BoxDecoration(
         borderRadius: AppRadius.md,
-        boxShadow: AppShadows.sm,
+        boxShadow: AppShadows.md,
       ),
       child: Row(
         children: [
@@ -40,7 +40,12 @@ class MapSearchBar extends StatelessWidget {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
-                hintText: 'Tìm dịch vụ quanh bạn',
+                hintText: 'Tìm dịch vụ',
+                filled: false,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                isDense: true,
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.all(AppLayout.md),
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
@@ -59,51 +64,31 @@ class MapSearchBar extends StatelessWidget {
               ),
             ),
           ),
-          MenuAnchor(
-            builder: (context, menu, child) => Tooltip(
-              message: 'Lọc danh mục',
-              child: TextButton(
-                onPressed: () {
-                  FocusScope.of(context).unfocus();
-                  menu.isOpen ? menu.close() : menu.open();
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(LucideIcons.sliders_horizontal, size: 18),
-                    if (selectedCategories.isNotEmpty) ...[
-                      const SizedBox(width: AppLayout.xs),
-                      Text('${selectedCategories.length}'),
-                    ],
-                    const Icon(LucideIcons.chevron_down, size: 14),
-                  ],
+          IconButton(
+            tooltip: 'Lọc danh mục',
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              showModalBottomSheet<void>(
+                context: context,
+                useSafeArea: true,
+                isScrollControlled: true,
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .85,
                 ),
+                builder: (_) => CategorySheet(
+                  selected: selectedCategories,
+                  onChanged: (value) => onCategoriesChanged?.call(value),
+                ),
+              );
+            },
+            icon: Badge(
+              isLabelVisible: selectedCategories.isNotEmpty,
+              label: Text('${selectedCategories.length}'),
+              child: const Icon(
+                LucideIcons.sliders_horizontal,
+                size: AppLayout.icon,
               ),
             ),
-            menuChildren: [
-              CheckboxMenuButton(
-                closeOnActivate: false,
-                value: selectedCategories.isEmpty,
-                onChanged: (_) => onCategoriesChanged?.call({}),
-                child: const Text('Tất cả'),
-              ),
-              ...ServiceCatalog.categories
-                  .where((c) => c.slug != 'all')
-                  .map(
-                    (category) => CheckboxMenuButton(
-                      closeOnActivate: false,
-                      value: selectedCategories.contains(category.slug),
-                      onChanged: (value) {
-                        final next = Set<String>.of(selectedCategories);
-                        value == true
-                            ? next.add(category.slug)
-                            : next.remove(category.slug);
-                        onCategoriesChanged?.call(next);
-                      },
-                      child: Text(category.name),
-                    ),
-                  ),
-            ],
           ),
         ],
       ),

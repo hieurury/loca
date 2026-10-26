@@ -209,8 +209,75 @@ Danh sách công việc con:
 - [x] Khởi chạy lại ứng dụng và chụp ảnh màn hình kiểm chứng
 - [x] Đồng bộ Master Task
 
+---
+
+## Task 119. Tạo nhánh feat/service-request và thiết lập kế hoạch kiến trúc chi tiết cho module Đặt phương tiện (Service Request - Ride Hailing)
+
+- Mô tả:
+  1. Khởi tạo nhánh git mới `feat/service-request` từ nhánh `main`.
+  2. Nghiên cứu toàn diện yêu cầu nghiệp vụ tính năng "Đặt phương tiện" (Ride Hailing) thuộc hệ thống Yêu cầu dịch vụ (Service Request):
+     - Hai chiều yêu cầu: Khách hàng yêu cầu Dịch vụ / Nhà cung cấp gửi đề nghị đến khách có nhu cầu công khai.
+     - Điều kiện tiên quyết: Dịch vụ kích hoạt module `ride_hailing`, trạng thái hoạt động trực tuyến `AVAILABLE`.
+     - Tính toán trước thời gian và khoảng cách (Goong Directions / Haversine) hiển thị trên UI trước khi người dùng xác nhận.
+     - Pha ghép nối 30s đếm ngược: Thông báo nổi + âm thanh báo hiệu khi ngoài app; màn hình chấp thuận/từ chối khi trong app; cả 2 bên đều có thể hủy; tự ngắt khi hết 30s.
+     - Pha kết nối kênh riêng (Private Session Room) và theo dõi GPS real-time của cả hai với vẽ lộ trình đường đi và thống kê ETA/quãng đường.
+     - Chức năng kết tập (Rendezvous): Xác nhận 2 chiều ("Đã đến điểm đón" <-> "Đã gặp tài xế"), khi cả 2 xác nhận thì xóa kênh và kết thúc nối kết.
+     - Chính sách hủy & chế tài phạt vi phạm khi lạm dụng việc hủy sau khi đã ghép nối.
+  3. Lập tài liệu kiến trúc kỹ thuật module `docs/architecture/service-request-ride-hailing.md` và liên kết vào `docs/ARCHITECTURE.md`.
+  4. Lập kế hoạch phân rã triển khai chi tiết từng giai đoạn (Phases) để người dùng nghiệm thu và phê duyệt trước khi lập trình.
+- Thời gian nhận: 2026-10-19 21:49
+- Thời gian cập nhật gần nhất: 2026-10-19 21:59
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Tạo và chuyển sang nhánh git `feat/service-request`
+- [x] Phân tích toàn bộ yêu cầu nghiệp vụ và các luồng tương tác 2 chiều
+- [x] Thiết kế mô hình dữ liệu CSDL (6 bảng: service_module_configs, customer_demands, service_requests, service_trip_sessions, service_cancellations, user_penalties)
+- [x] Thiết kế giao thức Realtime WebSocket Gateway (/service-request), Redis timer 30s và kênh riêng private trip room
+- [x] Thiết kế trải nghiệm người dùng Mobile (Flutter) và Web (Vue 3) cho cả vai trò Khách hàng và Tài xế
+- [x] Thiết kế quy trình kết tập (Rendezvous) và cơ chế xử lý hình phạt hủy cuốc (Penalty system)
+- [x] Soạn thảo tài liệu kiến trúc kỹ thuật `docs/architecture/service-request-ride-hailing.md`
+- [x] Cập nhật bảng mục lục và lịch sử kiến trúc `docs/ARCHITECTURE.md`
+- [x] Cập nhật đồng bộ Master Task Controller `task/MASTER_TASK.md`
+- [x] Trình bày kế hoạch thực hiện chi tiết cho người dùng
+
 Ghi chú xử lý:
-- 2026-10-18 22:40 — Đang nhận: Người dùng yêu cầu tiếp tục dời marker xuống thêm 10% nữa.
-- 2026-10-18 22:42 — Đang làm: Tiến hành cập nhật `targetRatio = 0.48` trong `map_screen.dart`.
-- 2026-10-18 22:49 — Hoàn thành: Đã biên dịch, nạp bản cập nhật thành công lên Galaxy A51, chụp ảnh màn hình xác nhận marker đã hạ thấp thêm 10% về vị trí hoàn hảo sát mép trên của Card.
+- 2026-10-19 21:49 — Đang nhận: Tiếp nhận yêu cầu tạo nhánh `feat/service-request` và lên kế hoạch thực hiện tính năng đặt phương tiện.
+- 2026-10-19 21:54 — Đang làm: Đã tạo nhánh `feat/service-request`, hoàn tất phân tích kiến trúc, đang hoàn thiện tài liệu và kế hoạch triển khai.
+- 2026-10-19 21:59 — Hoàn thành: Đã tạo nhánh git mới, lập tài liệu kiến trúc kỹ thuật chi tiết tại `docs/architecture/service-request-ride-hailing.md`, cập nhật `docs/ARCHITECTURE.md` và trình bày kế hoạch phân rã 6 giai đoạn khả thi.
+
+---
+
+## Task 120. Triển khai Giai đoạn 1: Cơ sở dữ liệu CSDL và TypeORM Entities cho phân hệ Yêu cầu Dịch vụ (Module Đặt phương tiện)
+
+- Mô tả:
+  1. Sao lưu `apps/api/src/database/schema/init.sql` vào `backup/apps/api/src/database/schema/init_20261019-2200.sql`.
+  2. Bổ sung định nghĩa ENUMs và DDL cho 6 bảng mới vào schema database:
+     - `service_module_configs`: Cấu hình bật/tắt module theo từng dịch vụ.
+     - `customer_demands`: Nhu cầu tìm xe công khai của hành khách.
+     - `service_requests`: Yêu cầu nối kết và trạng thái cuốc xe.
+     - `service_trip_sessions`: Phiên kết nối kênh riêng sau ghép nối.
+     - `service_cancellations`: Nhật ký chi tiết các lượt hủy cuốc.
+     - `user_penalties`: Quản lý hình phạt vi phạm hủy cuốc.
+  3. Khởi tạo 6 thực thể TypeORM trong `apps/api/src/service-requests/entities/`.
+  4. Đăng ký thực thể và khởi tạo `ServiceRequestsModule` trong `apps/api/src/app.module.ts`.
+  5. Bổ sung dữ liệu seed kích hoạt module `ride_hailing` cho các dịch vụ lưu động mẫu trong CSDL.
+  6. Áp dụng schema DDL vào cơ sở dữ liệu PostgreSQL đang chạy qua Docker container và kiểm tra build `apps/api`.
+- Thời gian nhận: 2026-10-19 22:01
+- Thời gian cập nhật gần nhất: 2026-10-19 22:09
+- Trạng thái: Hoàn thành
+
+Danh sách công việc con:
+- [x] Sao lưu `apps/api/src/database/schema/init.sql` an toàn vào `backup/apps/api/src/database/schema/init_20261019-2200.sql`
+- [x] Soạn thảo DDL migration / bổ sung vào `init.sql` (5 ENUMs & 6 bảng mới)
+- [x] Tạo 6 TypeORM entity classes trong `apps/api/src/service-requests/entities/`
+- [x] Khởi tạo `service-requests.module.ts` và đăng ký vào `app.module.ts` & `database.module.ts`
+- [x] Tạo seed dữ liệu `seed_service_requests.sql` và seed tài xế mẫu Chú Ba Xe Ôm
+- [x] Áp dụng DDL và seed vào CSDL PostgreSQL container `loca-postgres` thành công
+- [x] Kiểm tra biên dịch backend API (`npm run build`) và toàn bộ unit test (`npm test` 17/17 passed)
+- [x] Đồng bộ Master Task Controller
+
+Ghi chú xử lý:
+- 2026-10-19 22:01 — Đang nhận: Người dùng duyệt kế hoạch, bắt đầu triển khai Giai đoạn 1 (Cơ sở dữ liệu & TypeORM Entities).
+- 2026-10-19 22:09 — Hoàn thành: Đã tạo và áp dụng 6 bảng CSDL mới vào PostgreSQL, khởi tạo TypeORM entities, đăng ký module vào NestJS, seed tài xế xe ôm mẫu và biên dịch API thành công 100%. File `TASK_12.md` đạt đủ 10/10 mục.
 

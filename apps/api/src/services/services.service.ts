@@ -1,3 +1,4 @@
+import { validateConnectionDetails } from './connection-details.js';
 import {
   Injectable,
   Inject,
@@ -95,6 +96,16 @@ export class ServicesService {
       );
     }
 
+    const [currentType] = await this.dataSource.query(
+      `SELECT st.id, st.slug, sc.slug AS "categorySlug" FROM service_types st
+       JOIN service_categories sc ON sc.id = st.category_id WHERE st.id = $1`, [service.serviceTypeId]);
+    if ((dto.serviceTypeId && dto.serviceTypeId !== service.serviceTypeId) ||
+        (dto.serviceTypeSlug && dto.serviceTypeSlug !== currentType?.slug)) {
+      throw new BadRequestException('Không đổi loại của hồ sơ hiện có; hãy đăng ký dịch vụ phù hợp riêng');
+    }
+    const details = dto.connectionDetails === undefined ? undefined
+      : validateConnectionDetails(dto.connectionDetails, currentType?.categorySlug);
+
     const isLive = Boolean(service.publishedProfileId) || service.approvalStatus === ApprovalStatus.APPROVED;
 
     // ── Nhánh A: Dịch vụ chưa live (vừa tạo hoặc đang chờ duyệt / bị từ chối) ──
@@ -107,6 +118,8 @@ export class ServicesService {
       if (!profile || profile.status !== ServiceProfileStatus.PENDING) {
         const nextVersion = profile ? profile.versionNo + 1 : 1;
         profile = this.profileRepo.create({
+          ...profile,
+          id: undefined,
           serviceId,
           versionNo: nextVersion,
           status: ServiceProfileStatus.PENDING,
@@ -125,6 +138,7 @@ export class ServicesService {
       if (dto.latitude !== undefined && dto.longitude !== undefined) {
         profile.baseLocation = `POINT(${dto.longitude} ${dto.latitude})`;
       }
+      if (details !== undefined) profile.connectionDetails = details;
       profile.status = ServiceProfileStatus.PENDING;
       profile.rejectionReason = null;
 
@@ -191,6 +205,7 @@ export class ServicesService {
       if (dto.latitude !== undefined && dto.longitude !== undefined) {
         pendingProfile.baseLocation = `POINT(${dto.longitude} ${dto.latitude})`;
       }
+      if (details !== undefined) pendingProfile.connectionDetails = details;
       pendingProfile.rejectionReason = null;
     } else {
       const currentProfile = service.publishedProfileId
@@ -217,6 +232,7 @@ export class ServicesService {
         baseLocation: dto.latitude !== undefined && dto.longitude !== undefined
           ? `POINT(${dto.longitude} ${dto.latitude})`
           : (dto.baseLocation !== undefined ? (dto.baseLocation ?? null) : (currentProfile?.baseLocation ?? service.baseLocation)),
+        connectionDetails: details ?? currentProfile?.connectionDetails ?? {},
         status: ServiceProfileStatus.PENDING,
       });
     }
@@ -314,6 +330,7 @@ export class ServicesService {
         : null;
 
     const savedPresence = await this.presenceRepo.save(presence);
+    this.trackingGateway.broadcastServiceStatusChanged({ serviceId, status: targetStatus, isActive: service.isActive });
     return {
       ...savedPresence,
       isActive: service.isActive,
@@ -351,7 +368,9 @@ export class ServicesService {
 
     await this.writeAuditLog(adminId, 'update_operating_status_by_admin', 'services', serviceId, { status });
 
-    return this.presenceRepo.save(presence);
+    const saved = await this.presenceRepo.save(presence);
+    this.trackingGateway.broadcastServiceStatusChanged({ serviceId, status, isActive: service.isActive });
+    return saved;
   }
 
   /**
@@ -427,7 +446,7 @@ export class ServicesService {
         bearing: dto.bearing ?? 0,
         speedKmH: dto.speedKmH ?? 0,
         status: saved.status,
-        isActive: saved.status === ServicePresenceStatus.AVAILABLE,
+        isActive: service.isActive,
         name: service.name ?? undefined,
         updatedAt: Date.now(),
       };
@@ -710,7 +729,10 @@ export class ServicesService {
 
       // 2. Kiểm tra/sync bảng legacy service_revisions nếu có
       const revision = await this.revisionRepo.findOne({
-        where: { id: revisionId, serviceId },
+        // Hồ sơ và bản sao legacy có UUID riêng; đồng bộ đúng bản chờ của dịch vụ.
+        where: profile
+          ? { serviceId, status: RevisionStatus.PENDING }
+          : { id: revisionId, serviceId },
       });
 
       if (revision) {
@@ -810,7 +832,10 @@ export class ServicesService {
       }
 
       const revision = await this.revisionRepo.findOne({
-        where: { id: revisionId, serviceId },
+        // Hồ sơ và bản sao legacy có UUID riêng; đồng bộ đúng bản chờ của dịch vụ.
+        where: profile
+          ? { serviceId, status: RevisionStatus.PENDING }
+          : { id: revisionId, serviceId },
       });
 
       if (revision) {
@@ -933,8 +958,10 @@ export class ServicesService {
       SELECT
         s.id,
         s.owner_id AS "ownerId",
+        s.is_active AS "isActive",
         COALESCE(pub.name, pnd.name, s.name) AS name,
         COALESCE(pub.description, pnd.description, s.description) AS description,
+        COALESCE(pnd.connection_details, pub.connection_details, '{}'::jsonb) AS "connectionDetails",
         COALESCE(pub.avatar_url, pnd.avatar_url, s.avatar_url) AS "avatarUrl",
         COALESCE(pub.background_url, pnd.background_url, s.background_url) AS "backgroundUrl",
         COALESCE(pub.phone, pnd.phone, s.phone) AS phone,
@@ -952,6 +979,7 @@ export class ServicesService {
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
+        (sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         st.id AS "serviceTypeId",
         st.slug AS "serviceTypeSlug",
         st.name AS "serviceTypeName",
@@ -1096,15 +1124,18 @@ export class ServicesService {
       SELECT
         s.id,
         s.owner_id AS "ownerId",
+        s.is_active AS "isActive",
         COALESCE(pub.name, s.name) AS name,
         COALESCE(pub.description, s.description) AS description,
+        COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
         COALESCE(pub.avatar_url, s.avatar_url) AS "avatarUrl",
         COALESCE(pub.background_url, s.background_url) AS "backgroundUrl",
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
-        ST_Y(COALESCE(pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
-        ST_X(COALESCE(pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
+        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
+        ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
+        ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
         s.approval_status AS "approvalStatus",
         s.published_profile_id AS "publishedProfileId",
         s.rejection_reason AS "rejectionReason",
@@ -1113,6 +1144,7 @@ export class ServicesService {
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
+        (sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         st.id AS "serviceTypeId",
         st.slug AS "serviceTypeSlug",
         st.name AS "serviceTypeName",
@@ -1187,11 +1219,13 @@ export class ServicesService {
         s.id,
         COALESCE(pub.name, s.name) AS name,
         COALESCE(pub.description, s.description) AS description,
+        COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
         COALESCE(pub.avatar_url, s.avatar_url) AS "avatarUrl",
         COALESCE(pub.background_url, s.background_url) AS "backgroundUrl",
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
+        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
         ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
         ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
         CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN true ELSE false END AS "isLiveLocation",
@@ -1213,6 +1247,7 @@ export class ServicesService {
       LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.deleted_at IS NULL
         AND s.approval_status = 'APPROVED'
+        AND s.is_active = true
         AND (s.suspended_until IS NULL OR s.suspended_until <= NOW())
         AND ST_DWithin(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
         ${filterClause}
@@ -1291,6 +1326,7 @@ export class ServicesService {
       LEFT JOIN service_categories sc ON sc.id = st.category_id
       WHERE s.deleted_at IS NULL
         AND s.approval_status = 'APPROVED'
+        AND s.is_active = true
         AND (s.suspended_until IS NULL OR s.suspended_until <= NOW())
         ${countFilterClause}
     `,
@@ -1313,11 +1349,13 @@ export class ServicesService {
         s.id,
         COALESCE(pub.name, s.name) AS name,
         COALESCE(pub.description, s.description) AS description,
+        COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
         COALESCE(pub.avatar_url, s.avatar_url) AS "avatarUrl",
         COALESCE(pub.background_url, s.background_url) AS "backgroundUrl",
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
+        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
         ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
         ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
         CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN true ELSE false END AS "isLiveLocation",
@@ -1338,6 +1376,7 @@ export class ServicesService {
       LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.deleted_at IS NULL
         AND s.approval_status = 'APPROVED'
+        AND s.is_active = true
         AND (s.suspended_until IS NULL OR s.suspended_until <= NOW())
         ${filterClause}
       ORDER BY ${orderBy}
@@ -1507,6 +1546,16 @@ export class ServicesService {
       throw new BadRequestException('Vui lòng chọn loại hình dịch vụ cụ thể');
     }
 
+    const [typeInfo] = await this.dataSource.query(
+      `SELECT st.id, sc.slug AS "categorySlug" FROM service_types st JOIN service_categories sc ON sc.id = st.category_id
+       WHERE st.id = $1 AND st.is_active = true AND sc.is_active = true`, [serviceTypeId]);
+    if (!typeInfo) throw new BadRequestException('Loại hình dịch vụ không còn hoạt động');
+    const details = validateConnectionDetails(dto.connectionDetails, typeInfo.categorySlug);
+    if (Object.keys(details).length && !dto.phone?.trim() && !dto.website?.trim()) {
+      throw new BadRequestException('Cần số điện thoại hoặc website để khách liên hệ');
+    }
+
+    const isMobile = dto.locationType === 'mobile';
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -1530,7 +1579,7 @@ export class ServicesService {
           updated_at
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8, $9,
-          ST_SetSRID(ST_MakePoint($10, $11), 4326)::geography,
+          CASE WHEN $12::boolean THEN NULL ELSE ST_SetSRID(ST_MakePoint($10, $11), 4326)::geography END,
           'PENDING',
           NOW(),
           NOW()
@@ -1547,6 +1596,7 @@ export class ServicesService {
           dto.address.trim(),
           dto.longitude,
           dto.latitude,
+          isMobile,
         ],
       );
 
@@ -1563,11 +1613,13 @@ export class ServicesService {
           website,
           address,
           base_location,
+          connection_details,
           status,
           created_at
         ) VALUES (
           $1, 1, $2, $3, $4, $5, $6, $7, $8,
-          CASE WHEN $9 IS NOT NULL AND $10 IS NOT NULL THEN 'POINT(' || $9 || ' ' || $10 || ')' ELSE NULL END,
+          CASE WHEN $12::boolean THEN NULL WHEN $9::double precision IS NOT NULL AND $10::double precision IS NOT NULL THEN 'POINT(' || $9::double precision || ' ' || $10::double precision || ')' ELSE NULL END,
+          $11::jsonb,
           'PENDING',
           NOW()
         )`,
@@ -1582,11 +1634,12 @@ export class ServicesService {
           dto.address.trim(),
           dto.longitude,
           dto.latitude,
+          JSON.stringify(details),
+          isMobile,
         ],
       );
 
       // Tạo bản ghi service_presence khởi tạo
-      const isMobile = dto.locationType === 'mobile';
       await queryRunner.query(
         `INSERT INTO service_presence (
            service_id,
@@ -1599,7 +1652,7 @@ export class ServicesService {
            $1,
            'OFFLINE',
            CASE WHEN $2 = true THEN ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography ELSE NULL END,
-           $2,
+           false,
            CASE WHEN $2 = true THEN NOW() ELSE NULL END,
            NOW()
          )`,

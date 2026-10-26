@@ -8,10 +8,10 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | Chỉ số | Giá trị | Chi tiết |
 | --- | --- | --- |
-| Tổng số task đã tạo | 118 | Đang ghi nhận tại TASK_12.md |
-| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 118) | — |
-| Task gần nhất đã hoàn thành | [Task 118. Tiếp tục điều chỉnh dời vị trí đích Marker xuống thấp thêm 10% (targetRatio = 0.48) và nạp bản cập nhật lên thiết bị](task/TASK_12.md#task-118-tiếp-tục-điều-chỉnh-dời-vị-trí-đích-marker-xuống-thấp-thêm-10-targetratio--048-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành lúc 22:49, 2026-10-18 |
-| Thống kê trạng thái | Hoàn thành: 118; Đang làm: 0; Đang nhận: 0; Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
+| Tổng số task đã tạo | 120 | Đang ghi nhận tại TASK_12.md |
+| Task gần nhất đang thực hiện | Không có (Đã hoàn tất Task 120) | — |
+| Task gần nhất đã hoàn thành | [Task 120. Triển khai Giai đoạn 1: Cơ sở dữ liệu CSDL và TypeORM Entities cho phân hệ Yêu cầu Dịch vụ (Module Đặt phương tiện)](task/TASK_12.md#task-120-triển-khai-giai-đoạn-1-cơ-sở-dữ-liệu-csdl-và-typeorm-entities-cho-phân-hệ-yêu-cầu-dịch-vụ-module-đặt-phương-tiện) | Hoàn thành lúc 22:09, 2026-10-19 |
+| Thống kê trạng thái | Hoàn thành: 120; Đang làm: 0; Đang nhận: 0; Chưa hoàn thành: 0 | Tỉ lệ hoàn thành: 100% |
 
 
 ---
@@ -31,7 +31,8 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 | [task/TASK_9.md](task/TASK_9.md) | Task 81 - 90 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận Task 81 đến Task 90 (Đã hoàn tất đợt 9) |
 | [task/TASK_10.md](task/TASK_10.md) | Task 91 - 100 | 10/10 | Đã đầy (10/10 Hoàn thành) | Ghi nhận từ Task 91 đến Task 100 (Đã hoàn tất đợt 10) |
 | [task/TASK_11.md](task/TASK_11.md) | Task 101 - 110 | 10/10 | Đã đầy (10/10 Hoàn thành) | Khảo sát và cải cách Mobile |
-| [task/TASK_12.md](task/TASK_12.md) | Task 111 - 120 | 8/10 | Đang mở | Ghi nhận từ Task 111 (8 Hoàn thành) |
+| [task/TASK_12.md](task/TASK_12.md) | Task 111 - 120 | 10/10 | Đã đầy (10/10 Hoàn thành) | Đợt 12 (Đã hoàn tất cả 10 Task) |
+| [task/TASK_13.md](task/TASK_13.md) | Task 121 - 130 | 0/10 | Chưa tạo | Sẽ mở khi bắt đầu Task 121 |
 
 
 ---
@@ -40,6 +41,8 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 | ID | Tên công việc | File lưu trữ | Trạng thái | Ngày cập nhật |
 | --- | --- | --- | --- | --- |
+| Task 120 | Triển khai Giai đoạn 1: Cơ sở dữ liệu CSDL và TypeORM Entities cho phân hệ Yêu cầu Dịch vụ (Module Đặt phương tiện) | [task/TASK_12.md](task/TASK_12.md#task-120-triển-khai-giai-đoạn-1-cơ-sở-dữ-liệu-csdl-và-typeorm-entities-cho-phân-hệ-yêu-cầu-dịch-vụ-module-đặt-phương-tiện) | Hoàn thành | 2026-10-19 |
+| Task 119 | Tạo nhánh feat/service-request và thiết lập kế hoạch kiến trúc chi tiết cho module Đặt phương tiện (Service Request - Ride Hailing) | [task/TASK_12.md](task/TASK_12.md#task-119-tạo-nhánh-featservice-request-và-thiết-lập-kế-hoạch-kiến-trúc-chi-tiết-cho-module-đặt-phương-tiện-service-request---ride-hailing) | Hoàn thành | 2026-10-19 |
 | Task 118 | Tiếp tục điều chỉnh dời vị trí đích Marker xuống thấp thêm 10% (targetRatio = 0.48) và nạp bản cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-118-tiếp-tục-điều-chỉnh-dời-vị-trí-đích-marker-xuống-thấp-thêm-10-targetratio--048-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |
 | Task 117 | Điều chỉnh vị trí đích Marker xuống thấp hơn (targetRatio = 0.38, sát ngay phía trên mép Card chi tiết) và nạp bản cập nhật lên thiết bị | [task/TASK_12.md](task/TASK_12.md#task-117-điều-chỉnh-vị-trí-đích-marker-xuống-thấp-hơn-targetratio--038-sát-ngay-phía-trên-mép-card-chi-tiết-và-nạp-bản-cập-nhật-lên-thiết-bị) | Hoàn thành | 2026-10-18 |
 | Task 116 | Cài đặt và khởi chạy ứng dụng LOCA Mobile lên thiết bị mới qua Wi-Fi ADB (SM-A515F / 192.168.1.44:43207) | [task/TASK_12.md](task/TASK_12.md#task-116-cài-đặt-và-khởi-chạy-ứng-dụng-loca-mobile-lên-thiết-bị-mới-qua-wi-fi-adb-sm-a515f--19216814443207) | Hoàn thành | 2026-10-18 |
@@ -171,3 +174,114 @@ File này là điểm điều hướng trung tâm quản lý toàn bộ tiến �
 
 
 
+
+## Công việc tiếp tục sau baseline 120
+
+| ID | Công việc | Chi tiết | Trạng thái |
+| --- | --- | --- | --- |
+| 121 | Triển khai và nghiệm thu Service Request trên hai phiên Web | [TASK_13.md](TASK_13.md) | Đang làm |
+| 122 | Chuẩn hóa skill thiết kế và UI auth, giữ layout/logic | [TASK_13.md](TASK_13.md) | Chưa hoàn thành — chờ nội dung phản biện ChatGPT |
+| 123 | Sửa lỗi build Web và chỉnh UI trang bản đồ | [TASK_13.md](TASK_13.md) | Hoàn thành trong phạm vi UI |
+| 124 | Thiết kế lại bố cục hồ sơ và chỉnh UI đăng ký dịch vụ | [TASK_13.md](TASK_13.md) | Hoàn thành trong phạm vi UI |
+| 125 | Sidebar đặt xe, thông báo provider và bản đồ kết nối riêng | [TASK_13.md](TASK_13.md) | Đang làm — chờ nghiệm thu hai phía |
+
+Các bảng và chỉ số cũ phía trên được giữ làm snapshot baseline lịch sử; tổng ID đã cấp hiện tại: 125.
+
+Cập nhật Task 121 (2026-10-20): đã rollout DB phát triển sau backup mã hóa/restore xác minh 19 bảng cũ; nghiệm thu Goong và đóng phiên Web đạt. 35 test API, 17 test Web, 66 kiểm tra HTTP/WS đạt. Đang chờ đăng nhập hai tài khoản trên Web 5173/5174 để kiểm chứng DB dev; trạng thái vẫn Đang làm.
+
+
+| 126 | Xem trước hồ sơ, GPS Cần Thơ và tuyến/ETA trước gửi đặt phương tiện | [TASK_13.md](TASK_13.md) | Hoàn thành phạm vi Web |
+
+Tổng ID đã cấp hiện tại: 126; giữ các snapshot lịch sử phía trên.
+
+| 127 | Tín hiệu chờ phản hồi, đặt lại khi hết hạn và bản đồ hai đối tượng | [TASK_13.md](TASK_13.md) | Hoàn thành phạm vi UI |
+
+Tổng ID đã cấp hiện tại: 127.
+
+| 128 | Giản lược yêu cầu dịch vụ, hero/avatar và form đặt trực tiếp | [TASK_13.md](TASK_13.md) | Hoàn thành phạm vi UI |
+
+Tổng ID đã cấp hiện tại: 128.
+
+| 129 | Kiểm tra capability cho nút Đặt phương tiện và thiết kế lại chi tiết dịch vụ | [TASK_13.md](TASK_13.md) | Hoàn thành phạm vi được giao |
+
+Tổng ID đã cấp hiện tại: 129.
+
+| 130 | Điều hướng ghép nối chuyên biệt, mũi tên/camera3D và khóa khám phá | [TASK_13.md](TASK_13.md) | Hoàn thành phạm vi Web |
+
+Tổng ID đã cấp hiện tại: 130; TASK_13 đã đủ10task, task mới tiếp theo cần TASK_14.
+
+| 131 | Ẩn dịch vụ tắt hoạt động ở user, giữ vị trí cuối trên admin | [TASK_14.md](TASK_14.md) | Hoàn thành |
+
+Tổng ID đã cấp hiện tại:131; TASK_14 có1task.
+
+| 132 | Thiết kế lại hồ sơ, đồng bộ hình ảnh/trạng thái dịch vụ | [TASK_14.md](TASK_14.md) | Hoàn thành |
+
+Tổng ID đã cấp hiện tại:132; TASK_14 có2task.
+
+| 133 | Sửa vị trí mô phỏng provider bị dùng điểm customer | [TASK_14.md](TASK_14.md) | Hoàn thành |
+
+Tổng ID đã cấp hiện tại:133; TASK_14 có3task.
+
+| 134 | Popover marker Bạn dễ hiểu, chỉ hiện dịch vụ đang hoạt động | [TASK_14.md](TASK_14.md) | Hoàn thành |
+
+Tổng ID đã cấp hiện tại:134; TASK_14 có4task.
+
+| 135 | Cấu hình Xanh SM/GrabBike, bỏ fixtures và mô phỏng tuyến Goong thật | [TASK_14.md](TASK_14.md) | Hoàn thành phạm vi dev |
+
+Tổng ID đã cấp hiện tại:135; TASK_14 có5task.7test simulator/47Web/build/live Direct-vị trí riêng-ACL đạt; hai tab khách/tài xế sẵn sàng kiểm tra thủ công. Chi tiết/giới hạn ở Task135.
+
+| 136 | Thiết kế marker self/mobile/fixed, chống chồng và double-glide;1chuyên gia phản biện | [TASK_14.md](TASK_14.md) | Hoàn thành phạm vi Web |
+
+Tổng ID đã cấp hiện tại:136; TASK_14 có6task.57Web tests/build/diff đạt, UI thật dừng/chạy và sáng/tối/mobile390 đã quan sát; giới hạn stack browser/mật độ lớn/GPS ở Task136.
+
+| 137 | Sửa preview đặt xe dùng vị trí tài khoản, xe live/icon và bỏ marker/road-snap thừa | [TASK_14.md](TASK_14.md) | Hoàn thành phạm vi Web |
+
+Tổng ID đã cấp hiện tại:137; TASK_14 có7task.62Web tests/build/diff và UI preview thực đạt; không submit booking trong task này.
+
+| 138 | Chi tiết dịch vụ chính chủ có controls đúng quyền và địa chỉ live theo bản đồ | [TASK_14.md](TASK_14.md) | Hoàn thành code/kiểm thử; Goong429 còn giới hạn nghiệm thu địa chỉ |
+
+Tổng ID đã cấp hiện tại:138; TASK_14 có8task.72Web/7API tests và builds đạt; xem Task138 cho bằng chứng switch UI và giới hạn Goong429/race server.
+
+| 139 | Tách script phát vị trí khỏi activity/Web và xử lý tuyến đặt xe bị giới hạn Goong | [TASK_14.md](TASK_14.md) | Code/tests đạt; tuyến/ETA thật còn bị chặn429 |
+
+Tổng ID đã cấp hiện tại:139; TASK_14 có9task.75Web/10API/10script tests, builds và smoke phát vị trí đạt; script đang dừng, hai tab giữ mở.
+
+| 140 | Xác minh Goong429 và chống gọi REST lặp giữa các tab | [TASK_14.md](TASK_14.md) |14API tests/build đạt; quota Goong chưa được khôi phục |
+
+Tổng ID đã cấp hiện tại:140; TASK_14 có10task. Chi tiết kiểm tra upstream/cache/cooldown và giới hạn ở Task140.
+
+| 141 | Public Request theo danh mục/type được cấp module và radar provider | [TASK_15.md](TASK_15.md) |79Web/24API tests và hai phiên thật đạt |
+
+| 142 | Từ chối có lý do, giữ sidebar kết quả và tuyến Direct đang chờ | [TASK_15.md](TASK_15.md) |82Web/26API tests/builds đạt; UI thật tuyến631m và lý do từ chối xác nhận |
+
+Tổng ID đã cấp hiện tại:142; TASK_15 có2task. Các giới hạn/nghiệm thu ở Task141/142; không commit/push/deploy.
+
+| 143 | Public Request gọn, chỉnh sửa, hủy không lý do trước ghép nối và bubble nhỏ | [TASK_15.md](TASK_15.md) |85Web/28API tests/build đạt; API live edit/cancel và UI desktop/390px đạt |
+
+Tổng ID đã cấp hiện tại:143; TASK_15 có3task. Chi tiết và bằng chứng ở Task143.
+
+- [Task144](TASK_15.md): tinh gọn sidebar tiếp nhận, bỏ owner-controls/tọa độ/lặp nội dung; hierarchy rõ, deadline gọn, gửi/rút đề nghị theo trạng thái.87Web tests/build/diff đạt; hai tab đúng tài khoản nhưng chưa có request để nghiệm thu thị giác trạng thái mới/mobile. Quy tắc lưu trong design system và skill UI.
+
+- [Task145](TASK_15.md): thiết kế lại UI toàn trang bản đồ với scoped tokens/hierarchy/search/category/controls/detail/owner/request/booking/navigation và responsive.93Web tests/build/diff đạt; UI thật/fixture đã kiểm tra trước gián đoạn, chỉnh cuối chưa xem lại vì browser bị tắt. Không DB/env/dependency/chuyến mới.
+
+- [Task146](TASK_15.md): sửa self-popup overflow, navigation/category cùng surface; public chỉ map/pick, toast dành Direct.94Web tests/build/diff và provider UI thật đạt; ảnh /tmp/loca-task146-navigation-popup.png.
+
+- Task147: đã triển khai/cài đợt native map/account/request/owner/GPS đầu trên Redmi; analyze/19tests/build đạt. Chưa toàn bộ Web parity/nghiệm thu booking hai phía trên máy, chi tiết TASK_15.
+
+- Task148 đang triển khai sửa nghiệm thu mobile: marker/card/auth/route/lifecycle map; chi tiết TASK_15.
+
+| 149 | Kế hoạch chuyển dữ liệu địa lý sang GeoJSON | [TASK_15.md](TASK_15.md) | Đã lập kế hoạch; chưa triển khai runtime |
+
+Tổng ID đã cấp hiện tại:149; TASK_15 có9task (141–149). Chi tiết giai đoạn/hợp đồng/tương thích/nghiệm thu ở Task149; giữ PostGIS/Goong/nghiệp vụ và công việc Task148.
+
+- Task149 cập nhật 2026-10-24: P1 hoàn tất — hợp đồng GeoJSON/source mapping, phiên bản HTTP/realtime và ranh giới quyền đã ghi trong [hợp đồng](../docs/architecture/geojson-contract.md). Chưa code/runtime; còn P2–P6. Liên kết/ví dụ JSON/diff check đạt; không build thuần tài liệu.
+
+- Task149 điều chỉnh P1 2026-10-24 theo người dùng: resource URL không phiên bản, Accept/Vary chọn biểu diễn HTTP; /tracking handshake chọn JSON/GeoJSON. Quyết định này thay thiết kế endpoint/namespace phiên bản trước; chưa runtime, còn P2–P6.
+
+- [Task150](TASK_15.md): hoàn thành phạm vi UI/cài Redmi với Taste+Sleek;28tests/analyze/build/diff đạt, thiết bị đã kiểm map/dịch vụ/chi tiết/auth/sáng-tối/keyboard. Chưa nghiệm thu toàn bộ mobile; xem báo cáo/task. Tổng ID đã cấp150; TASK_15 có10task (141–150).
+
+- [Task151](TASK_16.md): tạm dừng mobile theo yêu cầu; làm mới Web theo Taste accent-ladder/DM Sans/xanh lục biển. Build/98tests/diff đạt; sau reset đã quan sát UI1440/768/390 sáng/tối/search/detail/auth, không submit dữ liệu. Be Vietnam Pro thay DM Sans thiếu glyph Việt; phạm vi UI hoàn thành. Tổng ID151; TASK_16 có1task.
+
+- [Task152](TASK_16.md): triển khai pilot cấu hình hồ sơ kết nối Di chuyển/Ăn uống, type-first/provider/customer/admin. Đã được phép migration/dev triển khai;57API+102Web tests/builds/34kiểm tra live3vai trò và UI đạt phạm vi pilot. Sơ đồ thêm thuộc tính, giữ lớp/quan hệ; chưa toàn chuỗi clickUI/mobile. Tổng ID152; TASK_16 có2task.
+
+- [Task153](TASK_16.md): hoàn thành cải tiến cấu hình riêng menu/lịch/ngôn ngữ; snapshotv2 không thêm bảng.73API/105Webtests/3builds/19HTTP thật và CUA đạt phạm vi, giới hạn ở báo cáo. Tổng ID153; TASK_16 có3task.

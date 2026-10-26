@@ -12,7 +12,7 @@ class AppTextStyles {
   );
 
   static TextStyle heading({Color? color}) => TextStyle(
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 1.3,
     color: color,

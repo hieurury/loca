@@ -32,12 +32,13 @@ const emit = defineEmits<{
       aria-modal="true"
     >
       <div
-        class="relative w-full max-w-md p-6 rounded-2xl bg-(--bg-surface) border border-(--border-subtle) shadow-2xl shadow-black/40 flex flex-col gap-4 text-(--text-main) select-none"
+        class="map-external-dialog relative w-full max-w-md p-6 rounded-2xl bg-(--bg-surface) border border-(--border-subtle) shadow-2xl shadow-black/40 flex flex-col gap-4 text-(--text-main) select-none"
       >
         <!-- NÚT ĐÓNG X -->
         <button
           type="button"
           class="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle) transition-colors cursor-pointer"
+          aria-label="Đóng thông báo bản đồ ngoài"
           @click="emit('close')"
         >
           <X class="w-4 h-4" />
@@ -50,7 +51,7 @@ const emit = defineEmits<{
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-bold text-(--text-main) leading-tight">
-              Cảnh báo dịch vụ lưu động
+              Vị trí xe có thể thay đổi
             </h3>
             <p class="text-xs text-(--text-muted) truncate">
               {{ service.name }}
@@ -58,15 +59,7 @@ const emit = defineEmits<{
           </div>
         </div>
 
-        <!-- NỘI DUNG GIẢI THÍCH NGUY CƠ -->
-        <div class="p-3.5 rounded-xl bg-amber-500/8 border border-amber-500/20 text-xs leading-relaxed text-(--text-main)/90">
-          <p class="mb-2">
-            Đây là <strong class="text-amber-600 dark:text-amber-400">dịch vụ lưu động</strong> đang di chuyển liên tục trên các tuyến phố.
-          </p>
-          <p class="text-(--text-muted)">
-            Ứng dụng bản đồ bên ngoài (Google Maps) chỉ nhận được <strong>tọa độ tĩnh tại thời điểm này</strong> và <strong class="text-rose-500">không thể theo dõi vị trí xe thời gian thực</strong>. Bạn có nguy cơ mất dấu khi cơ sở di chuyển sang tuyến đường khác.
-          </p>
-        </div>
+        <p class="map-external-copy">Google Maps chỉ nhận vị trí xe tại thời điểm mở. Bạn có thể tiếp tục dùng LOCA để theo dõi vị trí mới khi xe di chuyển.</p>
 
         <!-- CÁC HÀNH ĐỘNG LỰA CHỌN -->
         <div class="flex flex-col gap-2 pt-1">
@@ -77,7 +70,7 @@ const emit = defineEmits<{
             @click="emit('use-loca', service)"
           >
             <Navigation class="w-4 h-4" />
-            <span>Tiếp tục dùng điều hướng LOCA (Khuyên dùng)</span>
+            <span>Theo dõi trên LOCA</span>
           </button>
 
           <!-- Nút phụ: Vẫn mở ứng dụng ngoài -->
@@ -87,7 +80,7 @@ const emit = defineEmits<{
             @click="emit('proceed-external', service)"
           >
             <ExternalLink class="w-3.5 h-3.5" />
-            <span>Tôi hiểu rủi ro, vẫn mở Google Maps</span>
+            <span>Mở Google Maps</span>
           </button>
         </div>
       </div>

@@ -10,9 +10,14 @@ void main() {
   test(
     'Empty nearby response stays empty instead of showing sample services',
     () async {
-      final client = MockClient(
-        (_) async => http.Response('{"items":[]}', 200),
-      );
+      final client = MockClient((request) async {
+        expect(request.headers['Accept'], 'application/geo+json');
+        return http.Response(
+          '{"type":"FeatureCollection","features":[]}',
+          200,
+          headers: {'content-type': 'application/geo+json'},
+        );
+      });
       expect(
         await MobileApiService.getNearbyServices(
           lat: 10,
@@ -23,6 +28,78 @@ void main() {
       );
     },
   );
+  test(
+    'GeoJSON maps a service to native UI coordinates and preserves zero',
+    () async {
+      final client = MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'type': 'FeatureCollection',
+            'features': [
+              {
+                'type': 'Feature',
+                'id': 'service-1',
+                'geometry': {
+                  'type': 'Point',
+                  'coordinates': [0, 0],
+                },
+                'properties': {
+                  'name': 'Taxi',
+                  'distanceMeters': 250,
+                  'locationType': 'mobile',
+                },
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/geo+json'},
+        ),
+      );
+      final result = await MobileApiService.getNearbyServices(
+        lat: 0,
+        lng: 0,
+        client: client,
+      );
+      expect(result.single.latitude, 0);
+      expect(result.single.longitude, 0);
+      expect(result.single.name, 'Taxi');
+      expect(result.single.distanceKm, 0.25);
+      expect(result.single.isMobile, isTrue);
+    },
+  );
+  test('GeoJSON rejects malformed coordinates and legacy response', () async {
+    expect(
+      () => decodeNearbyGeoJSON({
+        'type': 'FeatureCollection',
+        'features': [
+          {
+            'type': 'Feature',
+            'id': 'x',
+            'geometry': {
+              'type': 'Point',
+              'coordinates': [10, 105],
+            },
+            'properties': {},
+          },
+        ],
+      }),
+      throwsFormatException,
+    );
+    await expectLater(
+      MobileApiService.getNearbyServices(
+        lat: 10,
+        lng: 105,
+        client: MockClient(
+          (_) async => http.Response(
+            '{"items":[]}',
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ),
+      throwsException,
+    );
+  });
   test('Nearby failure is surfaced, not replaced by sample data', () async {
     final client = MockClient((_) async => http.Response('Unavailable', 503));
     await expectLater(

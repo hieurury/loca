@@ -104,10 +104,6 @@ function handleLocate() {
   emit('locate-me')
 }
 
-const formattedZoom = computed(() => {
-  return Math.round(props.currentZoom || 12)
-})
-
 const currentRadiusBadge = computed(() => {
   if (props.selectedRadius === null || props.selectedRadius === undefined) {
     return null
@@ -131,159 +127,19 @@ const locateTooltip = computed(() => {
 </script>
 
 <template>
-  <div class="relative z-30 select-none">
-    <!-- KHỐI ĐIỀU KHIỂN CHÍNH (DỌC, NỀN KÍNH FROSTED GLASS) -->
-    <div class="glass-panel relative z-50 flex flex-col items-center rounded-2xl p-1.5 shadow-xl">
-      <!-- 1. CỤM ZOOM -->
-      <!-- Nút Phóng to -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl text-(--text-main) hover:text-[#0F6E56] hover:bg-(--bg-surface-subtle) active:scale-95 transition-all cursor-pointer"
-          title="Phóng to"
-          aria-label="Phóng to"
-          @click="emit('zoom-in')"
-        >
-          <Plus class="w-5 h-5" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          Phóng to
-        </span>
-      </div>
-
-      <!-- Chỉ số Zoom -->
-      <div class="py-1 text-[11px] font-semibold text-(--text-muted) tracking-wider">
-        {{ formattedZoom }}x
-      </div>
-
-      <!-- Nút Thu nhỏ -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl text-(--text-main) hover:text-[#0F6E56] hover:bg-(--bg-surface-subtle) active:scale-95 transition-all cursor-pointer"
-          title="Thu nhỏ"
-          aria-label="Thu nhỏ"
-          @click="emit('zoom-out')"
-        >
-          <Minus class="w-5 h-5" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          Thu nhỏ
-        </span>
-      </div>
-
-      <!-- Nút Khôi phục hướng Bắc / La bàn -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl text-(--text-main) hover:text-[#D85A30] hover:bg-(--bg-surface-subtle) active:scale-95 transition-all cursor-pointer"
-          title="Khôi phục hướng Bắc"
-          aria-label="Khôi phục hướng Bắc"
-          @click="emit('reset-north')"
-        >
-          <Compass class="w-5 h-5" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          Về hướng Bắc
-        </span>
-      </div>
-
-      <!-- ĐƯỜNG PHÂN CÁCH NHẸ -->
-      <div class="w-7 h-px bg-(--border-subtle) my-1.5" />
-
-      <!-- 2. NÚT ĐỊNH VỊ VỊ TRÍ HIỆN TẠI (LOCATE ME) -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer"
-          :class="[
-            isLocating || isAtUserLocation
-              ? 'text-[#0F6E56] bg-[#0F6E56]/15 ring-1 ring-[#0F6E56]/30'
-              : 'text-(--text-main) hover:text-[#0F6E56] hover:bg-(--bg-surface-subtle)',
-          ]"
-          :title="locateTooltip"
-          :aria-label="locateTooltip"
-          :disabled="isLocating"
-          @click="handleLocate"
-        >
-          <Loader2 v-if="isLocating" class="w-5 h-5 animate-spin text-[#0F6E56]" />
-          <LocateFixed v-else class="w-5 h-5" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          {{ locateTooltip }}
-        </span>
-      </div>
-
-      <!-- 3. NÚT PHẠM VI BAO PHỦ (COVERAGE RADIUS TOGGLE TRỰC TIẾP) -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="relative w-10 h-10 flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer"
-          :class="[
-            selectedRadius !== null && selectedRadius !== undefined
-              ? 'text-[#0F6E56] bg-[#0F6E56]/15 ring-1 ring-[#0F6E56]/30'
-              : 'text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface-subtle)',
-          ]"
-          :title="radiusTooltip"
-          aria-label="Phạm vi bao phủ"
-          @click="handleToggleRadius"
-        >
-          <Radar class="w-5 h-5" />
-
-          <!-- Badge thể hiện nấc bán kính hiện tại khi đang bật -->
-          <span
-            v-if="currentRadiusBadge"
-            class="absolute -bottom-1 -right-1 px-1 py-0.2 text-[9px] font-bold rounded-md border bg-[#0F6E56] text-white border-(--bg-surface) shadow-xs leading-none"
-          >
-            {{ currentRadiusBadge }}
-          </span>
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          {{ radiusTooltip }}
-        </span>
-      </div>
-
-      <!-- 4. NÚT CHỌN LOẠI BẢN ĐỒ (ĐƯỜNG PHỐ / VỆ TINH TOGGLE TRỰC TIẾP) -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer"
-          :class="[
-            mapType === 'satellite'
-              ? 'text-[#0F6E56] bg-[#0F6E56]/15 ring-1 ring-[#0F6E56]/30'
-              : 'text-(--text-main) hover:text-[#0F6E56] hover:bg-(--bg-surface-subtle)',
-          ]"
-          :title="mapType === 'satellite' ? 'Chuyển sang bản đồ Đường phố' : 'Chuyển sang ảnh Vệ tinh'"
-          aria-label="Chuyển loại bản đồ"
-          @click="handleToggleMapType"
-        >
-          <Satellite v-if="mapType === 'satellite'" class="w-5 h-5 text-[#0F6E56]" />
-          <MapIcon v-else class="w-5 h-5" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          {{ mapType === 'satellite' ? 'Bản đồ Vệ tinh (Nhấn để sang Đường phố)' : 'Bản đồ Đường phố (Nhấn để sang Vệ tinh)' }}
-        </span>
-      </div>
-
-      <!-- ĐƯỜNG PHÂN CÁCH NHẸ -->
-      <div class="w-7 h-px bg-(--border-subtle) my-1.5" />
-
-      <!-- 5. NÚT CHUYỂN ĐỔI THEME (SÁNG / TỐI - ĐỒNG BỘ VỚI BẢN ĐỒ ĐƯỜNG PHỐ) -->
-      <div class="relative group">
-        <button
-          type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl text-(--text-main) hover:text-[#D85A30] hover:bg-(--bg-surface-subtle) active:scale-95 transition-all cursor-pointer"
-          :title="themeStore.isDark ? 'Chuyển sang Theme Sáng' : 'Chuyển sang Theme Tối'"
-          :aria-label="themeStore.isDark ? 'Chuyển sang Theme Sáng' : 'Chuyển sang Theme Tối'"
-          @click="handleToggleTheme"
-        >
-          <Sun v-if="themeStore.isDark" class="w-5 h-5 text-amber-400 transition-transform duration-200 rotate-0 hover:rotate-45" />
-          <Moon v-else class="w-5 h-5 text-[#0F6E56] transition-transform duration-200 rotate-0 hover:-rotate-12" />
-        </button>
-        <span class="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-2 hidden group-hover:flex items-center px-2 py-1 text-xs font-medium bg-(--bg-surface) text-(--text-main) border border-(--border-subtle) rounded-lg shadow-lg whitespace-nowrap z-50">
-          {{ themeStore.isDark ? 'Giao diện Sáng' : 'Giao diện Tối' }}
-        </span>
-      </div>
+  <div class="map-controls" aria-label="Công cụ bản đồ">
+    <div class="map-control-group">
+      <button type="button" title="Phóng to" aria-label="Phóng to" @click="emit('zoom-in')"><Plus :size="20" /></button>
+      <button type="button" title="Thu nhỏ" aria-label="Thu nhỏ" @click="emit('zoom-out')"><Minus :size="20" /></button>
+    </div>
+    <div class="map-control-group">
+      <button type="button" title="Khôi phục hướng Bắc" aria-label="Khôi phục hướng Bắc" @click="emit('reset-north')"><Compass :size="20" /></button>
+      <button type="button" :title="locateTooltip" :aria-label="locateTooltip" :aria-pressed="isAtUserLocation" :disabled="isLocating" @click="handleLocate"><Loader2 v-if="isLocating" :size="20" class="animate-spin" /><LocateFixed v-else :size="20" /></button>
+    </div>
+    <div class="map-control-group">
+      <button type="button" class="map-radar-button" :title="radiusTooltip" :aria-label="radiusTooltip" :aria-pressed="selectedRadius != null" @click="handleToggleRadius"><Radar :size="20" /><span v-if="currentRadiusBadge" class="map-radius-label">{{currentRadiusBadge}}</span></button>
+      <button type="button" :title="mapType === 'satellite' ? 'Chuyển sang bản đồ Đường phố' : 'Chuyển sang ảnh Vệ tinh'" aria-label="Chuyển loại bản đồ" :aria-pressed="mapType === 'satellite'" @click="handleToggleMapType"><Satellite v-if="mapType === 'satellite'" :size="20" /><MapIcon v-else :size="20" /></button>
+      <button type="button" :title="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" @click="handleToggleTheme"><Sun v-if="themeStore.isDark" :size="20" /><Moon v-else :size="20" /></button>
     </div>
   </div>
 </template>
