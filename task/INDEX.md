@@ -219,3 +219,166 @@ Các số liệu 120 ID/108 heading phía trên là baseline lịch sử trướ
 | 152 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi pilot development — kết nối Di chuyển/Ăn uống |
 
 | 153 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi development — cấu hình riêng Ăn uống/Di chuyển |
+
+| 154 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi development — tuyến phục vụ Di chuyển qua Directions |
+
+| 155 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi đăng ký — nhóm Ăn uống/Di chuyển và loại hình tự mô tả |
+
+| 156 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi development — tách Di chuyển/Vận tải, đã áp dụng danh mục |
+
+| 157 | [TASK_16.md](TASK_16.md) | Hoàn thành phạm vi source và nghiệm thu cách ly — chưa rollout DB hiện tại |
+
+| 158 | [TASK_16.md](TASK_16.md) | Đang làm — nghiệm thu tương thích/bản đồ và gia cố toàn vẹn |
+
+| 159 | [TASK_16.md](TASK_16.md) | Hoàn thành chuẩn bị/nghiệm thu cách ly — tài khoản, điểm dừng và control; chưa reset DBhiện tại |
+
+| 160 | [TASK_16.md](TASK_16.md) | Đang làm — toggle tuyến chính, focus marker, chuyển động và icon riêng |
+
+| 161 | [TASK_17.md](TASK_17.md) | Đang làm — Impeccable skill và polish chi tiết bản đồ; chờ visualQA |
+
+| 162 | [TASK_17.md](TASK_17.md) | Hoàn thành — backup/restore, schema DB chính và UI đặt trước hai site |
+
+| 163 | [TASK_17.md](TASK_17.md) | Hoàn thành — đặt trước qua bản đồ chính hai phía, READY và hủy |
+
+| 164 | [TASK_17.md](TASK_17.md) | Hoàn thành — tab dịch vụ, menu/chốt riêng, hàng đợi/lịch sử và từ chối có lý do |
+
+| 165 | [TASK_17.md](TASK_17.md) | Hoàn thành — đúng10account/8dịch vụ, xóa mềm thừa và demo tiệm trái cây |
+
+| 166 | [TASK_17.md](TASK_17.md) | Hoàn thành — thiết kế Du lịch, đặc tả UC và hai hình UML |
+
+| 167 | [TASK_17.md](TASK_17.md) | Hoàn thành — bước 1 đồng bộ Du lịch profile 1–1, sửa trực tiếp và UC01–11 |
+
+| 168 | [TASK_17.md](TASK_17.md) | Hoàn thành source API quản trị Du lịch; chưa nghiệm thu PostgreSQL/migration thật |
+
+| 169 | [TASK_17.md](TASK_17.md) | Hoàn thành — bỏ prefix phiên bản toàn bộ admin API/client, danh mục102HTTP routes |
+
+| 170 | [TASK_17.md](TASK_17.md) | Đang làm — tích hợp Du lịch trên bản đồ chính, import/report/admin; chờ quyền áp schema |
+
+| 171 | [TASK_18.md](TASK_18.md) | Đang kiểm chứng — một map dùng chung, lớp Du lịch/Dịch vụ/Cảhai và detail ảnh thật |
+
+- Task171 cập nhật: navigation Bản đồ / Danh mục; bộ lọc lớp Cả hai / Danh mục / Dịch vụ; card chưa triển khai. Xem TASK_18.md.
+
+- [Task172](TASK_18.md) hoàn thành: bốn danh mục Du lịch dùng nút icon, bỏ place_kind khỏi model/API/admin/DB theo phép user. Migration/rollback rehearsal đạt, counts giữ nguyên; build3app,168Webtests/32tourismtests và HTTP/browserthật đạt.
+
+- [Task173](TASK_18.md): sidebar ba tab Yêu cầu của tôi / Đang xử lý / Lịch sử, phân nhóm dữ liệu của chính user, lịch sử tập trung; nút tạo riêng.173tests/build đạt, browser lịch sử thật/mở chi tiết đạt; chưa chạy lại vòng nghiệp vụ hai role.
+
+- [Task174](TASK_18.md): tạo nhu cầu công khai theo danh mục cha, màn riêng/Back/ẩn tabs, bỏ chọn direct/loại con. API/Web build,250APItests/173Webtests và browser form/back đạt; không migration hoặc tạo demand giả trên DBchính.
+
+- [Task175](TASK_18.md) hoàn thành2026-11-01: UIhai site publicĂnuống/10p→marker→offer→select→hai bênhoàntất→Lịchsử. ReceiptCOMPLETED/1offer/2confirms/0GPS/AVAILABLE. SửagenericACCEPTEDkhôngdùngrideUI;250APItests/174Webtests/buildđạt. Report public-request-live-175, hai tabđangmở.
+
+- [Task176](TASK_18.md) hoàn thành: thêm site xíchlô5175; demoDi chuyểnpublic→offer→select→2confirm→COMPLETED. Receipt/ảnhcyclo-live-176,giữ3tab. RuntimeCORSthêm đúnglocalhost5175, khôngsource/.env/migrationchange; khôngdemoGPSchuyểnđộng.
+
+- [Task177](TASK_18.md) hoàn thành: yêu cầu đã nối kết không khóa UI/router, Đang xử lý mở lại được; tiến độ READY/ARRIVED + thông báo global và xác nhận hành động nguy hiểm. 254APItests/179Webtests/build/diff đạt; hai luồng thật food/travel COMPLETED, report request-continuity-177. Không migration; thông báo trong ứng dụng, chưa OS push.
+
+- [Task178](TASK_18.md) hoàn thành: online lease90s/heartbeat20s, logout tắt ngay, map/booking thống nhất;264API/180Web/13Flutter vàbuild/analyze/diff đạt. Browser/HTTP thật tiệm1→logout0, expiry95sđạt; report online-presence-178. Không migration; dịch vụ thử đã offline, muốn hiện cần bật lại.
+
+- [Task179](TASK_18.md) hoàn thành: hợp nhất controller online/trạng thái/di chuyển; mặc định mới offline, foodBUSY nhận và báo chờ, travelBUSY/PAUSED không nhận mới.270API/184Web/21controller tests và2build đạt; food thật COMPLETED, Goongcyclo16updates. Report unified-simulator-179; giữ controller5190, dịch vụ thử offline; khôngmigration.
+
+| 180 | [TASK_18.md](TASK_18.md) | Đang làm — báo cáo, đánh giá có xác thực và Admin |
+
+- [Task180](TASK_18.md) cập nhật 2026-11-02: source/API/UI Admin và phản hồi đã kiểm chứng 372API/192Web tests,3build đạt; browser fixture1440/768/390. Chưa nghiệm thu DB thật, migration20261102_feedback.sql chỉ chuẩn bị; chờ cho phép áp schema và kiểm tra toàn luồng.
+
+- [Task181](TASK_19.md) đang làm 2026-11-02: đồng bộ Flutter Mobile với hệ thống hiện tại, UI liền khối và nghiệm thu trực tiếp trên trình duyệt; không migration/DB/dependency.
+
+- [Task181](TASK_19.md) đổi hướng theo user: Mobile map toàn màn hình, khối nổi, sidebar toggle, CTA yêu cầu riêng, palette/marker/popover mềm hơn. Chỉ bản xem trước; dừng nghiệm thu UI cho đến khi user xem thiết kế.
+
+
+- [Task182](TASK_19.md) — thiết kế cấu hình Vận chuyển và gói thu gọn taxonomy; chi tiết đầy đủ, đang làm. ID mới nhất 182; TASK_19 có 2 task (181–182).
+
+
+- Task182 cập nhật 2026-11-03 theo xác nhận user: thiết kế/mô tả được duyệt tạm thời; đã apply inactive 8 nhóm và đổi tên van-tai thành Vận chuyển qua API quản trị. API public đúng3 nhóm; counts trước/sau11danh mục/42loại/23dịch vụ/31hồ sơ giữ nguyên. Snapshot taxonomy trước/sau tại docs/reviews/freight-182; gate auto-review trước đã giải quyết. Bộ lọc Web lấy active taxonomy; chưa triển khai schema/form freight. Task182 còn Đang làm phần triển khai tiếp theo, không còn chờ duyệt dọn danh mục.
+
+
+- [Task183](TASK_19.md) đang làm2026-11-03: đối chiếu bảng11account, lưu bản riêng owner-only và quy tắc cleanup trongAGENTS. Chưa xóa14account/15hồ sơ ngoài bảng do auto-review chặn lịch sử phụ thuộc;1admin liên quan lịch sử giữ lại cần phương án riêng. [Chi tiết](../docs/reviews/freight-182/account-cleanup-status.md). ID mới nhất183;TASK_19 có3task181–183.
+
+
+- [Task184](TASK_19.md) đang làm2026-11-03: bổ sung Giao hộ24h vào bảng12account, loginHTTP200; chờ liên hệ công khai để tạo hồ sơ.18domain testsđạt; testruntimeWeb/Mobile chưa chạy,Flutter chưa thấyCOLLECTION. [Kế hoạch](../docs/architecture/shipper-184-test-plan.md). ID mới nhất184,TASK_19 có4task.
+
+
+- [Task185](TASK_19.md) đanglàm2026-11-03: tíchhợpĐặtgiaohàngvà2điểmlấy/giaovàomap,chungformdirect/public,gỡUIcôngcụLocalConnectionsPage.ĐangQA2role/refresh/responsive/cleanup. IDmới185,TASK_19có5task.
+
+- [Task185](TASK_19.md): hoàn thành phạm vi Web bản đồ giao hàng; nguồn chi tiết đầy đủ, 5 task trong TASK_19 (181–185).
+
+- [Task186](TASK_19.md) — nguồn chi tiết đầy đủ; đang nghiệm thu cuối. ID mới nhất186; TASK_19 có6task181–186.
+- Task186 cập nhật: hoàn thành phạm vi Web/API; nguồn đầy đủ tại TASK_19, ID mới nhất186.
+
+- [Task187](TASK_19.md) — nguồn đầy đủ, đang làm; ID mới187, TASK_19 có7task181–187.
+- Task187 cập nhật: hoàn thành Web; nguồn chi tiết đầy đủ tại TASK_19. ID mới nhất187.
+
+- [Task188](TASK_19.md) — nguồn chi tiết đầy đủ, đang làm; ID mới188,TASK_19có8task181–188.
+- Task188 cập nhật: hoàn thành tích hợp Flutter; nguồn đầy đủ tạiTASK_19, có giới hạn nghiệm thu thiết bị thật. IDmới188.
+
+- [Task189](TASK_19.md) — nguồn chi tiết đầy đủ, Đang làm. ID mới nhất189; TASK_19 có9task181–189.
+
+- Task189 cập nhật nguồn đầy đủ tạiTASK_19: còn Đang làm; bằng chứng và giới hạn nghiệm thu đã liên kết. IDmới nhất189,9task trongTASK_19.
+
+- [Task190](TASK_19.md) — nguồn chi tiết đầy đủ, Đang làm. IDmới nhất190; TASK_19 đủ10task181–190.
+
+- Task190 bổ sung nguồn chi tiết tạiTASK_19: ECharts/bộ lọc/QA Admin chính thật; còn Đang làm. ID mới nhất190, không tạo task mới.
+
+- Task190 cập nhật2026-11-06: nguồn chi tiết TASK_19 bổ sung bộ lọc và layout control; vẫn Đang làm, không cấp ID mới.
+
+- [Task191](TASK_20.md) — bổ sung Mobile/chạy runtime/trang tài khoản và quản lý dịch vụ; nguồn đầy đủ, Đang làm. ID mới nhất191; TASK_20 có1task.
+
+
+- [Task192](TASK_20.md) — kết nối vận chuyển gọn; nguồn chi tiết đầy đủ, Hoàn thành phạm vi triển khai thử đã duyệt. ID mới nhất192; TASK_20 có2task (191–192).
+
+- [Task193](TASK_20.md) — kênh chat riêng và thông báo; nguồn đầy đủ, Hoàn thành phạm vi triển khai thử11/11/2026 (giới hạn trong review). ID mới nhất193;TASK_20 có3task191–193.
+
+- [Task194](TASK_20.md) — khả dụng shipper tự động; Hoàn thành phạm vi được duyệt, nguồn đầy đủ. ID mới nhất194;TASK_20 có4task191–194.
+
+- [Task195](TASK_20.md) — demo giao hộ và cách ly kênh; Hoàn thành phạm vi demo, nguồn đầy đủ. ID mới nhất195;TASK_20 có5task191–195.
+
+- [Task196](TASK_20.md) — nguồn chi tiết đầy đủ. ID mới nhất196, TASK_20 có6task191–196.
+
+- [Task197](TASK_20.md) — nguồn chi tiết đầy đủ. ID mới nhất197, TASK_20 có7task191–197.
+
+- [Task198](TASK_20.md) — nguồn chi tiết đầy đủ. ID mới nhất198, TASK_20 có8task191–198.
+
+- [Task199](TASK_20.md#task199--rà-soát-luồng-dịch-vụ-di-chuyển-theo-luồng-giao-hàng) — nguồn chi tiết đầy đủ. ID mới nhất 199, TASK_20 có 9 task (191–199).
+
+- [Task200](TASK_20.md#task200--quyền-chức-năng-theo-module-và-duyệt-sức-chứa) — nguồn chi tiết đầy đủ. ID mới nhất 200.
+
+- [Task201](TASK_21.md#task201--duyệt-sức-chứa-cùng-hồ-sơ-dịch-vụ) — nguồn chi tiết đầy đủ. ID mới nhất 201.
+
+- [Task202](TASK_21.md#task202--cấu-hình-thời-hạn-theo-chức-năng-dịch-vụ) — nguồn chi tiết đầy đủ. ID mới nhất 202.
+
+- [Task203](TASK_21.md#task203--bản-đồ-hệ-thống-quản-trị) — nguồn chi tiết đầy đủ. ID mới nhất 203.
+
+- [Task204](TASK_21.md#task204--báo-cáo-và-đánh-giá-sau-kết-nối) — nguồn chi tiết đầy đủ. ID mới nhất 204.
+
+- [Task205](TASK_21.md#task205--đánh-giá-trực-tiếp-dịch-vụ) — nguồn chi tiết đầy đủ. ID mới nhất 205.
+
+- [Task206](TASK_21.md#task206--tuyến-di-động-và-trạm-xe-buýt-14) — nguồn chi tiết đầy đủ. ID mới nhất 206.
+
+- [Task207](TASK_21.md#task207--rà-soát-flutter-và-cài-thử-trên-redmi) — nguồn chi tiết đầy đủ.
+
+- [Task208](TASK_21.md#task208--thử-thông-báo-phản-hồi-trên-android) — nguồn chi tiết đầy đủ.
+
+- [Task209](TASK_21.md#task209--phiên-đăng-nhập-và-vị-trí-dùng-chung) — nguồn chi tiết đầy đủ. ID mới nhất 209.
+
+- [Task210](TASK_21.md#task210--hoàn-thiện-xác-thực-email-và-khôi-phục-mật-khẩu) — nguồn chi tiết đầy đủ. ID mới nhất 210; TASK_21 có 10 task (201–210).
+
+- [Task211](TASK_22.md) — nguồn chi tiết đầy đủ. ID mới nhất 211; TASK_22 có 1 task.
+
+- [Task212](TASK_22.md) — nguồn chi tiết đầy đủ. ID mới nhất 212; TASK_22 có 2 task.
+
+- [Task213](TASK_22.md) — nguồn chi tiết đầy đủ; hoàn thành giả lập Admin, purge được duyệt và bổ sung hai chế độ di chuyển, đặt điểm tức thì/marker người dùng. ID mới nhất 213; TASK_22 có 3 task.
+
+- [Task214](TASK_22.md#task214--bong-bóng-và-chỉnh-sửa-yêu-cầu-vận-chuyển-công-khai) — Hoàn thành mã nguồn/kiểm thử cách ly; chưa nghiệm thu DB thật/Mobile. ID mới nhất 214; TASK_22 có 4 task.
+
+- [Task215](TASK_22.md#task215--dọn-định-nghĩa-cũ-và-triển-khai-sửa-chữa--cứu-hộ) — nguồn chi tiết đầy đủ, hoàn thành mã nguồn/dữ liệu phát triển; giới hạn thiết bị tại task. ID mới nhất215; TASK_22 có5task211–215.
+
+- [Task216](TASK_22.md#task216--mở-ba-web-kiểm-thử-với-tài-khoản-cứu-hộ-24h) — nguồn đầy đủ, hoàn thành chuẩn bị môi trường test. ID mới nhất216; TASK_22 có6task211–216.
+
+- [Task217](TASK_22.md#task217--chuẩn-hóa-sidebar-yêu-cầu-và-tuyến-bản-đồ) — Nguồn đầy đủ; hoàn thành phạm vi Web và kiểm chứng cách ly. ID mới nhất217; TASK_22 có7task211–217.
+
+- [Task218](TASK_22.md#task218--đồng-bộ-trạng-thái-từ-chối-hồ-sơ-dịch-vụ-lần-đầu) — Nguồn đầy đủ, hoàn thành sửa và kiểm chứng trạng thái hồ sơ. ID mới nhất218; TASK_22 có8task211–218.
+
+- [Task219](TASK_22.md#task219--thiết-kế-lại-bảng-điều-hướng-bản-đồ-với-nền-đặc) — Nguồn đầy đủ, hoàn thành UI/kiểm chứng Web. ID mới nhất219; TASK_22 có9task211–219.
+
+- [Task220](TASK_22.md#task220--chuẩn-hóa-di-động-lộ-trình-tuyến-và-đường-thủy) — Nguồn đầy đủ, hoàn thành phạm vi đã duyệt; ID mới nhất220; TASK_22 đủ10task211–220.
+
+- Task220 cập nhật21/11/2026: [nguồn chi tiết đầy đủ](TASK_22.md#task220--chuẩn-hóa-di-động-lộ-trình-tuyến-và-đường-thủy); mã nguồn/8hồ sơ MOBILE đã kiểm chứng, điểm chờ Goong được user phê duyệt và giải quyết.
+
+- [Task221](TASK_23.md) — Nguồn đầy đủ, hoàn thành phạm vi sửa/kiểm chứng cách ly; ID mới nhất221; TASK_23 có1task.

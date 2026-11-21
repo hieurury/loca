@@ -1,40 +1,157 @@
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue'
+import {computed,ref,watch} from 'vue'
 import {useRoute} from 'vue-router'
-import {SlidersHorizontal,RefreshCw,ShieldCheck,Clock,Car} from 'lucide-vue-next'
+import {RefreshCw} from 'lucide-vue-next'
 import {adminApi} from '@/services/api'
-const route=useRoute(),data=ref<any>(null),error=ref(''),notice=ref(''),busy=ref(false),search=ref(''),tab=ref('capacity')
-const fields=[['directSeconds','Phản hồi yêu cầu trực tiếp','giây'],['publicDefaultSeconds','Yêu cầu công khai mặc định','giây'],['publicMinSeconds','Thời hạn công khai tối thiểu','giây'],['publicMaxSeconds','Thời hạn công khai tối đa','giây'],['offerSeconds','Thời gian chọn đề nghị','giây'],['violationThreshold','Số vi phạm hợp lệ để xét hạn chế','lần'],['violationWindowDays','Khoảng thống kê vi phạm','ngày'],['restrictionMinutes','Thời gian hạn chế','phút']]
-const services=computed(()=>data.value?.services.filter((s:any)=>(!route.query.serviceId||s.id===route.query.serviceId)&&s.name.toLowerCase().includes(search.value.toLowerCase()))??[])
-const cancellations=computed(()=>data.value?.cancellations.filter((c:any)=>c.afterMatching)??[])
+const route=useRoute(),data=ref<any>(null),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false)
+const incidentMode = computed(() => route.name === 'AdminBookingIncidents')
+const policyModule = ref<'ride_hailing' | 'order_food' | 'delivery'>('ride_hailing')
+const policyTabs = { ride_hailing: 'Đặt xe & Hỗ trợ', order_food: 'Đặt món', delivery: 'Giao hàng' }
+const ridePolicyGroups = [
+  { title: 'Thời gian phản hồi', fields: [
+    ['directSeconds','Phản hồi yêu cầu trực tiếp','giây'],
+    ['offerSeconds','Thời gian chọn đề nghị','giây'],
+  ] },
+  { title: 'Thời hạn yêu cầu công khai', fields: [
+    ['publicMinSeconds','Tối thiểu','giây'],
+    ['publicDefaultSeconds','Mặc định','giây'],
+    ['publicMaxSeconds','Tối đa','giây'],
+  ] },
+  { title: 'Xét hạn chế kết nối', fields: [
+    ['violationThreshold','Số vi phạm để xét hạn chế','lần'],
+    ['violationWindowDays','Khoảng thống kê vi phạm','ngày'],
+    ['restrictionMinutes','Thời gian hạn chế','phút'],
+  ] },
+]
+const policyGroups = computed(() => {
+  if (policyModule.value === 'ride_hailing') return ridePolicyGroups
+  if (policyModule.value === 'order_food') return [{
+    title: 'Xác nhận đặt món',
+    fields: [['responseSeconds', 'Thời gian quán nhận hoặc từ chối đơn', 'giây']],
+  }]
+  return [
+    { title: 'Gửi yêu cầu giao hàng', fields: [
+      ['directSeconds', 'Thời gian phản hồi yêu cầu trực tiếp', 'giây'],
+      ['publicShortMinutes', 'Thời hạn công khai ngắn (mặc định)', 'phút'],
+      ['publicMediumMinutes', 'Thời hạn công khai trung bình', 'phút'],
+      ['publicLongMinutes', 'Thời hạn công khai dài', 'phút'],
+    ] },
+    { title: 'Sau khi giao hàng', fields: [
+      ['confirmHours', 'Thời gian chờ khách xác nhận đã nhận', 'giờ'],
+    ] },
+  ]
+})
+const currentPolicy = computed(() => policyModule.value === 'ride_hailing'
+  ? data.value?.policy : data.value?.policies?.[policyModule.value],
+)
+const invalidDeliveryDurations = computed(() => {
+  const policy = data.value?.policies?.delivery
+  return policy && !(policy.publicShortMinutes < policy.publicMediumMinutes &&
+    policy.publicMediumMinutes < policy.publicLongMinutes)
+})
+const invalidPolicy = computed(() => policyModule.value === 'ride_hailing' ? invalidPublicDuration.value
+  : policyModule.value === 'delivery' && invalidDeliveryDurations.value)
+function savePolicy() {
+  if (!currentPolicy.value || invalidPolicy.value) return
+  const module = policyModule.value
+  const endpoint = module === 'ride_hailing' ? '/connections/admin/policy' : '/service-connections/admin/policies/' + module
+  void save(endpoint, { policy: currentPolicy.value }, 'Đã lưu chính sách ' + policyTabs[module].toLowerCase() + '.')
+}
+const cancellationFilter = ref('pending')
+const restrictionFilter = ref('active')
+const invalidPublicDuration = computed(() => data.value &&
+  (data.value.policy.publicMinSeconds > data.value.policy.publicDefaultSeconds ||
+   data.value.policy.publicDefaultSeconds > data.value.policy.publicMaxSeconds),
+)
+const allCancellations=computed(()=>data.value?.cancellations.filter((c:any)=>c.afterMatching)??[])
+const cancellations=computed(()=>allCancellations.value.filter((c:any)=>!cancellationFilter.value||(cancellationFilter.value==='reviewed')===data.value.assessments.some((a:any)=>a.request_id===c.requestId)))
+const restrictions=computed(()=>data.value?.restrictions.filter((r:any)=>!restrictionFilter.value||(r.revoked_at?'revoked':new Date(r.expires_at)>new Date()?'active':'expired')===restrictionFilter.value)??[])
 const short=(id:string)=>id?.slice(0,8)
 const time=(v:any)=>new Date(v).toLocaleString('vi-VN')
-async function load(){error.value='';try{const next=await adminApi.get<any>('/connections/configuration',{adminPrefix:false});if(!next.admin)throw Error('Cần quyền quản trị');data.value=next}catch(e:any){error.value=e.message}}
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const next = await adminApi.get<any>('/connections/configuration', { adminPrefix: false })
+    if (!next.admin) throw Error('Cần quyền quản trị')
+    data.value = next
+    if (!incidentMode.value) {
+      const capabilities = await adminApi.get<any>('/service-connections/capabilities', { adminPrefix: false })
+      data.value = { ...next, policies: capabilities.policies }
+    }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Không thể tải chính sách'
+  } finally {
+    loading.value = false
+  }
+}
 async function save(path:string,body:any,message:string){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await adminApi.post(path,body,{adminPrefix:false,headers:{'Idempotency-Key':crypto.randomUUID()}});notice.value=message;await load()}catch(e:any){error.value=e.message}finally{busy.value=false}}
-function configure(s:any){save(`/connections/services/${s.id}/configuration`,{capacity:Number(s.capacity),capacityCeiling:Number(s.capacityCeiling),enabled:!!s.enabled},'Đã lưu giới hạn và cấu hình tiếp nhận.')}
-function validService(s:any){return Number.isInteger(s.capacity)&&Number.isInteger(s.capacityCeiling)&&s.capacity>=Math.max(1,s.occupied.length)&&s.capacity<=s.capacityCeiling&&s.capacityCeiling<=100}
 function assess(c:any){save('/connections/admin/assess',{requestId:c.requestId,responsibleId:c.responsibleId,qualified:!!c.qualified,applyRestriction:!!c.applyRestriction,reason:c.reviewReason},'Đã lưu quyết định xét duyệt.')}
-onMounted(load)
+watch(incidentMode, load, { immediate: true })
 </script>
 <template>
- <div class="booking-control">
-  <header><div><p class="eyebrow"><SlidersHorizontal :size="16"/> QUẢN LÝ DỊCH VỤ</p><h1>Điều phối & cấu hình đặt xe</h1><p>Quản lý khả năng tiếp nhận, thời hạn và quyết định xử lý hủy.</p></div><button :disabled="busy" @click="load"><RefreshCw :size="16"/>Làm mới</button></header>
-  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="success">{{notice}}</p>
-  <div v-if="data" class="summary"><article><Car :size="20"/><strong>{{data.services.length}}</strong><span>Dịch vụ hỗ trợ đặt xe</span></article><article><Clock :size="20"/><strong>{{cancellations.length}}</strong><span>Sự kiện hủy sau ghép nối</span></article><article><ShieldCheck :size="20"/><strong>{{data.restrictions.filter((r:any)=>!r.revoked_at&&new Date(r.expires_at)>new Date()).length}}</strong><span>Hạn chế còn hiệu lực</span></article></div>
-  <nav aria-label="Cấu hình đặt xe"><button v-for="item in [['capacity','Tiếp nhận dịch vụ'],['policy','Chính sách'],['cancellations','Xét duyệt hủy'],['audit','Nhật ký quản trị']]" :key="item[0]" :aria-current="tab===item[0]?'page':undefined" @click="tab=item[0]!">{{item[1]}}</button></nav>
-  <p v-if="!data&&!error" role="status">Đang tải cấu hình…</p>
+ <div class="admin-page booking-control">
+  <header class="admin-heading">
+    <div>
+      <h1>{{ incidentMode ? 'Hủy & hạn chế dịch vụ' : 'Chính sách dịch vụ' }}</h1>
+      <p>{{ incidentMode ? 'Xác minh các ca hủy sau ghép nối và quản lý hạn chế tài khoản.' : 'Thiết lập thời hạn theo từng chức năng dịch vụ.' }}</p>
+    </div>
+    <button class="admin-button" type="button" :disabled="busy || loading" @click="load"><RefreshCw :size="16"/>Làm mới</button>
+  </header>
+  <p v-if="error" role="alert" class="admin-notice admin-error">{{error}}</p>
+  <p v-if="notice" role="status" class="admin-notice">{{notice}}</p>
+  <p v-if="loading && !data" role="status" class="admin-empty">Đang tải cấu hình…</p>
   <template v-if="data">
-   <section v-if="tab==='capacity'"><h2>Giới hạn tiếp nhận theo dịch vụ</h2><p>ADMIN cấp trần; chủ dịch vụ đặt capacity trong trần. Hoàn tất gặp nhau không tự giải phóng capacity.</p><label>Tìm dịch vụ<input v-model="search" type="search" placeholder="Tên dịch vụ"></label><p v-if="route.query.serviceId"><RouterLink to="/booking">Xem tất cả dịch vụ</RouterLink></p><p v-if="!services.length">Không có dịch vụ phù hợp.</p>
-    <form v-for="s in services" :key="s.id" class="service" @submit.prevent="configure(s)"><div><RouterLink :to="`/services/${s.id}`"><h3>{{s.name}}</h3></RouterLink><p>{{({PENDING:'Chờ duyệt',APPROVED:'Đã duyệt',SUSPENDED:'Đình chỉ',REJECTED:'Bị từ chối'} as any)[s.approvalStatus]??s.approvalStatus}} · Đang chiếm dụng: {{s.occupied.length}}</p><p>Chờ nhận: {{s.pendingRequests??0}} · Đề nghị chờ chọn: {{s.pendingOffers??0}} · Đang kết nối: {{s.activeBookings??0}}</p><p class="muted">{{s.capacityCeiling?'Đã cấp giới hạn':'Chưa cấp giới hạn'}}</p></div><div class="fields"><label>Trần ADMIN cấp<input v-model.number="s.capacityCeiling" type="number" min="1" max="100" required></label><label>Capacity sử dụng<input v-model.number="s.capacity" type="number" :min="Math.max(1,s.occupied.length)" :max="s.capacityCeiling??100" required></label><label class="check"><input v-model="s.enabled" type="checkbox">Cho phép tiếp nhận</label><button class="primary" :disabled="busy||!validService(s)">Lưu cấu hình</button></div></form>
+   <template v-if="!incidentMode">
+    <nav class="admin-tabs" aria-label="Chọn chính sách dịch vụ">
+      <button v-for="(label, module) in policyTabs" :key="module" type="button"
+        :aria-current="policyModule===module?'page':undefined" :disabled="busy || loading"
+        @click="policyModule=module; notice=''">{{label}}</button>
+    </nav>
+    <form v-if="currentPolicy" :key="policyModule" class="policy-form" @submit.prevent="savePolicy">
+     <p v-if="policyModule==='order_food'">Thời hạn tính từ khi khách gửi đơn đặt món trực tiếp cho quán.</p>
+     <p v-if="policyModule==='delivery'">Đơn tự hoàn tất khi hết hạn xác nhận nếu khách chưa gửi phản ánh.</p>
+     <fieldset v-for="group in policyGroups" :key="group.title">
+       <legend>{{ group.title }}</legend>
+       <div class="policy-grid">
+         <label v-for="[key, label, unit] in group.fields" :key="key">
+           {{label}}
+           <span class="policy-input">
+             <input v-model.number="currentPolicy[key!]" type="number" min="1" step="1" required :disabled="busy" />
+             <span>{{unit}}</span>
+           </span>
+         </label>
+       </div>
+     </fieldset>
+     <p v-if="policyModule==='ride_hailing' && invalidPublicDuration" role="alert" class="error">Thời hạn mặc định phải nằm giữa mức tối thiểu và tối đa.</p>
+     <p v-if="policyModule==='delivery' && invalidDeliveryDurations" role="alert" class="error">Ba thời hạn công khai phải tăng dần.</p>
+     <button class="admin-button primary" :disabled="busy || loading || invalidPolicy">Lưu chính sách {{policyTabs[policyModule].toLowerCase()}}</button>
+    </form>
+    <p v-else-if="!loading" class="admin-empty">Chưa tải được chính sách này.</p>
+   </template>
+   <section v-else><h2>Xét duyệt hủy sau ghép nối</h2><p>Người thực hiện hủy không mặc nhiên là người chịu trách nhiệm. Xác minh từng trường hợp trước khi tính vi phạm.</p><div class="admin-filterbar"><label class="admin-filter">Xét duyệt hủy<select v-model="cancellationFilter"><option value="">Tất cả sự kiện</option><option value="pending">Chưa xét duyệt</option><option value="reviewed">Đã có quyết định</option></select></label></div><p v-if="!cancellations.length" class="admin-empty">Không có trường hợp hủy phù hợp.</p><form v-for="c in cancellations" :key="c.requestId" class="service" @submit.prevent="assess(c)"><h3>Yêu cầu {{short(c.requestId)}}</h3><p>{{c.reason}}</p><p class="case-links"><RouterLink v-if="c.customerId" :to="'/users/'+c.customerId">Tài khoản khách</RouterLink><RouterLink v-if="c.providerId" :to="'/users/'+c.providerId">Tài khoản chủ dịch vụ</RouterLink></p><p v-for="a in data.assessments.filter((a:any)=>a.request_id===c.requestId)" :key="a.responsible_id">{{short(a.responsible_id)}} · {{a.qualified?'Tính vi phạm':'Không tính vi phạm'}} · {{a.reason}}</p><label>Bên chịu trách nhiệm<select v-model="c.responsibleId" required><option disabled value="">Chọn bên đã xác minh</option><option :value="c.customerId">Khách · {{short(c.customerId)}}</option><option v-if="c.providerId" :value="c.providerId">Chủ dịch vụ · {{short(c.providerId)}}</option></select></label><label class="check"><input v-model="c.qualified" type="checkbox">Xác nhận vi phạm hợp lệ</label><label class="check"><input v-model="c.applyRestriction" type="checkbox" :disabled="!c.qualified">Phê duyệt hạn chế nếu đủ ngưỡng</label><label>Lý do quyết định<textarea v-model="c.reviewReason" required maxlength="1000"/></label><button class="admin-button primary" :disabled="busy||!c.responsibleId||!c.reviewReason?.trim()||c.applyRestriction&&!c.qualified">Ghi quyết định</button></form>
+    <h2 class="restriction-heading">Hạn chế dịch vụ</h2><div class="admin-filterbar"><label class="admin-filter">Hiệu lực hạn chế<select v-model="restrictionFilter"><option value="">Tất cả hạn chế</option><option value="active">Còn hiệu lực</option><option value="expired">Hết hạn</option><option value="revoked">Đã gỡ</option></select></label></div><p v-if="!restrictions.length" class="admin-empty">Không có hạn chế phù hợp.</p><form v-for="r in restrictions" :key="r.id" class="service" @submit.prevent="save(`/connections/admin/restrictions/${r.id}/revoke`,{reason:r.reviewReason},'Đã gỡ hạn chế.')"><p>{{r.module_code==='technical_assistance'?'Hỗ trợ kỹ thuật':'Đặt xe'}} · {{short(r.user_id)}} · Đến {{time(r.expires_at)}} · {{r.revoked_at?'Đã gỡ':new Date(r.expires_at)>new Date()?'Còn hiệu lực':'Hết hạn'}}</p><p>{{r.reason}}</p><template v-if="!r.revoked_at&&new Date(r.expires_at)>new Date()"><label>Lý do gỡ<textarea v-model="r.reviewReason" required maxlength="1000"/></label><button class="admin-button" :disabled="busy||!r.reviewReason?.trim()">Gỡ hạn chế</button></template></form>
    </section>
-   <form v-if="tab==='policy'" @submit.prevent="save('/connections/admin/policy',{policy:data.policy},'Đã lưu chính sách cho thao tác mới.')"><h2>Chính sách đặt xe</h2><p>Áp dụng cho thao tác mới. Không sửa thời hạn của yêu cầu đang tồn tại. Vi phạm phải được ADMIN xác minh; không tự phạt từ sự kiện hủy.</p><div class="policy-grid"><label v-for="f in fields" :key="f[0]">{{f[1]}} ({{f[2]}})<input v-model.number="data.policy[f[0]!]" type="number" min="1" required></label></div><p v-if="data.policy.publicMinSeconds>data.policy.publicDefaultSeconds||data.policy.publicDefaultSeconds>data.policy.publicMaxSeconds" class="error">Thời hạn công khai phải thỏa tối thiểu ≤ mặc định ≤ tối đa.</p><button class="primary" :disabled="busy||data.policy.publicMinSeconds>data.policy.publicDefaultSeconds||data.policy.publicDefaultSeconds>data.policy.publicMaxSeconds">Lưu chính sách</button></form>
-   <section v-if="tab==='cancellations'"><h2>Xét duyệt hủy sau ghép nối</h2><p>Người thực hiện hủy không mặc nhiên là người chịu trách nhiệm. Xác minh từng trường hợp trước khi tính vi phạm.</p><p v-if="!cancellations.length">Chưa có sự kiện hủy sau ghép nối.</p><form v-for="c in cancellations" :key="c.requestId" class="service" @submit.prevent="assess(c)"><h3>Yêu cầu {{short(c.requestId)}}</h3><p>{{c.reason}}</p><p v-for="a in data.assessments.filter((a:any)=>a.request_id===c.requestId)" :key="a.responsible_id">{{short(a.responsible_id)}} · {{a.qualified?'Tính vi phạm':'Không tính vi phạm'}} · {{a.reason}}</p><label>Bên chịu trách nhiệm<select v-model="c.responsibleId" required><option disabled value="">Chọn bên đã xác minh</option><option :value="c.customerId">Khách · {{short(c.customerId)}}</option><option v-if="c.providerId" :value="c.providerId">Chủ dịch vụ · {{short(c.providerId)}}</option></select></label><label class="check"><input v-model="c.qualified" type="checkbox">Xác nhận vi phạm hợp lệ</label><label class="check"><input v-model="c.applyRestriction" type="checkbox" :disabled="!c.qualified">Phê duyệt hạn chế nếu đủ ngưỡng</label><label>Lý do quyết định<textarea v-model="c.reviewReason" required maxlength="1000"/></label><button class="primary" :disabled="busy||!c.responsibleId||!c.reviewReason?.trim()||c.applyRestriction&&!c.qualified">Ghi quyết định</button></form>
-    <h2>Hạn chế tiếp nhận / đặt xe</h2><p v-if="!data.restrictions.length">Chưa có hạn chế.</p><form v-for="r in data.restrictions" :key="r.id" class="service" @submit.prevent="save(`/connections/admin/restrictions/${r.id}/revoke`,{reason:r.reviewReason},'Đã gỡ hạn chế.')"><p>{{short(r.user_id)}} · Đến {{time(r.expires_at)}} · {{r.revoked_at?'Đã gỡ':new Date(r.expires_at)>new Date()?'Còn hiệu lực':'Hết hạn'}}</p><p>{{r.reason}}</p><template v-if="!r.revoked_at&&new Date(r.expires_at)>new Date()"><label>Lý do gỡ<textarea v-model="r.reviewReason" required maxlength="1000"/></label><button :disabled="busy||!r.reviewReason?.trim()">Gỡ hạn chế</button></template></form>
-   </section>
-   <section v-if="tab==='audit'"><h2>Nhật ký quản trị gần nhất</h2><p>Hiển thị tối đa 100 thay đổi; không chỉnh sửa lịch sử.</p><p v-if="!data.audit.length">Chưa có thay đổi quản trị.</p><article v-for="(a,i) in data.audit" :key="i" class="service"><strong>{{a.action}}</strong><p>{{time(a.created_at)}} · Người thực hiện {{short(a.actor_id)}} · Đối tượng {{short(a.subject_id)}}</p><details><summary>Chi tiết thay đổi</summary><pre>{{JSON.stringify(a.data,null,2)}}</pre></details></article></section>
   </template>
  </div>
 </template>
 <style scoped>
-.booking-control{max-width:80rem;margin:auto;color:var(--text-main)}header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}h1{font-size:24px;font-weight:700}h2{font-size:18px;font-weight:600;margin-bottom:12px}h3{font-weight:600}p{margin:8px 0;color:var(--text-muted)}.eyebrow{display:flex;align-items:center;gap:8px;color:var(--color-primary);font-size:12px;font-weight:600}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}.summary article,section,form:has(.policy-grid){background:var(--bg-surface);padding:24px;border-radius:var(--radius-md);box-shadow:var(--shadow-card)}.summary article{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.summary strong{font-size:24px}.summary span{width:100%;font-size:14px;color:var(--text-muted)}nav{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 16px;border-radius:var(--radius-sm);background:var(--bg-surface-subtle);cursor:pointer}button[aria-current],button.primary{background:var(--color-primary);color:white}button:disabled{opacity:.5;cursor:not-allowed}label{display:flex;flex-direction:column;gap:8px;font-size:14px;margin:12px 0}input,select,textarea{padding:8px 12px;background:var(--bg-app);color:var(--text-main);border:1px solid var(--border-subtle);border-radius:var(--radius-sm)}.check{flex-direction:row;align-items:center}.service{padding:24px 0;border-top:1px solid var(--border-subtle);margin-top:16px}.fields,.policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;align-items:end}.error{color:var(--color-danger,#EF4444)}.success,a{color:var(--color-primary)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+h2 { font-size: 18px; font-weight: 650; }
+h3 { font-weight: 650; }
+p { margin: 6px 0; color: var(--text-muted); }
+.service { padding: 16px 0; border-bottom: 1px solid var(--border-subtle); }
+.restriction-heading { margin-top: 32px; }
+.policy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 12px 20px; max-width: 880px; margin: 16px 0; }
+label:not(.admin-filter) { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.service label { max-width: 640px; margin: 10px 0; }
+.service .check { flex-direction: row; align-items: center; }
+label:not(.admin-filter) :is(input:not([type=checkbox]), select, textarea) { padding: 8px 12px; background: var(--bg-app); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px; }
+.policy-form fieldset { margin: 0 0 20px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
+.policy-form legend { font-size: 17px; font-weight: 650; }
+.policy-input { display: flex; align-items: center; gap: 8px; }
+.policy-input input { width: 100%; min-width: 0; }
+.policy-input span { color: var(--text-muted); }
+.case-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.case-links a { text-decoration: underline; }
+.error { color: var(--color-danger); }
 </style>

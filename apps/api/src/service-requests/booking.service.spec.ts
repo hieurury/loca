@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {BookingService} from './booking.service.js';
 import {DEFAULT_POLICY,emptyBookingState} from './domain/booking.js';
 describe('Service Request API boundary',()=>{
@@ -27,5 +27,20 @@ describe('Service Request API boundary',()=>{
   expect(result.services.map(s=>[s.id,s.bookingEnabled,s.available])).toEqual([
     ['ready',true,true],['disabled',false,false],['busy',true,false],['ineligible',false,false]
   ]);
+ });
+});
+
+describe('Ride capacity reviewed with the service profile', () => {
+ it('only enables the module at the approved capacity and preserves existing occupancy', async () => {
+  const query = vi.fn(async (sql:string) => {
+   if (sql.includes('CROSS JOIN users')) return [{owner_id:'owner', approval_status:'APPROVED', role:'USER'}];
+   if (sql.includes("pub.connection_details")) return [{capacity_limit:2}];
+   return [];
+  });
+  const service = new BookingService({transaction: action => action(emptyBookingState(), 1000, DEFAULT_POLICY, {query})} as any);
+  await expect(service.configure('owner','service',{capacity:3,enabled:true})).rejects.toMatchObject({status:409});
+  expect(query.mock.calls.some(([sql])=>sql.includes('INSERT INTO booking.capacity'))).toBe(false);
+  await expect(service.configure('owner','service',{capacity:2,enabled:true})).resolves.toEqual({configured:true});
+  expect(query.mock.calls.find(([sql])=>sql.includes('INSERT INTO booking.capacity'))?.[0]).toContain('DO NOTHING');
  });
 });

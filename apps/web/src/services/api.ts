@@ -27,6 +27,7 @@ export interface RequestOptions extends RequestInit {
   skipAuth?: boolean
   params?: Record<string, string | number | boolean | undefined | null>
   _retry?: boolean
+  responseType?: "blob"
 }
 
 function getStoredAccessToken(): string | null {
@@ -181,6 +182,7 @@ async function request<T>(
     }
   }
 
+  if (res.ok && opts?.responseType === "blob") return await res.blob() as T
   return handleResponse<T>(res)
 }
 

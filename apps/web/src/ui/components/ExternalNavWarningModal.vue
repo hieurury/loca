@@ -46,7 +46,7 @@ const emit = defineEmits<{
 
         <!-- HEADER CẢNH BÁO -->
         <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
+          <div class="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
             <AlertTriangle class="w-6 h-6" />
           </div>
           <div class="min-w-0">

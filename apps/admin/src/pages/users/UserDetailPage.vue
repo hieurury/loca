@@ -3,79 +3,125 @@
  * UserDetailPage.vue — Chi tiết tài khoản người dùng
  * Bố cục phẳng chuyên nghiệp, trực quan, loại bỏ các chi tiết thừa
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ArrowLeft,
-  Lock,
-  Unlock,
-  AlertTriangle,
-  Mail,
-  Phone,
-  Calendar,
-  Fingerprint,
-} from 'lucide-vue-next'
-import { adminService, type UserItem } from '@/services/admin.service'
+import { ArrowLeft, ArrowRight, Lock, Unlock, Shield, Store, UserRound } from 'lucide-vue-next'
+import { adminService, type UserDetail } from '@/services/admin.service'
 import StatusBadge from '@/ui/components/StatusBadge.vue'
+import ServiceArtwork from '@/ui/components/ServiceArtwork.vue'
+import defaultAvatar from '@/assets/default-user-avatar.png'
+import defaultServiceAvatar from '@/assets/default-service-avatar.png'
 import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
+import { useAdminAuthStore } from '@/store/auth'
 
-const route = useRoute()
-const router = useRouter()
-
-const user = ref<UserItem | null>(null)
-const loading = ref(true)
-const actionLoading = ref(false)
-const error = ref<string | null>(null)
-
-// Dialog states
-const showLockConfirm = ref(false)
-const showUnlockConfirm = ref(false)
-
-onMounted(async () => {
+const auth = useAdminAuthStore()
+const route = useRoute(), router = useRouter()
+const user = ref<UserDetail | null>(null), loading = ref(true), actionLoading = ref(false)
+const error = ref<string | null>(null), actionError = ref(''), notice = ref('')
+const roleTarget = ref<'USER'|'ADMIN'>('USER'), roleReason = ref(''), deleteReason = ref('')
+const showRoleConfirm = ref(false), showDeleteConfirm = ref(false)
+const showLockConfirm = ref(false), showUnlockConfirm = ref(false)
+let targetGeneration = 0
+const canManageRole = computed(() => user.value && user.value.id !== auth.user?.id && ['USER','ADMIN'].includes(user.value.role))
+const canDelete = computed(() => user.value && user.value.id !== auth.user?.id && user.value.role === 'USER')
+const canonicalRole = computed(() => user.value?.role === 'ADMIN' ? 'ADMIN' : 'USER')
+const canLock = computed(() => user.value && ['ACTIVE','active'].includes(user.value.status) && !['ADMIN','admin'].includes(user.value.role))
+const canUnlock = computed(() => user.value && ['LOCKED','locked'].includes(user.value.status))
+function currentTarget(id: string, generation: number) {
+  return generation === targetGeneration && String(route.params.id) === id
+}
+async function loadUser(value = route.params.id) {
+  const id = String(value), generation = ++targetGeneration
+  user.value = null
+  loading.value = true
+  actionLoading.value = false
+  error.value = null
+  actionError.value = ''
+  notice.value = ''
+  roleReason.value = ''
+  deleteReason.value = ''
+  roleTarget.value = 'USER'
+  showRoleConfirm.value = false
+  showDeleteConfirm.value = false
+  showLockConfirm.value = false
+  showUnlockConfirm.value = false
   try {
-    user.value = await adminService.getUser(route.params.id as string)
-  } catch (err: any) {
-    error.value = err.message || 'Không thể tải thông tin người dùng'
+    const result = await adminService.getUser(id)
+    if (!currentTarget(id, generation)) return
+    user.value = result
+    roleTarget.value = result.role === 'ADMIN' ? 'USER' : 'ADMIN'
+  } catch (e) {
+    if (currentTarget(id, generation)) error.value = e instanceof Error ? e.message : 'Không thể tải tài khoản.'
   } finally {
-    loading.value = false
+    if (currentTarget(id, generation)) loading.value = false
   }
-})
+}
+watch(() => route.params.id, loadUser, { immediate: true })
+onUnmounted(() => { targetGeneration++ })
 
-const canLock = computed(() => user.value && (user.value.status === 'ACTIVE' || user.value.status === 'active') && user.value.role !== 'ADMIN' && user.value.role !== 'admin')
-const canUnlock = computed(() => user.value && (user.value.status === 'LOCKED' || user.value.status === 'locked'))
-
+async function handleRole() {
+  if (!user.value || actionLoading.value || !canManageRole.value || roleTarget.value === canonicalRole.value || !roleReason.value.trim()) return
+  const id = user.value.id, generation = targetGeneration, nextRole = roleTarget.value, expectedRole = canonicalRole.value, reason = roleReason.value.trim()
+  actionLoading.value = true
+  actionError.value = ''
+  notice.value = ''
+  try {
+    await adminService.updateUserRole(id, nextRole, expectedRole, reason)
+    if (!currentTarget(id, generation)) return
+    const refreshed = await adminService.getUser(id)
+    if (!currentTarget(id, generation)) return
+    user.value = refreshed
+    roleReason.value = ''
+    roleTarget.value = refreshed.role === 'ADMIN' ? 'USER' : 'ADMIN'
+    notice.value = 'Đã cập nhật vai trò tài khoản.'
+  } catch (e) {
+    if (currentTarget(id, generation)) actionError.value = e instanceof Error ? e.message : 'Không thể đổi vai trò.'
+  } finally {
+    if (currentTarget(id, generation)) { actionLoading.value = false; showRoleConfirm.value = false }
+  }
+}
+async function handleDelete() {
+  if (!user.value || actionLoading.value || !canDelete.value || !deleteReason.value.trim()) return
+  const id = user.value.id, generation = targetGeneration, reason = deleteReason.value.trim()
+  actionLoading.value = true
+  actionError.value = ''
+  try {
+    await adminService.deleteUser(id, reason)
+    if (currentTarget(id, generation)) await router.push('/users')
+  } catch (e) {
+    if (currentTarget(id, generation)) actionError.value = e instanceof Error ? e.message : 'Không thể xóa mềm tài khoản.'
+  } finally {
+    if (currentTarget(id, generation)) { actionLoading.value = false; showDeleteConfirm.value = false }
+  }
+}
 async function handleLock() {
-  if (!user.value) return
+  if (!user.value || actionLoading.value || !canLock.value) return
+  const id = user.value.id, generation = targetGeneration
   actionLoading.value = true
+  actionError.value = ''
   try {
-    await adminService.lockUser(user.value.id)
-    user.value = { ...user.value, status: 'LOCKED' }
-  } catch (err: any) {
-    alert(`Lỗi khóa tài khoản: ${err.message}`)
+    await adminService.lockUser(id)
+    if (currentTarget(id, generation) && user.value?.id === id) user.value = { ...user.value, status: 'LOCKED' }
+  } catch (e) {
+    if (currentTarget(id, generation)) actionError.value = e instanceof Error ? e.message : 'Không thể khóa tài khoản.'
   } finally {
-    actionLoading.value = false
-    showLockConfirm.value = false
+    if (currentTarget(id, generation)) { actionLoading.value = false; showLockConfirm.value = false }
   }
 }
-
 async function handleUnlock() {
-  if (!user.value) return
+  if (!user.value || actionLoading.value || !canUnlock.value) return
+  const id = user.value.id, generation = targetGeneration
   actionLoading.value = true
+  actionError.value = ''
   try {
-    await adminService.unlockUser(user.value.id)
-    user.value = { ...user.value, status: 'ACTIVE' }
-  } catch (err: any) {
-    alert(`Lỗi mở khóa tài khoản: ${err.message}`)
+    await adminService.unlockUser(id)
+    if (currentTarget(id, generation) && user.value?.id === id) user.value = { ...user.value, status: 'ACTIVE' }
+  } catch (e) {
+    if (currentTarget(id, generation)) actionError.value = e instanceof Error ? e.message : 'Không thể mở khóa tài khoản.'
   } finally {
-    actionLoading.value = false
-    showUnlockConfirm.value = false
+    if (currentTarget(id, generation)) { actionLoading.value = false; showUnlockConfirm.value = false }
   }
 }
-
-const userInitial = computed(() => {
-  if (!user.value?.fullName) return 'U'
-  return user.value.fullName.trim().charAt(0).toUpperCase()
-})
 
 function formatDateTime(isoString?: string): string {
   if (!isoString) return '—'
@@ -87,6 +133,7 @@ function formatDateTime(isoString?: string): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Asia/Ho_Chi_Minh',
     })
   } catch {
     return '—'
@@ -95,143 +142,73 @@ function formatDateTime(isoString?: string): string {
 </script>
 
 <template>
-  <div class="space-y-4 w-full select-none">
-    <!-- NÚT QUAY LẠI -->
-    <div>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
-        @click="router.back()"
-      >
-        <ArrowLeft class="w-3.5 h-3.5 text-[#0F6E56]" />
-        <span>Quay lại danh sách người dùng</span>
-      </button>
-    </div>
+  <div class="admin-page user-detail">
+    <RouterLink class="user-back" to="/users"><ArrowLeft :size="16" /> Danh sách người dùng</RouterLink>
+    <p v-if="loading" class="admin-empty" role="status">Đang tải tài khoản…</p>
+    <div v-else-if="error" class="admin-notice admin-error" role="alert">{{ error }} <button class="admin-button" @click="loadUser()">Thử lại</button></div>
 
-    <!-- LOADING SKELETON -->
-    <div v-if="loading" class="space-y-3">
-      <div class="h-6 w-48 bg-[var(--bg-surface-subtle)] rounded animate-pulse" />
-      <div class="h-44 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded animate-pulse" />
-    </div>
-
-    <!-- ERROR -->
-    <div
-      v-else-if="error"
-      class="flex items-center gap-2 p-3 rounded border border-rose-200 dark:border-rose-900/50 bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 text-xs"
-    >
-      <AlertTriangle class="w-4 h-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
-
-    <!-- CHI TIẾT TÀI KHOẢN -->
     <template v-else-if="user">
-      <!-- THẺ THÔNG TIN CHÍNH -->
-      <div class="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5">
-        <!-- HEADER NGANG PHẲNG -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
-          <div class="flex items-center gap-3.5">
-            <div class="w-12 h-12 rounded-full bg-teal-50 dark:bg-teal-950/60 text-[#0F6E56] dark:text-teal-400 font-bold text-lg flex items-center justify-center shrink-0 border border-teal-200 dark:border-teal-800">
-              {{ userInitial }}
-            </div>
-            <div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="text-base sm:text-lg font-bold text-[var(--text-main)]">
-                  {{ user.fullName }}
-                </h1>
-                <StatusBadge :status="user.role" />
-                <StatusBadge :status="user.status" />
-              </div>
-              <p class="text-xs text-[var(--text-muted)] mt-0.5">
-                Mã định danh: <span class="font-mono text-[var(--text-main)]">{{ user.id }}</span>
-              </p>
-            </div>
-          </div>
-
-          <div class="text-xs text-[var(--text-muted)] sm:text-right shrink-0">
-            <span class="block">Tạo lúc</span>
-            <span class="font-medium text-[var(--text-main)]">{{ formatDateTime(user.createdAt) }}</span>
-          </div>
-        </div>
-
-        <!-- LƯỚI THÔNG TIN CHI TIẾT (2 CỘT) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div class="p-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-            <span class="text-[var(--text-muted)] flex items-center gap-1.5 mb-1 font-medium">
-              <Mail class="w-3.5 h-3.5 text-[#0F6E56]" />
-              Địa chỉ Email
-            </span>
-            <p class="font-medium text-[var(--text-main)] truncate">
-              {{ user.email || 'Chưa thiết lập email' }}
-            </p>
-          </div>
-
-          <div class="p-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-            <span class="text-[var(--text-muted)] flex items-center gap-1.5 mb-1 font-medium">
-              <Phone class="w-3.5 h-3.5 text-[#0F6E56]" />
-              Số điện thoại
-            </span>
-            <p class="font-medium font-mono text-[var(--text-main)]">
-              {{ user.phone || 'Chưa có số điện thoại' }}
-            </p>
-          </div>
-
-          <div class="p-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-            <span class="text-[var(--text-muted)] flex items-center gap-1.5 mb-1 font-medium">
-              <Calendar class="w-3.5 h-3.5 text-[#0F6E56]" />
-              Cập nhật gần nhất
-            </span>
-            <p class="font-medium text-[var(--text-main)]">
-              {{ formatDateTime(user.updatedAt) }}
-            </p>
-          </div>
-
-          <div class="p-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-            <span class="text-[var(--text-muted)] flex items-center gap-1.5 mb-1 font-medium">
-              <Fingerprint class="w-3.5 h-3.5 text-[#0F6E56]" />
-              Phân quyền tài khoản
-            </span>
-            <p class="font-medium text-[var(--text-main)] uppercase tracking-wide">
-              {{ user.role }}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- QUẢN TRỊ TRẠNG THÁI QUYỀN TRUY CẬP -->
-      <div
-        v-if="user.role !== 'admin' && user.role !== 'ADMIN'"
-        class="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-      >
+      <header class="user-card user-heading">
+        <ServiceArtwork :src="user.avatarUrl" :fallback-src="defaultAvatar" />
         <div>
-          <p class="text-xs font-semibold text-[var(--text-main)]">Trạng thái quyền truy cập</p>
-          <p class="text-xs text-[var(--text-muted)] mt-0.5">
-            Khóa tài khoản sẽ ngăn người dùng đăng nhập và thực hiện thao tác trên hệ thống.
-          </p>
+          <h1>{{ user.fullName || 'Tài khoản chưa đặt tên' }}</h1>
+          <div class="user-actions"><StatusBadge :status="user.role" size="md" /><StatusBadge :status="user.status" size="md" /></div>
         </div>
-
-        <div class="flex items-center gap-2 shrink-0">
-          <button
-            v-if="canLock"
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-rose-600 hover:text-white bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
-            @click="showLockConfirm = true"
-          >
-            <Lock class="w-3.5 h-3.5" />
-            <span>Khóa tài khoản</span>
-          </button>
-
-          <button
-            v-if="canUnlock"
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-white bg-[#0F6E56] hover:bg-[#08503E] transition-colors cursor-pointer"
-            @click="showUnlockConfirm = true"
-          >
-            <Unlock class="w-3.5 h-3.5" />
-            <span>Mở khóa tài khoản</span>
-          </button>
+      </header>
+      <p v-if="actionError" class="admin-notice admin-error" role="alert">{{ actionError }}</p>
+      <p v-if="notice" class="admin-notice" role="status">{{ notice }}</p>
+      <div class="user-columns">
+        <div class="user-stack">
+          <section class="user-card">
+            <h2><UserRound :size="18" /> Hồ sơ tài khoản</h2>
+            <dl class="user-facts">
+              <div><dt>Email</dt><dd>{{ user.email || 'Chưa có email' }}</dd></div>
+              <div><dt>Điện thoại</dt><dd>{{ user.phone || 'Chưa có số điện thoại' }}</dd></div>
+              <div><dt>Ngày tạo</dt><dd>{{ formatDateTime(user.createdAt) }}</dd></div>
+              <div><dt>Cập nhật</dt><dd>{{ formatDateTime(user.updatedAt) }}</dd></div>
+              <div class="user-id"><dt>Mã tài khoản</dt><dd>{{ user.id }}</dd></div>
+            </dl>
+          </section>
+          <section class="user-card">
+            <h2><Store :size="18" /> Dịch vụ sở hữu <span v-if="user.ownedServices" class="user-count">{{ user.ownedServices.length }}</span></h2>
+            <p v-if="!user.ownedServices" class="admin-muted">Chưa tải được danh sách dịch vụ.</p>
+            <p v-else-if="!user.ownedServices.length" class="admin-muted">Tài khoản chưa sở hữu dịch vụ.</p>
+            <RouterLink v-for="service in user.ownedServices" :key="service.id" :to="'/services/' + service.id" class="owned-service">
+              <ServiceArtwork :src="service.avatarUrl" :fallback-src="defaultServiceAvatar" />
+              <strong>{{ service.name }}</strong>
+              <StatusBadge :status="service.approvalStatus" />
+              <ArrowRight :size="15" />
+            </RouterLink>
+          </section>
         </div>
+        <aside class="user-stack" aria-label="Quản trị tài khoản">
+          <section class="user-card">
+            <h2><Shield :size="18" /> Quyền truy cập</h2>
+            <StatusBadge :status="user.status" size="md" />
+            <button v-if="canLock" type="button" class="admin-button danger" :disabled="actionLoading" @click="showLockConfirm = true"><Lock :size="16" /> Khóa tài khoản</button>
+            <button v-if="canUnlock" type="button" class="admin-button user-primary" :disabled="actionLoading" @click="showUnlockConfirm = true"><Unlock :size="16" /> Mở khóa tài khoản</button>
+          </section>
+          <details v-if="canManageRole" class="user-card">
+            <summary>Đổi vai trò</summary>
+            <form class="account-form" @submit.prevent="!actionLoading && roleTarget !== canonicalRole && roleReason.trim() && (showRoleConfirm = true)">
+              <label>Vai trò mới<select v-model="roleTarget" class="admin-input" :disabled="actionLoading"><option value="USER">Người dùng</option><option value="ADMIN">Quản trị viên</option></select></label>
+              <label>Lý do đổi vai trò<textarea v-model="roleReason" class="admin-input" rows="3" required maxlength="1000" :disabled="actionLoading" /></label>
+              <button class="admin-button" :disabled="actionLoading || roleTarget === canonicalRole || !roleReason.trim()">Xem lại thay đổi</button>
+            </form>
+          </details>
+          <details v-if="canDelete" class="user-card user-danger">
+            <summary>Xóa mềm tài khoản</summary>
+            <form class="account-form" @submit.prevent="!actionLoading && deleteReason.trim() && (showDeleteConfirm = true)">
+              <p>Tài khoản sẽ ngừng truy cập. Lịch sử hoạt động được giữ lại.</p>
+              <label>Lý do xóa<textarea v-model="deleteReason" class="admin-input" rows="3" required maxlength="1000" :disabled="actionLoading" /></label>
+              <button class="admin-button danger" :disabled="actionLoading || !deleteReason.trim()">Xóa mềm tài khoản</button>
+            </form>
+          </details>
+        </aside>
       </div>
     </template>
+    <ConfirmDialog :open="showRoleConfirm" title="Xác nhận đổi vai trò" :message="`Đổi vai trò của ${user?.fullName} (${user?.email||user?.id}) thành ${roleTarget==='ADMIN'?'Quản trị viên với toàn quyền quản trị':'Người dùng, gỡ quyền quản trị'}? Lý do: ${roleReason}`" confirm-label="Xác nhận đổi vai trò" variant="warning" :loading="actionLoading" @confirm="handleRole" @cancel="showRoleConfirm=false"/>
+    <ConfirmDialog :open="showDeleteConfirm" title="Xác nhận xóa mềm tài khoản" :message="`Xóa mềm ${user?.fullName} (${user?.email||user?.id})? Tài khoản sẽ ngừng truy cập; lịch sử được giữ nguyên. Lý do: ${deleteReason}`" confirm-label="Xóa mềm tài khoản" variant="danger" :loading="actionLoading" @confirm="handleDelete" @cancel="showDeleteConfirm=false"/>
 
     <!-- CONFIRM KHÓA -->
     <ConfirmDialog
@@ -260,3 +237,31 @@ function formatDateTime(isoString?: string): string {
     />
   </div>
 </template>
+
+<style scoped>
+.user-detail, .user-stack { display: grid; gap: 14px; min-width: 0; }
+.user-back { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--text-muted); }
+.user-card { display: grid; justify-items: start; gap: 12px; padding: 16px; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface); }
+.user-card h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
+.user-heading { display: flex; align-items: center; gap: 14px; }
+.user-heading :deep(.service-artwork) { width: 64px; height: 64px; }
+.user-heading h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 650; overflow-wrap: anywhere; }
+.user-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.user-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: 14px; }
+.user-facts { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.user-facts > div { padding: 10px; border-radius: 6px; background: var(--bg-surface-subtle); }
+.user-facts dt, .account-form p { color: var(--text-muted); font-size: 13px; }
+.user-facts dd { margin-top: 3px; overflow-wrap: anywhere; }
+.user-id { grid-column: 1 / -1; }
+.owned-service { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; overflow-wrap: anywhere; }
+.owned-service:hover, .user-count { background: var(--bg-surface-subtle); }
+.owned-service :deep(.service-artwork) { width: 36px; height: 36px; }
+.user-count { border-radius: 5px; padding: 2px 6px; font-size: 12px; }
+.user-card summary { cursor: pointer; font-weight: 600; }
+.account-form { display: grid; justify-items: start; gap: 12px; width: 100%; margin-top: 12px; }
+.account-form label { display: grid; gap: 5px; width: 100%; }
+.user-primary { background: var(--color-primary); color: white; }
+.user-primary:hover { background: var(--color-primary-hover); }
+.user-danger summary { color: var(--color-danger); }
+@media (max-width: 950px) { .user-columns { grid-template-columns: 1fr; } }
+</style>

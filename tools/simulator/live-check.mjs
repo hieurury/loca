@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
+console.error('Live-check độc lập đã ngừng. Dùng Admin /simulation và tài khoản hiện có.');process.exit(1);
 const base='http://localhost:3000';
 const file=process.env.LOCA_SIMULATOR_ACCOUNT_FILE;
 if(!file)throw Error('Cần LOCA_SIMULATOR_ACCOUNT_FILE ngoài repository');

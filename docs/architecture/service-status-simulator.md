@@ -1,0 +1,16 @@
+# Unified service simulator and operating states
+
+Decision179, 2026-11-01: extend the existing loopback simulator instead of adding a second map/tool. One actor has independent online intent, serving state and movement controls. Opening the controller never turns a service on or starts movement. It uses actual owner-authorized status/presence APIs and a20s heartbeat for explicitly enabled actors, including stationary shops; credentials remain server-side. Stopping movement does not turn a service offline; explicit Offline stops movement and heartbeat and updates the service before acknowledging.
+
+Existing enum is retained: AVAILABLE/BUSY/PAUSED/OFFLINE. Food BUSY means crowded, still accepts within remaining capacity with a wait notice (user confirmed). Travel BUSY does not accept new requests. PAUSED remains online and visible but cannot accept new requests. OFFLINE removes its marker. Approval is separate. Accepted requests remain valid through all state changes; prevent an owner overriding full transport capacity to AVAILABLE. New API registrations/ORM entities default offline; existing records are not reset and no database migration is run.
+
+UI: keep LOCA's existing typography/map, add a serving-state row above movement controls; separate motion Pause from service Pause. Owner controls expose state options by category. Map/detail/list show clear text and a small neutral wait/pause badge instead of adding marker colors. Readiness must be revalidated server-side for offer/select/direct requests, not only disabled in UI. Simulator serializes status changes and GPS writes per actor and publishes observed server state, never optimistic success.
+
+Tests: default-off registration, pause visibility/heartbeat, food busy vs travel busy and capacity, malicious state combinations/ownership, offline while moving/in-flight, stationary heartbeat, no startup mutations, secret redaction, UI on real map, responsive controller and actual API round trips. No fake route fallback or extra Goong map reload per selection.
+
+
+Implemented179: owner controls on map/profile; shared category-aware status labels, wait notices and neutral marker badges. Presence includes PAUSED; acceptance filters AVAILABLE/food BUSY separately. Defaults set in entity and registration SQL without migration; first approval remains offline. Capacity SQL checks both tracked occupancy and accepted requests. Heartbeat responses cannot overwrite a newer profile state.
+
+Controller uses an actor control queue, observed server states and independent stationary heartbeat. ONLINE sends only activation intent; server selects BUSY when full. Generic parent-category requests publish public presence without invoking private legacy ride GPS. Normal close attempts offline, forced termination relies on lease expiry. Loopback Origin/CSRF and credential redaction retained.
+
+Validation:270API/184Web/21controller tests, API/Web builds passed; real food request completed and preserved PAUSED, real Goong cyclo route published16updates. Responsive390px and actual main-map/profile observed. [Evidence and limitations](../reviews/unified-simulator-179/README.md). No migration or bulk reset. All test actors returned offline; controller remains running at127.0.0.1:5190.

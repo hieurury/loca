@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,48 @@ import 'package:loca_mobile/features/workspace/nearby_cards.dart';
 import 'package:loca_mobile/core/services/mobile_api_service.dart';
 
 void main() {
+  test('online heartbeat does not enable a service and stops as soon as logout starts', () async {
+    final release = Completer<void>();
+    var pulses = 0;
+    final api = WorkspaceApi(
+      client: MockClient((request) async {
+        switch (request.url.path) {
+          case '/auth/login':
+            return http.Response(
+              '{"accessToken":"test-access","refreshToken":"test-refresh","user":{"id":"owner"}}',
+              200,
+            );
+          case '/auth/me':
+            return http.Response(
+              '{"id":"owner","services":[{"id":"shop","isActive":false}]}',
+              200,
+            );
+          case '/services/presence/heartbeat':
+            pulses++;
+            expect(request.method, 'POST');
+            expect(jsonDecode(request.body), isEmpty);
+            return http.Response('{"serviceIds":[]}', 200);
+          case '/auth/logout':
+            await release.future;
+            return http.Response('{"success":true}', 200);
+        }
+        throw StateError('Unexpected test route');
+      }),
+    );
+    await api.maintainOnlinePresence();
+    expect(pulses, 0);
+    await api.login('test@example.invalid', 'test-only');
+    await api.maintainOnlinePresence();
+    expect(pulses, 1);
+    final logout = api.logout();
+    expect(api.authenticated, isFalse);
+    await api.maintainOnlinePresence();
+    expect(pulses, 1);
+    release.complete();
+    await logout;
+    api.dispose();
+  });
+
   test(
     '401 refresh retries the same command with its idempotency key',
     () async {
@@ -132,6 +175,7 @@ void main() {
   ) async {
     final commands = <Json>[];
     await tester.pumpWidget(sheet(snapshot('PENDING_OFFERS'), commands));
+    await tester.ensureVisible(find.text('Hủy yêu cầu'));
     await tester.tap(find.text('Hủy yêu cầu'));
     await tester.pump();
     expect(commands.single, {
@@ -152,6 +196,7 @@ void main() {
         actor: 'provider',
       ),
     );
+    await tester.ensureVisible(find.text('Từ chối'));
     await tester.tap(find.text('Từ chối'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận'));
@@ -168,7 +213,7 @@ void main() {
   ) async {
     await tester.pumpWidget(sheet(snapshot('REJECTED'), []));
     expect(find.text('Xe đang bảo dưỡng'), findsOneWidget);
-    expect(find.text('Tạo yêu cầu mới'), findsOneWidget);
+    expect(find.text('Tạo yêu cầu mới'), findsNothing);
   });
   testWidgets('Public provider pick has no owner settings or raw coordinates', (
     tester,
@@ -226,6 +271,8 @@ void main() {
         home: Scaffold(body: LoginSheet(api: api)),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Đăng ký'));
     await tester.tap(find.text('Đăng ký'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);

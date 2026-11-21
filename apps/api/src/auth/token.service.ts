@@ -1,15 +1,19 @@
 import { Injectable, UnauthorizedException, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, MoreThan } from 'typeorm';
+import { Repository, IsNull, MoreThan, Not, type EntityManager } from 'typeorm';
 import crypto from 'crypto';
 import { RefreshTokenEntity } from './entities/refresh-token.entity.js';
 import { UserEntity } from './entities/user.entity.js';
+import { UserSecurityEntity } from './entities/user-security.entity.js';
+import { UserStatus } from './enums/auth.enums.js';
 
 export interface JwtPayload {
   sub: string;
   email: string | null;
   role: string;
+  credentialVersion?: string | null;
+  sid?: string;
 }
 
 export interface TokenPair {
@@ -47,17 +51,19 @@ export class TokenService {
   generateNumericCode(length = 6): string {
     const min = Math.pow(10, length - 1);
     const max = Math.pow(10, length) - 1;
-    return Math.floor(min + Math.random() * (max - min + 1)).toString();
+    return crypto.randomInt(min, max + 1).toString();
   }
 
   /**
    * Ký JWT Access Token ngắn hạn
    */
-  generateAccessToken(user: UserEntity): string {
+  private generateAccessToken(user: UserEntity, credentialVersion: string | null, sessionId: string): string {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       role: user.role,
+      credentialVersion,
+      sid: sessionId,
     };
 
     return this.jwtService.sign(payload);
@@ -66,8 +72,30 @@ export class TokenService {
   /**
    * Tạo cặp Access Token và Refresh Token, lưu Refresh Token vào DB
    */
-  async createTokenPair(user: UserEntity, deviceInfo?: string): Promise<TokenPair> {
-    const accessToken = this.generateAccessToken(user);
+  async createTokenPair(user: UserEntity, deviceInfo?: string, repository?: Repository<RefreshTokenEntity>, expectedPasswordHash?: string): Promise<TokenPair> {
+    if (!repository) {
+      return this.refreshTokenRepository.manager.transaction(async manager => {
+        const current = await manager.getRepository(UserEntity).findOne({
+          where: { id: user.id }, lock: { mode: 'pessimistic_write' },
+        });
+        if (!current || current.deletedAt || current.status !== UserStatus.ACTIVE) {
+          throw new UnauthorizedException('Tài khoản không đủ điều kiện đăng nhập');
+        }
+        return this.createTokenPair(current, deviceInfo, manager.getRepository(RefreshTokenEntity), expectedPasswordHash);
+      });
+    }
+    const security = await repository.manager.getRepository(UserSecurityEntity).findOne({ where: { userId: user.id } });
+    if (!security || (expectedPasswordHash !== undefined && security.passwordHash !== expectedPasswordHash)) {
+      throw new UnauthorizedException('Thông tin đăng nhập đã thay đổi. Vui lòng đăng nhập lại');
+    }
+    await repository.update({ userId: user.id, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.clearPushDevices(repository.manager, user.id);
+    return this.saveSession(user, security, repository, repository.create({
+      userId: user.id, deviceInfo: deviceInfo ?? null,
+    }));
+  }
+
+  private async saveSession(user: UserEntity, security: UserSecurityEntity, repository: Repository<RefreshTokenEntity>, session: RefreshTokenEntity): Promise<TokenPair> {
     const rawRefreshToken = this.generateRandomToken();
     const tokenHash = this.hashToken(rawRefreshToken);
 
@@ -75,16 +103,12 @@ export class TokenService {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + refreshDays);
 
-    const tokenRecord = this.refreshTokenRepository.create({
-      userId: user.id,
-      tokenHash,
-      deviceInfo: deviceInfo ?? null,
-      expiresAt,
-    });
-    await this.refreshTokenRepository.save(tokenRecord);
+    session.tokenHash = tokenHash;
+    session.expiresAt = expiresAt;
+    const saved = await repository.save(session);
 
     return {
-      accessToken,
+      accessToken: this.generateAccessToken(user, security.passwordChangedAt?.toISOString() ?? null, saved.id),
       refreshToken: rawRefreshToken,
       expiresIn: 15 * 60, // 15 phút (900s)
     };
@@ -96,43 +120,52 @@ export class TokenService {
   async rotateRefreshToken(rawRefreshToken: string, deviceInfo?: string): Promise<{ tokenPair: TokenPair; user: UserEntity }> {
     const tokenHash = this.hashToken(rawRefreshToken);
 
-    const existingToken = await this.refreshTokenRepository.findOne({
-      where: {
-        tokenHash,
-        revokedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
-      },
-      relations: {
-        user: true,
-      },
+    return this.refreshTokenRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(RefreshTokenEntity);
+      // All credential mutations lock user first, then token/security rows.
+      const candidate = await repository.findOne({ where: { tokenHash } });
+      if (!candidate) throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
+      const user = await manager.getRepository(UserEntity).findOne({
+        where: { id: candidate.userId }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!user || user.deletedAt || user.status !== UserStatus.ACTIVE) {
+        throw new UnauthorizedException('Tài khoản không đủ điều kiện đăng nhập');
+      }
+      const existingToken = await repository.findOne({
+        where: { tokenHash, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!existingToken) throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
+      const security = await manager.getRepository(UserSecurityEntity).findOne({ where: { userId: user.id } });
+      if (!security) throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực');
+      // On the first upgrade, a legacy session can claim the account once.
+      const retired = await repository.update(
+        { userId: user.id, id: Not(existingToken.id), revokedAt: IsNull() }, { revokedAt: new Date() },
+      );
+      if (retired.affected) await this.clearPushDevices(manager, user.id);
+      existingToken.deviceInfo = deviceInfo || existingToken.deviceInfo;
+      const tokenPair = await this.saveSession(user, security, repository, existingToken);
+      return { tokenPair, user };
     });
-
-    if (!existingToken || !existingToken.user) {
-      throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
-    }
-
-    // Thu hồi token cũ ngay lập tức (Token Rotation)
-    existingToken.revokedAt = new Date();
-    await this.refreshTokenRepository.save(existingToken);
-
-    // Cấp phát cặp token mới
-    const tokenPair = await this.createTokenPair(existingToken.user, deviceInfo || existingToken.deviceInfo || undefined);
-
-    return {
-      tokenPair,
-      user: existingToken.user,
-    };
   }
 
-  /**
-   * Thu hồi một Refresh Token (Logout)
-   */
-  async revokeRefreshToken(rawRefreshToken: string): Promise<void> {
+  async revokeRefreshToken(rawRefreshToken: string): Promise<string | null> {
     const tokenHash = this.hashToken(rawRefreshToken);
-    await this.refreshTokenRepository.update(
-      { tokenHash, revokedAt: IsNull() },
-      { revokedAt: new Date() },
-    );
+    return this.refreshTokenRepository.manager.transaction(async manager => {
+      const repository = manager.getRepository(RefreshTokenEntity);
+      const candidate = await repository.findOne({ where: { tokenHash } });
+      if (!candidate) return null;
+      await manager.getRepository(UserEntity).findOne({ where: { id: candidate.userId }, lock: { mode: 'pessimistic_write' } });
+      const result = await repository.update({ tokenHash, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) }, { revokedAt: new Date() });
+      if (!result.affected) return null;
+      await this.clearPushDevices(manager, candidate.userId);
+      return candidate.userId;
+    });
+  }
+
+  private async clearPushDevices(manager: EntityManager, actor: string) {
+    const [schema] = await manager.query("SELECT to_regclass('booking.push_devices') IS NOT NULL AS ready");
+    if (schema?.ready) await manager.query('DELETE FROM booking.push_devices WHERE user_id=$1', [actor]);
   }
 
   /**

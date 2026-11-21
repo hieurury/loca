@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/commo
 import { Redis } from 'ioredis';
 
 export class LocationPayload {
+  simulation?: boolean;
   serviceId: string;
   lat: number;
   lng: number;
@@ -61,6 +62,8 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  getPresenceClient(){return this.client;}
+  async publishPresence(payload:{serviceId:string;status:string;isActive:boolean}){if(this.pubClient.status==='ready')await this.pubClient.publish('loca:chan:presence_changed',JSON.stringify({...payload,presenceOnly:true}));}
   onModuleInit() {
     this.logger.log('RedisGeoService đã sẵn sàng hoạt động.');
   }
@@ -112,7 +115,7 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
       await pipeline.exec();
 
       // Đánh dấu dirty để worker đồng bộ về PostgreSQL
-      this.dirtyServicesMap.set(serviceId, {
+      if (!payload.simulation) this.dirtyServicesMap.set(serviceId, {
         lat,
         lng,
         updatedAt: new Date(now),
@@ -213,6 +216,17 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
   /**
    * Trích xuất và làm sạch danh sách các service cần flush về PostgreSQL
    */
+  restoreDirtyServices(items: Array<{serviceId:string; latitude:number; longitude:number; lastUpdated:Date}>): void {
+    for (const item of items) {
+      const current = this.dirtyServicesMap.get(item.serviceId);
+      if (!current || current.updatedAt < item.lastUpdated) {
+        this.dirtyServicesMap.set(item.serviceId, {
+          lat: item.latitude, lng: item.longitude, updatedAt: item.lastUpdated,
+        });
+      }
+    }
+  }
+
   drainDirtyServices(): Array<{
     serviceId: string;
     latitude: number;

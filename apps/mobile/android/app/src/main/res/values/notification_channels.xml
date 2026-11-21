@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="response_notification_channel_id" translatable="false">loca_response_alerts</string>
+    <string name="response_notification_channel_name">Yêu cầu cần phản hồi</string>
+    <string name="response_notification_channel_description">Cảnh báo yêu cầu và đề nghị đang chờ bạn phản hồi</string>
+    <string name="update_notification_channel_id" translatable="false">loca_connection_updates</string>
+    <string name="update_notification_channel_name">Cập nhật kết nối</string>
+    <string name="update_notification_channel_description">Tiến độ, tin nhắn và kết quả xử lý báo cáo</string>
+    <string name="booking_alert_request">LOCA · Yêu cầu dịch vụ mới</string>
+    <string name="booking_alert_offer">LOCA · Có đề nghị mới</string>
+    <string name="booking_alert_response">Mở LOCA để xem chi tiết và phản hồi</string>
+    <string name="booking_alert_open">Xem yêu cầu</string>
+    <string name="booking_alert_ignore">Bỏ qua</string>
+    <string name="loca_notice_body">Mở LOCA để xem cập nhật</string>
+</resources>

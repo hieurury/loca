@@ -106,21 +106,21 @@ function handleOverlayClick(e: MouseEvent) {
 
               <div
                 v-else-if="type === 'confirm'"
-                class="w-12 h-12 rounded-full flex items-center justify-center bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 text-amber-600 dark:text-amber-400"
+                class="w-12 h-12 rounded-full flex items-center justify-center bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-400"
               >
                 <AlertTriangle class="w-6 h-6 stroke-[2.2]" />
               </div>
 
               <div
                 v-else-if="type === 'danger'"
-                class="w-12 h-12 rounded-full flex items-center justify-center bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400"
+                class="w-12 h-12 rounded-full flex items-center justify-center bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400"
               >
                 <AlertCircle class="w-6 h-6 stroke-[2.2]" />
               </div>
 
               <div
                 v-else
-                class="w-12 h-12 rounded-full flex items-center justify-center bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900/60 text-sky-600 dark:text-sky-400"
+                class="w-12 h-12 rounded-full flex items-center justify-center bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900/60 text-sky-800 dark:text-sky-400"
               >
                 <Info class="w-6 h-6 stroke-[2.2]" />
               </div>

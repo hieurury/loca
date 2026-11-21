@@ -57,6 +57,14 @@ export interface AdminUpdateProfilePayload {
 // Auth Service
 // ============================================================
 export const adminAuthService = {
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return adminApi.post('/auth/forgot-password', { email }, { adminPrefix: false })
+  },
+
+  async resetPassword(email: string, code: string, newPassword: string): Promise<{ message: string }> {
+    return adminApi.post('/auth/reset-password', { email, code, newPassword }, { adminPrefix: false })
+  },
+
   /**
    * Đăng nhập — chỉ cho phép nếu user.role === 'ADMIN' hoặc 'admin'
    */

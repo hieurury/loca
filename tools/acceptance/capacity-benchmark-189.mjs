@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
+import { acceptedRequestsByService } from '../../apps/api/dist/service-requests/persistence/capacity-index.js';
+const requests=Object.fromEntries(Array.from({length:20000},(_,i)=>[String(i),{id:String(i),serviceId:`service-${i%500}`,status:i%11===0?'ACCEPTED':'COMPLETED'}]));
+const services=Array.from({length:500},(_,i)=>`service-${i}`);
+const before=()=>new Map(services.map(id=>[id,Object.values(requests).filter(r=>r.serviceId===id && r.status==='ACCEPTED').map(r=>r.id)]));
+const after=()=>{const index=acceptedRequestsByService(requests);return new Map(services.map(id=>[id,index.get(id)??[]]));};
+assert.deepEqual(after(),before());
+const times=fn=>{const results=[];for(let i=0;i<5;i++){const start=performance.now();fn();results.push(performance.now()-start);}return results.sort((a,b)=>a-b)[2];};
+console.log(JSON.stringify({scope:'CPU capacity reconstruction only; not DB or production load',services:500,requests:20000,rounds:5,medianBeforeMs:times(before),medianAfterMs:times(after),equivalent:true},null,2));

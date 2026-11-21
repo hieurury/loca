@@ -1,14 +1,20 @@
 <script setup lang="ts">
+import { hideBasemapPois } from '../utils/basemap'
 import '../ui/styles/account-pages.css'
+import ScheduleLanguages from '../ui/components/connection/ScheduleLanguages.vue'
 import ConnectionProfileForm from '../ui/components/ConnectionProfileForm.vue'
 import ConnectionFacts from '../ui/components/ConnectionFacts.vue'
+import FieldHelp from '../ui/components/FieldHelp.vue'
+import { buildRegistrationCatalog, profileKindFor } from '../utils/registration-catalog'
+import { upgradeDetails } from '../ui/components/connection/options'
 /**
  * RegisterServicePage.vue — Trang đăng ký dịch vụ chuẩn hóa LOCA
- * Wizard 4 bước:
- *   1. Thông tin cơ bản (Tên, mô tả, SĐT, website)
- *   2. Danh mục → Loại hình → Cấu hình 4 tính năng độc lập (order_food, booking_service, ride_hailing, delivery)
- *   3. Vị trí (Cố định có bản đồ GoongJS + Pin Marker chuẩn xác / Di động)
- *   4. Hình ảnh thương hiệu → Hoàn tất
+ * Wizard 5 bước:
+ *   1. Chọn danh mục và loại dịch vụ
+ *   2. Thông tin chung
+ *   3. Cấu hình riêng theo danh mục
+ *   4. Vị trí dịch vụ
+ *   5. Hình ảnh và kiểm tra thông tin
  */
 import { ref, computed, onMounted, onBeforeUnmount, markRaw, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -16,6 +22,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  X,
   MapPin,
   Phone,
   Globe,
@@ -39,7 +46,6 @@ import {
   HeartPulse,
   Gamepad2,
   LayoutGrid,
-  Layers,
   Camera,
   Trash2,
 } from 'lucide-vue-next'
@@ -48,11 +54,8 @@ import { api } from '@/services/api'
 import ActionModal from '@/ui/components/ActionModal.vue'
 import { serviceApiService, type ServiceCategory as ApiCategory } from '@/services/service.service'
 import {
-  SERVICE_CATALOG,
-  getModulesForType,
   type ServiceCategory,
   type ServiceType,
-  type ConfigModule,
 } from '@/constants/service-catalog'
 
 const router = useRouter()
@@ -99,16 +102,17 @@ const iconMap: Record<string, any> = {
 // ─── Wizard state ────────────────────────────────────────────────────────────
 
 const currentStep = ref(1)
-const TOTAL_STEPS = 4
+const TOTAL_STEPS = 5
 const isSubmitting = ref(false)
 const errorMsg = ref<string | null>(null)
 const successMsg = ref<string | null>(null)
 
 const STEPS = [
   { step: 1, title: 'Chọn loại dịch vụ', desc: 'Danh mục & loại hình' },
-  { step: 2, title: 'Thông tin phục vụ', desc: 'Thông tin chung & riêng' },
-  { step: 3, title: 'Vị trí dịch vụ', desc: 'Ghim bản đồ & địa chỉ' },
-  { step: 4, title: 'Kiểm tra thông tin', desc: 'Ảnh bìa & thương hiệu' },
+  { step: 2, title: 'Thông tin chung', desc: 'Tên, liên hệ & giới thiệu' },
+  { step: 3, title: 'Vị trí dịch vụ', desc: 'Cố định hoặc Di động' },
+  { step: 4, title: 'Cấu hình dịch vụ', desc: 'Cách vận hành & thông tin phục vụ' },
+  { step: 5, title: 'Kiểm tra thông tin', desc: 'Ảnh bìa & thương hiệu' },
 ]
 
 // ─── Bước 1: Thông tin cơ bản ────────────────────────────────────────────────
@@ -120,28 +124,31 @@ const website = ref('')
 
 // ─── Bước 2: Danh mục → Loại hình → Cấu hình ────────────────────────────────
 
-/** Danh sách danh mục từ backend (để lấy UUID cho API) */
+/** Active taxonomy and profile metadata are supplied by the API. */
 const apiCategories = ref<ApiCategory[]>([])
 const isLoadingCategories = ref(false)
-const registrationCatalog = computed(() => SERVICE_CATALOG
-  .filter(cat => isEditMode.value || ['an-uong','di-chuyen-van-tai'].includes(cat.slug))
-  .filter(cat => apiCategories.value.some(c => c.slug === cat.slug))
-  .map(cat => {
-    const actual = apiCategories.value.find(c => c.slug === cat.slug) as any
-    return {...cat, types: Array.isArray(actual?.types)
-      ? actual.types.map((t:any) => ({slug:t.slug,label:t.name,description:t.description || '',configModuleIds:[]}))
-      : cat.types}
-  }))
+const registrationCatalog = computed(() => buildRegistrationCatalog(apiCategories.value, isEditMode.value))
 
-/** Danh mục đang chọn (từ catalog frontend) */
+/** Selected API category, enriched only with display presets. */
 const selectedCategory = ref<ServiceCategory | null>(null)
 /** Loại hình dịch vụ con đang chọn */
 const selectedType = ref<ServiceType | null>(null)
-/** Cấu hình tính năng độc lập: { [moduleId]: boolean } */
-const serviceConfig = ref<Record<string, boolean>>({})
+/** Profile information is separate from operational capability opt-in. */
 const connectionDetails = ref<Record<string, any>>({})
 const connectionUploadBusy = ref(false)
-const connectionGroup = computed(() => selectedCategory.value?.slug === 'an-uong' ? 'food' : selectedCategory.value?.slug === 'di-chuyen-van-tai' ? 'transport' : null)
+const connectionGroup = computed(() => {
+  if (!selectedCategory.value) return null
+  const kind = profileKindFor(selectedCategory.value, selectedType.value ?? undefined)
+  return kind === 'generic' ? null : kind
+})
+
+const isAssistance = computed(() => selectedCategory.value?.slug === 'sua-chua-cuu-ho')
+const hasRideModule = computed(() => selectedType.value?.configModuleIds?.some(code => ['ride_hailing','technical_assistance'].includes(code)) === true)
+const rideCapacityValid = computed(() => {
+  const value = connectionDetails.value.rideCapacity
+  return !hasRideModule.value || value == null || value === '' ||
+    (Number.isInteger(value) && value >= 1 && value <= 100)
+})
 
 /** UUID danh mục từ backend (để gửi lên API) */
 const selectedCategoryApiId = computed(() => {
@@ -150,49 +157,38 @@ const selectedCategoryApiId = computed(() => {
   return found?.id ?? ''
 })
 
-/** Các module áp dụng cho loại hình đang chọn */
-const activeModules = computed<ConfigModule[]>(() => {
-  if (!selectedCategory.value || !selectedType.value) return []
-  return connectionGroup.value ? [] : getModulesForType(selectedCategory.value.slug, selectedType.value.slug)
-})
-
-/** Khi chọn loại hình: khởi tạo giá trị mặc định cho từng module */
+/** Select a type and prepare only its compatible profile renderer. */
 function selectType(type: ServiceType) {
   if (selectedType.value?.slug !== type.slug) connectionDetails.value = {}
   selectedType.value = type
   if (connectionGroup.value) {
-    connectionDetails.value = {schemaVersion:1,group:connectionGroup.value,...connectionDetails.value}
-    locationTab.value = connectionGroup.value === 'transport' && !type.slug.includes('thue') ? 'mobile' : 'fixed'
-  }
-  serviceConfig.value = {}
-  const modules = connectionGroup.value ? [] : getModulesForType(selectedCategory.value!.slug, type.slug)
-  for (const mod of modules) {
-    serviceConfig.value[mod.id] = mod.defaultEnabled
+    connectionDetails.value = upgradeDetails(connectionDetails.value,connectionGroup.value)
+    const defaultVehicle:Record<string,string>={'di-chuyen-xe-om':'motorbike','di-chuyen-taxi':'taxi','di-chuyen-xe-buyt':'bus','di-chuyen-tau-thuyen':'boat'}
+    if(!connectionDetails.value.vehicleType && defaultVehicle[type.slug]) connectionDetails.value.vehicleType=defaultVehicle[type.slug]
+    locationTab.value = type.allowedLocationTypes?.length===1 ? type.allowedLocationTypes[0]! : connectionGroup.value === 'transport' ? 'mobile' : 'fixed'
   }
 }
+
+function setBusinessType(value:string){if(connectionGroup.value)connectionDetails.value={...upgradeDetails(connectionDetails.value,connectionGroup.value),businessType:value}}
 
 /** Quay lại danh sách danh mục */
 function clearCategory() {
   selectedCategory.value = null
   selectedType.value = null
-  serviceConfig.value = {}
 }
 
 /** Quay lại chọn loại hình con */
 function clearType() {
   selectedType.value = null
-  serviceConfig.value = {}
-}
-
-/** Bật/tắt một cấu hình tính năng */
-function toggleConfig(modId: string) {
-  serviceConfig.value[modId] = !serviceConfig.value[modId]
 }
 
 // ─── Bước 3: Vị trí & Bản đồ ────────────────────────────────────────────────
 
 const locationTab = ref<'fixed' | 'mobile'>('fixed')
+const allowedLocations=computed<('fixed'|'mobile')[]>(()=>selectedType.value?.allowedLocationTypes ?? selectedCategory.value?.allowedLocationTypes ?? ['fixed','mobile'])
 const mobileLocationConfirmed = ref(false)
+const gpsFailed = ref(false)
+const showConfigErrors = ref(false)
 const address = ref('')
 const latitude = ref(10.03212)
 const longitude = ref(105.76015)
@@ -227,10 +223,10 @@ const avatarInputRef = ref<HTMLInputElement | null>(null)
 const coverInputRef = ref<HTMLInputElement | null>(null)
 
 const effectiveCover = computed(() =>
-  coverPreview.value || coverImageUrl.value || selectedCategory.value?.coverDefault || '',
+  coverPreview.value || coverImageUrl.value || '',
 )
 const effectiveAvatar = computed(() =>
-  avatarPreview.value || avatarUrl.value || selectedCategory.value?.avatarDefault || '',
+  avatarPreview.value || avatarUrl.value || '',
 )
 
 // ─── Validation từng bước ────────────────────────────────────────────────────
@@ -246,7 +242,8 @@ const step3Valid = computed(() => {
 })
 const canGoNext = computed(() => {
   if (currentStep.value === 1) return step2Valid.value
-  if (currentStep.value === 2) return step1Valid.value && !connectionUploadBusy.value
+  if (currentStep.value === 2) return step1Valid.value
+  if (currentStep.value === 4) return !connectionUploadBusy.value && rideCapacityValid.value
   if (currentStep.value === 3) return step3Valid.value
   return true
 })
@@ -255,11 +252,17 @@ const canGoNext = computed(() => {
 
 function goNext() {
   const d = connectionDetails.value
-  if (currentStep.value === 2 && connectionGroup.value) {
+  if (currentStep.value === 4 && connectionGroup.value) {
+    showConfigErrors.value = true
+    if(connectionGroup.value==='transport' && locationTab.value==='mobile' && !d.movementPattern){errorMsg.value='Chọn cách vận hành: Di động, Lộ trình hoặc Tuyến.';return}
+    if(d.movementPattern==='line' && (!d.serviceRoute?.stops?.length||d.serviceRoute.stops.some((s:any)=>!s.label?.trim()))){errorMsg.value='Đánh dấu ít nhất một điểm dừng và nhập tên điểm dừng.';return}
+    if(d.serviceAreaMode==='route' && (!d.serviceRoute?.geometry || d.serviceRoute?.waypoints?.length<2)){errorMsg.value='Chọn ít nhất 2 điểm và chờ tính tuyến thành công trước khi tiếp tục, hoặc chuyển sang nhập thủ công.';return}
     if ((d.notes||'').length>1000) { errorMsg.value = 'Lưu ý tối đa 1.000 ký tự. Vui lòng rà lại nội dung cũ được chuyển sang.'; return }
     if (d.schedule && (!d.schedule.days?.length || !d.schedule.opensAt || !d.schedule.closesAt || d.schedule.opensAt===d.schedule.closesAt)) { errorMsg.value = 'Chọn ngày và một khung giờ phục vụ hợp lệ, hoặc xóa lịch nếu chưa cố định.'; return }
     if (d.group==='food' && (d.menu||[]).some((m:any)=>!m.name?.trim() || (m.price!=null && (!Number.isFinite(m.price)||m.price<0||m.price>1000000000)))) { errorMsg.value = 'Mỗi món cần tên và giá hợp lệ nếu có. Giá có thể để trống.'; return }
 
+    const tariff=['deliveryBasePrice','deliveryBaseDistanceKm','deliveryExtraPricePerKm'];
+    if(tariff.some(k=>d[k]!=null)&&(!tariff.every(k=>typeof d[k]==='number'&&Number.isFinite(d[k])&&d[k]>=0)||d.deliveryBaseDistanceKm<=0)){errorMsg.value='Nhập đủ ba trường giá giao hàng; số km phải lớn hơn 0, giá không âm.';return}
     if ((d.priceFrom != null || d.priceTo != null) && !d.priceUnit?.trim()) { errorMsg.value = 'Nhập đơn vị cho giá tham khảo.'; return }
     if (d.priceFrom != null && d.priceTo != null && d.priceTo < d.priceFrom) { errorMsg.value = 'Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.'; return }
     if (d.seats != null && (!Number.isInteger(d.seats) || d.seats < 1 || d.seats > 60)) { errorMsg.value = 'Số khách phục vụ từ 1 đến 60.'; return }
@@ -269,10 +272,7 @@ function goNext() {
     currentStep.value++
     if (currentStep.value === 3) {
       setTimeout(() => {
-        initMap()
-        if (locationTab.value === 'mobile' && (!latitude.value || !longitude.value)) {
-          locateMe()
-        }
+        if (locationTab.value === 'fixed') initMap()
       }, 120)
     }
   }
@@ -299,7 +299,7 @@ function goPrev() {
   }
   if (currentStep.value > 1) {
     currentStep.value--
-    if (currentStep.value === 3) {
+    if (currentStep.value === 3 && locationTab.value === 'fixed') {
       nextTick(() => {
         if (!mapInstance) initMap()
         else mapInstance.resize()
@@ -312,7 +312,7 @@ function goToStep(step: number) {
   if (connectionUploadBusy.value) return
   if (step < currentStep.value) {
     currentStep.value = step
-    if (step === 3) {
+    if (step === 3 && locationTab.value === 'fixed') {
       nextTick(() => {
         if (!mapInstance) initMap()
         else mapInstance.resize()
@@ -324,7 +324,9 @@ function goToStep(step: number) {
 }
 
 function switchLocationTab(tab: 'fixed' | 'mobile') {
-  locationTab.value = tab
+  if(!allowedLocations.value.includes(tab)){errorMsg.value='Loại dịch vụ này chỉ đăng ký Di động.';return}
+  if(tab==='fixed' && (connectionDetails.value.serviceRoute || connectionDetails.value.movementPattern)){errorMsg.value='Bỏ cấu hình di chuyển ở bước Cấu hình dịch vụ trước khi chuyển sang Cố định.';return}
+  errorMsg.value=null;locationTab.value = tab
   if (tab === 'fixed') {
     nextTick(() => {
       if (!mapInstance) {
@@ -333,9 +335,6 @@ function switchLocationTab(tab: 'fixed' | 'mobile') {
         mapInstance.resize()
       }
     })
-  } else {
-    // Khi chọn Lưu động: Tự động kích hoạt lấy tọa độ GPS vị trí hiện tại
-    locateMe()
   }
 }
 
@@ -387,6 +386,7 @@ async function initMap() {
     })
 
     mapInstance.on('load', () => {
+      hideBasemapPois(mapInstance)
       isMapLoaded.value = true
       addOrMoveMarker(latitude.value, longitude.value)
       // Tự động điền địa chỉ ban đầu nếu còn trống
@@ -451,27 +451,22 @@ async function reverseGeocodeLatLng(lat: number, lng: number) {
 }
 
 async function locateMe() {
-  if (!navigator.geolocation) return
-  isLocating.value = true
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude: lat, longitude: lng } = pos.coords
-      mobileLocationConfirmed.value = true
-        latitude.value = lat
-      longitude.value = lng
-      if (mapInstance) {
-        mapInstance.flyTo({ center: [lng, lat], zoom: 16 })
-        addOrMoveMarker(lat, lng)
-      }
-      await reverseGeocodeLatLng(lat, lng)
-      isLocating.value = false
-    },
-    (err) => {
-      console.warn('Geolocation error:', err)
-      isLocating.value = false
-    },
-    { enableHighAccuracy: true, timeout: 10000 },
-  )
+  if(isLocating.value)return
+  const forMobile=locationTab.value==='mobile'
+  gpsFailed.value=false
+  if(forMobile)mobileLocationConfirmed.value=false
+  if(!navigator.geolocation){gpsFailed.value=true;return}
+  isLocating.value=true
+  navigator.geolocation.getCurrentPosition(async(pos)=>{
+    const {latitude:lat,longitude:lng}=pos.coords
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){gpsFailed.value=true;isLocating.value=false;return}
+    latitude.value=lat;longitude.value=lng
+    if(forMobile){mobileLocationConfirmed.value=true;isLocating.value=false;return}
+    try{
+      if(mapInstance){mapInstance.flyTo({center:[lng,lat],zoom:16});addOrMoveMarker(lat,lng)}
+      await reverseGeocodeLatLng(lat,lng)
+    }finally{isLocating.value=false}
+  },()=>{gpsFailed.value=true;if(forMobile)mobileLocationConfirmed.value=false;isLocating.value=false},{enableHighAccuracy:true,timeout:10000,maximumAge:0})
 }
 
 // Khi người dùng nhập địa chỉ vào input: gợi ý dropdown + tự động gán marker lên map
@@ -627,11 +622,11 @@ async function loadExistingService(id: string) {
 
     // Đồng bộ danh mục & loại hình
     if (s.categoryId || s.categorySlug) {
-      const cat = SERVICE_CATALOG.find(
-        (c) => c.slug === s.categorySlug || (c as any).id === s.categoryId,
+      const cat = registrationCatalog.value.find(
+        c => c.slug === s.categorySlug || c.id === s.categoryId,
       )
       if (cat) {
-        selectedCategory.value = registrationCatalog.value.find(c=>c.slug===cat.slug) || cat
+        selectedCategory.value = cat
         if (s.serviceTypeSlug) {
           const t = selectedCategory.value.types.find((tp) => tp.slug === s.serviceTypeSlug)
           if (t) selectedType.value = t
@@ -639,13 +634,10 @@ async function loadExistingService(id: string) {
       }
     }
 
-    if (s.serviceConfig && typeof s.serviceConfig === 'object') {
-      serviceConfig.value = { ...s.serviceConfig }
-    }
 
-    locationTab.value =
-      (s.locationType as 'fixed' | 'mobile') ||
-      (s.address === 'Dịch vụ di động' ? 'mobile' : 'fixed')
+    locationTab.value = Object.prototype.hasOwnProperty.call(draft,'baseLocation')
+      ? draft.baseLocation===null?'mobile':'fixed'
+      : (s.locationType as 'fixed' | 'mobile') || (s.address === 'Dịch vụ di động' ? 'mobile' : 'fixed')
     address.value = draft.address || ''
 
     if (s.latitude && s.longitude) {
@@ -710,7 +702,7 @@ async function handleModalConfirm() {
 // ─── Submit Đăng ký hoặc Cập nhật Dịch vụ ────────────────────────────────────
 
 async function handleSubmit() {
-  if (!canGoNext.value) return
+  if (!canGoNext.value || !rideCapacityValid.value) return
   isSubmitting.value = true
   errorMsg.value = null
   successMsg.value = null
@@ -728,6 +720,9 @@ async function handleSubmit() {
       }
     }
 
+    const details = { ...connectionDetails.value }
+    if (!hasRideModule.value || details.rideCapacity === '') delete details.rideCapacity
+    const group = connectionGroup.value ?? 'generic'
     const payload = {
       name: name.value.trim(),
       description: description.value.trim() || undefined,
@@ -735,16 +730,15 @@ async function handleSubmit() {
       website: website.value.trim() || undefined,
       categoryId: selectedCategoryApiId.value || undefined,
       serviceTypeSlug: selectedType.value?.slug || undefined,
-      serviceConfig: connectionGroup.value ? undefined : (Object.keys(serviceConfig.value).length ? serviceConfig.value : undefined),
-      connectionDetails: connectionGroup.value ? { ...connectionDetails.value, schemaVersion: connectionDetails.value.schemaVersion || 2, group: connectionGroup.value } : undefined,
+      connectionDetails: connectionGroup.value || hasRideModule.value ? { ...details, schemaVersion: details.rideCapacity !== undefined ? 2 : (details.schemaVersion || 2), group, profileKind: group } : undefined,
       locationType: locationTab.value,
       address: locationTab.value === 'fixed'
         ? address.value.trim()
         : (address.value.trim() || 'Dịch vụ lưu động'),
       latitude: latitude.value,
       longitude: longitude.value,
-      avatarUrl: avatarUrl.value || selectedCategory.value?.avatarDefault || undefined,
-      coverImageUrl: coverImageUrl.value || selectedCategory.value?.coverDefault || undefined,
+      avatarUrl: avatarUrl.value || undefined,
+      coverImageUrl: coverImageUrl.value || undefined,
     }
 
     if (isEditMode.value && editServiceId.value) {
@@ -835,7 +829,7 @@ onBeforeUnmount(() => {
             v-if="isEditMode"
             type="button"
             @click="promptCancelService"
-            class="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
+            class="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
             title="Hủy hồ sơ đang chờ xét duyệt"
           >
             <Trash2 class="w-3.5 h-3.5" />
@@ -901,32 +895,32 @@ onBeforeUnmount(() => {
       <div v-show="currentStep === 2" class="space-y-4 rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
         <div class="border-b border-[var(--border-subtle)] pb-3">
           <h2 class="text-base sm:text-lg font-bold text-[var(--text-main)]">Thông tin cơ bản</h2>
-          <p class="text-xs text-[var(--text-muted)] mt-0.5">Thông tin có dấu * là bắt buộc. Với Di chuyển/Ăn uống, cần số liên lạc hoặc website để khách liên hệ.</p>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">* Thông tin bắt buộc</p>
         </div>
 
         <!-- Tên dịch vụ -->
         <div class="space-y-1.5">
           <label for="field-name" class="block text-xs font-semibold text-[var(--text-main)]">
-            Tên dịch vụ <span class="text-rose-500">*</span>
+            Tên dịch vụ <span class="text-[var(--color-danger)]">*</span><FieldHelp label="Tên dịch vụ" text="Ít nhất 2 ký tự. Tên này sẽ hiển thị trên bản đồ."/>
           </label>
           <input
-            id="field-name"
+            id="field-name" aria-label="Tên dịch vụ *"
               v-model="name"
             type="text"
             placeholder="Ví dụ: Tiệm sửa xe Bác Ba"
             class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#0F6E56] focus:ring-1 focus:ring-[#0F6E56] transition"
           />
-          <p class="text-xs text-[var(--text-muted)]">Ít nhất 2 ký tự. Tên này sẽ hiển thị trên bản đồ.</p>
+
         </div>
 
         <!-- Số liên lạc -->
         <div class="space-y-1.5">
           <label for="field-phone" class="block text-xs font-semibold text-[var(--text-main)] flex items-center gap-1.5">
             <Phone class="w-3.5 h-3.5 text-[var(--text-main)]" />
-            <span>Số liên lạc</span>
+            <span>Số liên lạc</span><FieldHelp label="Số liên lạc" text="Cần số điện thoại hoặc website để khách liên hệ. Số này hiển thị trong hồ sơ công khai."/>
           </label>
           <input
-            id="field-phone"
+            id="field-phone" aria-label="Số liên lạc"
               v-model="phone"
             type="tel"
             placeholder="0901 234 567"
@@ -938,10 +932,10 @@ onBeforeUnmount(() => {
         <div class="space-y-1.5">
           <label for="field-website" class="block text-xs font-semibold text-[var(--text-main)] flex items-center gap-1.5">
             <Globe class="w-3.5 h-3.5 text-[var(--text-main)]" />
-            <span>Website hoặc trang cá nhân</span>
+            <span>Website hoặc trang cá nhân</span><FieldHelp label="Website" text="Đường dẫn website hoặc trang cá nhân dùng để liên hệ. Có thể để trống nếu đã có số điện thoại."/>
           </label>
           <input
-            id="field-website"
+            id="field-website" aria-label="Website hoặc trang cá nhân"
               v-model="website"
             type="url"
             placeholder="https://example.com"
@@ -968,15 +962,27 @@ onBeforeUnmount(() => {
       <!-- ══════════════════════════════════════════════════════════════ -->
       <!-- BƯỚC 2: Loại hình dịch vụ & Cấu hình 4 tính năng -->
       <!-- ══════════════════════════════════════════════════════════════ -->
-      <div v-if="currentStep === 2 && connectionGroup" class="rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <ConnectionProfileForm v-model="connectionDetails" :group="connectionGroup" @busy="connectionUploadBusy = $event" />
+      <div v-if="currentStep === 4 && connectionGroup" class="rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <ConnectionProfileForm v-model="connectionDetails" :group="connectionGroup" :location-type="locationTab" :freight="selectedCategory?.slug==='van-tai'" :show-errors="showConfigErrors" @busy="connectionUploadBusy = $event" />
+      </div>
+      <section v-if="currentStep === 4 && isAssistance" class="category-config rounded-md p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <h3>Thông tin hỗ trợ</h3>
+        <label>Chuyên môn / Loại hình cụ thể<input v-model="connectionDetails.businessType" maxlength="200" placeholder="Ví dụ: sửa máy lạnh dân dụng, nhận hỗ trợ tận nhà" /></label>
+        <ScheduleLanguages v-model="connectionDetails" />
+      </section>
+      <div v-if="currentStep === 4 && hasRideModule" class="space-y-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <label for="ride-capacity" class="block font-semibold">{{ isAssistance ? 'Số yêu cầu hỗ trợ đồng thời' : 'Số chuyến đặt xe phục vụ đồng thời' }}</label>
+        <input id="ride-capacity" v-model.number="connectionDetails.rideCapacity" type="number" min="1" max="100" step="1"
+          aria-describedby="ride-capacity-help" :aria-invalid="!rideCapacityValid"
+          class="w-36 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-3 py-2" />
+        <p id="ride-capacity-help" class="text-sm text-[var(--text-muted)]">Khai từ 1 đến 100 {{isAssistance?'yêu cầu hỗ trợ':'chuyến'}} nếu muốn tiếp nhận. Admin xem mức này khi duyệt hồ sơ.</p>
       </div>
       <div v-show="currentStep === 1" class="space-y-5 rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
         <!-- SUB-BƯỚC 2a: Chọn Danh mục chính (Grid 2 cột cân đối) -->
         <template v-if="!selectedCategory">
           <div class="border-b border-[var(--border-subtle)] pb-3">
             <h2 class="text-base sm:text-lg font-bold text-[var(--text-main)]">Loại dịch vụ</h2>
-            <p class="text-xs text-[var(--text-muted)] mt-0.5">Chọn Di chuyển hoặc Ăn uống để trải nghiệm mẫu hồ sơ kết nối địa phương.</p>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Chọn danh mục và loại hình phù hợp với dịch vụ của bạn.</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -984,7 +990,7 @@ onBeforeUnmount(() => {
               v-for="cat in registrationCatalog"
               :key="cat.slug"
               type="button"
-              @click="selectedCategory = cat; selectedType = null; serviceConfig = {}; connectionDetails = {}" :disabled="isEditMode"
+              @click="selectedCategory = cat; selectedType = null; connectionDetails = {}" :disabled="isEditMode"
               class="flex items-start gap-3.5 p-3.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] hover:border-[#0F6E56] hover:bg-teal-50/20 dark:hover:bg-teal-950/20 transition-all text-left cursor-pointer group shadow-2xs"
             >
               <!-- Icon danh mục chuyên nghiệp -->
@@ -1056,21 +1062,12 @@ onBeforeUnmount(() => {
                 {{ type.description }}
               </p>
 
-              <!-- Badge các tính năng hỗ trợ -->
-              <div class="flex flex-wrap gap-1 mt-2.5">
-                <span
-                  v-for="mid in (connectionGroup ? [] : type.configModuleIds)"
-                  :key="mid"
-                  class="text-[9px] px-2 py-0.5 rounded-md font-medium bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
-                >
-                  {{ mid === 'order_food' ? 'Đặt món' : mid === 'booking_service' ? 'Đặt dịch vụ' : mid === 'ride_hailing' ? 'Gọi xe' : 'Giao tận nơi' }}
-                </span>
-              </div>
+
             </button>
           </div>
         </template>
 
-        <!-- SUB-BƯỚC 2c: Cấu hình 4 Tính năng độc lập (order_food, booking_service, ride_hailing, delivery) -->
+        <!-- Thông tin loại hình đã chọn -->
         <template v-else>
           <!-- NÚT ĐIỀU HƯỚNG QUAY LẠI RÕ RÀNG -->
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
@@ -1121,74 +1118,32 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- DANH SÁCH 4 CẤU HÌNH TÍNH NĂNG ĐỘC LẬP -->
-          <div v-if="!connectionGroup" class="space-y-3 pt-1">
-            <div>
-              <h3 class="text-sm font-bold flex items-center gap-1.5">
-                <Layers class="w-4 h-4 text-[var(--text-main)]" />
-                <span>Tính năng cung cấp</span>
-              </h3>
-              <p class="text-xs text-[var(--text-muted)] mt-0.5">
-                Chọn tính năng bạn muốn cung cấp. Có thể thay đổi sau.
-              </p>
-            </div>
 
-            <div class="space-y-2.5">
-              <div
-                v-for="mod in activeModules"
-                :key="mod.id"
-                class="p-3.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between gap-4 transition hover:border-[var(--border-strong)]"
-              >
-                <div class="flex items-start gap-3 min-w-0">
-                  <div class="w-8 h-8 rounded-md bg-teal-50 dark:bg-teal-950/40 text-[var(--text-main)] dark:text-teal-400 flex items-center justify-center shrink-0 mt-0.5">
-                    <component :is="iconMap[mod.iconName] || Layers" class="w-4 h-4" />
-                  </div>
-
-                  <div class="min-w-0">
-                    <div class="text-sm font-semibold text-[var(--text-main)]">
-                      {{ mod.label }}
-                    </div>
-                    <div class="text-xs text-[var(--text-muted)] leading-relaxed mt-0.5">
-                      {{ mod.description }}
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Toggle switch chuẩn Tailwind không lệch vỡ -->
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="!!serviceConfig[mod.id]"
-                  :aria-label="mod.label"
-                  @click="toggleConfig(mod.id)"
-                  class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
-                  :class="serviceConfig[mod.id] ? 'bg-[var(--color-primary)]' : 'bg-gray-300 dark:bg-gray-700'"
-                >
-                  <span
-                    class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out"
-                    :class="serviceConfig[mod.id] ? 'translate-x-5' : 'translate-x-0'"
-                  />
-                </button>
-              </div>
-            </div>
+          <div v-if="connectionGroup" class="space-y-2 pt-4 border-t border-[var(--border-subtle)]">
+            <div class="flex items-center gap-1"><label for="service-business-type" class="text-sm font-semibold">Loại hình cụ thể của bạn</label><FieldHelp label="Loại hình cụ thể" text="Mô tả loại hình dịch vụ theo cách của bạn. Không bắt buộc, tối đa 200 ký tự. Thông tin được kiểm duyệt cùng hồ sơ."/></div>
+            <input id="service-business-type" :value="connectionDetails.businessType||''" maxlength="200" type="text" :placeholder="connectionGroup==='food' ? 'Ví dụ: hủ tiếu Nam Vang, quán chay, trà trái cây…' : selectedCategory?.slug==='van-tai' ? 'Ví dụ: giao hàng nội thành, chở hàng liên tỉnh…' : 'Ví dụ: xe điện tham quan, xích lô, đò ngang…'" @input="setBusinessType(($event.target as HTMLInputElement).value)" class="w-full px-3.5 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-sm text-[var(--text-main)]"/>
           </div>
+
         </template>
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════ -->
       <!-- BƯỚC 3: Vị trí & Bản đồ Ghim Marker chuẩn xác -->
       <!-- ══════════════════════════════════════════════════════════════ -->
+      <div v-if="currentStep === 4 && !connectionGroup" class="space-y-4 rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <p class="text-sm text-[var(--text-muted)]">Loại dịch vụ này dùng thông tin chung đã nhập. Bạn có thể tiếp tục chọn vị trí.</p>
+      </div>
       <div v-show="currentStep === 3" class="space-y-4 rounded-md p-5 sm:p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs">
         <div class="border-b border-[var(--border-subtle)] pb-3">
           <h2 class="text-base sm:text-lg font-bold text-[var(--text-main)]">Vị trí dịch vụ</h2>
-          <p class="text-xs text-[var(--text-muted)] mt-0.5">Tìm địa chỉ hoặc kéo ghim trên bản đồ.</p>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">{{ locationTab === 'mobile' ? 'Xác minh GPS để tiếp tục.' : 'Tìm địa chỉ hoặc kéo ghim trên bản đồ.' }}</p>
         </div>
 
         <!-- Lựa chọn hình thức: Cố định / Di động -->
         <div class="grid grid-cols-2 gap-2 p-1 bg-[var(--bg-surface-subtle)] rounded-md border border-[var(--border-subtle)]">
           <button
             type="button"
-            :aria-pressed="locationTab === 'fixed'"
+            :aria-pressed="locationTab === 'fixed'" :disabled="!allowedLocations.includes('fixed')"
             @click="switchLocationTab('fixed')"
             class="py-2 px-3 rounded-md text-sm font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer"
             :class="locationTab === 'fixed'
@@ -1218,7 +1173,7 @@ onBeforeUnmount(() => {
           <!-- Input địa chỉ kèm nút GPS -->
           <div class="space-y-1">
             <label for="field-address" class="block text-xs font-semibold text-[var(--text-main)]">
-              Địa chỉ cơ sở <span class="text-rose-500">*</span>
+              Địa chỉ cơ sở <span class="text-[var(--color-danger)]">*</span>
             </label>
 
             <div class="relative">
@@ -1288,7 +1243,7 @@ onBeforeUnmount(() => {
                 v-if="mapError"
                 class="absolute inset-0 bg-[var(--bg-surface)] flex flex-col items-center justify-center p-4 text-center z-10"
               >
-                <p class="text-xs text-rose-600 mb-2">{{ mapError }}</p>
+                <p class="text-xs text-[var(--color-danger)] mb-2">{{ mapError }}</p>
                 <button
                   type="button"
                   @click="mapError = null; initMap()"
@@ -1301,69 +1256,23 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Trạng thái Di động: Thiết lập tọa độ khởi tạo / cuối cùng -->
-        <div v-show="locationTab === 'mobile'" class="p-5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs space-y-4 shadow-xs">
-          <div class="flex items-start justify-between gap-3">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2 font-bold text-sm text-[var(--text-main)]">
-                <Navigation class="w-4 h-4 text-[var(--text-main)]" />
-                <span>Dịch vụ lưu động</span>
-              </div>
-              <p class="text-[var(--text-muted)] text-xs leading-relaxed">
-                Lấy vị trí hiện tại để đặt điểm bắt đầu cho dịch vụ.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              @click="locateMe"
-              :disabled="isLocating"
-              class="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold text-[var(--text-main)] bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 transition cursor-pointer disabled:opacity-50"
-            >
-              <Loader2 v-if="isLocating" class="w-3.5 h-3.5 animate-spin" />
-              <Navigation v-else class="w-3.5 h-3.5" />
-              <span>{{ isLocating ? 'Đang định vị...' : 'Lấy vị trí GPS' }}</span>
-            </button>
-          </div>
-
-          <!-- Thông tin tọa độ khởi tạo -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-md bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
-            <div class="space-y-1">
-              <span class="text-xs font-medium text-[var(--text-muted)]">Vị trí hiện tại</span>
-              <div class="flex items-center gap-2 font-mono text-xs font-bold text-[var(--text-main)]">
-                <span v-if="latitude && longitude" class="px-2 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-teal-700 dark:text-teal-300">
-                  {{ latitude.toFixed(6) }}, {{ longitude.toFixed(6) }}
-                </span>
-                <span v-else class="text-rose-500 font-normal text-xs">
-                  Chưa xác định tọa độ. Vui lòng bấm "Lấy vị trí GPS".
-                </span>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <span class="text-xs font-medium text-[var(--text-muted)]">Khu vực hoạt động</span>
-              <input
-                v-model="address"
-                aria-label="Khu vực hoạt động"
-                type="text"
-                placeholder="VD: Dịch vụ lưu động - Khu vực Ninh Kiều, Cần Thơ..."
-                class="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[#0F6E56]"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span>
-            <span>Sau khi được duyệt, bạn có thể chia sẻ vị trí dịch vụ trên bản đồ.</span>
-          </div>
+        <div v-show="locationTab === 'mobile'" class="p-5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
+          <h3 class="font-semibold">Xác minh GPS lần đầu</h3>
+          <p class="text-sm text-[var(--text-muted)]">Bạn cần xác minh GPS để kiểm tra khả năng nhận tín hiệu và khởi tạo vị trí cho dịch vụ lưu động.</p>
+          <button type="button" @click="locateMe" :disabled="isLocating" class="flex items-center gap-2 px-4 py-3 rounded-md bg-[var(--bg-surface-subtle)] text-sm font-semibold disabled:opacity-50">
+            <Loader2 v-if="isLocating" class="w-4 h-4 animate-spin"/><Navigation v-else class="w-4 h-4"/>
+            {{isLocating?'Đang xác minh GPS…':gpsFailed?'Thử lại GPS':'Lấy vị trí GPS'}}
+          </button>
+          <p v-if="mobileLocationConfirmed && !isLocating" role="status" class="flex items-center gap-2 text-sm text-[var(--color-primary)]"><Check class="w-5 h-5"/>Đã xác minh GPS và khởi tạo vị trí.</p>
+          <p v-else-if="gpsFailed" role="alert" class="flex items-center gap-2 text-sm text-[var(--color-danger)]"><X class="w-5 h-5"/>Chưa xác minh được GPS. Hãy bật định vị, cho phép truy cập vị trí và thử lại.</p>
         </div>
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════ -->
       <!-- BƯỚC 4: Thẻ dịch vụ thực tế & Hoàn tất -->
       <!-- ══════════════════════════════════════════════════════════════ -->
-      <div v-show="currentStep === 4" class="space-y-4">
-        <div class="p-5 rounded-md bg-[var(--bg-surface)]"><ConnectionFacts :details="connectionDetails" /></div>
+      <div v-show="currentStep === 5" class="space-y-4">
+        <div class="p-5 rounded-md bg-[var(--bg-surface)]"><ConnectionFacts :details="connectionDetails" /><p v-if="hasRideModule && connectionDetails.rideCapacity">{{isAssistance?'Số yêu cầu hỗ trợ đồng thời':'Số chuyến đặt xe đồng thời'}}: {{ connectionDetails.rideCapacity }}</p></div>
         <!-- Tiêu đề bước -->
         <div class="rounded-md p-5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs flex items-center justify-between">
           <div>
@@ -1515,28 +1424,12 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <!-- Các tính năng dịch vụ đã bật (Chips) nếu có -->
-            <div
-              v-if="Object.keys(serviceConfig).some(k => serviceConfig[k])"
-              class="flex flex-wrap gap-1.5 mt-3 pt-2.5 border-t border-[var(--border-subtle)]"
-            >
-              <template v-for="(enabled, key) in serviceConfig" :key="key">
-                <span
-                  v-if="enabled"
-                  class="text-xs px-2 py-0.5 rounded-md font-medium bg-teal-50 dark:bg-teal-950/40 text-[var(--text-main)] dark:text-teal-300 border border-teal-200 dark:border-teal-900/50 flex items-center gap-1"
-                >
-                  <Check class="w-2.5 h-2.5 stroke-[2.5]" />
-                  <span>{{ key === 'order_food' ? 'Đặt món trực tuyến' : key === 'booking_service' ? 'Đặt hẹn dịch vụ' : key === 'ride_hailing' ? 'Gọi xe đưa đón' : 'Giao hàng tận nơi' }}</span>
-                </span>
-              </template>
-            </div>
+
           </div>
         </div>
 
         <!-- Thông báo lỗi / thành công -->
-        <div v-if="errorMsg" role="alert" class="p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
-          {{ errorMsg }}
-        </div>
+
         <div v-if="successMsg" role="status" class="p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
           <CheckCircle2 class="w-4 h-4 shrink-0" />
           <span>{{ successMsg }}</span>
@@ -1544,12 +1437,15 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════ -->
+        <div v-if="errorMsg" role="alert" class="p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
+          {{ errorMsg }}
+        </div>
       <!-- THANH ĐIỀU HƯỚNG TRƯỚC / TIẾP THEO -->
       <!-- ══════════════════════════════════════════════════════════════ -->
       <div class="flex items-center justify-between pt-2">
         <!-- Nút "Trước" (thông minh theo sub-step) -->
         <button
-          v-if="currentStep > 1 || (currentStep === 2 && (selectedCategory || selectedType))"
+          v-if="currentStep > 1 || (currentStep === 1 && !isEditMode && (selectedCategory || selectedType))"
           type="button"
           @click="goPrev"
           class="flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] transition cursor-pointer"

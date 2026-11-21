@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "766539096505",
+    "project_id": "loca-5530c",
+    "storage_bucket": "loca-5530c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:766539096505:android:523d7e54e0b11ecdb75668",
+        "android_client_info": {
+          "package_name": "com.loca.loca_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBM8dq-tSpQmzQUB-nbYozmjeiX77vcmrA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

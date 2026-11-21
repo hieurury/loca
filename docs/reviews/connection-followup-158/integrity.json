@@ -1,0 +1,9 @@
+{
+  "scope": "loca-task157-isolated",
+  "checks": [
+    "Both constraints validated",
+    "cross-service published profile rejected, rolled back",
+    "unknown module rejected, rolled back"
+  ],
+  "passed": 3
+}

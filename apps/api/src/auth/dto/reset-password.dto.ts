@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, Matches, MinLength } from 'class-validator';
 
 export class ResetPasswordDto {
   @ApiProperty({
@@ -15,6 +15,7 @@ export class ResetPasswordDto {
     example: '654321',
   })
   @IsString({ message: 'Mã xác thực phải là chuỗi ký tự' })
+  @Matches(/^[0-9]{6}$/, { message: 'Mã xác thực phải gồm đúng 6 chữ số' })
   @IsNotEmpty({ message: 'Mã xác thực không được để trống' })
   code: string;
 

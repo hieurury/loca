@@ -18,6 +18,7 @@ import {
 } from 'lucide-vue-next'
 import { useAuthStore } from '../store/auth.js'
 import { useThemeStore } from '../store/theme.js'
+import CredentialRecoveryForm from '../ui/components/CredentialRecoveryForm.vue'
 import AuthMapPanel from '../ui/components/AuthMapPanel.vue'
 
 const route = useRoute()
@@ -28,6 +29,15 @@ const themeStore = useThemeStore()
 // Xác định tab hiện tại dựa trên route hoặc query param
 type AuthTab = 'login' | 'register'
 const currentTab = ref<AuthTab>('login')
+const credentialMode=ref<'verify'|'recover'|null>(null)
+const credentialEmail=ref('')
+const credentialNotice=ref('')
+function openCredential(mode:'verify'|'recover',email:string,notice=''){credentialMode.value=mode;credentialEmail.value=email;credentialNotice.value=notice;localError.value=null;authStore.errorMessage=null;successMessage.value=null}
+function credentialDone(email:string){
+  const verified=credentialMode.value==='verify'
+  switchTab('login');loginForm.email=email;loginForm.password=''
+  successMessage.value=verified?'Email đã được xác thực. Vui lòng đăng nhập.':'Đã đặt mật khẩu mới. Vui lòng đăng nhập.'
+}
 
 function syncTabFromRoute() {
   if (route.path.includes('register') || route.query.tab === 'register') {
@@ -49,6 +59,8 @@ watch(
 )
 
 function switchTab(tab: AuthTab) {
+  credentialMode.value=null
+  authStore.errorMessage=null
   currentTab.value = tab
   localError.value = null
   successMessage.value = null
@@ -120,12 +132,13 @@ async function handleRegister() {
 
   localError.value = null
   try {
-    await authStore.register({
+    const result = await authStore.register({
       fullName: registerForm.fullName.trim(),
       email: registerForm.email.trim(),
       phone: registerForm.phone.trim() || undefined,
       password: registerForm.password,
     })
+    if(result.user.status==='PENDING_VERIFICATION'){registerForm.password='';openCredential('verify',registerForm.email.trim(),result.message);return}
     successMessage.value = 'Đã tạo tài khoản. Đang mở bản đồ…'
     setTimeout(() => {
       router.push('/')
@@ -184,13 +197,13 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
         <!-- Tiêu đề trang -->
         <div class="text-center sm:text-left mb-6">
           <h1 class="text-2xl sm:text-3xl font-bold text-(--text-main) tracking-tight">
-            {{ currentTab === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}
+            {{credentialMode==='verify'?'Xác thực email':credentialMode==='recover'?'Khôi phục mật khẩu':currentTab === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}
           </h1>
 
         </div>
 
         <!-- Bộ chuyển đổi Tab (Đăng nhập / Đăng ký) -->
-        <div class="auth-switch flex p-1 mb-6 rounded-md bg-(--bg-surface-subtle)" aria-label="Tài khoản">
+        <div v-if="!credentialMode" class="auth-switch flex p-1 mb-6 rounded-md bg-(--bg-surface-subtle)" aria-label="Tài khoản">
           <button
             type="button"
             class="flex-1 py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer text-center"
@@ -237,7 +250,8 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
           <span class="font-semibold">{{ successMessage }}</span>
         </div>
 
-        <div class="auth-form-stage">
+        <CredentialRecoveryForm v-if="credentialMode" :key="credentialMode" :mode="credentialMode" :initial-email="credentialEmail" :initial-notice="credentialNotice" @back="switchTab('login')" @done="credentialDone"/>
+        <div v-else class="auth-form-stage">
         <!-- ================= FORM ĐĂNG NHẬP ================= -->
         <form
           class="auth-form"
@@ -272,7 +286,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
               <a
                 href="#"
                 class="text-xs text-(--color-primary) hover:underline"
-                @click.prevent="localError = 'Chưa hỗ trợ đặt lại mật khẩu.'"
+                @click.prevent="openCredential('recover',loginForm.email)"
               >
                 Quên mật khẩu?
               </a>
@@ -312,6 +326,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
 
         </form>
 
+        <button v-if="currentTab==='login'" type="button" class="text-sm text-(--text-muted)" @click="openCredential('verify',loginForm.email)">Xác thực email / gửi lại mã</button>
         <!-- ================= FORM ĐĂNG KÝ (TINH GỌN, KHÔNG CHÚ THÍCH DÀI DÒNG) ================= -->
         <form
           class="auth-form"

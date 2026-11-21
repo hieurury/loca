@@ -1,0 +1,17 @@
+{
+  "at": "2026-10-30T05:35:40.556Z",
+  "mode": "READ ONLY",
+  "checks": {
+    "database": "loca_db",
+    "postgresVersion": "16.4",
+    "publishedProfileWrongOwner": 0,
+    "publishedProfileMissing": 0,
+    "unknownModuleCodes": 0,
+    "workflowSchemaPresent": false,
+    "services": 13,
+    "profiles": 21,
+    "modules": 4,
+    "categories": 11,
+    "profileDetailsColumn": true
+  }
+}

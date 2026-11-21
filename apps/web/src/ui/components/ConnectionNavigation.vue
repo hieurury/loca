@@ -11,6 +11,7 @@ watch(cancelOpen,async open=>{if(open){await nextTick();reasonInput.value?.focus
 const now=ref(Date.now()), offset=ref(0);
 let generation=0, closed=false, lastFetch=0, fetching=false;
 let lastEndpoints:{from:Coordinate;to:Coordinate}|null=null;
+const assistance=computed(()=>props.session.request.requestKind==='ASSISTANCE');
 const isCustomer=computed(()=>props.session.request.customerId===props.session.actorId);
 const ownConfirmed=computed(()=>!!(isCustomer.value?props.session.booking?.customerConfirmedAt:props.session.booking?.providerConfirmedAt));
 const otherConfirmed=computed(()=>!!(isCustomer.value?props.session.booking?.providerConfirmedAt:props.session.booking?.customerConfirmedAt));
@@ -69,7 +70,7 @@ const nextStep=computed(()=>{
     distance+=route.value.steps[i]!.distanceMeters;
     if(distance>traveled+5){
       const next=route.value.steps[i+1];
-      return {instruction:next?.instruction || 'Tiếp tục đến điểm đón',maneuver:next?.maneuver || '',ahead:Math.max(0,distance-traveled)};
+      return {instruction:next?.instruction || (assistance.value?'Tiếp tục đến chỗ khách':'Tiếp tục đến điểm đón'),maneuver:next?.maneuver || '',ahead:Math.max(0,distance-traveled)};
     }
   }
   return null;
@@ -83,15 +84,15 @@ const instruction=computed(()=>{
   if(loading.value && !route.value)return 'Đang tìm đường đến điểm gặp';
   if(routeError.value)return 'Chưa có chỉ dẫn đường đi';
   if(!route.value)return privatePoints.value.provider ? 'Đang cập nhật tuyến đường' : 'Đang chờ vị trí của hai bên';
-  if(nearArrival.value)return isCustomer.value?'Tài xế đã đến gần điểm đón':'Bạn đã đến gần khách';
-  if(isCustomer.value)return 'Chờ tại điểm đón';
+  if(nearArrival.value)return isCustomer.value?(assistance.value?'Người hỗ trợ đã đến gần chỗ khách':'Tài xế đã đến gần điểm đón'):'Bạn đã đến gần khách';
+  if(isCustomer.value)return assistance.value?'Chờ tại chỗ cần hỗ trợ':'Chờ tại điểm đón';
   return nextStep.value?.instruction || 'Di chuyển theo tuyến đến khách';
 });
 const scene=computed(()=>{
   const customer=privatePoints.value.customer;
   const provider=privatePoints.value.provider;
   const own=isCustomer.value?customer:provider, peer=isCustomer.value?provider:customer;
-  return {id:props.session.request.id,own:own || null,peer:peer || null,peerLabel:isCustomer.value?'Tài xế':'Khách hàng',
+  return {id:props.session.request.id,requestKind:props.session.request.requestKind,own:own || null,peer:peer || null,peerLabel:isCustomer.value?(assistance.value?'Người hỗ trợ':'Tài xế'):'Khách hàng',
     bearing:own && peer ? (isCustomer.value?bearingBetween(own,peer):(journey.value?.bearing ?? bearingBetween(own,peer))):0,
     coordinates:journey.value?.remaining || [],following:following.value};
 });
@@ -103,7 +104,7 @@ onUnmounted(()=>{closed=true;generation++;clearInterval(clock);emit('scene',null
   <section class="connection-navigation" aria-label="Điều hướng ghép nối">
     <header class="guidance-card" :inert="cancelOpen">
       <div class="guidance-icon"><LoaderCircle v-if="loading" :size="32" class="loading-icon"/><MapPin v-else-if="isCustomer || nearArrival" :size="32"/><component v-else :is="turnIcon" :size="32"/></div>
-      <div class="guidance-copy"><p class="role-label">{{ isCustomer ? 'Tài xế đang đến' : 'Đến đón khách' }}</p><h1>{{ instruction }}</h1>
+      <div class="guidance-copy"><p class="role-label">{{ isCustomer ? (assistance?'Người hỗ trợ đang đến':'Tài xế đang đến') : (assistance?'Đến chỗ khách':'Đến đón khách') }}</p><h1>{{ instruction }}</h1>
         <p v-if="!isCustomer && nextStep && !nearArrival">{{ formatTravelDistance(nextStep.ahead) }} đến hướng tiếp theo</p>
       </div>
     </header>
@@ -116,7 +117,7 @@ onUnmounted(()=>{closed=true;generation++;clearInterval(clock);emit('scene',null
       <p v-if="!route && !loading" class="sync-message">Bật chia sẻ vị trí để hai bên tìm đến nhau. <button class="text-action" @click="emit('share-location')">Chia sẻ vị trí</button></p>
       <button v-if="session.gpsSharing" class="text-action" @click="emit('stop-sharing')">Dừng chia sẻ vị trí</button>
       <p v-if="session.error" class="sync-message" role="alert">{{ session.error }}</p>
-      <div class="trip-overview"><div><strong>{{ durationText }}</strong><span>{{ remainingMeters===null?'Chưa có khoảng cách':formatTravelDistance(remainingMeters) }} · {{ isCustomer?'Tài xế đến bạn':'Đến khách hàng' }}</span></div><span class="connection-state"><Check :size="14" />Đã nhận chuyến</span></div>
+      <div class="trip-overview"><div><strong>{{ durationText }}</strong><span>{{ remainingMeters===null?'Chưa có khoảng cách':formatTravelDistance(remainingMeters) }} · {{ isCustomer?(assistance?'Người hỗ trợ đến bạn':'Tài xế đến bạn'):'Đến khách hàng' }}</span></div><span class="connection-state"><Check :size="14" />{{assistance?'Đã nhận yêu cầu hỗ trợ':'Đã nhận chuyến'}}</span></div>
       <p v-if="otherConfirmed && !ownConfirmed" class="confirmation-copy">Bên còn lại đã xác nhận gặp bạn.</p>
       <p v-if="ownConfirmed" class="confirmation-copy" role="status">Bạn đã xác nhận. Đang chờ bên còn lại xác nhận đã gặp.</p>
       <p v-else class="confirmation-copy">Chỉ xác nhận khi hai bên đã gặp nhau.</p>

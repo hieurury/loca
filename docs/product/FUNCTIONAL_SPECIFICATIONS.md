@@ -27,7 +27,7 @@ Có viewport/vị trí hoặc khu vực bản đồ.
 3. pan/zoom
 4. cập nhật kết quả theo khu vực hiển thị/bán kính
 5. chọn marker
-6. popover thông tin. Với marker của mình, hiển thị địa chỉ hiện tại và độ chính xác bằng ngôn ngữ dễ hiểu, không hiển thị tọa độ kỹ thuật. Nếu tài khoản đang cung cấp dịch vụ đã bật hoạt động thì hiển thị dịch vụ đó; nếu không có thì ẩn phần dịch vụ.
+6. popover thông tin. Với marker của mình, hiển thị địa chỉ hiện tại và độ chính xác bằng ngôn ngữ dễ hiểu, không hiển thị tọa độ kỹ thuật. Với tài khoản đã đăng nhập, hiển thị tối đa hai dịch vụ của mình, gồm cả dịch vụ ngoại tuyến, để bật/tắt nhanh theo quyền và trạng thái duyệt. Có lối vào trang tài khoản để quản lý đầy đủ. Người chưa đăng nhập vẫn xem được địa chỉ; không có công tắc dịch vụ.
 
 ### Điều kiện lọc
 
@@ -79,11 +79,11 @@ Guest, USER.
 
 1. mở popover
 2. chọn điều hướng nội bộ LOCA hoặc bản đồ ngoài
-3. FIXED dùng điểm ghim hợp lệ, MOBILE dùng vị trí chia sẻ vừa cập nhật.
+3. FIXED dùng điểm ghim hợp lệ tại địa chỉ đăng ký, MOBILE dùng vị trí GPS vừa cập nhật từ thiết bị đang đăng nhập của chủ dịch vụ. Chủ dịch vụ cố định vẫn có thao tác chỉ đường bên cạnh quản lý dịch vụ, kể cả khi đang ở nơi khác.
 
 ### Chế độ cự ly gần
 
-dưới 100 m chuyển hướng dẫn gần như chế độ điều hướng cự ly gần, nhưng chỉ khi độ chính xác vị trí và hướng di chuyển đủ chính xác; nếu không, giữ bản đồ và hướng dẫn thông thường.
+Khi chọn điều hướng ở khoảng cách dưới 100 m, mở màn hình cự ly gần riêng với mũi tên lớn ở trung tâm hướng tới tọa độ chính xác của đích, tên đích và khoảng cách đường thẳng còn lại. Có thể trở về bản đồ tuyến đường hoặc dừng chỉ đường. Mũi tên chỉ hoạt động khi vị trí và hướng đủ chính xác; nếu không, hiển thị trạng thái chờ/hiệu chỉnh và cho phép dùng bản đồ.
 
 ### Đối với dịch vụ di động
 
@@ -215,11 +215,28 @@ Owner.
 ### Luồng chính
 
 1. dịch vụ đã duyệt
-2. bật AVAILABLE / BUSY / PAUSED / OFFLINE, chỉnh paused_until, bật/tắt location sharing, gửi tọa độ với timestamp/accuracy.
+2. Chủ dịch vụ bật/tắt trực tuyến; khi online, phân biệt sẵn sàng nhận yêu cầu (AVAILABLE) và đang bận (BUSY), có thể tạm dừng (PAUSED) hoặc ngoại tuyến (OFFLINE). Quyền được duyệt không tự làm dịch vụ online.
+3. Dịch vụ chỉ có marker công khai khi đủ quyền, đã chủ động bật trực tuyến và ứng dụng của chủ dịch vụ còn duy trì tín hiệu hợp lệ. Không dùng riêng dữ liệu vị trí đã lưu hoặc trạng thái từng bật để coi là online.
+4. Đăng xuất tắt trực tuyến ngay cho các dịch vụ của chủ tài khoản; đăng nhập lại không tự bật trạng thái đã tắt. Bật lại cần thao tác chủ động. Đăng xuất không thu hồi duyệt/khóa dịch vụ và không hủy yêu cầu đã nối kết.
+5. Rời màn hình hoặc đưa ứng dụng xuống nền không tự tắt. Nếu ứng dụng chạy nền còn gửi tín hiệu thì tiếp tục online; khi tín hiệu hết hiệu lực, ngừng hiện marker và ngừng nhận/chọn đề nghị mới. Không dựa vào sự kiện đóng cửa sổ vốn có thể không được gửi.
+6. Dịch vụ di động dùng cùng một nguồn GPS với chủ tài khoản trên thiết bị đang đăng nhập; không đồng thời giữ một marker tại điểm giả lập hoặc điểm đã đặt trước. Quy tắc một phiên đăng nhập hiệu lực bảo đảm nguồn GPS theo thiết bị hiện hành. Dịch vụ cố định luôn theo địa chỉ đăng ký, độc lập với nơi chủ dịch vụ đang đứng; GPS của chủ không di chuyển cơ sở. Tắt trực tuyến khi đang có yêu cầu chỉ dừng hiển thị/tiếp nhận mới, vẫn cho các bên theo dõi và kết thúc yêu cầu đang xử lý.
+
+### Trạng thái phục vụ
+
+Dịch vụ mới đăng ký và lần đầu được duyệt mặc định ngoại tuyến. Chủ dịch vụ chủ động bật online và chọn trạng thái phục vụ.
+
+| Trạng thái | Ăn uống | Di chuyển / vận tải | Hiển thị bản đồ khi còn tín hiệu online |
+|---|---|---|---|
+| AVAILABLE | Có thể phục vụ ngay | Có thể tiếp nhận | Có |
+| BUSY | Đông đúc; vẫn nhận khi còn sức chứa, báo khách phải chờ | Đang bận; không nhận yêu cầu mới | Có |
+| PAUSED | Tạm dừng nhận yêu cầu mới | Tạm dừng nhận yêu cầu mới | Có |
+| OFFLINE | Không nhận yêu cầu mới | Không nhận yêu cầu mới | Không |
+
+Đổi trạng thái không hủy yêu cầu đã nối kết. Không được tự chuyển về sẵn sàng nếu đã hết sức chứa. Khách thấy thông báo phải chờ trước khi chọn đề nghị của quán đông đúc và khi theo dõi yêu cầu chưa chuẩn bị xong; hệ thống không tự suy ra thời gian chờ.
 
 ### Giao diện trong phiên kết nối
 
-Sau khi chấp nhận, hai bên vào bản đồ điều hướng chuyên biệt và tạm thời không sử dụng các chức năng khác tới khi phiên kết thúc. Bản đồ thể hiện tuyến giữa hai bên, mũi tên vị trí của mình ở trung tâm trong chế độ bám 3D, chỉ dẫn và thời gian/khoảng cách còn lại. Nhà cung cấp được dẫn tới khách; khách được hướng dẫn chờ tại điểm đón. Có thể xem toàn tuyến và trở lại bám vị trí. Thiếu vị trí hoặc mất cập nhật không tự kết thúc phiên. Chỉ hai xác nhận gặp nhau hoặc hủy hợp lệ mới kết thúc kết nối.
+Sau khi chấp nhận, yêu cầu nằm trong Đang xử lý; hai bên có thể mở giao diện theo dõi hoặc điều hướng phù hợp và tiếp tục sử dụng các chức năng khác. Đóng giao diện không kết thúc kết nối. Bản đồ thể hiện tuyến giữa hai bên, mũi tên vị trí của mình ở trung tâm trong chế độ bám 3D, chỉ dẫn và thời gian/khoảng cách còn lại. Nhà cung cấp được dẫn tới khách; khách được hướng dẫn chờ tại điểm đón. Có thể xem toàn tuyến và trở lại bám vị trí. Thiếu vị trí hoặc mất cập nhật không tự kết thúc phiên. Chỉ hai xác nhận gặp nhau hoặc hủy hợp lệ mới kết thúc kết nối.
 
 ### Quy tắc nghiệp vụ
 
@@ -438,7 +455,7 @@ hai bên đã match.
 
 ### Giao diện trong phiên kết nối
 
-Sau khi chấp nhận, hai bên vào bản đồ điều hướng chuyên biệt và tạm thời không sử dụng các chức năng khác tới khi phiên kết thúc. Bản đồ thể hiện tuyến giữa hai bên, mũi tên vị trí của mình ở trung tâm trong chế độ bám 3D, chỉ dẫn và thời gian/khoảng cách còn lại. Nhà cung cấp được dẫn tới khách; khách được hướng dẫn chờ tại điểm đón. Có thể xem toàn tuyến và trở lại bám vị trí. Thiếu vị trí hoặc mất cập nhật không tự kết thúc phiên. Chỉ hai xác nhận gặp nhau hoặc hủy hợp lệ mới kết thúc kết nối.
+Sau khi chấp nhận, yêu cầu nằm trong Đang xử lý; hai bên có thể mở giao diện theo dõi hoặc điều hướng phù hợp và tiếp tục sử dụng các chức năng khác. Đóng giao diện không kết thúc kết nối. Bản đồ thể hiện tuyến giữa hai bên, mũi tên vị trí của mình ở trung tâm trong chế độ bám 3D, chỉ dẫn và thời gian/khoảng cách còn lại. Nhà cung cấp được dẫn tới khách; khách được hướng dẫn chờ tại điểm đón. Có thể xem toàn tuyến và trở lại bám vị trí. Thiếu vị trí hoặc mất cập nhật không tự kết thúc phiên. Chỉ hai xác nhận gặp nhau hoặc hủy hợp lệ mới kết thúc kết nối.
 
 ### Quy tắc nghiệp vụ
 
@@ -519,6 +536,14 @@ Không phạt hủy trước ghép nối hoặc hết hạn tự nhiên; không 
 
 SERVICE_REQUEST.id → REQUEST_CANCELLATION.request_id; cancelled_by → USER.id khi có tài khoản; USER_RESTRICTION.source_cancellation_id → REQUEST_CANCELLATION.id; USER_RESTRICTION.user_id → USER.id.
 SERVICE_REQUEST và REQUEST_BOOKING xác định giai đoạn đã ghép nối; REQUEST_CANCELLATION.created_at ghi thời điểm sự kiện hủy được ghi nhận.
+
+### Áp dụng F07–F10 cho kết nối lấy–giao hộ
+
+Khách xác nhận điểm lấy/giao, nội dung và điều kiện; dịch vụ nhận trực tiếp hoặc gửi đề nghị. Trước khi chọn đề nghị, khách được xem lại hai địa chỉ và toàn bộ nội dung đề nghị. Khi đồng ý, nội dung được lưu để đối chiếu và hai bên có trao đổi riêng. Yêu cầu gửi trực tiếp hết hạn sau 60 giây. Yêu cầu công khai hết hạn sau 5, 10 hoặc 15 phút do khách chọn kể từ lúc đăng; không có hạn giao tự động sau kết nối.
+
+Sau kết nối, không dùng thao tác hủy yêu cầu để diễn đạt hủy thỏa thuận vận chuyển. Mỗi bên có thể kết thúc kết nối kèm lý do; phiên kết thúc dừng trao đổi/chia sẻ vị trí, không xác nhận đã giao hàng. Shipper báo lần lượt đã lấy hàng và đã giao hàng. Khi shipper báo đã giao, hệ thống đóng kênh, dừng vị trí riêng và mở lại khả dụng do phiên giữ. Khách xác nhận trong Lịch sử. Đơn tự hoàn tất sau 72 giờ nếu khách chưa phản ánh. GPS đối chiếu vị trí ở hai mốc lấy và giao. Không yêu cầu ảnh hoặc quản lý trả hàng. Báo vấn đề độc lập, không tự kết thúc phiên hoặc quy trách nhiệm.
+
+Kiểm tra trạng thái Bận khi tiếp nhận hoặc chọn đề nghị: tài xế không nhận thêm kết nối lấy–giao hộ khi đang Bận, kể cả qua hồ sơ dịch vụ khác. Khi phiên kết thúc hoặc khách xác nhận đã nhận, hệ thống giải phóng trạng thái bận do phiên đặt và giữ trạng thái phục vụ do tài xế chủ động thay đổi. Mở lại khả dụng không yêu cầu bằng chứng giao hàng. Hai thao tác nhận đồng thời phải có một kết quả giữ chỗ nhất quán.
 
 ## F11 — Dashboard quản trị và kiểm toán
 
@@ -603,6 +628,8 @@ Phiên/thông tin tài khoản được cung cấp theo quyền; dữ liệu b�
 
 Quy trình đăng ký/đăng nhập phục vụ thiết lập tài khoản; Guest không phải chủ thể của request. Sau xác thực, USER đủ điều kiện mới được dùng các nghiệp vụ yêu cầu tài khoản.
 
+Mỗi USER có tối đa một phiên đăng nhập hoạt động. Đăng nhập thành công lần mới nhất kết thúc phiên cũ. Làm mới thông tin xác thực thuộc phiên đang hoạt động. Các kết nối nghiệp vụ đang diễn ra tiếp tục thuộc tài khoản.
+
 
 
 ## Hồ sơ kết nối địa phương — thử nghiệm Di chuyển/Ăn uống
@@ -617,3 +644,128 @@ Tiêu chí: không nhận trường sai nhóm hoặc quyền module giả; giá 
 - Di chuyển: chọn loại phương tiện, mô tả bổ sung, số khách1–60, khu vực và khoảng giá tham khảo theo lượt/km/giờ/ngày. Không có thực đơn hoặc hình thức phục vụ ăn uống.
 - Mỗi hồ sơ có thể chọn các ngày trong tuần và một khung giờ áp dụng chung, không cần lịch riêng từng ngày. Giờ kết thúc sớm hơn giờ bắt đầu được hiểu qua ngày hôm sau; không chấp nhận hai giờ giống nhau. Có thể bỏ lịch nếu chưa cố định.
 - Chọn các ngôn ngữ có thể hỗ trợ; ghi lưu ý bằng văn bản. Nội dung và ảnh thuộc phiên bản gửi kiểm duyệt; khách chỉ thấy bản đã duyệt. Hồ sơ cũ giữ khả năng đọc; khi chỉnh theo mẫu mới, thông tin cũ được đưa vào các trường thích hợp hoặc lưu ý để người gửi rà lại.
+
+### Tuyến phục vụ Di chuyển
+
+Khu vực phục vụ có hai cách khai báo: văn bản thủ công hoặc tuyến đường. Khi tạo tuyến, provider chọn từ 2 đến 64 điểm theo thứ tự; chọn đường bộ xe máy/ô tô hoặc đường thủy nối điểm; với đường bộ hệ thống tự động dựng từng chặng theo đường giao thông khi có ít nhất hai điểm; với đường thủy hệ thống nối trực tiếp từng cặp điểm theo thứ tự. Không biểu diễn các đoạn thẳng nối điểm như tuyến hợp lệ khi không có kết quả chỉ đường. Thay điểm hoặc phương tiện tự tính lại tuyến theo lựa chọn mới nhất; có thể xóa điểm cuối hoặc xóa toàn bộ. Chỉ gửi hồ sơ khi đã dựng đủ các chặng, hoặc chuyển về nhập khu vực thủ công.
+
+Tuyến là nội dung hồ sơ, gồm các điểm đi qua, phương tiện và đường thực tế cùng chiều dài tham khảo. Được kiểm duyệt theo phiên bản; khách xem tuyến đã công bố trên bản đồ, admin đối chiếu tuyến của từng phiên bản. Khai báo tuyến không tạo chuyến đi, không chia sẻ GPS cá nhân và không tự cấp quyền nhận yêu cầu. Lỗi/hạn mức chỉ đường giữ dữ liệu nháp để thử lại hoặc nhập tay.
+
+### Nhóm đăng ký Ăn uống và mô tả loại hình
+
+Trang đăng ký trình bày bốn nhóm rộng: Quán ăn (cơm, bún, phở, hủ tiếu, món chay…), Quán nhậu (món nhậu, lẩu, nướng, tiệc), Quán nước (các loại thức uống), Tiệm bánh & đồ ăn vặt. Sau khi chọn nhóm, provider có thể tự nhập loại hình cụ thể tối đa200ký tự; ví dụ hủ tiếu Nam Vang, quán chay, trà trái cây, nhận tiệc gia đình. Nội dung này thuộc phiên bản hồ sơ và được kiểm duyệt trước công khai, không tự sinh danh mục mới. Hồ sơ thuộc loại cũ vẫn chỉnh sửa được và giữ lịch sử phân loại.
+
+Di chuyển áp dụng ba nhóm đăng ký rộng: Chở khách, Vận chuyển hàng hóa, Cho thuê phương tiện. Nhà cung cấp có thể nhập loại hình cụ thể tối đa 200 ký tự; nội dung được duyệt cùng phiên bản hồ sơ và hiển thị cho khách. Hồ sơ cũ giữ nguyên phân loại và lịch sử.
+
+## Tách Di chuyển và Vận tải
+
+Di chuyển phục vụ hành khách, gồm Xe ôm, Taxi, Xe buýt, Xe dịch vụ (xe điện du lịch, xích lô, xe đạp, xe khách…) và Tàu thuyền (đò, tàu, ca nô, thuyền du lịch). Vận tải phục vụ giao nhận hàng hóa, gồm Giao hàng/Chuyển phát, Chở hàng và Chuyển nhà/Chuyển trọ. Nhà cung cấp vẫn có thể tự nhập loại hình cụ thể; thông tin được duyệt cùng hồ sơ. Đường thủy được nhà cung cấp vạch bằng các điểm có thứ tự và nối trực tiếp từng cặp điểm; không dùng điều hướng đường bộ. Hồ sơ thuộc danh mục gộp cũ được bảo toàn; không tự chuyển loại hoặc thay quyền chức năng.
+
+## Kết nối đặt trước
+
+- Tác nhân: khách đăng nhập và chủ dịch vụ đủ quyền nhận đặt trước.
+- Khách gửi nội dung mong muốn, danh sách món nếu có, số lượng mong muốn, thời điểm nhận cụ thể và ghi chú. Đây không phải giỏ hàng, tồn kho hoặc cam kết theo giá tham khảo.
+- Chủ dịch vụ xem xét, chấp nhận/từ chối; khi chuẩn bị xong có thể báo sẵn sàng. Khách nhận cập nhật và xác nhận đã lấy món để hoàn tất yêu cầu.
+- Không lấy GPS khách, không bắt xác nhận nhận hàng/thanh toán. Không tự kết luận khách đặt chơi hoặc quán không thực hiện; các bên báo cáo khi có vấn đề.
+- Hủy sau chấp nhận giữ lịch sử và thông báo bên kia; không suy hàng chưa làm hoặc tiền được hoàn. Thao tác lặp/kết nối lại không tạo thêm yêu cầu.
+
+## Kết nối lấy–giao hộ độc lập
+
+- Khách chọn điểm lấy và giao; có thể tham chiếu đặt trước của chính mình. Không bắt điểm giao trùng GPS hiện tại.
+- Chọn trực tiếp dịch vụ đủ khả năng hoặc gửi nhu cầu để nhận đề nghị. Người nhận việc xem thông tin và điều kiện; khách chọn một đề nghị hợp lệ, mỗi phiên chỉ có một bên nhận việc hiện hành.
+- Ghi nhận điều kiện hai bên đồng ý; phí và khoản ứng do hai bên tự thỏa thuận, không có xử lý tiền. Không suy giá từ menu hoặc tạo nghĩa vụ thanh toán tự động.
+- Dữ liệu địa điểm chính xác chỉ dành cho vai trò hợp lệ; khám phá công khai không lộ địa chỉ chính xác/ghi chú riêng hoặc lịch sử đặt trước.
+- Nhận hàng và giao là các xác nhận của người tham gia, không bằng chứng thanh toán. Kết thúc kết nối kèm lý do giữ lịch sử và không được xem là xác nhận đã nhận hàng. Mất tín hiệu không tự kết thúc hoặc phạt.
+- Quán không mặc nhiên là thành viên; việc kết thúc/hủy phiên lấy hộ không tự hủy đặt trước. Không đổi quy tắc Ride Hailing.
+
+## Báo cáo, giải trình và kháng cáo kết nối
+
+- Người dùng đã đăng nhập có thể đánh giá trực tiếp dịch vụ công khai của người khác, mỗi người có một đánh giá cho mỗi dịch vụ và có thể sửa đánh giá đã gửi. Đánh giá gắn với phiên đã hoàn tất được hiển thị với dấu xác nhận kết nối.
+- Người tham gia đủ điều kiện gửi báo cáo gắn với phiên và bên liên quan, nêu nội dung và bằng chứng tự cung cấp. Không bắt cung cấp chứng từ hoặc chia sẻ GPS trong luồng sử dụng thông thường.
+- Bên bị báo cáo có quyền giải trình. Quản trị có thẩm quyền xem nội dung cần thiết, ghi quyết định có lý do: có căn cứ, không có căn cứ hoặc chưa đủ căn cứ.
+- Các bên có quyền kháng cáo quyết định; lịch sử quyết định và xử lý kháng cáo được giữ. Quản trị có lợi ích liên quan không tự xét vụ của mình.
+- Không tự khóa/phạt từ báo cáo, mất mạng, lời phủ nhận hoặc GPS. Chưa có chính sách chế tài cụ thể thì không tự đặt ngưỡng hay áp dụng chế tài.
+- Báo cáo bị bác không tự đồng nghĩa người báo vu khống. Hạn chế truy cập lịch sử/bằng chứng theo vai trò; không công khai dữ liệu riêng.
+
+
+### Khai báo điểm dừng trên tuyến phục vụ
+
+Nhà cung cấp chọn các điểm tuyến theo thứ tự, có thể đánh dấu một điểm là điểm dừng, nhập tên và thời gian dừng. Bỏ đánh dấu không làm mất điểm định hướng. Xóa điểm tuyến phải đồng thời bỏ điểm dừng gắn với điểm đó, giữ liên kết của các điểm còn lại. Khách và quản trị nhìn thấy nhãn điểm dừng tự khai báo, không hiển thị như trạm đã được xác minh. Khi tính đường thất bại, giữ thông báo lỗi và dữ liệu nhập để thử lại, không tự tạo đường thay thế.
+
+Với Xe buýt 14, mỗi điểm trong tuyến đã khai báo là một trạm. Khi khách bật xem tuyến, bản đồ hiển thị cờ đánh số theo thứ tự hành trình. Xe du lịch thành phố 1 và 3 cùng Du thuyền Ninh Kiều khai báo Lộ trình, không công bố trạm đón giữa hành trình.
+
+### Trình bày đặt món và yêu cầu của cửa hàng
+
+- Chi tiết dịch vụ tổ chức theo các thẻ thông tin phục vụ, thực đơn nếu có, và giới thiệu. Thực đơn xem nhanh tối đa ba món; xem chi tiết mở danh sách thực đơn riêng. Nút đặt món nằm trong phần thực đơn.
+- Khách tăng/giảm số lượng trực tiếp tại món, sau đó kiểm tra các món đã chọn, thời gian nhận và ghi chú trước khi gửi. Không có giỏ hàng thương mại, tồn kho hoặc cam kết thanh toán theo giá tham khảo.
+- Khách và cửa hàng xem yêu cầu đặt món trong hai tab Đang xử lý và Lịch sử của bảng Yêu cầu dịch vụ. Chọn một yêu cầu để đọc chi tiết và thao tác theo quyền. Trạng thái chờ xác nhận và đang chuẩn bị được phân biệt rõ. Món đã sẵn sàng vẫn nằm trong Đang xử lý đến khi khách xác nhận đã lấy. Yêu cầu đã hoàn tất, bị từ chối, đã hủy hoặc hết hạn nằm trong Lịch sử.
+- Cửa hàng xác nhận hoặc từ chối trong thời hạn đặt món do Admin cấu hình, mặc định 5 phút kể từ lúc khách gửi. Nếu vẫn đang chờ ở thời điểm hết hạn, hệ thống kết thúc yêu cầu và ghi lý do cửa hàng chưa phản hồi. Yêu cầu đã được xác nhận tiếp tục theo giờ hẹn nhận.
+- Thao tác từ chối hiển thị trực tiếp và yêu cầu nhập lý do trước khi gửi. Ghi chú và lý do được giữ cho các bên tham gia. Chức năng chat tạm thời chưa hiển thị; dữ liệu trao đổi cũ vẫn được bảo toàn.
+- Khách hủy yêu cầu đặt trước còn chờ cửa hàng xác nhận chỉ cần xác nhận trong hộp thoại, không nhập lý do. Khi cửa hàng đã nhận yêu cầu, thao tác hủy vẫn cần lý do.
+
+
+## F-DL — Du lịch
+
+Đặc tả đầy đủ: [UC-DL01–UC-DL11](TOURISM_DESIGN.md#use-case-theo-tác-nhân). Guest khám phá công khai; USER bổ sung quyền báo cáo và theo dõi báo cáo của mình; ADMIN quản trị địa điểm, phân loại, nhập dữ liệu, công khai/ẩn và xử lý báo cáo. Chủ dịch vụ chỉ có quyền USER đối với du lịch.
+
+FR-DL01 → UC-DL01; FR-DL02 → UC-DL02; FR-DL03 → UC-DL03/04; FR-DL04 → UC-DL05/06; FR-DL05 → UC-DL07/09/10; FR-DL06 → UC-DL08; FR-DL07 → UC-DL11. Các lớp, trường và quan hệ được định nghĩa tại [từ điển lớp](CLASS_DICTIONARY.md#phân-hệ-du-lịch--địa-điểm-độc-lập).
+
+Điều kiện chung: Du lịch là đích mặc định; Dịch vụ là mục riêng. Nội dung công khai lấy profile hiện hành của điểm PUBLISHED. Profile 1–1 sửa trực tiếp, không lưu phiên bản cũ hoặc lịch sử nhập. Nhập tạo mới thành nháp; cập nhật không được phá điều kiện công khai. Báo cáo không tạo địa điểm, không sửa bản công khai, không sinh chế tài. Quyền và ngoại lệ của từng UC phải được kiểm tra độc lập với khả năng hiển thị nút.
+
+### Bảng yêu cầu của người dùng trên bản đồ
+
+Bảng có ba tab: Yêu cầu của tôi chứa nhu cầu chủ động đang công khai để tìm dịch vụ; Đang xử lý chứa yêu cầu đã gửi trực tiếp hoặc được dịch vụ tiếp nhận, đang chờ/thực hiện; Lịch sử tập trung mọi yêu cầu đã kết thúc, bị từ chối, hủy hoặc hết hạn. Chỉ hiển thị yêu cầu của chính người dùng; các nhóm phương tiện và đặt món cùng xuất hiện trong danh sách theo vòng đời. Nút Tạo yêu cầu mới nằm riêng cuối bảng.
+
+#### Tạo nhu cầu công khai
+
+Tạo yêu cầu mở một màn riêng, ẩn các tab và có Trở lại. Người dùng chọn danh mục cha đang hoạt động, nhập nội dung, vị trí và thời hạn công khai. Không chọn loại dịch vụ con hoặc một nhà cung cấp cụ thể. Dịch vụ cùng danh mục, đủ điều kiện và trong phạm vi phù hợp có thể gửi đề nghị; người dùng xem và chọn đề nghị. Đặt trực tiếp dịch vụ hoặc đặt món là luồng riêng, không nằm trong danh mục tạo nhu cầu công khai.
+
+Khi khách chọn đề nghị cho nhu cầu công khai, hai bên theo dõi nội dung yêu cầu và dịch vụ đã chọn trong trạng thái Đang xử lý. Luồng này không tự mở giao diện tài xế hoặc yêu cầu chia sẻ GPS. Hai bên xác nhận hoàn tất để kết thúc; kết quả xuất hiện trong lịch sử của khách và dịch vụ đã thực hiện.
+
+#### Tiếp tục sử dụng hệ thống khi đang xử lý yêu cầu công khai
+
+Sau khi chọn đề nghị, yêu cầu công khai thuộc Đang xử lý đối với khách và dịch vụ được chọn. Đóng bảng, đổi lớp bản đồ, xem hồ sơ hoặc tải lại không hủy kết nối; người dùng có thể mở lại đúng yêu cầu. Đồng bộ tiến độ không tự chuyển màn hình hoặc buộc mở lại bảng đã đóng.
+
+Chủ dịch vụ Di chuyển xác nhận đã đến điểm đón; chủ dịch vụ Ăn uống xác nhận đã chuẩn bị xong món. Đây là tiến độ do người tham gia khai báo, không phải bằng chứng GPS/giao hàng và không tự kết thúc yêu cầu. Người tham gia nhận thông báo trong ứng dụng và có thể mở yêu cầu từ thông báo. Hai bên xác nhận hoàn tất để chuyển yêu cầu công khai vào Lịch sử.
+
+Hủy sau nối kết cần lý do và cảnh báo ảnh hưởng; hoàn tất cần xác nhận rõ ràng. Khi tạo thêm yêu cầu trong lúc còn yêu cầu đang xử lý, cảnh báo để tránh trùng; tạo mới không thay thế kết nối cũ. Mất mạng hoặc đổi màn hình không tự hủy/hoàn tất, không giải phóng capacity; thao tác gửi lại, quyền người tham gia và trạng thái hiện hành được kiểm tra tại hệ thống.
+
+
+### Kênh trao đổi theo kết nối
+
+Chỉ hai thành viên đã kết nối được trao đổi trong kênh riêng của phiên. Kết thúc kết nối đóng quyền gửi và xem lịch sử chat của thành viên; chỉ ADMIN được xem lại lịch sử để quản trị và xử lý phản ánh. Không cho tiếp tục chat bằng cách giữ màn hình cũ; phản ánh vẫn là quy trình riêng. Nội dung thỏa thuận và lý do kết thúc vẫn được xem theo quyền của kết nối.
+
+Giao diện có khu vực chat/lưu ý riêng, thông báo tin chưa đọc và làm mới trạng thái. Khi phiên kết thúc, đóng kênh và cập nhật danh sách yêu cầu. Thông báo phân biệt tin nhắn, yêu cầu, đề nghị, kết nối, kết thúc, từ chối/hủy, sẵn sàng, cần xử lý và cập nhật khác bằng nhãn và định dạng phù hợp.
+
+
+## F — Yêu cầu Sửa chữa & Cứu hộ
+
+### Hồ sơ và khả năng tiếp nhận
+
+Danh mục gồm sáu loại hình: Sửa chữa đồ gia dụng; Điện lạnh & Điều hòa; Điện nước dân dụng; Sửa chữa & Bảo dưỡng xe; Vá lốp lưu động; Cứu hộ phương tiện. Mỗi dịch vụ có một loại hình chính. Chuyên môn cụ thể và lưu ý là nội dung hồ sơ được duyệt; không tự tạo loại hình hoặc cấp quyền nhận yêu cầu. Khả năng tiếp nhận hỗ trợ kỹ thuật được quản trị cấp cho loại hình và chủ dịch vụ bật riêng, sau khi sức chứa trong hồ sơ được duyệt.
+
+### Tạo và tiếp nhận
+
+1. USER chọn dịch vụ cụ thể để gửi trực tiếp, hoặc chọn danh mục Sửa chữa & Cứu hộ để công khai nhu cầu.
+2. Nhập mô tả sự cố hoặc nội dung cần hỗ trợ, tối đa 1.000 ký tự.
+3. Xác nhận một điểm đến hỗ trợ là chỗ khách cần phục vụ; có thể chọn vị trí hiện tại hoặc vị trí khác trên bản đồ. Không có trường điểm đón hoặc một điểm đến thứ hai.
+4. Yêu cầu trực tiếp chờ chủ dịch vụ tiếp nhận/từ chối trong thời hạn của luồng kết nối. Yêu cầu công khai có thời hạn 5/10/15 phút, dịch vụ cùng danh mục đủ quyền và nằm trong radar có thể gửi đề nghị. Nhà cung cấp chỉ đề nghị khi phù hợp chuyên môn đã công bố.
+5. Khi tiếp nhận trực tiếp hoặc khách chọn đề nghị, kiểm tra lại quyền, trạng thái, thời hạn và khả năng phục vụ. Mỗi yêu cầu có tối đa một kết quả ghép nối.
+6. Hai bên theo dõi phiên đã kết nối; tuyến tiếp cận đi từ người hỗ trợ tới chỗ khách. Chủ dịch vụ có thể báo Đã đến chỗ khách. Hai phía xác nhận đã gặp nhau để đóng phiên kết nối. Quy tắc khả dụng sau kết nối tương ứng luồng trực tiếp/công khai hiện hành.
+
+### Ngoại lệ và nghiệm thu
+
+Thiếu mô tả, thiếu vị trí hoặc gửi hai điểm đều bị từ chối. Sửa nhu cầu công khai đang chờ làm các đề nghị cũ mất hiệu lực khi nội dung/vị trí/thời hạn thay đổi. Mất mạng, đóng bảng hoặc đổi màn hình không tự hủy phiên. Quyền vị trí riêng chỉ có trong phiên còn hiệu lực. Khách và chủ dịch vụ không tự ghép nối với chính mình. Hiển thị thống nhất Điểm đến hỗ trợ (chỗ khách), Người hỗ trợ, Nhận yêu cầu hỗ trợ trên Web, Mobile và Admin.
+
+
+### Khai báo cách vận hành và điểm đón
+
+Chọn loại dịch vụ, loại vị trí Cố định/Di động trước khi khai báo cấu hình vận hành. Các loại chỉ đại diện phương tiện đang vận hành yêu cầu Di động. Loại hỗn hợp, như cứu hộ, giữ lựa chọn theo đối tượng đăng ký. Địa chỉ cơ sở liên hệ hoặc bến không tự trở thành vị trí cố định của phương tiện.
+
+Di động khai báo khu vực phục vụ linh hoạt; Lộ trình và Tuyến khai báo đường đi có thứ tự. Lộ trình không có trạm phục vụ giữa hành trình. Chủ dịch vụ và Admin xem toàn bộ điểm định hướng, khách chỉ xem đường cùng cờ xanh Xuất phát/cờ đỏ Kết thúc. Nếu cùng vị trí, hai nhãn vẫn phải nhận biết được mà không đổi tọa độ khai báo.
+
+Tuyến có các điểm dừng độc lập với điểm định hướng. Mỗi lần ghé điểm dừng giữ đúng liên kết khi chèn/xóa/đổi thứ tự; có tên, vị trí, hướng dẫn tìm, tối đa năm ảnh và hoạt động đón/trả/dừng nghỉ; thời gian chờ chưa khai báo được thể hiện rõ. Xóa điểm dừng cần là thao tác chủ động; đổi cách vận hành không được âm thầm xóa dữ liệu đang nhập. Thông tin và ảnh được duyệt cùng hồ sơ trước công khai.
+
+Đường bộ dựng từng chặng bằng chỉ đường phù hợp. Đường thủy nối trực tiếp các điểm nhà cung cấp chọn theo thứ tự, không tự tối ưu đường hoặc dùng định tuyến xe máy/ô tô. Chuyển động giả lập theo đường khai báo; Tuyến dừng đúng điểm/thời gian đã cấu hình, tạm dừng/tiếp tục giữ phần thời gian chờ còn lại. Dịch vụ Cố định không chạy chuyển động.
+
+Thay đổi Cố định/Di động phải kiểm tra với toàn bộ hồ sơ đang chỉnh, kể cả thông tin giữ lại từ phiên bản cũ. Tọa độ gửi khi chỉnh dịch vụ Di động không được làm dịch vụ trở thành Cố định. Bản đang công khai giữ nguyên tới khi phiên bản thay đổi được duyệt.

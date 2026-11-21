@@ -1,0 +1,486 @@
+{
+  "observedDate": "2026-11-03",
+  "source": "GET /services/categories",
+  "categories": [
+    {
+      "id": "8b292586-0c35-46ce-b7d7-1eae95c61225",
+      "slug": "an-uong",
+      "name": "Ăn uống",
+      "isActive": true,
+      "profileKind": "food",
+      "types": [
+        {
+          "id": "060779a4-b0dd-4f5e-8a73-d2660f5a1c20",
+          "slug": "quan-com",
+          "name": "Quán cơm",
+          "profileKind": "food",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "95cf55f5-e34b-4c4e-a16f-49bc4a1cdd11",
+          "slug": "tiem-bun-pho",
+          "name": "Tiệm bún / Phở / Hủ tiếu",
+          "profileKind": "food",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "6a9655d9-04d3-4d2b-89b1-3224678ffc95",
+          "slug": "quan-nhau-bbq",
+          "name": "Quán nhậu / BBQ / Lẩu",
+          "profileKind": "food",
+          "moduleCodes": [
+            "booking_service",
+            "order_food"
+          ]
+        },
+        {
+          "id": "fc5b6c7a-b084-46c6-b875-95810fe5cc62",
+          "slug": "quan-cafe-tra-sua",
+          "name": "Quán Cà phê / Trà sữa",
+          "profileKind": "food",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "6fb7b27b-46ad-4a1a-9872-cc513714e438",
+          "slug": "tiem-banh-an-vat",
+          "name": "Tiệm bánh / Đồ ăn vặt",
+          "profileKind": "food",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7439540f-75a9-4d85-a71a-01f0732bca1a",
+      "slug": "di-chuyen",
+      "name": "Di chuyển",
+      "isActive": true,
+      "profileKind": "transport",
+      "types": [
+        {
+          "id": "dee0acdf-e795-4820-8d6d-e287a31a2df4",
+          "slug": "di-chuyen-xe-om",
+          "name": "Xe ôm",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "a574d6fd-4858-4463-949b-f57f247675ff",
+          "slug": "di-chuyen-taxi",
+          "name": "Taxi",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "9b0cfde0-7bc2-4453-a5bb-02db9d3e064a",
+          "slug": "di-chuyen-xe-buyt",
+          "name": "Xe buýt",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "5472e0cb-b0ca-47c6-b6bb-a551b9a11407",
+          "slug": "di-chuyen-xe-dich-vu",
+          "name": "Xe dịch vụ",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "4317893c-35a8-4f07-a703-7d3f3291ba15",
+          "slug": "di-chuyen-tau-thuyen",
+          "name": "Tàu thuyền",
+          "profileKind": "transport",
+          "moduleCodes": []
+        }
+      ]
+    },
+    {
+      "id": "421f89e2-87c1-4581-8614-d5a49ba4006b",
+      "slug": "di-chuyen-van-tai",
+      "name": "Di chuyển & Vận tải",
+      "isActive": true,
+      "profileKind": "transport",
+      "types": [
+        {
+          "id": "4ef7237a-d4f2-489e-80ab-7d3d38987859",
+          "slug": "xe-om",
+          "name": "Xe ôm",
+          "profileKind": "transport",
+          "moduleCodes": [
+            "ride_hailing"
+          ]
+        },
+        {
+          "id": "9169f42b-fa76-4f39-b8e7-66eed301ad9b",
+          "slug": "taxi-xe-hop",
+          "name": "Taxi / Xe hợp đồng",
+          "profileKind": "transport",
+          "moduleCodes": [
+            "ride_hailing"
+          ]
+        },
+        {
+          "id": "bedf4906-3f97-45fc-9e13-a628028bec36",
+          "slug": "shipper-giao-hang",
+          "name": "Giao hàng / Shipper",
+          "profileKind": "transport",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        },
+        {
+          "id": "36fcdcc5-747d-4e72-804d-aad1b17dddba",
+          "slug": "xe-tai-chuyen-nha",
+          "name": "Xe tải / Chuyển nhà",
+          "profileKind": "transport",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        },
+        {
+          "id": "b5fb0e1d-41c2-46fc-b13d-fd7502ca2267",
+          "slug": "thue-xe-may-oto",
+          "name": "Thuê xe máy / Ô tô tự lái",
+          "profileKind": "transport",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4e16414d-bcd1-46aa-b924-6707a94ec40c",
+      "slug": "thuc-pham-nong-san",
+      "name": "Thực phẩm & Nông sản",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "eb5c53c5-d5a3-44a6-9818-c92adfc76fc4",
+          "slug": "hai-san-tuoi-song",
+          "name": "Hải sản tươi sống",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "d2ab93a4-a78b-43de-a6eb-f99b58b8cd63",
+          "slug": "thit-trung-tuoi",
+          "name": "Thịt & Trứng gia cầm",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "8f0b0e01-4a48-4b93-99cf-bb255d5e2692",
+          "slug": "trai-cay-rau-cu-sach",
+          "name": "Trái cây & Rau củ sạch",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "032114db-a0f0-48cd-b565-7a3e27fcb136",
+          "slug": "dac-san-vung-mien",
+          "name": "Đặc sản vùng miền",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "51a2890e-6005-44a7-92bb-c016e3b482a7",
+      "slug": "van-tai",
+      "name": "Vận tải",
+      "isActive": true,
+      "profileKind": "transport",
+      "types": [
+        {
+          "id": "d15e7dcb-5055-4b7d-9ab0-4c4d43f4f490",
+          "slug": "van-tai-giao-nhan",
+          "name": "Giao hàng / Chuyển phát",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "5867c225-85e3-4b5d-950d-eb5a2adff511",
+          "slug": "van-tai-cho-hang",
+          "name": "Chở hàng",
+          "profileKind": "transport",
+          "moduleCodes": []
+        },
+        {
+          "id": "c77c6ff1-6777-4b22-b98d-b0f9484bf084",
+          "slug": "van-tai-chuyen-nha",
+          "name": "Chuyển nhà / Chuyển trọ",
+          "profileKind": "transport",
+          "moduleCodes": []
+        }
+      ]
+    },
+    {
+      "id": "04cb337e-ddc0-4e25-9c0d-a294c3ce0836",
+      "slug": "tap-hoa-tien-loi",
+      "name": "Tạp hóa & Tiện lợi",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "26d4b0a3-f661-4096-9ef3-f08117ba45e5",
+          "slug": "tiem-tap-hoa",
+          "name": "Tiệm tạp hóa gia đình",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "51cee543-41f1-48ef-b775-0d906cb3beb7",
+          "slug": "sieu-thi-mini",
+          "name": "Siêu thị mini / Cửa hàng tiện lợi",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "order_food",
+            "delivery"
+          ]
+        },
+        {
+          "id": "426dcf57-2bac-4791-bf6d-7d0104275541",
+          "slug": "cua-hang-tien-ich",
+          "name": "Cửa hàng văn phòng phẩm & Điện nước",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a67b552e-0111-4d65-bc69-ecbf7d2c2273",
+      "slug": "sua-chua-ky-thuat",
+      "name": "Sửa chữa & Kỹ thuật",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "a569f30c-7192-4cc8-89a2-813f736d14d9",
+          "slug": "tiem-sua-xe-may",
+          "name": "Tiệm sửa xe máy / Vá lốp",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "d5d72c07-59fe-49b0-b770-7dadfdfc67a3",
+          "slug": "va-xe-luu-dong",
+          "name": "Vá xe lưu động / Cứu hộ 24/7",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        },
+        {
+          "id": "ad3ed797-2442-4b03-85bb-aa0530d21616",
+          "slug": "sua-dien-nuoc-tai-nha",
+          "name": "Sửa điện nước tại nhà",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        },
+        {
+          "id": "d93f3265-dae5-4381-b82e-d6d19198df69",
+          "slug": "sua-dien-lanh-may-giat",
+          "name": "Sửa điện lạnh / Máy giặt",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c5ca80b9-ef4b-4d5b-bec6-11eeba13dcab",
+      "slug": "lam-dep-cham-soc",
+      "name": "Làm đẹp & Chăm sóc",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "7572b33e-1ea5-41a4-8abc-5156bb9af1a6",
+          "slug": "salon-toc-barber",
+          "name": "Salon tóc / Barbershop",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "5f664f31-448c-40fc-ac34-53704f6ff029",
+          "slug": "spa-massage",
+          "name": "Spa / Massage trị liệu",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "845bc7b0-cfb3-4c12-b110-6465aa18d359",
+          "slug": "tiem-nail-mi",
+          "name": "Tiệm Nail / Nối mi",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service",
+            "delivery"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5a08a272-5905-477d-8f74-ce6cc57db85c",
+      "slug": "du-lich-luu-tru",
+      "name": "Du lịch & Lưu trú",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "70262446-7110-48e7-b787-e0eba4d62001",
+          "slug": "khach-san-nha-nghi",
+          "name": "Khách sạn / Nhà nghỉ",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "543deb32-bd20-4071-84e0-247db93db05e",
+          "slug": "homestay-nghi-duong",
+          "name": "Homestay / Villa",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "781f663b-e561-4d44-b13a-a51320cea26a",
+          "slug": "tour-huong-dan-vien",
+          "name": "Tour du lịch / Hướng dẫn viên",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fac3c10b-b7cd-4471-a2ab-185674f44825",
+      "slug": "y-te-suc-khoe",
+      "name": "Y tế & Sức khỏe",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "597e68eb-3a20-412a-9f82-8835b812197e",
+          "slug": "nha-thuoc-tay",
+          "name": "Nhà thuốc tây",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        },
+        {
+          "id": "5f2dd00a-9c21-4fbc-99e0-244e64a8c038",
+          "slug": "phong-kham-chuyen-khoa",
+          "name": "Phòng khám chuyên khoa / Nha khoa",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "408c5a4d-e736-4cdc-9217-e3a4c315db3f",
+          "slug": "y-te-tai-nha",
+          "name": "Dịch vụ y tế tại nhà",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "delivery",
+            "booking_service"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "143e4fe1-530f-49b4-a98f-890b58e62eb5",
+      "slug": "giai-tri-the-thao",
+      "name": "Giải trí & Thể thao",
+      "isActive": true,
+      "profileKind": "generic",
+      "types": [
+        {
+          "id": "e68deeed-239b-4780-8c49-3e78a12c42a5",
+          "slug": "san-bong-cau-long",
+          "name": "Sân bóng đá / Cầu lông / Pickleball",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "80a1530b-13b9-4661-84dd-99ab8e5cd6a7",
+          "slug": "cau-lac-bo-billiards",
+          "name": "Câu lạc bộ Billiards (Bi-a)",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "fbb25b1c-7547-4970-92f9-b41bd02f55d1",
+          "slug": "rap-phim-karaoke",
+          "name": "Rạp phim / Phòng Karaoke",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        },
+        {
+          "id": "cd84bd6b-15fe-414e-8bf5-fb900da2ee06",
+          "slug": "phong-gym-yoga",
+          "name": "Phòng Gym / Yoga / Bơi lội",
+          "profileKind": "generic",
+          "moduleCodes": [
+            "booking_service"
+          ]
+        }
+      ]
+    }
+  ]
+}

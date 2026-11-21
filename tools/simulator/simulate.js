@@ -30,6 +30,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
+if(process.argv[1]&&path.resolve(process.argv[1])===__filename){console.error('Bộ giả lập đã chuyển vào Admin /simulation, bắt buộc đăng nhập ADMIN.');process.exit(1);}
 const __dirname = path.dirname(__filename);
 
 // Bảng màu ANSI chuẩn mực và hiện đại
@@ -561,9 +562,9 @@ class ServiceSimulator {
    * Xác thực và kiểm tra tính hợp lệ của token trước mỗi request
    */
   async ensureValidToken() {
-    if (!this.token || isTokenExpired(this.token)) {
-      return await this.authenticate();
-    }
+    if (this.sessionLost) return false;
+    if (!this.token) return await this.authenticate();
+    if (isTokenExpired(this.token)) return await this.renewSession();
     return true;
   }
 
@@ -571,6 +572,7 @@ class ServiceSimulator {
    * Đăng nhập lấy JWT Access Token với cơ chế tự phục hồi kết nối
    */
   async authenticate() {
+    if (this.sessionLost) return false;
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
@@ -591,6 +593,7 @@ class ServiceSimulator {
 
       const data = await res.json();
       this.token = data.accessToken || data.token;
+      this.refreshToken = data.refreshToken;
       logger.log(`[${this.config.name}] Xác thực tài khoản thành công!`, 'success');
       return true;
     } catch (err) {
@@ -605,15 +608,38 @@ class ServiceSimulator {
     }
   }
 
+  async renewSession() {
+    if (this.sessionLost) return false;
+    if (this.refreshToken) {
+      const result = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: this.refreshToken }),
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (!result || (result.status !== 401 && !result.ok)) return false;
+      if (result.ok) {
+        const data = await result.json();
+        this.token = data.accessToken;
+        this.refreshToken = data.refreshToken;
+        return true;
+      }
+    }
+    this.sessionLost = true;
+    this.status = 'ERROR';
+    logger.log(`[${this.config.name}] Phiên mô phỏng đã hết hiệu lực. Dừng phát vị trí.`, 'warn');
+    return false;
+  }
+
   /**
    * Tự động thử kết nối lại khi API Server chưa bật hoặc bị ngắt quãng
    */
   scheduleReconnect() {
-    if (this.reconnectTimer) return;
+    if (this.reconnectTimer || this.sessionLost) return;
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
       if (this.status === 'ERROR' || this.status === 'CONNECTING') {
-        const ok = await this.authenticate();
+        const ok = await this.ensureValidToken();
         if (ok) {
           this.status = 'IDLE';
           this.start();
@@ -650,8 +676,7 @@ class ServiceSimulator {
       this.lastUpdated = new Date().toLocaleTimeString('vi-VN');
 
       if (res.status === 401 && !isRetry) {
-        this.token = null;
-        const reauthOk = await this.authenticate();
+        const reauthOk = await this.renewSession();
         if (reauthOk) {
           return await this.sendPresence(coords, true);
         }

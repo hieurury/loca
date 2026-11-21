@@ -1,0 +1,120 @@
+{
+  "at": "2026-10-30T10:54:00.346Z",
+  "scope": "loca-task159-isolated",
+  "accountCount": 10,
+  "serviceCount": 8,
+  "sourceCoordinatesPreserved": true,
+  "sourceWaypointOrderPreserved": true,
+  "checks": [
+    "actor-01: customer authentication confirmed",
+    "actor-02: service created",
+    "actor-02: service approved",
+    "actor-03: service created",
+    "actor-03: service approved",
+    "actor-04: service created",
+    "actor-04: service approved",
+    "actor-04: fixed coordinates verified",
+    "actor-05: service created",
+    "actor-05: service approved",
+    "actor-05: fixed coordinates verified",
+    "actor-06: service created",
+    "actor-06: service approved",
+    "actor-06: fixed coordinates verified",
+    "actor-07: admin role confirmed",
+    "actor-08: service created",
+    "actor-08: service approved",
+    "actor-08: full ordered route verified with no assumed stops",
+    "actor-09: service created",
+    "actor-09: service approved",
+    "actor-09: full ordered route verified with no assumed stops",
+    "actor-10: service created",
+    "actor-10: service approved",
+    "actor-10: full ordered route verified with no assumed stops"
+  ],
+  "accounts": [
+    {
+      "id": "actor-01",
+      "label": "Khách hàng",
+      "userId": "ca25d214-5506-4e31-b5c8-9c7dac0b993f",
+      "waypointCount": 1,
+      "mode": "stationary"
+    },
+    {
+      "id": "actor-02",
+      "label": "Xích lô chú tư",
+      "userId": "714d651d-c79c-46bd-9797-e686b8549ef7",
+      "serviceId": "b638ab3f-2e44-4f93-8c65-ffd8567c34d7",
+      "waypointCount": 2,
+      "mode": "motion"
+    },
+    {
+      "id": "actor-03",
+      "label": "Xích lô anh Tài",
+      "userId": "b86adcb2-251f-412e-b06d-efae8488497b",
+      "serviceId": "e7dc23d4-425a-4cd9-92c7-94133dd48b31",
+      "waypointCount": 2,
+      "mode": "motion"
+    },
+    {
+      "id": "actor-04",
+      "label": "Tiệm bánh mì Ngọc Ngạn",
+      "userId": "a58c355b-63ad-4a6f-b50c-d538f9b1e97c",
+      "serviceId": "8e613f5a-8daf-40f7-b017-809795a8a115",
+      "waypointCount": 1,
+      "mode": "stationary"
+    },
+    {
+      "id": "actor-05",
+      "label": "Tiệm trái cây tươi 68",
+      "userId": "dbca36d2-9465-4060-84b0-657acf36fc28",
+      "serviceId": "284245a2-7cf0-4c33-adad-230fdc401afb",
+      "waypointCount": 1,
+      "mode": "stationary"
+    },
+    {
+      "id": "actor-06",
+      "label": "Xe cà phê Lộc",
+      "userId": "0a8ccea9-efe0-4797-8c9b-8b5f0bbee469",
+      "serviceId": "1b70900c-2817-407c-b1c1-9c8eb7e4ca34",
+      "waypointCount": 1,
+      "mode": "stationary"
+    },
+    {
+      "id": "actor-07",
+      "label": "Admin",
+      "userId": "b776d373-e066-45f0-8c05-fe58a54fa364",
+      "waypointCount": 0,
+      "mode": "stationary"
+    },
+    {
+      "id": "actor-08",
+      "label": "Xe du lịch thành phố 1",
+      "userId": "28453639-111a-4204-b1fd-0a5465c4ac84",
+      "serviceId": "400cd5e3-e8cc-449d-91d6-2f0679ea7fb0",
+      "waypointCount": 8,
+      "mode": "route"
+    },
+    {
+      "id": "actor-09",
+      "label": "Xe du lịch thành phố 3",
+      "userId": "6dd2b65d-d91f-470c-844a-533f8e1e6167",
+      "serviceId": "fd1d94f0-1499-46de-ad27-15467ef6363b",
+      "waypointCount": 7,
+      "mode": "route"
+    },
+    {
+      "id": "actor-10",
+      "label": "Xe buýt 14",
+      "userId": "a3832a09-1bbd-4763-a35c-329ecd08569e",
+      "serviceId": "26001118-04c0-4b88-b475-5d1b9cce5bce",
+      "waypointCount": 22,
+      "mode": "route"
+    }
+  ],
+  "limitations": [
+    "Isolated seed only; no current database reset or rollout",
+    "No verified bus stops invented",
+    "No module grants, automatic bookings, activity changes or simulator start",
+    "Private credentials and simulator configuration remain outside repository"
+  ]
+}

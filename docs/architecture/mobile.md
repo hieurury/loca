@@ -138,3 +138,15 @@ Kết quả Task 105: maplibre_gl 0.27.1 chạy Goong trên Flutter Web; đã x�
 - `map_screen.dart` đợi animation đổi discovery/detail panel kết thúc trước khi đo. Camera đặt mũi pin trong miền an toàn tính từ chiều cao marker thực 194.4px, search overlay và khoảng cách panel 64px, tránh dùng bounds của panel cũ.
 - APK debug trên thiết bị dùng `API_BASE_URL=http://192.168.1.21:3000`; debug manifest cho phép HTTP cleartext trong môi trường phát triển. Bản phát hành cần dùng HTTPS.
 - Đã cài và chạy trên Redmi Note 8 Pro Android 11; API `/services/nearby` trả bốn dịch vụ thật và marker hệ thống hiển thị trên Goong.
+
+## Trang tài khoản Mobile — Task191, 2026-11-07
+
+`features/workspace/account_screen.dart` là route riêng từ menu hoặc marker cá nhân, thay account bottomsheet. `AccountScreen` lấy `/auth/me` và phân trang `/services/my`; hiển thị tên, lối vào thông tin cá nhân, đăng ký mới và danh sách dịch vụ sở hữu. `PersonalProfileScreen` cập nhật tên/số điện thoại/giới tính qua `PATCH /auth/profile`, email chỉ đọc. Không đổi thông tin đăng nhập.
+
+Mỗi dịch vụ có trạng thái duyệt, bản sửa đang chờ, công tắc trực tuyến và lựa chọn AVAILABLE/BUSY/PAUSED/OFFLINE qua API status hiện có. Không cho bật dịch vụ chưa APPROVED; lỗi API giữ trạng thái cũ và thông báo. Các tác vụ sửa/xóa nằm trong action sheet; xóa có xác nhận, gọi soft-delete hiện có, không tự hủy yêu cầu. Module nhận yêu cầu chỉ hiện khi `/connections/configuration` cấp cấu hình tương ứng, tránh gắn cài đặt phương tiện cho cửa hàng. Các cấu hình nâng cao giữ API hiện hành; bỏ công tắc hoạt động bị lặp.
+
+`MobileWorkspace` giữ phiên đăng nhập/heartbeat, điều hướng editor dịch vụ và đồng bộ bản đồ sau khi trở về. Account không phát GPS và không thay cấu hình local fixture/GPS thiết bị. Widget tests dùng HTTP mock cho các hành động ghi; nghiệm thu tài khoản người dùng giữ nguyên dịch vụ.
+
+Phản hồi UI tiếp theo Task191: trang tài khoản lấy hồ sơ làm phần chính, hiện cover/avatar theo URL đã lưu (URL tương đối resolve qua API base URL), email/điện thoại/giới tính/ngày tham gia trên trang. Ảnh thiếu/lỗi có fallback. Dịch vụ chuyển thành hàng phẳng với switch/menu/trạng thái bên phải; CTA đăng ký ở tiêu đề phần bên dưới. Không thay API ghi hoặc cấu hình vị trí. Kiểm tra bố cục 320/390px và ngang844px, chữ160% cùng vùng chạm48px; ảnh review dùng liên hệ giả lập.
+
+Marker bản thân mở `SelfLocationSheet` trên map thay vì đẩy thẳng tới account. Sheet reverse-geocode `_position` hiện tại qua `/geocode/reverse` (response.address), tách lỗi/tải địa chỉ và dịch vụ; lấy `/services/my?limit=2&page=1` rồi giới hạn client thêm2. PATCH status qua isActive, giữ trạng thái cũ nếu lỗi; chỉ APPROVED có công tắc hoạt động. Quản lý đầy đủ đóng sheet rồi mở account; đóng sheet đồng bộ lại map. Không đổi nguồn local-fixture/GPS và không dùng địa chỉ cơ sở thay vị trí marker.

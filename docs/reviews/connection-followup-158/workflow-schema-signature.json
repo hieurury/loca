@@ -1,0 +1,584 @@
+{
+  "columns": [
+    {
+      "rel": "commands",
+      "attnum": 1,
+      "attname": "actor_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "commands",
+      "attnum": 2,
+      "attname": "command_key",
+      "type": "character varying(120)",
+      "attnotnull": true
+    },
+    {
+      "rel": "commands",
+      "attnum": 3,
+      "attname": "payload",
+      "type": "jsonb",
+      "attnotnull": true
+    },
+    {
+      "rel": "commands",
+      "attnum": 4,
+      "attname": "result",
+      "type": "jsonb",
+      "attnotnull": true
+    },
+    {
+      "rel": "commands",
+      "attnum": 5,
+      "attname": "created_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 1,
+      "attname": "session_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 2,
+      "attname": "version",
+      "type": "integer",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 3,
+      "attname": "actor_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 4,
+      "attname": "type",
+      "type": "text",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 5,
+      "attname": "data",
+      "type": "jsonb",
+      "attnotnull": true
+    },
+    {
+      "rel": "events",
+      "attnum": 6,
+      "attname": "created_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    },
+    {
+      "rel": "positions",
+      "attnum": 1,
+      "attname": "session_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "positions",
+      "attnum": 2,
+      "attname": "actor_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "positions",
+      "attnum": 3,
+      "attname": "latitude",
+      "type": "double precision",
+      "attnotnull": true
+    },
+    {
+      "rel": "positions",
+      "attnum": 4,
+      "attname": "longitude",
+      "type": "double precision",
+      "attnotnull": true
+    },
+    {
+      "rel": "positions",
+      "attnum": 5,
+      "attname": "updated_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 1,
+      "attname": "id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 2,
+      "attname": "session_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 3,
+      "attname": "reporter_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 4,
+      "attname": "subject_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 5,
+      "attname": "status",
+      "type": "text",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 6,
+      "attname": "version",
+      "type": "integer",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 7,
+      "attname": "data",
+      "type": "jsonb",
+      "attnotnull": true
+    },
+    {
+      "rel": "reports",
+      "attnum": 8,
+      "attname": "created_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 1,
+      "attname": "id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 2,
+      "attname": "kind",
+      "type": "text",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 3,
+      "attname": "customer_id",
+      "type": "uuid",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 4,
+      "attname": "service_id",
+      "type": "uuid",
+      "attnotnull": false
+    },
+    {
+      "rel": "sessions",
+      "attnum": 5,
+      "attname": "provider_id",
+      "type": "uuid",
+      "attnotnull": false
+    },
+    {
+      "rel": "sessions",
+      "attnum": 6,
+      "attname": "status",
+      "type": "text",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 7,
+      "attname": "version",
+      "type": "integer",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 8,
+      "attname": "data",
+      "type": "jsonb",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 9,
+      "attname": "created_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    },
+    {
+      "rel": "sessions",
+      "attnum": 10,
+      "attname": "updated_at",
+      "type": "timestamp with time zone",
+      "attnotnull": true
+    }
+  ],
+  "constraints": [
+    {
+      "rel": "commands",
+      "name": "commands_actor_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "commands",
+      "name": "commands_payload_check",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof(payload) = 'object'::text))"
+    },
+    {
+      "rel": "commands",
+      "name": "commands_pkey",
+      "validated": true,
+      "definition": "PRIMARY KEY (actor_id, command_key)"
+    },
+    {
+      "rel": "commands",
+      "name": "commands_result_check",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof(result) = 'object'::text))"
+    },
+    {
+      "rel": "events",
+      "name": "events_actor_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "events",
+      "name": "events_data_check",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof(data) = 'object'::text))"
+    },
+    {
+      "rel": "events",
+      "name": "events_pkey",
+      "validated": true,
+      "definition": "PRIMARY KEY (session_id, version)"
+    },
+    {
+      "rel": "events",
+      "name": "events_session_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (session_id) REFERENCES connection_workflows.sessions(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "events",
+      "name": "events_type_check",
+      "validated": true,
+      "definition": "CHECK ((length(type) > 0))"
+    },
+    {
+      "rel": "events",
+      "name": "events_version_check",
+      "validated": true,
+      "definition": "CHECK ((version >= 1))"
+    },
+    {
+      "rel": "positions",
+      "name": "positions_actor_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "positions",
+      "name": "positions_latitude_check",
+      "validated": true,
+      "definition": "CHECK (((latitude >= ('-90'::integer)::double precision) AND (latitude <= (90)::double precision)))"
+    },
+    {
+      "rel": "positions",
+      "name": "positions_longitude_check",
+      "validated": true,
+      "definition": "CHECK (((longitude >= ('-180'::integer)::double precision) AND (longitude <= (180)::double precision)))"
+    },
+    {
+      "rel": "positions",
+      "name": "positions_pkey",
+      "validated": true,
+      "definition": "PRIMARY KEY (session_id, actor_id)"
+    },
+    {
+      "rel": "positions",
+      "name": "positions_session_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (session_id) REFERENCES connection_workflows.sessions(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_check",
+      "validated": true,
+      "definition": "CHECK ((reporter_id <> subject_id))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_check1",
+      "validated": true,
+      "definition": "CHECK (((((data ->> 'id'::text) = (id)::text) AND ((data ->> 'sessionId'::text) = (session_id)::text) AND ((data ->> 'reporterId'::text) = (reporter_id)::text) AND ((data ->> 'subjectId'::text) = (subject_id)::text) AND ((data ->> 'status'::text) = status) AND (((data ->> 'version'::text))::integer = version)) IS TRUE))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_data_check",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof(data) = 'object'::text))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_data_check1",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof((data -> 'version'::text)) = 'number'::text))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_data_check2",
+      "validated": true,
+      "definition": "CHECK (((jsonb_typeof((data -> 'history'::text)) = 'array'::text) AND (jsonb_typeof((data -> 'evidence'::text)) = 'array'::text) AND (jsonb_typeof((data -> 'statement'::text)) = 'string'::text)))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_data_check3",
+      "validated": true,
+      "definition": "CHECK ((data ?& ARRAY['id'::text, 'sessionId'::text, 'reporterId'::text, 'subjectId'::text, 'status'::text, 'version'::text, 'history'::text, 'evidence'::text, 'statement'::text]))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_pkey",
+      "validated": true,
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_reporter_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_session_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (session_id) REFERENCES connection_workflows.sessions(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_status_check",
+      "validated": true,
+      "definition": "CHECK ((status = ANY (ARRAY['OPEN'::text, 'DECIDED'::text, 'APPEALED'::text, 'CLOSED'::text])))"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_subject_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (subject_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "reports",
+      "name": "reports_version_check",
+      "validated": true,
+      "definition": "CHECK ((version >= 1))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check",
+      "validated": true,
+      "definition": "CHECK ((customer_id IS DISTINCT FROM provider_id))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check1",
+      "validated": true,
+      "definition": "CHECK (((service_id IS NULL) = (provider_id IS NULL)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check2",
+      "validated": true,
+      "definition": "CHECK (((kind <> 'PREORDER'::text) OR (service_id IS NOT NULL)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check3",
+      "validated": true,
+      "definition": "CHECK (((kind <> 'PREORDER'::text) OR (status = ANY (ARRAY['PENDING'::text, 'ACCEPTED'::text, 'READY'::text, 'REJECTED'::text, 'CANCELLED'::text]))))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check4",
+      "validated": true,
+      "definition": "CHECK (((kind <> 'COLLECTION'::text) OR (status <> 'READY'::text)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check5",
+      "validated": true,
+      "definition": "CHECK (((status <> ALL (ARRAY['ACCEPTED'::text, 'READY'::text, 'PICKED_UP'::text, 'DELIVERED'::text, 'COMPLETED'::text, 'NEEDS_RESOLUTION'::text])) OR (service_id IS NOT NULL)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check6",
+      "validated": true,
+      "definition": "CHECK ((updated_at >= created_at))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check7",
+      "validated": true,
+      "definition": "CHECK (((((data ->> 'id'::text) = (id)::text) AND ((data ->> 'kind'::text) = kind) AND ((data ->> 'customerId'::text) = (customer_id)::text) AND ((data ->> 'status'::text) = status) AND (((data ->> 'version'::text))::integer = version)) IS TRUE))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check8",
+      "validated": true,
+      "definition": "CHECK ((NOT ((data ->> 'serviceId'::text) IS DISTINCT FROM (service_id)::text)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_check9",
+      "validated": true,
+      "definition": "CHECK ((NOT ((data ->> 'providerId'::text) IS DISTINCT FROM (provider_id)::text)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_customer_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_data_check",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof(data) = 'object'::text))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_data_check1",
+      "validated": true,
+      "definition": "CHECK ((jsonb_typeof((data -> 'version'::text)) = 'number'::text))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_data_check2",
+      "validated": true,
+      "definition": "CHECK (((jsonb_typeof((data -> 'details'::text)) = 'object'::text) AND (jsonb_typeof((data -> 'offers'::text)) = 'array'::text)))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_data_check3",
+      "validated": true,
+      "definition": "CHECK ((data ?& ARRAY['id'::text, 'kind'::text, 'customerId'::text, 'status'::text, 'version'::text, 'details'::text, 'offers'::text, 'serviceId'::text, 'providerId'::text]))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_kind_check",
+      "validated": true,
+      "definition": "CHECK ((kind = ANY (ARRAY['PREORDER'::text, 'COLLECTION'::text])))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_pkey",
+      "validated": true,
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_provider_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (provider_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_service_id_fkey",
+      "validated": true,
+      "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_status_check",
+      "validated": true,
+      "definition": "CHECK ((status = ANY (ARRAY['PENDING'::text, 'ACCEPTED'::text, 'READY'::text, 'REJECTED'::text, 'CANCELLED'::text, 'PICKED_UP'::text, 'DELIVERED'::text, 'COMPLETED'::text, 'NEEDS_RESOLUTION'::text])))"
+    },
+    {
+      "rel": "sessions",
+      "name": "sessions_version_check",
+      "validated": true,
+      "definition": "CHECK ((version >= 1))"
+    }
+  ],
+  "indexes": [
+    {
+      "tablename": "commands",
+      "indexname": "commands_pkey",
+      "indexdef": "CREATE UNIQUE INDEX commands_pkey ON connection_workflows.commands USING btree (actor_id, command_key)"
+    },
+    {
+      "tablename": "events",
+      "indexname": "events_pkey",
+      "indexdef": "CREATE UNIQUE INDEX events_pkey ON connection_workflows.events USING btree (session_id, version)"
+    },
+    {
+      "tablename": "positions",
+      "indexname": "positions_pkey",
+      "indexdef": "CREATE UNIQUE INDEX positions_pkey ON connection_workflows.positions USING btree (session_id, actor_id)"
+    },
+    {
+      "tablename": "reports",
+      "indexname": "connection_reports_reporter",
+      "indexdef": "CREATE INDEX connection_reports_reporter ON connection_workflows.reports USING btree (reporter_id, created_at DESC)"
+    },
+    {
+      "tablename": "reports",
+      "indexname": "connection_reports_subject",
+      "indexdef": "CREATE INDEX connection_reports_subject ON connection_workflows.reports USING btree (subject_id, created_at DESC)"
+    },
+    {
+      "tablename": "reports",
+      "indexname": "reports_pkey",
+      "indexdef": "CREATE UNIQUE INDEX reports_pkey ON connection_workflows.reports USING btree (id)"
+    },
+    {
+      "tablename": "sessions",
+      "indexname": "connection_sessions_customer",
+      "indexdef": "CREATE INDEX connection_sessions_customer ON connection_workflows.sessions USING btree (customer_id, updated_at DESC)"
+    },
+    {
+      "tablename": "sessions",
+      "indexname": "connection_sessions_discovery",
+      "indexdef": "CREATE INDEX connection_sessions_discovery ON connection_workflows.sessions USING btree (created_at DESC) WHERE ((kind = 'COLLECTION'::text) AND (status = 'PENDING'::text) AND (service_id IS NULL))"
+    },
+    {
+      "tablename": "sessions",
+      "indexname": "connection_sessions_provider",
+      "indexdef": "CREATE INDEX connection_sessions_provider ON connection_workflows.sessions USING btree (provider_id, updated_at DESC)"
+    },
+    {
+      "tablename": "sessions",
+      "indexname": "sessions_pkey",
+      "indexdef": "CREATE UNIQUE INDEX sessions_pkey ON connection_workflows.sessions USING btree (id)"
+    }
+  ]
+}

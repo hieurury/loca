@@ -1,0 +1,24 @@
+{
+  "at": "2026-10-30T12:26:58.351Z",
+  "mode": "READ ONLY",
+  "scope": "current loca_db",
+  "checks": {
+    "database": "loca_db",
+    "wrongProfileOwner": 0,
+    "missingProfile": 0,
+    "unknownModule": 0,
+    "schemaExists": true
+  },
+  "structure": "columns, validated constraints and indexes match isolated reference",
+  "privileges": "execution role USAGE/DML verified; API must use same role or repeat check as API role",
+  "migrations": [
+    {
+      "file": "20261029_connection_workflows.sql",
+      "sha256": "ddff3badae38d969d200e1d1e9162e1286078812efc17304f4029969578b5c0b"
+    },
+    {
+      "file": "20261030_catalog_integrity.sql",
+      "sha256": "80207ebfa50956c48c3748ef5d294eea19a712ebc7c421333a83abeefebed933"
+    }
+  ]
+}

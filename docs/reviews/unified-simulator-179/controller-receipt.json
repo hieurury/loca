@@ -1,0 +1,25 @@
+{
+  "actors": [
+    {
+      "id": "actor-02",
+      "label": "Xích lô chú tư",
+      "operatingStatus": "PAUSED",
+      "online": true,
+      "movement": "completed",
+      "updates": 16,
+      "progress": 100,
+      "realRoutePoints": 5
+    },
+    {
+      "id": "actor-05",
+      "label": "Tiệm trái cây tươi 68",
+      "operatingStatus": "BUSY",
+      "online": true,
+      "movement": "idle",
+      "updates": 0,
+      "progress": 0,
+      "realRoutePoints": 0
+    }
+  ],
+  "checkedAt": "2026-11-01T16:10:27.950Z"
+}

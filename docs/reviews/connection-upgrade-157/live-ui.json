@@ -1,0 +1,13 @@
+{
+  "scope": "loca-task157-isolated",
+  "preorderId": "80f98cac-7ddb-4195-88d5-c6a922ef0e8f",
+  "collectionId": "4dfba631-92f7-4e4e-8655-afec08112bec",
+  "reportId": "27b70d16-c6fe-426c-870a-aad640fe2cba",
+  "collectionCreation": "API seed with synthetic points; UI map unavailable without Goong configuration",
+  "at": "2026-10-30T02:19:27.692Z",
+  "preorderUI": "menu selection quantity2 → accepted by merchant → READY; customer received in-app update; message after READY",
+  "reportUI": "report → merchant response → admin insufficient-evidence decision → customer appeal → admin review CLOSED; no sanctions",
+  "collectionUI": "API-created synthetic endpoints → courier offer → customer select terms → courier pickedUp → delivered → customer confirmReceived",
+  "goongGPS": "Not tested; isolated runtime has no Goong credentials; no browser GPS permission granted",
+  "date": "2026-10-30 Asia/Ho_Chi_Minh"
+}

@@ -50,19 +50,23 @@ export class WriteBehindService implements OnModuleInit, OnModuleDestroy {
       for (let i = 0; i < dirtyItems.length; i += batchSize) {
         const batch = dirtyItems.slice(i, i + batchSize);
         await Promise.all(
-          batch.map((item) =>
-            this.dataSource.query(
+          batch.map(async (item) => {
+            try { await this.dataSource.query(
               `UPDATE service_presence
                SET live_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
                    location_updated_at = $4
-               WHERE service_id = $1`,
+               WHERE service_id = $1
+                 AND (location_updated_at IS NULL OR location_updated_at <= $4)`,
               [item.serviceId, item.longitude, item.latitude, item.lastUpdated],
-            ),
-          ),
+            ); } catch (error) {
+              this.redisGeoService.restoreDirtyServices([item]);
+              this.logger.error('Không lưu được vị trí; đã đưa vào hàng đợi thử lại', error);
+            }
+          }),
         );
       }
 
-      this.logger.debug(`Đã lưu bền vững ${dirtyItems.length} vị trí GPS vào service_presence thành công.`);
+      this.logger.debug(`Đã xử lý lượt ghi ${dirtyItems.length} vị trí GPS; bản ghi lỗi được giữ để thử lại.`);
     } catch (error) {
       this.logger.error('Lỗi trong quá trình thực thi flushToDatabase:', error);
     } finally {

@@ -5,7 +5,8 @@
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
-const ADMIN_PREFIX = import.meta.env.VITE_API_ADMIN_PREFIX || '/api/v1/admin'
+// Fixed resource path; deployment config controls the host, not API versions.
+const ADMIN_PREFIX = '/admin'
 
 const ADMIN_ACCESS_TOKEN_KEY = 'loca_admin_access_token'
 
@@ -39,6 +40,29 @@ function buildUrl(path: string, useAdminPrefix = true): string {
   return `${API_BASE_URL}${prefix}${path}`
 }
 
+let refreshing: Promise<void> | null = null
+let authModule: Promise<typeof import('../store/auth')> | null = null
+export async function authenticatedFetch(url: string, init: RequestInit): Promise<Response> {
+  let response = await fetch(url, init)
+  const basePath = new URL(API_BASE_URL).pathname.replace(/\/$/, '')
+  const path = new URL(url).pathname.slice(basePath.length)
+  const protectedAuth = ['/auth/me', '/auth/profile', '/auth/change-password'].includes(path)
+  if (response.status !== 401 || (path.startsWith('/auth/') && !protectedAuth)) return response
+  const { useAdminAuthStore } = await (authModule ??= import('../store/auth'))
+  const auth = useAdminAuthStore()
+  const rejectedToken = new Headers(init.headers).get('Authorization')
+  if (!getAdminToken() || rejectedToken === `Bearer ${getAdminToken()}`) {
+    if (!refreshing) refreshing = auth.refreshTokens().then(() => {}).finally(() => { refreshing = null })
+    await refreshing
+  }
+  const token=getAdminToken()
+  if(!token)return response
+  const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+token)
+  response = await fetch(url,{...init,headers})
+  if (response.status === 401) auth.expireSession(token)
+  return response
+}
+
 async function parseResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
@@ -55,7 +79,7 @@ async function parseResponse<T>(res: Response): Promise<T> {
 export const adminApi = {
   async get<T>(path: string, opts?: { adminPrefix?: boolean }): Promise<T> {
     const token = getAdminToken()
-    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+    const res = await authenticatedFetch(buildUrl(path, opts?.adminPrefix !== false), {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -70,7 +94,7 @@ export const adminApi = {
     opts?: { adminPrefix?: boolean; headers?: Record<string,string> },
   ): Promise<T> {
     const token = getAdminToken()
-    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+    const res = await authenticatedFetch(buildUrl(path, opts?.adminPrefix !== false), {
       method: 'POST',
       headers: {
         ...opts?.headers,
@@ -88,7 +112,7 @@ export const adminApi = {
     opts?: { adminPrefix?: boolean },
   ): Promise<T> {
     const token = getAdminToken()
-    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+    const res = await authenticatedFetch(buildUrl(path, opts?.adminPrefix !== false), {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -101,11 +125,12 @@ export const adminApi = {
 
   async delete_<T>(
     path: string,
-    opts?: { adminPrefix?: boolean },
+    opts?: { adminPrefix?: boolean; body?: unknown },
   ): Promise<T> {
     const token = getAdminToken()
-    const res = await fetch(buildUrl(path, opts?.adminPrefix !== false), {
+    const res = await authenticatedFetch(buildUrl(path, opts?.adminPrefix !== false), {
       method: 'DELETE',
+      body: opts?.body === undefined ? undefined : JSON.stringify(opts.body),
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

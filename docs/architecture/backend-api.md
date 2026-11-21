@@ -152,22 +152,22 @@ apps/api/src/
 | `POST` | `/services/:id/unsuspend` | **Admin** | Hủy đình chỉ và khôi phục hoạt động cho dịch vụ | Trả về: `ServiceEntity` với approval_status='APPROVED' |
 | `POST` | `/services/:id/revisions/:revisionId/approve` | **Admin** | Duyệt revision: copy nội dung sang services, approval_status không đổi | Trả về: `{ service, revision }` |
 | `POST` | `/services/:id/revisions/:revisionId/reject` | **Admin** | Từ chối revision: services không đổi nội dung, ghi rejection_reason | Body: `RejectRevisionDto`<br>Trả về: `{ service, revision }` |
-| `GET` | `/api/v1/admin/stats` | **Admin** | Lấy thống kê tổng quan thực tế cho Dashboard từ PostgreSQL | Trả về: `DashboardStatsResult` (services, users, pendingRequests, reports) |
-| `GET` | `/api/v1/admin/services` | **Admin** | Lấy danh sách dịch vụ thực tế phân trang, lọc, tìm kiếm | Query: `AdminQueryServicesDto`<br>Trả về: `PaginatedResult<ServiceItem>` |
-| `GET` | `/api/v1/admin/services/:id` | **Admin** | Lấy chi tiết dịch vụ thực tế | Trả về: `ServiceDetail` |
-| `POST` | `/api/v1/admin/services/:id/approve` | **Admin** | Duyệt dịch vụ thật | Trả về: `ServiceEntity` |
-| `POST` | `/api/v1/admin/services/:id/reject` | **Admin** | Từ chối dịch vụ thật kèm lý do | Body: `AdminRejectServiceDto` |
-| `POST` | `/api/v1/admin/services/:id/suspend` | **Admin** | Đình chỉ dịch vụ thật kèm lý do và thời hạn | Body: `AdminSuspendServiceDto` |
-| `POST` | `/api/v1/admin/services/:id/unsuspend` | **Admin** | Hủy đình chỉ dịch vụ thật | Trả về: `ServiceEntity` |
-| `GET` | `/api/v1/admin/users` | **Admin** | Lấy danh sách người dùng thực tế phân trang, lọc, tìm kiếm | Query: `AdminQueryUsersDto`<br>Trả về: `PaginatedResult<UserItem>` |
-| `GET` | `/api/v1/admin/users/:id` | **Admin** | Lấy chi tiết tài khoản người dùng thực tế | Trả về: `UserItem` |
-| `PATCH` | `/api/v1/admin/users/:id/lock` | **Admin** | Khóa tài khoản người dùng thật | Trả về: `{ success, message }` |
+| `GET` | `/admin/stats` | **Admin** | Lấy thống kê tổng quan thực tế cho Dashboard từ PostgreSQL | Trả về: `DashboardStatsResult` (services, users, pendingRequests, reports) |
+| `GET` | `/admin/services` | **Admin** | Lấy danh sách dịch vụ thực tế phân trang, lọc, tìm kiếm | Query: `AdminQueryServicesDto`<br>Trả về: `PaginatedResult<ServiceItem>` |
+| `GET` | `/admin/services/:id` | **Admin** | Lấy chi tiết dịch vụ thực tế | Trả về: `ServiceDetail` |
+| `POST` | `/admin/services/:id/approve` | **Admin** | Duyệt dịch vụ thật | Trả về: `ServiceEntity` |
+| `POST` | `/admin/services/:id/reject` | **Admin** | Từ chối dịch vụ thật kèm lý do | Body: `AdminRejectServiceDto` |
+| `POST` | `/admin/services/:id/suspend` | **Admin** | Đình chỉ dịch vụ thật kèm lý do và thời hạn | Body: `AdminSuspendServiceDto` |
+| `POST` | `/admin/services/:id/unsuspend` | **Admin** | Hủy đình chỉ dịch vụ thật | Trả về: `ServiceEntity` |
+| `GET` | `/admin/users` | **Admin** | Lấy danh sách người dùng thực tế phân trang, lọc, tìm kiếm | Query: `AdminQueryUsersDto`<br>Trả về: `PaginatedResult<UserItem>` |
+| `GET` | `/admin/users/:id` | **Admin** | Lấy chi tiết tài khoản người dùng thực tế | Trả về: `UserItem` |
+| `PATCH` | `/admin/users/:id/lock` | **Admin** | Khóa tài khoản người dùng thật | Trả về: `{ success, message }` |
 | `PATCH` | `/auth/profile` | **Bearer Token** | Cập nhật thông tin cá nhân người dùng (`USER_PROFILE`) | Body: `UpdateProfileDto` (`fullName`, `avatarUrl`, `backgroundUrl`, `phone`, `gender`, `address`) |
 | `POST` | `/auth/change-password` | **Bearer Token** | Đổi mật khẩu tài khoản (`USER_SECURITY`) | Body: `ChangePasswordDto` (`currentPassword`, `newPassword`) |
 | `GET` | `/services/categories` | Công khai | Lấy danh sách danh mục hoạt động kèm types và modules | Trả về: `ServiceCategory[]` lồng `types` & `modules` |
 | `GET` | `/services/types` | Công khai | Lấy danh sách loại hình dịch vụ con (tùy chọn lọc `?category=slug/uuid`) | Trả về: `ServiceType[]` kèm modules |
 | `PATCH` | `/services/:id/presence` | **Chủ sở hữu** | Cập nhật vị trí realtime (`live_location`) & trạng thái hoạt động | Body: `UpdatePresenceDto` (`status`, `pausedUntil`, `locationSharingEnabled`, `latitude`, `longitude`, `accuracyM`) |
-| `GET` | `/api/v1/admin/services/:id/moderation-events` | **Admin** | Lấy lịch sử sự kiện kiểm duyệt của dịch vụ (`SERVICE_MODERATION_EVENT`) | Trả về: `ServiceModerationEvent[]` |
+| `GET` | `/admin/services/:id/moderation-events` | **Admin** | Lấy lịch sử sự kiện kiểm duyệt của dịch vụ (`SERVICE_MODERATION_EVENT`) | Trả về: `ServiceModerationEvent[]` |
 | `GET` | `/directions` | Công khai | Chỉ đường giao thông Goong Maps (Optional Auth + Rate limit 60req/m) | Query: `origin`, `destination`, `vehicle` |
 
 ---

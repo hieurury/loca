@@ -1,0 +1,33 @@
+@startuml
+left to right direction
+actor Guest
+actor USER
+actor ADMIN
+Guest <|-- USER
+USER <|-- ADMIN
+rectangle "LOCA - Du lịch" {
+usecase "UC-DL01\nKhám phá bản đồ du lịch" as UCDL01
+usecase "UC-DL02\nTìm kiếm và lọc địa điểm" as UCDL02
+usecase "UC-DL03\nXem giới thiệu địa điểm" as UCDL03
+usecase "UC-DL04\nXem chỉ đường" as UCDL04
+usecase "UC-DL05\nBáo cáo sai sót địa điểm" as UCDL05
+usecase "UC-DL06\nTheo dõi báo cáo của mình" as UCDL06
+usecase "UC-DL07\nTạo và cập nhật địa điểm" as UCDL07
+usecase "UC-DL08\nNhập dữ liệu hàng loạt" as UCDL08
+usecase "UC-DL09\nCông khai và ẩn địa điểm" as UCDL09
+usecase "UC-DL10\nQuản lý phân loại du lịch" as UCDL10
+usecase "UC-DL11\nXử lý báo cáo địa điểm" as UCDL11
+}
+Guest -- UCDL01
+Guest -- UCDL02
+Guest -- UCDL03
+Guest -- UCDL04
+USER -- UCDL05
+USER -- UCDL06
+ADMIN -- UCDL07
+ADMIN -- UCDL08
+ADMIN -- UCDL09
+ADMIN -- UCDL10
+ADMIN -- UCDL11
+UCDL05 ..> UCDL03 : <<extend>>\n[Báo cáo, đã đăng nhập]
+@enduml

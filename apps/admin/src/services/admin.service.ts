@@ -1,6 +1,6 @@
 /**
  * admin.service.ts — Các API call admin chính
- * Tất cả gọi qua adminApi wrapper (kèm Bearer token, prefix /api/v1/admin)
+ * Tất cả gọi qua adminApi wrapper (kèm Bearer token, prefix /admin)
  */
 import { adminApi } from './api.js'
 
@@ -36,7 +36,11 @@ export interface ServiceItem {
   phone?: string
   website?: string
   locationType?: 'FIXED' | 'MOBILE' | 'fixed' | 'mobile'
+  serviceTypeName?: string
   serviceTypeSlug?: string
+  vehicleType?: string
+  locationUpdatedAt?: string
+  isActive?: boolean
   connectionDetails?: Record<string, any>
   serviceConfig?: Record<string, any>
   approvedBy?: string
@@ -72,6 +76,10 @@ export interface ServiceProfileItem {
 }
 
 export interface ServiceDetail extends ServiceItem {
+  online?: boolean
+  modules?: string[]
+  enabledModules?: string[]
+  moderationEvents?: { id: string; action: string; reason?: string; createdAt: string }[]
   publishedProfileId?: string
   pendingProfileId?: string
   pendingProfile?: ServiceProfileItem
@@ -84,11 +92,13 @@ export interface ServiceDetail extends ServiceItem {
 }
 
 export interface ServiceListParams {
+  review?: 'pending'
   page?: number
   limit?: number
   approvalStatus?: ApprovalStatus
   operatingStatus?: OperatingStatus
   categoryId?: string
+  serviceTypeId?: string
   locationType?: string
   search?: string
 }
@@ -118,6 +128,10 @@ export interface UserItem {
   updatedAt: string
 }
 
+export interface UserDetail extends UserItem {
+  ownedServices?: Pick<ServiceItem, 'id' | 'name' | 'avatarUrl' | 'approvalStatus'>[]
+}
+
 export interface UserListParams {
   page?: number
   limit?: number
@@ -145,7 +159,7 @@ export interface DashboardStats {
     admins: number
   }
   pendingRequests: number
-  unresolvedReports: number
+  unresolvedReports: number | null
 }
 
 // ============================================================
@@ -160,11 +174,14 @@ export const adminService = {
   // --- Services ---
   async getServices(params: ServiceListParams = {}): Promise<PaginatedResult<ServiceItem>> {
     const query = new URLSearchParams()
+    if (params.review) query.set('review',params.review)
     if (params.page) query.set('page', String(params.page))
     if (params.limit) query.set('limit', String(params.limit))
     if (params.approvalStatus) query.set('approvalStatus', params.approvalStatus)
     if (params.operatingStatus) query.set('operatingStatus', params.operatingStatus)
     if (params.categoryId) query.set('categoryId', params.categoryId)
+    if (params.serviceTypeId) query.set('serviceTypeId', params.serviceTypeId)
+    if (params.locationType) query.set('locationType', params.locationType)
     if (params.search) query.set('search', params.search)
     const qs = query.toString()
     return adminApi.get<PaginatedResult<ServiceItem>>(`/services${qs ? `?${qs}` : ''}`)
@@ -238,6 +255,13 @@ export const adminService = {
     return adminApi.patch<void>(`/services/${id}/status`, { status })
   },
 
+  async updateUserRole(id: string, role: 'USER'|'ADMIN', expectedRole: 'USER'|'ADMIN', reason: string): Promise<void> {
+    await adminApi.patch(`/users/${id}/role`, { role, expectedRole, reason })
+  },
+  async deleteUser(id: string, reason: string): Promise<void> {
+    await adminApi.delete_(`/users/${id}`, { body: { reason } })
+  },
+
   // --- Users ---
   async getUsers(params: UserListParams = {}): Promise<PaginatedResult<UserItem>> {
     const query = new URLSearchParams()
@@ -250,8 +274,8 @@ export const adminService = {
     return adminApi.get<PaginatedResult<UserItem>>(`/users${qs ? `?${qs}` : ''}`)
   },
 
-  async getUser(id: string): Promise<UserItem> {
-    return adminApi.get<UserItem>(`/users/${id}`)
+  async getUser(id: string): Promise<UserDetail> {
+    return adminApi.get<UserDetail>(`/users/${id}`)
   },
 
   /**

@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +10,13 @@ import 'features/workspace/mobile_workspace.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorWidget.builder = (_) => const Center(
+    child: Text(
+      'Chưa hiển thị được nội dung này. Hãy mở lại màn hình.',
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    ),
+  );
 
   // Đặt thanh trạng thái trong suốt mượt mà
   SystemChrome.setSystemUIOverlayStyle(
@@ -16,6 +27,19 @@ void main() {
   );
 
   runApp(const LocaApp());
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    unawaited(initializeAndroidFirebase());
+  }
+}
+
+Future<void> initializeAndroidFirebase() async {
+  try {
+    await Firebase.initializeApp();
+  } on FirebaseException {
+    debugPrint('LOCA: chưa khởi tạo được Firebase Android.');
+  } on PlatformException {
+    debugPrint('LOCA: chưa khởi tạo được Firebase Android.');
+  }
 }
 
 class LocaApp extends StatefulWidget {

@@ -1,0 +1,236 @@
+/* LOCA connection workspace: shared brand, quiet surfaces; 320 + 24 + remaining = full content. */
+.loca-workspace {
+  color: var(--text-main);
+  background: var(--bg-app);
+  min-height: 100vh;
+  padding: 24px;
+  font-family: inherit;
+}
+.loca-workspace * {
+  box-sizing: border-box;
+}
+.loca-workspace .workspace-frame {
+  max-width: 1200px;
+  margin: auto;
+}
+.loca-workspace header,
+.loca-workspace .workspace-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.loca-workspace header {
+  margin-bottom: 24px;
+}
+.loca-workspace h1 {
+  font-size: 26px;
+  margin: 8px 0;
+  font-weight: 650;
+}
+.loca-workspace h2 {
+  font-size: 19px;
+  margin: 0 0 16px;
+  font-weight: 650;
+}
+.loca-workspace h3 {
+  font-size: 16px;
+  margin: 18px 0 8px;
+  font-weight: 600;
+}
+.loca-workspace p {
+  margin: 8px 0;
+  line-height: 1.6;
+}
+.loca-workspace .muted {
+  color: var(--text-muted);
+}
+.loca-workspace .workspace-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.loca-workspace .workspace-panel {
+  background: var(--bg-surface);
+  padding: 24px;
+  border: 1px solid var(--border-color, #d8e2dc);
+  border-radius: 12px;
+  min-width: 0;
+}
+.loca-workspace .workspace-stack {
+  display: grid;
+  gap: 16px;
+}
+.loca-workspace .workspace-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  max-height: 65vh;
+  overflow: auto;
+}
+.loca-workspace button,
+.loca-workspace .workspace-link {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border-color, #d8e2dc);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  text-decoration: none;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.loca-workspace button:hover,
+.loca-workspace .workspace-link:hover {
+  background: var(--bg-surface-subtle);
+}
+.loca-workspace button.primary {
+  background: var(--color-primary, #11695d);
+  color: #fff;
+  border-color: transparent;
+}
+.loca-workspace button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.loca-workspace :is(button, input, textarea, select, a):focus-visible {
+  outline: 3px solid var(--color-primary-ink, #11695d);
+  outline-offset: 3px;
+}
+.loca-workspace .workspace-row {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 14px;
+}
+.loca-workspace .workspace-row[aria-pressed="true"] {
+  background: var(--bg-surface-subtle);
+  border-color: var(--color-primary-ink, #11695d);
+}
+.loca-workspace .workspace-row strong,
+.loca-workspace .workspace-row small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.loca-workspace .workspace-row small {
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.loca-workspace label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.loca-workspace input,
+.loca-workspace textarea,
+.loca-workspace select {
+  font: inherit;
+  color: var(--text-main);
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color, #d8e2dc);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 44px;
+}
+.loca-workspace textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.loca-workspace fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.loca-workspace legend {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.loca-workspace .workspace-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.loca-workspace .workspace-alert {
+  padding: 16px;
+  background: var(--bg-surface-subtle);
+  border-radius: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.loca-workspace .workspace-error {
+  color: var(--color-accent-ink, #a53e35);
+}
+.loca-workspace dl {
+  display: grid;
+  gap: 12px;
+}
+.loca-workspace dt {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.loca-workspace dd {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.loca-workspace .workspace-event {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-color, #d8e2dc);
+  overflow-wrap: anywhere;
+}
+.loca-workspace .workspace-event:last-child {
+  border: 0;
+}
+.loca-workspace .workspace-terms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.loca-workspace nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.loca-workspace .status {
+  color: var(--color-primary-ink, #11695d);
+  font-size: 14px;
+  font-weight: 600;
+}
+.loca-workspace .workspace-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .loca-workspace {
+    padding: 16px;
+  }
+  .loca-workspace .workspace-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .loca-workspace .workspace-panel {
+    padding: 18px;
+  }
+  .loca-workspace .workspace-list {
+    max-height: 280px;
+  }
+  .loca-workspace .workspace-pair {
+    grid-template-columns: 1fr;
+  }
+  .loca-workspace h1 {
+    font-size: 23px;
+  }
+}
+
+/* Admin uses older palette tokens; keep status text readable in its dark theme too. */
+.dark .loca-workspace .status { color: var(--color-primary-ink, #8cdbbc); }

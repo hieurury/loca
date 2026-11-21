@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOCA · Bảng mô phỏng</title>
+  <link rel="stylesheet" href="/vendor/goong.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/goong.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg width="24" height="28" viewBox="0 0 26 30" fill="none" aria-hidden="true"><path d="M13 27S3 18 3 12a10 10 0 1 1 20 0c0 6-10 15-10 15Z" stroke="currentColor" stroke-width="2.5"/><circle cx="13" cy="12" r="3" fill="currentColor"/></svg>
+      <strong>LOCA</strong>
+      <h1>Bảng mô phỏng</h1>
+    </div>
+    <div class="connection"><span id="connection-label" role="status">Đang kết nối…</span><button id="refresh" class="quiet">Làm mới</button></div>
+  </header>
+  <main>
+    <div class="tabs" role="tablist" aria-label="Chọn phần mô phỏng">
+      <button id="services-tab" role="tab" aria-controls="services-panel" aria-selected="true">Dịch vụ</button>
+      <button id="requests-tab" role="tab" aria-controls="requests-panel" aria-selected="false" tabindex="-1">Yêu cầu dịch vụ</button>
+    </div>
+    <p id="global-error" class="notice error" role="alert" hidden></p>
+    <div id="services-panel" role="tabpanel" aria-labelledby="services-tab" class="layout">
+      <aside class="fleet" aria-labelledby="fleet-title">
+        <div class="fleet-head"><h2 id="fleet-title">Danh sách dịch vụ</h2><span id="fleet-count">—</span></div>
+        <label class="search-label" for="actor-search">Tìm theo tên</label>
+        <input id="actor-search" type="search" placeholder="Ví dụ: xích lô" aria-controls="actor-list">
+        <select id="actor-select" class="mobile-picker" aria-label="Chọn dịch vụ"></select>
+        <div id="actor-list" class="actor-list"></div>
+        <p id="fleet-empty" class="muted" role="status" hidden></p>
+        <details id="unavailable" class="unavailable" hidden>
+          <summary id="unavailable-count"></summary>
+          <ul id="unavailable-list"></ul>
+        </details>
+      </aside>
+      <div class="detail">
+        <p id="preview-note" class="notice preview-note" role="status" hidden></p>
+        <section class="workspace" aria-labelledby="actor-name" hidden>
+          <div class="workspace-head">
+            <div><h2 id="actor-name"></h2><p id="actor-kind" class="muted"></p></div>
+            <span id="actor-status" class="status"></span>
+          </div>
+          <section id="serving-controls" class="serving-controls" aria-labelledby="serving-title">
+            <div class="section-head">
+              <div><h3 id="serving-title">Tiếp nhận yêu cầu</h3><p id="serving-summary" role="status"></p></div>
+              <button id="sync-serving" class="quiet" disabled>Đọc trạng thái</button>
+            </div>
+            <div class="controls">
+              <button id="online-toggle" disabled>Bật trực tuyến</button>
+              <label class="serving-field">Phục vụ
+                <select id="serving-state" disabled>
+                  <option value="AVAILABLE">Có thể tiếp nhận</option>
+                  <option value="BUSY">Đang bận</option>
+                  <option value="PAUSED">Tạm dừng nhận yêu cầu</option>
+                  <option value="OFFLINE" disabled>Ngoại tuyến</option>
+                </select>
+              </label>
+            </div>
+            <p id="serving-hint"></p>
+          </section>
+          <section class="motion-controls" aria-labelledby="motion-title">
+            <h3 id="motion-title">Phát vị trí</h3>
+            <div id="position-tabs" class="tabs position-tabs" role="tablist" aria-labelledby="motion-title">
+              <button type="button" id="automatic-tab" role="tab" aria-selected="true" aria-controls="automatic-panel">Tự động</button>
+              <button type="button" id="manual-tab" role="tab" aria-selected="false" aria-controls="manual-panel" tabindex="-1" disabled>Thủ công</button>
+            </div>
+            <div id="automatic-panel" role="tabpanel" aria-labelledby="automatic-tab">
+              <p id="actor-description" class="muted"></p>
+              <p id="publish-cadence" class="muted" hidden></p>
+              <div class="controls">
+                <button id="start" class="primary" disabled>Chạy mô phỏng</button>
+                <button id="pause" disabled>Tạm dừng</button>
+                <button id="stop" disabled>Dừng</button>
+                <label class="speed">Tốc độ
+                  <select id="speed" disabled>
+                    <option value="5">5 km/h</option><option value="10">10 km/h</option><option value="20">20 km/h</option>
+                    <option value="25" selected>25 km/h</option><option value="40">40 km/h</option><option value="60">60 km/h</option>
+                  </select>
+                </label>
+              </div>
+              <p id="actor-error" class="notice error" role="alert" hidden></p>
+              <div id="position-map" class="map-frame">
+                <div id="map" aria-label="Bản đồ mô phỏng"></div>
+                <p id="map-error" class="map-note" role="status">Đang mở bản đồ…</p>
+                <button id="fit" disabled>Xem toàn tuyến</button>
+                <div class="map-caption"><span class="line-mark"></span><span id="route-caption"></span><span class="point-mark"></span>Vị trí đã phát</div>
+                <p id="manual-feedback" class="map-note manual-feedback" role="status" hidden></p>
+              </div>
+              <dl id="automatic-readings" class="readings">
+                <div><dt>Tiến độ</dt><dd id="progress-text">—</dd><progress id="progress" max="100" value="0" aria-label="Tiến độ mô phỏng"></progress></div>
+                <div><dt>Cập nhật lúc</dt><dd id="last-update">Chưa phát</dd></div>
+                <div><dt>Tọa độ</dt><dd id="position-text">—</dd></div>
+                <div><dt>Lượt phát</dt><dd id="updates">0</dd></div>
+              </dl>
+              <details class="route-details">
+                <summary id="points-heading">Các điểm mô phỏng</summary>
+                <p id="points-note" class="muted"></p>
+                <ol id="points" class="points"></ol>
+                <p id="stop-note" class="muted"></p>
+              </details>
+            </div>
+            <div id="manual-panel" role="tabpanel" aria-labelledby="manual-tab" hidden></div>
+          </section>
+        </section>
+        <footer id="api-target">Đang kiểm tra API…</footer>
+      </div>
+    </div>
+    <section id="requests-panel" role="tabpanel" aria-labelledby="requests-tab" class="requests" hidden>
+      <h2>Kịch bản yêu cầu dịch vụ</h2>
+      <p class="muted">Chọn một kịch bản để thử luồng từ lúc khách gửi yêu cầu đến khi dịch vụ hoàn tất.</p>
+      <article class="scenario">
+        <div>
+          <h3>Giao hàng</h3>
+          <p>Gửi yêu cầu trực tiếp hoặc công khai, thử nhận đơn, phát vị trí shipper và kiểm tra kết quả ở hai vai.</p>
+          <p class="muted">Kịch bản dùng dữ liệu demo cách ly khỏi môi trường phát triển.</p>
+        </div>
+        <a id="delivery-demo" class="primary link-button" href="http://127.0.0.1:5195/" target="loca-request-demo" rel="noopener">Mở mô phỏng giao hàng</a>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

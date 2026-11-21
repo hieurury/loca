@@ -16,3 +16,9 @@ Task147: đưa luồng bản đồ Web đã được duyệt vào Flutter, khôn
 - Tuyến Goong vẽ trước Direct, giữ qua gửi/chờ và xem lại request. Thông số dựa trên response Directions; chưa có turn-by-turn GPS/reroute. Marker đứng/di chuyển và peer riêng từ snapshot; địa chỉ mobile reverse khi chọn hoặc điểm thay đổi, cache theo ô tọa độ.
 - Session chỉ memory, chưa secure persistent storage. Public không phát toast/notification tới provider. Polling foreground thay WebSocket native trong đợt đầu; Android background notifications chưa có.
 - Chưa chuyển hồ sơ đăng ký/chỉnh sửa/upload ảnh và các màn hình ngoài map. Đây là bản native đợt đầu, không phải tuyên bố toàn bộ Web parity.
+
+## Căn khung chỉ đường — Task191
+
+`_drawRoute` đưa tọa độ xuất phát/đích thực vào camera cùng geometry Directions; không chỉ fit các điểm đã snap lên đường. `route_camera.dart` tính vùng bản đồ còn trống theo SafeArea và sheet52% ở điện thoại, hoặc phần bên trái panel392px khi layout rộng. Camera fit và căn giữa theo toàn bộ painted bounds: đường, chấm xuất phát, marker và nhãn dịch vụ (dự phòng cho kích thước native), thay vì chỉ tọa độ pin. Giữ bearing/tilt0, animate450ms; cho zoom xuống0 để tuyến xa không bị ép zoom tối thiểu4.
+
+Camera tuyến nhớ lần fit gần nhất và tự fit lại sau khi viewport/SafeArea ổn định200ms; thao tác pan/zoom thông thường không tự giật về. Radar vẫn dùng fit bounds không có marker-footprint và các inset riêng. Không thay đường đi, vị trí fixture/GPS hoặc dữ liệu dịch vụ.

@@ -22,6 +22,7 @@ interface Props {
   title: string
   message: string
   confirmLabel?: string
+  confirmDisabled?: boolean
   cancelLabel?: string
   variant?: DialogVariant
   iconType?: 'default' | 'lock' | 'unlock' | 'approve' | 'reject'
@@ -57,24 +58,24 @@ const variantStyles = computed(() => {
   switch (props.variant) {
     case 'danger':
       return {
-        iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400',
+        iconBg: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400',
         confirmBtn: 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white',
       }
     case 'success':
       return {
-        iconBg: 'bg-teal-50 text-[#0F6E56] dark:bg-teal-950/40 dark:text-teal-400',
-        confirmBtn: 'bg-[#0F6E56] hover:bg-[#08503E] active:scale-98 text-white',
+        iconBg: 'bg-teal-50 text-[#11695D] dark:bg-teal-950/40 dark:text-teal-400',
+        confirmBtn: 'bg-[#11695D] hover:bg-[#0B5148] active:scale-98 text-white',
       }
     case 'info':
       return {
-        iconBg: 'bg-teal-50 text-[#0F6E56] dark:bg-teal-950/40 dark:text-teal-400',
-        confirmBtn: 'bg-[#0F6E56] hover:bg-[#08503E] active:scale-98 text-white',
+        iconBg: 'bg-teal-50 text-[#11695D] dark:bg-teal-950/40 dark:text-teal-400',
+        confirmBtn: 'bg-[#11695D] hover:bg-[#0B5148] active:scale-98 text-white',
       }
     case 'warning':
     default:
       return {
-        iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
-        confirmBtn: 'bg-amber-600 hover:bg-amber-700 active:scale-98 text-white',
+        iconBg: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400',
+        confirmBtn: 'bg-amber-800 hover:bg-amber-900 active:scale-98 text-white',
       }
   }
 })
@@ -158,7 +159,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             </button>
             <button
               type="button"
-              :disabled="loading"
+              :disabled="loading || confirmDisabled"
               :class="[
                 'inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg disabled:opacity-50 transition-colors cursor-pointer',
                 variantStyles.confirmBtn,

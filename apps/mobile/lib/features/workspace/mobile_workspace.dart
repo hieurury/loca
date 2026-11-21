@@ -1,34 +1,48 @@
-import '../../core/widgets/service_icon.dart';
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/app_env.dart';
 import '../../core/services/mobile_api_service.dart';
 import '../../core/theme/app_layout.dart';
-import '../../core/theme/app_radius.dart';
-import '../../core/theme/app_shadows.dart';
+import 'tourism_panel.dart';
+import 'location_config.dart';
+import 'preorder_panel.dart';
+import 'delivery_panel.dart';
+import 'location_picker.dart';
+import 'detail_sections.dart';
+import 'delivery_tariff_editor.dart';
+import 'account_screen.dart';
+import 'self_location_sheet.dart';
+import 'service_profile_screen.dart';
 import '../map/presentation/widgets/goong_map_view.dart';
-import '../map/presentation/widgets/map_search_bar.dart';
+import '../map/presentation/widgets/near_approach_card.dart';
+import 'map_workspace_chrome.dart';
+import '../../core/services/mobile_error.dart';
 import 'workspace_api.dart';
+import 'booking_push_client.dart';
 import 'login_sheet.dart';
 import 'connection_sheet.dart';
-import 'nearby_cards.dart';
+import '../../core/constants/service_catalog.dart';
+import 'request_card.dart';
+import 'connection_feedback.dart';
+import 'radar_results.dart';
+import 'service_reviews.dart';
 import 'service_detail_panel.dart';
 
 class MobileWorkspace extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;
   final WidgetBuilder? mapBuilder;
+  final WorkspaceApi? api;
   const MobileWorkspace({
     super.key,
     required this.isDark,
     required this.onToggleTheme,
     this.mapBuilder,
+    this.api,
   });
   @override
   State<MobileWorkspace> createState() => _MobileWorkspaceState();
@@ -36,49 +50,207 @@ class MobileWorkspace extends StatefulWidget {
 
 class _MobileWorkspaceState extends State<MobileWorkspace>
     with WidgetsBindingObserver {
-  final _api = WorkspaceApi();
+  late final _api = widget.api ?? WorkspaceApi();
+  Map<String, String>? _pushLaunch;
+  String? _notificationRequestId;
+  bool _deliveryOpensChat = false;
+  List<Map<String, String>> _mobileNotices = [];
+  int _notificationOpenCount = 0;
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _exploreOpen = false;
+  String? _locationActor;
+  Json? _resolvedLocation;
+  int _locationRead = 0;
+  bool _savingLocation = false;
+  DateTime? _lastLocationUpload;
+  bool get _hasLocation => _resolvedLocation != null;
+  bool get _gps => _resolvedLocation?['source'] == 'gps';
+  bool get _navigationPositionValid =>
+      _gps ||
+      (_resolvedLocation?['source'] == 'admin_simulation' &&
+          _resolvedLocation?['navigationEligible'] == true);
+  int _tourismVersion = 0;
+
+  void _resetLocationActor() {
+    final id = _api.user?['id'] as String?;
+    if (_locationActor == (id ?? 'guest')) return;
+    _locationActor = id ?? 'guest';
+    _locationRead++;
+    _lastLocationUpload = null;
+    unawaited(_gpsStream?.cancel());
+    _gpsStream = null;
+    final point = id == null ? WorkspaceLocationConfig.forActor(null) : null;
+    _resolvedLocation = point == null
+        ? null
+        : {
+            'lat': point.latitude,
+            'lng': point.longitude,
+            'source': 'simulation',
+          };
+    _position = point ?? const LatLng(10.030595, 105.768795);
+    _moving = false;
+    _bearing = 0;
+    _sharing = false;
+    _clearDirections();
+  }
+
+  void _applyLocation(Json? sample, {bool center = false, Position? device}) {
+    final previous = _position;
+    final hadLocation = _hasLocation;
+    final point = sample == null ? null : deliveryPoint(sample);
+    setState(() {
+      _resolvedLocation = point == null ? null : sample;
+      if (point != null) _position = point;
+      if (!_gps) {
+        _moving = false;
+        _bearing = 0;
+      } else if (device != null) {
+        _moving = device.speed.isFinite && device.speed > 1;
+        _bearing = device.heading.isFinite ? device.heading : 0;
+      }
+    });
+    if (point != null && (center || !hadLocation)) {
+      _map.currentState?.animateTo(point, 16);
+    }
+    if (previous != _position) {
+      unawaited(_loadTourism());
+      unawaited(_loadNearby(force: true));
+    }
+    final endpoints = _routeEndpoints;
+    if (endpoints?.origin.isUser == true) {
+      final destination = _directionTarget ?? endpoints!.destination;
+      if (point == null) {
+        setState(_clearDirections);
+      } else if (const Distance().as(
+            LengthUnit.Meter,
+            endpoints!.origin.position,
+            point,
+          ) >=
+          15) {
+        if (const Distance(roundResult: false)(point, destination.position) >=
+            100) {
+          unawaited(
+            _drawRoute(
+              point,
+              destination.position,
+              startsAtUser: true,
+              originLabel: endpoints.origin.label,
+              destinationLabel: endpoints.destination.label,
+              serviceId: _directionServiceId,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _syncAccountLocation() async {
+    if (!_api.authenticated || _savingLocation) return;
+    final revision = ++_locationRead;
+    try {
+      final data = await _api.call('/auth/me/location');
+      if (mounted && revision == _locationRead) {
+        _applyLocation(data['location'] as Json?);
+      }
+    } catch (_) {
+      // A failed lookup must not replace a recently confirmed position.
+    }
+  }
+
   final _map = GlobalKey<GoongMapViewState>();
   final _search = TextEditingController();
   LatLng _position = const LatLng(10.030595, 105.768795);
   List<NearbyService> _services = [];
+  List<TourismPlace> _places = [];
+  TourismPlace? _place;
+  String _layer = 'both';
+  String? _tourismCategory;
+  String? _tourismError;
+  bool _tourismLoading = true;
+  List<ServiceCategoryItem> _catalogCategories = [];
+  String? _categoryError;
+  String _requestPointLabel = 'Điểm đón';
   Json _snapshot = {};
+  List<Json> _preorders = [];
+  String? _preorderError;
   NearbyService? _selected;
+  String? _visibleServingRouteId;
   String? _liveAddress;
   final Map<String, String> _addressCache = {};
   Set<String> _categories = {};
   double _radius = 3;
-  bool _nearbyExpanded = true;
   bool _nearbyLoading = true;
   bool _requests = false,
       _busy = false,
       _polling = false,
       _foreground = true,
-      _sharing = false,
-      _gps = false;
-  String? _error;
+      _sharing = false;
+  String? _error, _nearbyError;
   Json? _focused;
   bool _restored = false;
   bool _moving = false;
   double _bearing = 0;
-  final Set<String> _serviceSharing = {};
-  DateTime _lastServicePublish = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _locating = false;
+  bool _nearNavigation = false;
+  bool _deliveryOpen = false, _routeSelected = false;
+  String? _deliveryServiceId, _deliveryName, _deliverySessionId;
+  LatLng? _deliveryPickup, _deliveryDropoff, _seedPickup, _seedDropoff;
+  List<DirectionsRoute> _deliveryRoutes = [];
+  GlobalKey<DeliveryPanelState> _deliveryPanelKey =
+      GlobalKey<DeliveryPanelState>();
+  List<LatLng> _selectedRoutePoints = [];
   DirectionsRoute? _route;
+  ({RouteMapPoint origin, RouteMapPoint destination})? _routeEndpoints;
+  String? _directionServiceId;
+  DateTime? _nearbyAt;
+  RouteMapPoint? get _directionTarget {
+    final endpoint = _routeEndpoints?.destination;
+    final service = _services
+        .where((s) => s.id == _directionServiceId)
+        .firstOrNull;
+    if (endpoint == null || service == null) return endpoint;
+    return RouteMapPoint(
+      LatLng(service.latitude, service.longitude),
+      endpoint.label,
+    );
+  }
+
+  LatLng? _requestPickup, _requestDestination;
+  static const _requestSheetFraction = .5;
   bool _loadingRoute = false;
-  Timer? _poll;
+  Timer? _poll, _onlinePoll, _nearbyPoll;
   StreamSubscription<Position>? _gpsStream;
-  DateTime _lastPublished = DateTime.fromMillisecondsSinceEpoch(0),
-      _lastNearby = DateTime.fromMillisecondsSinceEpoch(0);
-  int _routeVersion = 0;
+  DateTime _lastPublished = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _lastLiveAddressLookup;
+  int _nearbyVersion = 0, _routeVersion = 0;
+  bool _nearbyPolling = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    BookingPushClient.listen(
+      () => unawaited(_openPushRequest()),
+      () => unawaited(_refreshMobileNotices()),
+    );
+    unawaited(_openPushRequest());
+    unawaited(_refreshMobileNotices());
+    _resetLocationActor();
+    unawaited(_loadNearby());
     _load();
+    _loadTourism();
+    unawaited(_loadCatalog());
+    _nearbyPoll = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (_foreground && _layer != 'tourism') unawaited(_loadNearby());
+    });
+    _onlinePoll = Timer.periodic(const Duration(seconds: 20), (_) {
+      // Keep presence while the runtime is alive, including background execution.
+      _api.maintainOnlinePresence();
+    });
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_foreground) {
         _load();
+        unawaited(_refreshMobileNotices());
         _publishPosition();
-        _publishServicePosition();
       }
     });
   }
@@ -86,7 +258,10 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    BookingPushClient.listen(null, null);
     _poll?.cancel();
+    _onlinePoll?.cancel();
+    _nearbyPoll?.cancel();
     _gpsStream?.cancel();
     _api.dispose();
     _search.dispose();
@@ -96,55 +271,231 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) _load();
+    if (_foreground) {
+      unawaited(_openPushRequest());
+      unawaited(_refreshMobileNotices());
+      _load(forceNearby: true);
+      _api.maintainOnlinePresence();
+    }
+  }
+
+  Future<void> _openPushRequest() async {
+    try {
+      final launch = await BookingPushClient.takeRequest();
+      if (!mounted || launch == null) return;
+      await _openMobileNotice(launch);
+    } catch (_) {
+      // The workspace still opens normally if there is no Android intent.
+    }
+  }
+
+  Future<void> _refreshMobileNotices() async {
+    try {
+      final notices = await BookingPushClient.activeNotices();
+      if (mounted && (notices.isNotEmpty || _mobileNotices.isNotEmpty)) {
+        setState(() => _mobileNotices = notices);
+      }
+    } catch (_) {
+      // The Android notification drawer can still be used.
+    }
+  }
+
+  Future<void> _openMobileNotice(Map<String, String> notice) async {
+    _pushLaunch = notice;
+    await _load();
+  }
+
+  void _noticeViewed(String destination, String id) {
+    final actor = _api.user?['id'];
+    if (actor is String) {
+      unawaited(BookingPushClient.markViewed(actor, destination, id));
+    }
+  }
+
+  void _showNoticeDestination(Json snapshot) {
+    final launch = _pushLaunch;
+    if (launch == null || !mounted) return;
+    _pushLaunch = null;
+    final destination = launch['destination'] ?? 'booking';
+    final id = launch['id'];
+    if (id == null || launch['actor'] != _api.user?['id']) return;
+    if (destination == 'feedback_request' ||
+        destination == 'feedback_connection') {
+      _noticeViewed(destination, id);
+      unawaited(
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => FeedbackHistory(
+              api: _api,
+              sourceId: id,
+              kind: destination == 'feedback_request'
+                  ? 'REQUEST'
+                  : 'CONNECTION',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (destination == 'delivery' || destination == 'delivery_chat') {
+      final session = _preorders
+          .where((item) => item['id'] == id && item['kind'] == 'COLLECTION')
+          .firstOrNull;
+      if (session != null) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        unawaited(
+          _openDelivery(
+            session: session,
+            openChat: destination == 'delivery_chat',
+          ),
+        );
+      }
+      return;
+    }
+    final matches = destination == 'preorder'
+        ? _preorders.any(
+            (session) => session['id'] == id && session['kind'] == 'PREORDER',
+          )
+        : rows(snapshot['requests']).any((request) => request['id'] == id);
+    if (!matches) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _noticeViewed(destination, id);
+    _notificationRequestId = id;
+    _notificationOpenCount++;
+    _restored = true;
+    _clearDirections();
+    _deliveryOpen = false;
+    _requests = true;
+    _exploreOpen = false;
+    _place = null;
+    _selected = null;
+    _focused = null;
+  }
+
+  Future<void> _loadCatalog() async {
+    try {
+      final value = await _api.call('/services/categories');
+      if (!mounted) return;
+      setState(() {
+        _catalogCategories = ServiceCatalog.fromApi(rows(value));
+        _categoryError = null;
+        _categories = _categories.intersection(
+          _catalogCategories.map((c) => c.slug).toSet(),
+        );
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _categoryError = 'Không tải được danh mục dịch vụ.');
+      }
+    }
+  }
+
+  Future<void> _loadNearby({bool force = false}) async {
+    if (_nearbyPolling && !force) return;
+    final version = ++_nearbyVersion;
+    _nearbyPolling = true;
+    try {
+      final items = await MobileApiService.getNearbyServices(
+        lat: _position.latitude,
+        lng: _position.longitude,
+        radius: _radius,
+      );
+      if (!mounted || version != _nearbyVersion) return;
+      final selected = _selected;
+      final updated = items.where((s) => s.id == selected?.id).firstOrNull;
+      setState(() {
+        _services = items;
+        _nearbyAt = DateTime.now();
+        _nearbyError = null;
+        if (updated != null && selected != null) {
+          _selected = updated;
+          if (updated.isMobile &&
+              (updated.latitude != selected.latitude ||
+                  updated.longitude != selected.longitude)) {
+            _liveAddress = null;
+          }
+        }
+      });
+      final lastLookup = _lastLiveAddressLookup;
+      if (updated != null &&
+          updated.isMobile &&
+          _liveAddress == null &&
+          (lastLookup == null ||
+              DateTime.now().difference(lastLookup) >=
+                  const Duration(seconds: 15))) {
+        unawaited(_resolveAddress(updated));
+      }
+    } catch (e) {
+      if (mounted && version == _nearbyVersion) {
+        setState(() => _nearbyError = mobileErrorMessage(e));
+      }
+    } finally {
+      if (version == _nearbyVersion) {
+        _nearbyPolling = false;
+        if (mounted && _nearbyLoading) setState(() => _nearbyLoading = false);
+      }
+    }
   }
 
   Future<void> _load({bool forceNearby = false}) async {
-    if (_polling) return;
+    final nearby = forceNearby ? _loadNearby(force: true) : null;
+    if (_polling) {
+      await nearby;
+      return;
+    }
     _polling = true;
-    String? loadError;
     try {
-      if (forceNearby ||
-          DateTime.now().difference(_lastNearby).inSeconds >= 15) {
-        try {
-          final items = await MobileApiService.getNearbyServices(
-            lat: _position.latitude,
-            lng: _position.longitude,
-            radius: _radius,
-          );
-          if (!mounted) return;
-          _services = items;
-          if (_selected != null) {
-            final updated = items
-                .where((s) => s.id == _selected!.id)
-                .firstOrNull;
-            if (updated != null) {
-              final moved =
-                  updated.latitude != _selected!.latitude ||
-                  updated.longitude != _selected!.longitude;
-              _selected = updated;
-              if (moved && updated.isMobile) {
-                _liveAddress = null;
-                unawaited(_resolveAddress(updated));
-              }
-            }
-          }
-          _lastNearby = DateTime.now();
-        } catch (e) {
-          if (mounted) setState(() => loadError = _message(e));
-        }
-      }
+      await _api.restoreSession();
+      if (!mounted) return;
+      _resetLocationActor();
       if (_api.authenticated) {
+        unawaited(_api.syncBookingPush());
+        await _syncAccountLocation();
+        if (!mounted) return;
+        if (_gpsStream == null &&
+            !_locating &&
+            _foreground &&
+            rows(_api.user?['services']).any((s) => s['isMobile'] == true)) {
+          unawaited(_locate(center: !_hasLocation));
+        }
+        if (!_api.authenticated) {
+          setState(() {
+            _resetLocationActor();
+            _snapshot = {};
+            _preorders = [];
+            _requests = false;
+            _deliveryOpen = false;
+            _restored = false;
+          });
+          return;
+        }
         final next = await _api.snapshot(_radius);
         if (!mounted) return;
         _snapshot = next;
+        try {
+          final local = await _api.call('/service-connections/mine');
+          if (!mounted) return;
+          final discovery = await _api.call('/service-connections/discovery');
+          if (!mounted) return;
+          final own = rows(local['sessions']);
+          _preorders = [
+            ...own,
+            ...rows(discovery['sessions'])
+                .where((s) => !own.any((o) => o['id'] == s['id'])),
+          ];
+          _preorderError = null;
+        } catch (e) {
+          _preorderError = mobileErrorMessage(e);
+        }
+        _showNoticeDestination(next);
         if (!_restored) {
           _restored = true;
           final ongoing = rows(next['requests']).where(liveRequest).firstOrNull;
           if (ongoing != null) {
             _requests = true;
             if (ongoing['customerId'] == _api.user?['id'] &&
-                ongoing['serviceId'] != null) {
+                ongoing['serviceId'] != null &&
+                ongoing['categoryId'] == null) {
               unawaited(_focus(ongoing));
             }
           }
@@ -166,12 +517,13 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
           }
         }
       }
-      if (mounted) setState(() => _error = loadError);
+      if (mounted) setState(() => _error = null);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = _message(e);
+          _error = mobileErrorMessage(e);
           if (!_api.authenticated) {
+            _resetLocationActor();
             _snapshot = {};
             _sharing = false;
             _requests = false;
@@ -181,25 +533,226 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       }
     } finally {
       _polling = false;
-      if (mounted) setState(() => _nearbyLoading = false);
+    }
+    await nearby;
+  }
+
+  void _clearDirections() {
+    _routeVersion++;
+    _nearNavigation = false;
+    _route = null;
+    _routeEndpoints = null;
+    _directionServiceId = null;
+    _loadingRoute = false;
+    _focused = null;
+    _routeSelected = false;
+    _selectedRoutePoints = [];
+  }
+
+  void _closeMapPanel() {
+    FocusScope.of(context).unfocus();
+    final resetCamera = _route != null || _loadingRoute;
+    setState(() {
+      _exploreOpen = false;
+      _requests = false;
+      _notificationRequestId = null;
+      _place = null;
+      _selected = null;
+      _clearDirections();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (resetCamera &&
+          mounted &&
+          _hasLocation &&
+          !_deliveryOpen &&
+          !_requests &&
+          _selected == null &&
+          _place == null) {
+        _map.currentState?.fitRadar(_position, _radius, panelFraction: .18);
+      }
+    });
+  }
+
+  Future<void> _loadTourism() async {
+    final version = ++_tourismVersion;
+    if (mounted) {
+      setState(() {
+        _tourismLoading = true;
+        _tourismError = null;
+      });
+    }
+    try {
+      final bbox = radarBbox(_position, _radius);
+      final places = <TourismPlace>[];
+      var page = 1;
+      while (true) {
+        final data = await _api.call(
+          '/tourism/places?limit=100&page=$page&bbox=$bbox',
+        );
+        if (!mounted || version != _tourismVersion) return;
+        final features = rows(data['features']);
+        places.addAll(features.map(TourismPlace.fromFeature));
+        if (features.isEmpty ||
+            places.length >= (data['total'] as num? ?? places.length)) {
+          break;
+        }
+        page++;
+      }
+      if (mounted) setState(() => _places = places);
+    } catch (e) {
+      if (mounted && version == _tourismVersion) {
+        setState(() => _tourismError = mobileErrorMessage(e));
+      }
+    } finally {
+      if (mounted && version == _tourismVersion) {
+        setState(() => _tourismLoading = false);
+      }
     }
   }
 
-  String _message(Object e) => e.toString().replaceFirst('Exception: ', '');
+  void _selectPlace(TourismPlace place) {
+    setState(() {
+      _clearDirections();
+      _place = place;
+      _exploreOpen = false;
+      _selected = null;
+      _requests = false;
+      _route = null;
+    });
+    _map.currentState?.animateTo(
+      LatLng(place.marker.latitude, place.marker.longitude),
+      16,
+      offset: Offset(
+        0,
+        MediaQuery.sizeOf(context).width >= 700
+            ? 0
+            : -MediaQuery.sizeOf(context).height * .24,
+      ),
+    );
+  }
+
+  Future<void> _reportPlace(TourismPlace place) async {
+    if (!await _login() || !mounted) return;
+    final text = TextEditingController();
+    String reason = 'WRONG_INFORMATION';
+    bool sending = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text('Báo thông tin · ${place.marker.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: reason,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Vấn đề'),
+                  items: [
+                    for (final e in {
+                      'WRONG_INFORMATION': 'Thông tin chưa đúng',
+                      'WRONG_LOCATION': 'Vị trí chưa đúng',
+                      'CLOSED': 'Địa điểm đóng cửa',
+                      'DUPLICATE': 'Địa điểm trùng',
+                      'INAPPROPRIATE_MEDIA': 'Hình ảnh không phù hợp',
+                      'OTHER': 'Vấn đề khác',
+                    }.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: sending ? null : (v) => update(() => reason = v!),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: text,
+                  maxLines: 3,
+                  maxLength: 4000,
+                  enabled: !sending,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả thông tin cần sửa',
+                  ),
+                ),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      if (text.text.trim().isEmpty) {
+                        update(() => error = 'Hãy mô tả thông tin cần sửa.');
+                        return;
+                      }
+                      update(() => sending = true);
+                      try {
+                        await _api.call(
+                          '/tourism/places/${place.marker.id.substring(8)}/reports',
+                          method: 'POST',
+                          body: {
+                            'reason': reason,
+                            'description': text.text.trim(),
+                            'evidence': <String>[],
+                          },
+                        );
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        _notice('Đã gửi báo cáo địa điểm.');
+                      } catch (e) {
+                        if (context.mounted) {
+                          update(() {
+                            error = mobileErrorMessage(e);
+                            sending = false;
+                          });
+                        }
+                      }
+                    },
+              child: Text(sending ? 'Đang gửi…' : 'Gửi báo cáo'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _notice(String text) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
   }
 
-  Future<bool> _login() async {
+  Future<bool> _login({bool restoreRequests = true}) async {
+    try {
+      await _api.restoreSession();
+    } catch (error) {
+      _notice(mobileErrorMessage(error));
+      return false;
+    }
+    if (!mounted) return false;
     if (_api.authenticated) return true;
-    final ok = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => AuthScreen(api: _api)));
+    final mapSnapshot = await _map.currentState?.snapshot();
+    if (!mounted) return false;
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AuthScreen(api: _api, mapSnapshot: mapSnapshot),
+      ),
+    );
     if (ok == true && mounted) {
-      _restored = false;
+      _restored = !restoreRequests;
+      _resetLocationActor();
       setState(() => _requests = false);
-      await _load();
+      await _load(forceNearby: true);
       return true;
     }
     return false;
@@ -213,11 +766,49 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     });
     try {
       await _api.command(command);
+      final actor = _api.user?['id'];
+      if (actor is String) {
+        final type = command['type'];
+        if (command['requestId'] case final String id
+            when type == 'accept' || type == 'reject') {
+          final request = rows(_snapshot['requests'])
+              .where((request) => request['id'] == id)
+              .firstOrNull;
+          unawaited(
+            BookingPushClient.dismissAnswered(
+              actor,
+              id,
+              (request?['expiresAt'] as num?)?.toInt() ?? 0,
+            ),
+          );
+        } else if (command['offerId'] case final String id
+            when type == 'select' || type == 'rejectOffer') {
+          final offers = rows(_snapshot['offers']);
+          final selected = offers
+              .where((offer) => offer['id'] == id)
+              .firstOrNull;
+          for (final offer in offers.where(
+            (offer) =>
+                offer['id'] == id ||
+                (type == 'select' &&
+                    selected != null &&
+                    offer['requestId'] == selected['requestId']),
+          )) {
+            unawaited(
+              BookingPushClient.dismissAnswered(
+                actor,
+                offer['id'] as String,
+                (offer['expiresAt'] as num?)?.toInt() ?? 0,
+              ),
+            );
+          }
+        }
+      }
       await _load();
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) {
-        setState(() => _error = _message(e));
+        setState(() => _error = mobileErrorMessage(e));
         _notice(_error!);
       }
     } finally {
@@ -225,63 +816,130 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     }
   }
 
-  Future<void> _locate({bool share = false}) async {
+  Future<void> _locate({bool share = false, bool center = true}) async {
+    if (_locating) return;
+    _locating = true;
+    final actor = _locationActor;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception('Hãy bật vị trí trên điện thoại.');
+        throw const LocationServiceDisabledException();
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception(
-          'Chưa có quyền vị trí. Bạn có thể cấp quyền trong Cài đặt ứng dụng.',
-        );
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        throw const PermissionDeniedException(null);
       }
       final p = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
+          timeLimit: Duration(seconds: 15),
         ),
       );
-      if (!mounted) return;
-      setState(() {
-        _position = LatLng(p.latitude, p.longitude);
-        _gps = true;
-        if (share) _sharing = true;
-      });
-      _map.currentState?.animateTo(_position, 16);
-      await _load(forceNearby: true);
+      if (!mounted || actor != _locationActor) return;
+      await _saveDeviceLocation(p, center: center);
+      if (!mounted || actor != _locationActor) return;
+      if (_gps && share) setState(() => _sharing = true);
       _gpsStream ??=
           Geolocator.getPositionStream(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 10,
             ),
           ).listen(
             (p) {
-              if (!mounted || !_foreground) return;
-              setState(() {
-                _position = LatLng(p.latitude, p.longitude);
-                _moving = p.speed.isFinite && p.speed > 1;
-                _bearing = p.heading.isFinite ? p.heading : 0;
-              });
-              _publishPosition();
+              if (!mounted ||
+                  !_foreground ||
+                  actor != _locationActor ||
+                  _savingLocation ||
+                  (_lastLocationUpload != null &&
+                      DateTime.now().difference(_lastLocationUpload!) <
+                          const Duration(seconds: 5))) {
+                return;
+              }
+              unawaited(
+                _saveDeviceLocation(p)
+                    .then((_) {
+                      _publishPosition();
+                    })
+                    .catchError((Object _) {}),
+              );
             },
             onError: (_) {
-              if (mounted) setState(() => _sharing = false);
+              if (mounted) unawaited(_syncAccountLocation());
             },
           );
       if (share) await _publishPosition();
-    } catch (e) {
-      _notice(_message(e));
+    } catch (error) {
+      if (mounted && actor == _locationActor) {
+        await _syncAccountLocation();
+        if (!mounted || actor != _locationActor) return;
+        if (center && _hasLocation) _map.currentState?.animateTo(_position, 16);
+        if (!_hasLocation || share) _notice(locationErrorMessage(error));
+      }
+    } finally {
+      _locating = false;
     }
   }
 
+  Future<void> _saveDeviceLocation(Position p, {bool center = false}) async {
+    if (_savingLocation) return;
+    if (p.isMocked ||
+        !p.accuracy.isFinite ||
+        p.accuracy < 0 ||
+        p.accuracy > 100 ||
+        DateTime.now().difference(p.timestamp).inSeconds > 60) {
+      throw const MobileError(
+        'Cần GPS thật, mới và có sai số không quá 100 m.',
+      );
+    }
+    final revision = ++_locationRead;
+    final sample = {
+      'lat': p.latitude,
+      'lng': p.longitude,
+      'accuracy': p.accuracy,
+      'capturedAt': p.timestamp.millisecondsSinceEpoch,
+    };
+    _savingLocation = true;
+    _lastLocationUpload = DateTime.now();
+    try {
+      final resolved = _api.authenticated
+          ? (await _api.call(
+                  '/auth/me/location',
+                  method: 'PATCH',
+                  body: sample,
+                ))['location']
+                as Json?
+          : {...sample, 'source': 'gps'};
+      if (mounted && revision == _locationRead) {
+        _applyLocation(resolved, center: center, device: p);
+      }
+    } finally {
+      _savingLocation = false;
+    }
+  }
+
+  Future<Json?> _handoffLocation() async {
+    await _locate(center: false);
+    final sample = _resolvedLocation;
+    if (!mounted ||
+        sample?['source'] != 'gps' ||
+        DateTime.now().millisecondsSinceEpoch - (sample!['capturedAt'] as num) >
+            60000) {
+      return null;
+    }
+    return {
+      'lat': sample['lat'],
+      'lng': sample['lng'],
+      'accuracy': sample['accuracy'],
+      'capturedAt': sample['capturedAt'],
+    };
+  }
+
   Future<void> _publishPosition() async {
-    if (!_sharing ||
+    if (!_gps ||
+        !_sharing ||
         !_foreground ||
         !_api.authenticated ||
         DateTime.now().difference(_lastPublished).inSeconds < 5) {
@@ -300,33 +958,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         'source': 'gps',
       });
     } catch (e) {
-      _notice(_message(e));
-    }
-  }
-
-  Future<void> _publishServicePosition() async {
-    if (!_gps ||
-        !_foreground ||
-        !_api.authenticated ||
-        _serviceSharing.isEmpty ||
-        DateTime.now().difference(_lastServicePublish).inSeconds < 10) {
-      return;
-    }
-    _lastServicePublish = DateTime.now();
-    for (final id in _serviceSharing.toList()) {
-      try {
-        await _api.call(
-          '/services/$id/presence',
-          method: 'PATCH',
-          body: {
-            'locationSharingEnabled': true,
-            'latitude': _position.latitude,
-            'longitude': _position.longitude,
-          },
-        );
-      } catch (e) {
-        _notice(_message(e));
-      }
+      _notice(mobileErrorMessage(e));
     }
   }
 
@@ -345,6 +977,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   }
 
   Future<void> _focus(Json request) async {
+    _noticeViewed('booking', request['id'] as String);
     setState(() => _focused = request);
     final pickup = request['pickup'] as Map;
     var origin = _position;
@@ -362,9 +995,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         (p['lng'] as num).toDouble(),
       );
     }
-    if (request['customerId'] != _api.user?['id'] && !_gps) {
+    if (request['customerId'] != _api.user?['id'] && !_hasLocation) {
       await _locate();
-      if (!_gps) return;
+      if (!_hasLocation) return;
       origin = _position;
     }
     if (request['customerId'] == _api.user?['id'] && peer == null) {
@@ -383,15 +1016,42 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         (pickup['lat'] as num).toDouble(),
         (pickup['lng'] as num).toDouble(),
       ),
+      startsAtUser: request['customerId'] != _api.user?['id'],
+      originLabel: request['requestKind'] == 'ASSISTANCE'
+          ? 'Người hỗ trợ'
+          : 'Tài xế',
+      destinationLabel: request['requestKind'] == 'ASSISTANCE'
+          ? 'Điểm đến hỗ trợ (chỗ khách)'
+          : 'Điểm đón',
     );
   }
 
-  Future<void> _drawRoute(LatLng origin, LatLng destination) async {
+  Future<void> _drawRoute(
+    LatLng origin,
+    LatLng destination, {
+    String vehicle = 'bike',
+    bool startsAtUser = false,
+    String originLabel = 'Điểm xuất phát',
+    String destinationLabel = 'Điểm đến',
+    String? serviceId,
+  }) async {
     final version = ++_routeVersion;
-    setState(() => _loadingRoute = true);
+    setState(() {
+      _loadingRoute = true;
+      _route = null;
+      _directionServiceId = startsAtUser ? serviceId : null;
+      _nearNavigation =
+          startsAtUser &&
+          const Distance(roundResult: false)(origin, destination) < 100;
+      _routeEndpoints = (
+        origin: RouteMapPoint(origin, originLabel, isUser: startsAtUser),
+        destination: RouteMapPoint(destination, destinationLabel),
+      );
+    });
     final route = await MobileApiService.getDirections(
       origin: origin,
       destination: destination,
+      vehicle: vehicle,
     );
     if (!mounted || version != _routeVersion) return;
     setState(() => _loadingRoute = false);
@@ -400,24 +1060,65 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       return;
     }
     setState(() => _route = route);
-    _map.currentState?.fitRoute(route.points);
+    _map.currentState?.fitRoute(
+      [origin, ...route.points, destination],
+      frameEndpoints: true,
+      directionEndpoints: true,
+    );
+  }
+
+  Json? _reviewSummary;
+  int _reviewGeneration = 0;
+
+  Future<void> _loadReviewSummary(String id, int generation) async {
+    try {
+      final result = await _api.call('/feedback/services/$id/reviews?limit=1');
+      if (mounted &&
+          generation == _reviewGeneration &&
+          _selected?.id == id &&
+          result is Map &&
+          result['summary'] is Map) {
+        setState(
+          () => _reviewSummary = Map<String, dynamic>.from(result['summary']),
+        );
+      }
+    } catch (_) {
+      // A map marker remains selectable when reviews are unavailable.
+    }
   }
 
   Future<void> _selectService(NearbyService service) async {
-    _routeVersion++;
     setState(() {
+      _clearDirections();
       _selected = service;
+      _visibleServingRouteId = null;
+      _reviewSummary = null;
+      _exploreOpen = false;
+      _place = null;
       _requests = false;
       _route = null;
       _liveAddress = null;
     });
+    unawaited(_loadReviewSummary(service.id, ++_reviewGeneration));
+    _map.currentState?.animateTo(
+      LatLng(service.latitude, service.longitude),
+      16,
+      offset: Offset(
+        0,
+        MediaQuery.sizeOf(context).width >= 700
+            ? 0
+            : -MediaQuery.sizeOf(context).height * .24,
+      ),
+    );
     await _resolveAddress(service);
   }
 
   Future<void> _resolveAddress(NearbyService service) async {
     if (!service.isMobile) return;
-    final key =
-        '${service.latitude.toStringAsFixed(4)},${service.longitude.toStringAsFixed(4)}';
+    _lastLiveAddressLookup = DateTime.now();
+    String positionKey(NearbyService point) =>
+        '${point.latitude.toStringAsFixed(4)},${point.longitude.toStringAsFixed(4)}';
+    final key = positionKey(service);
     if (_addressCache.containsKey(key)) {
       setState(() => _liveAddress = _addressCache[key]);
       return;
@@ -429,7 +1130,11 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       final results = data is Map ? data['results'] as List? : null;
       final address = results?.firstOrNull?['formatted_address']?.toString();
       if (address != null) _addressCache[key] = address;
-      if (mounted && _selected?.id == service.id) {
+      final selected = _selected;
+      if (mounted &&
+          selected != null &&
+          selected.id == service.id &&
+          positionKey(selected) == key) {
         setState(() => _liveAddress = address);
       }
     } catch (_) {
@@ -437,295 +1142,824 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     }
   }
 
-  Future<void> _create({NearbyService? service, Json? edit}) async {
+  Future<void> _openDelivery({
+    NearbyService? service,
+    Json? session,
+    LatLng? pickup,
+    LatLng? dropoff,
+    bool openChat = false,
+  }) async {
     if (!await _login() || !mounted) return;
-    if (!_gps) {
-      await _locate();
-      if (!_gps || !mounted) return;
+    final id = session?['id'];
+    if (id is String) _noticeViewed('delivery', id);
+    setState(() {
+      _deliveryOpen = true;
+      _deliveryOpensChat = openChat;
+      _deliveryPanelKey = GlobalKey<DeliveryPanelState>();
+      _deliveryServiceId = service?.id;
+      _deliveryName = service?.name;
+      _deliverySessionId = session?['id'];
+      _seedPickup = pickup;
+      _seedDropoff = dropoff;
+      _deliveryRoutes = [];
+      _requests = false;
+      _selected = null;
+      _place = null;
+      _exploreOpen = false;
+    });
+  }
+
+  void _closeDelivery() {
+    setState(() {
+      _deliveryOpen = false;
+      _deliveryRoutes = [];
+      _deliveryPickup = null;
+      _deliveryDropoff = null;
+      _routeSelected = false;
+    });
+    _load();
+  }
+
+  Future<LatLng?> _pickDelivery(String field) {
+    final pickup = field == 'pickup';
+    final a = _deliveryPickup;
+    final b = _deliveryDropoff;
+    final peer = pickup ? b : a;
+    final service = _services
+        .where((s) => s.id == _deliveryServiceId)
+        .firstOrNull;
+    final price = service?.connectionDetails;
+    final provider = service == null
+        ? null
+        : LatLng(service.latitude, service.longitude);
+    return Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => LocationPicker(
+          initial: (pickup ? a : b) ?? peer ?? _position,
+          api: _api,
+          title: pickup ? 'Chọn điểm lấy hàng' : 'Chọn điểm nhận hàng',
+          pointLabel: pickup ? '1 · Lấy hàng' : '2 · Nhận hàng',
+          role: pickup ? PickerPointRole.pickup : PickerPointRole.destination,
+          currentLocation: _hasLocation ? _position : null,
+          fixedPoints: [
+            if (peer != null)
+              (
+                point: peer,
+                label: pickup ? '2 · Nhận hàng' : '1 · Lấy hàng',
+                role: pickup
+                    ? PickerPointRole.destination
+                    : PickerPointRole.pickup,
+              ),
+            if (provider != null)
+              (
+                point: provider,
+                label: 'Dịch vụ giao hàng',
+                role: PickerPointRole.provider,
+              ),
+          ],
+          routes: [
+            if (provider == null && peer == null && _hasLocation)
+              PickerRoute(
+                from: _position,
+                label: pickup
+                    ? 'Bạn đến điểm lấy hàng'
+                    : 'Bạn đến điểm nhận hàng',
+              ),
+            if (provider != null && (pickup || a != null))
+              PickerRoute(
+                from: provider,
+                to: pickup ? null : a,
+                label: 'Xe đến điểm lấy hàng',
+              ),
+            if (peer != null)
+              PickerRoute(
+                from: pickup ? null : a,
+                to: pickup ? b : null,
+                label: 'Tuyến giao hàng',
+                price: (route) {
+                  final estimate = deliveryPrice(route.distanceMeters, price);
+                  return estimate == null ? null : deliveryMoney(estimate);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pointTap(LatLng point) => _closeMapPanel();
+
+  Future<void> _routeMenu(List<LatLng> points) async {
+    FocusScope.of(context).unfocus();
+    if (points.length < 2) return;
+    setState(() {
+      _routeSelected = true;
+      _selectedRoutePoints = points;
+    });
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tuyến đường đã chọn',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Yêu cầu dịch vụ'),
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.directions_car_outlined),
+                  title: const Text('Yêu cầu di chuyển'),
+                  onTap: () => Navigator.pop(context, 'ride'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.local_shipping_outlined),
+                  title: const Text('Yêu cầu vận chuyển'),
+                  onTap: () => Navigator.pop(context, 'delivery'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (kind == 'delivery') {
+      await _openDelivery(
+        pickup: points.first,
+        dropoff: _hasLocation ? _position : points.last,
+      );
+    } else if (kind == 'ride') {
+      _closeDelivery();
+      setState(() => _routeSelected = true);
+      await _create(
+        seedPickup: _hasLocation ? _position : points.first,
+        seedDestination: points.last,
+        categorySlug: 'di-chuyen',
+      );
+    } else {
+      setState(() => _routeSelected = false);
     }
+  }
+
+  void _openRequestHub() {
+    setState(() {
+      _clearDirections();
+      _requests = true;
+      _exploreOpen = false;
+      _place = null;
+      _selected = null;
+    });
+    unawaited(_load());
+  }
+
+  Future<void> _newRequest() async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.directions_car_outlined),
+            title: const Text('Yêu cầu di chuyển / dịch vụ'),
+            onTap: () => Navigator.pop(context, 'ride'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.local_shipping_outlined),
+            title: const Text('Đặt giao hàng'),
+            onTap: () => Navigator.pop(context, 'delivery'),
+          ),
+        ],
+      ),
+    );
+    if (kind == 'delivery') {
+      await _openDelivery();
+    } else if (kind == 'ride') {
+      await _create();
+    }
+  }
+
+  Future<void> _create({
+    NearbyService? service,
+    Json? edit,
+    LatLng? seedPickup,
+    LatLng? seedDestination,
+    String? categorySlug,
+  }) async {
+    if (!await _login() || !mounted) return;
+    final existingPickup = seedPickup ?? deliveryPoint(edit?['pickup']);
+    if (!_hasLocation && existingPickup == null) {
+      await _locate();
+      if (!mounted) return;
+    }
+    var ridePickup = existingPickup ?? _position;
+    var pickupConfirmed = existingPickup != null || _hasLocation;
+    var rideDestination = service == null
+        ? (seedDestination ?? deliveryPoint(edit?['destination']))
+        : null;
     final types = rows(_snapshot['serviceTypes']);
-    if (types.isEmpty) {
+    final requestCategories = rows(_snapshot['requestCategories'])
+        .where((c) => c['slug'] != 'van-tai')
+        .toList();
+    if (service != null ? types.isEmpty : requestCategories.isEmpty) {
       _notice('Chưa có dịch vụ được cấp tính năng yêu cầu.');
       return;
     }
     final capability = rows(_snapshot['services'])
         .where((s) => s['id'] == service?.id)
         .firstOrNull;
-    final requirement = TextEditingController(text: edit?['requirement'] ?? '');
+    if (service != null &&
+        (capability?['available'] != true || capability?['mine'] == true)) {
+      _notice('Dịch vụ hiện chưa nhận yêu cầu mới.');
+      return;
+    }
     String typeId =
         edit?['serviceTypeId'] ??
         capability?['serviceTypeId'] ??
-        types.first['id'];
+        types.firstOrNull?['id'] ??
+        '';
     String category =
-        types.where((t) => t['id'] == typeId).firstOrNull?['categoryId'] ??
-        types.first['categoryId'];
+        edit?['categoryId'] ??
+        requestCategories.firstOrNull?['id'] ??
+        types.firstOrNull?['categoryId'] ??
+        '';
     int minutes = edit == null
         ? 5
         : (((edit['expiresAt'] as num) - (edit['createdAt'] as num)) / 60000)
               .round();
+    if (categorySlug != null) {
+      final selectedCategory = requestCategories
+          .where((c) => c['slug'] == categorySlug)
+          .firstOrNull;
+      if (selectedCategory == null) {
+        _notice('Danh mục Di chuyển hiện chưa nhận yêu cầu.');
+        return;
+      }
+      category = selectedCategory['id'];
+    }
+    bool assistance() =>
+        service?.categorySlug == 'sua-chua-cuu-ho' ||
+        edit?['requestKind'] == 'ASSISTANCE' ||
+        requestCategories.any(
+          (c) => c['id'] == category && c['slug'] == 'sua-chua-cuu-ho',
+        );
+    bool mobility() => service != null
+        ? !assistance()
+        : requestCategories.any(
+            (c) => c['id'] == category && c['slug'] == 'di-chuyen',
+          );
+    String meetingLabel() => assistance()
+        ? 'Điểm đến hỗ trợ (chỗ khách)'
+        : mobility()
+        ? 'Điểm đón'
+        : 'Vị trí yêu cầu';
+    String providerLabel() => assistance() ? 'Người hỗ trợ' : 'Tài xế';
+    if (assistance()) rideDestination = null;
+    Future<String> addressFor(LatLng p) async {
+      try {
+        final d = await _api.call(
+          '/geocode/reverse?lat=${p.latitude}&lng=${p.longitude}',
+        );
+        return deliveryAddress(d?['address'], p);
+      } catch (_) {
+        return mapPointAddress;
+      }
+    }
+
+    var pickupAddress = pickupConfirmed ? addressFor(ridePickup) : null;
+    Future<String>? destinationAddress = rideDestination == null
+        ? null
+        : addressFor(rideDestination);
+    Widget pointRow({
+      required int step,
+      required String title,
+      required Future<String>? address,
+      required String placeholder,
+      required VoidCallback onTap,
+    }) => FutureBuilder<String>(
+      future: address,
+      builder: (_, value) => RequestPointRow(
+        step: step,
+        title: title,
+        address: value.data ?? placeholder,
+        onTap: onTap,
+      ),
+    );
     String? formError;
     bool sending = false;
-    if (service != null) {
-      await _drawRoute(LatLng(service.latitude, service.longitude), _position);
+    final typeSlug = types
+        .where((type) => type['id'] == typeId)
+        .firstOrNull?['slug'];
+    final vehicle = typeSlug == 'xe-om' ? 'bike' : 'car';
+    final driver = service == null
+        ? null
+        : LatLng(service.latitude, service.longitude);
+    final priceFacts = service == null ? null : servicePriceReference(service);
+    Future<void> previewPickup() async {
+      if (!pickupConfirmed) return;
+      if (driver != null) {
+        await _drawRoute(
+          driver,
+          ridePickup,
+          vehicle: vehicle,
+          originLabel: providerLabel(),
+          destinationLabel: meetingLabel(),
+        );
+      } else if (!assistance() &&
+          _hasLocation &&
+          const Distance().as(LengthUnit.Meter, _position, ridePickup) >= 4) {
+        await _drawRoute(
+          _position,
+          ridePickup,
+          startsAtUser: true,
+          destinationLabel: meetingLabel(),
+        );
+      } else if (mounted) {
+        setState(_clearDirections);
+        _map.currentState?.fitRoute(
+          [ridePickup],
+          panelFraction: _requestSheetFraction,
+          directionEndpoints: true,
+        );
+      }
+    }
+
+    void showDraftPoints() => setState(() {
+      _requestPointLabel = meetingLabel();
+      _requestPickup = pickupConfirmed ? ridePickup : null;
+      _requestDestination = rideDestination;
+    });
+    showDraftPoints();
+    if (rideDestination != null) {
+      await _drawRoute(ridePickup, rideDestination, originLabel: 'Điểm đón');
+    } else {
+      await previewPickup();
     }
     if (!mounted) return;
+    String requirement = edit?['requirement'] ?? '';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      barrierColor: Colors.transparent,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, update) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppLayout.xl,
-            0,
-            AppLayout.xl,
-            MediaQuery.viewInsetsOf(context).bottom + AppLayout.xl,
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: AppLayout.serviceAvatar,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ServiceIcon(
-                      kind: ServiceIconKind.fromCategory(
-                        null,
-                        types
-                                .where((t) => t['id'] == typeId)
-                                .firstOrNull?['categoryName']
-                                ?.toString() ??
-                            '',
-                      ),
-                      width: AppLayout.serviceAvatar,
-                      height: AppLayout.serviceAvatar,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppLayout.md),
-                Text(
-                  edit != null
-                      ? 'Chỉnh sửa yêu cầu'
-                      : service != null
-                      ? 'Đặt ${service.name}'
-                      : 'Bạn cần dịch vụ gì?',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: AppLayout.lg),
-                if (service == null && edit == null) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: category,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Danh mục'),
-                    items:
-                        {
-                              for (final t in types)
-                                t['categoryId']: t['categoryName'],
-                            }.entries
-                            .map(
-                              (e) => DropdownMenuItem(
-                                value: e.key.toString(),
-                                child: Text(e.value.toString()),
-                              ),
-                            )
-                            .toList(),
-                    onChanged: (v) => update(() {
-                      category = v!;
-                      typeId = types.firstWhere(
-                        (t) => t['categoryId'] == v,
-                      )['id'];
-                    }),
-                  ),
-                  const SizedBox(height: AppLayout.lg),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(category),
-                    initialValue: typeId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Loại dịch vụ',
-                    ),
-                    items: types
-                        .where((t) => t['categoryId'] == category)
-                        .map(
-                          (t) => DropdownMenuItem(
-                            value: t['id'].toString(),
-                            child: Text(t['name']),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => update(() => typeId = v!),
-                  ),
-                  const SizedBox(height: AppLayout.lg),
-                ],
-                TextField(
-                  controller: requirement,
-                  maxLength: 1000,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    labelText: service == null
-                        ? 'Nội dung yêu cầu'
-                        : 'Ghi chú cho tài xế (không bắt buộc)',
-                  ),
-                ),
-                if (service == null)
-                  Wrap(
-                    spacing: AppLayout.sm,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  MediaQuery.sizeOf(context).height * _requestSheetFraction,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: RequestSheetContent(
+                  header: Row(
                     children: [
-                      for (final m in [5, 10, 15])
-                        ChoiceChip(
-                          label: Text('$m phút'),
-                          selected: minutes == m,
-                          onSelected: (_) => update(() => minutes = m),
+                      Expanded(
+                        child: Text(
+                          edit != null
+                              ? 'Chỉnh sửa yêu cầu'
+                              : service != null
+                              ? (assistance()
+                                    ? 'Yêu cầu hỗ trợ'
+                                    : 'Đặt ${service.name}')
+                              : categorySlug != null
+                              ? 'Yêu cầu di chuyển'
+                              : 'Yêu cầu dịch vụ',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: sending
+                            ? null
+                            : () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Đóng yêu cầu',
+                      ),
+                    ],
+                  ),
+                  body: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (service == null &&
+                          edit == null &&
+                          categorySlug == null) ...[
+                        DropdownButtonFormField<String>(
+                          initialValue: category,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Danh mục',
+                          ),
+                          items: requestCategories
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c['id'].toString(),
+                                  child: Text(c['name'].toString()),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => update(() {
+                            category = v!;
+                            if (!mobility()) {
+                              rideDestination = null;
+                              destinationAddress = null;
+                            }
+                            showDraftPoints();
+                          }),
+                        ),
+                        const SizedBox(height: AppLayout.lg),
+                      ],
+                      DetailSection(
+                        child: Column(
+                          children: [
+                            pointRow(
+                              step: 1,
+                              title: meetingLabel(),
+                              address: pickupAddress,
+                              placeholder: pickupConfirmed
+                                  ? mapPointAddress
+                                  : 'Chọn trên bản đồ',
+                              onTap: () async {
+                                final point = await Navigator.of(context).push<LatLng>(
+                                  MaterialPageRoute(
+                                    builder: (_) => LocationPicker(
+                                      initial: ridePickup,
+                                      api: _api,
+                                      title:
+                                          'Chọn ${meetingLabel().toLowerCase()}',
+                                      priceReference: priceFacts,
+                                      pointLabel: meetingLabel(),
+                                      currentLocation: _hasLocation
+                                          ? _position
+                                          : null,
+                                      role: assistance()
+                                          ? PickerPointRole.destination
+                                          : PickerPointRole.pickup,
+                                      fixedPoints: [
+                                        if (driver != null)
+                                          (
+                                            point: driver,
+                                            label: providerLabel(),
+                                            role: PickerPointRole.provider,
+                                          ),
+                                        if (rideDestination
+                                            case final destination?)
+                                          (
+                                            point: destination,
+                                            label: 'Điểm đến',
+                                            role: PickerPointRole.destination,
+                                          ),
+                                      ],
+                                      routes: [
+                                        if (_hasLocation)
+                                          PickerRoute(
+                                            from: _position,
+                                            label:
+                                                'Bạn đến ${meetingLabel().toLowerCase()}',
+                                          ),
+                                        if (driver != null)
+                                          PickerRoute(
+                                            from: driver,
+                                            label:
+                                                '${providerLabel()} đến ${meetingLabel().toLowerCase()}',
+                                            vehicle: vehicle,
+                                          ),
+                                        if (rideDestination
+                                            case final destination?)
+                                          PickerRoute(
+                                            to: destination,
+                                            label: 'Điểm đón đến điểm đến',
+                                            vehicle: vehicle,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                                if (point != null && context.mounted) {
+                                  update(() {
+                                    ridePickup = point;
+                                    pickupConfirmed = true;
+                                    pickupAddress = addressFor(point);
+                                  });
+                                  showDraftPoints();
+                                  if (rideDestination != null) {
+                                    await _drawRoute(
+                                      ridePickup,
+                                      rideDestination!,
+                                      originLabel: 'Điểm đón',
+                                    );
+                                  } else {
+                                    await previewPickup();
+                                  }
+                                  if (context.mounted) update(() {});
+                                }
+                              },
+                            ),
+                            if (service == null && mobility()) ...[
+                              const Divider(height: 1),
+                              pointRow(
+                                step: 2,
+                                title: 'Điểm đến (không bắt buộc)',
+                                address: destinationAddress,
+                                placeholder: 'Chọn trên bản đồ',
+                                onTap: () async {
+                                  final point = await Navigator.of(context)
+                                      .push<LatLng>(
+                                        MaterialPageRoute(
+                                          builder: (_) => LocationPicker(
+                                            initial:
+                                                rideDestination ?? ridePickup,
+                                            api: _api,
+                                            title: 'Chọn điểm đến',
+                                            pointLabel: 'Điểm đến',
+                                            currentLocation: _hasLocation
+                                                ? _position
+                                                : null,
+                                            role: PickerPointRole.destination,
+                                            fixedPoints: [
+                                              (
+                                                point: ridePickup,
+                                                label: 'Điểm đón',
+                                                role: assistance()
+                                                    ? PickerPointRole
+                                                          .destination
+                                                    : PickerPointRole.pickup,
+                                              ),
+                                            ],
+                                            routes: [
+                                              PickerRoute(
+                                                from: ridePickup,
+                                                label: 'Điểm đón đến điểm đến',
+                                                vehicle: vehicle,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                  if (point != null && context.mounted) {
+                                    update(() {
+                                      rideDestination = point;
+                                      destinationAddress = addressFor(point);
+                                    });
+                                    showDraftPoints();
+                                    await _drawRoute(
+                                      ridePickup,
+                                      point,
+                                      originLabel: 'Điểm đón',
+                                    );
+                                    if (context.mounted) update(() {});
+                                  }
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (_route != null || priceFacts != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: DetailSection(
+                            title: service != null && rideDestination == null
+                                ? '${providerLabel()} đến ${meetingLabel().toLowerCase()}'
+                                : 'Lộ trình dự kiến',
+                            child: DetailFacts(
+                              facts: [
+                                if (_route case final route?) ...[
+                                  ('Quãng đường', route.distanceText),
+                                  ('Thời gian', route.durationText),
+                                ],
+                                if (priceFacts != null)
+                                  ('Giá tham khảo', priceFacts),
+                              ],
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        initialValue: requirement,
+                        onChanged: (value) => requirement = value,
+                        maxLength: 1000,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          counterText: '',
+                          labelText: assistance()
+                              ? 'Sự cố / Nội dung cần hỗ trợ'
+                              : service == null
+                              ? 'Nội dung yêu cầu'
+                              : 'Ghi chú cho tài xế (không bắt buộc)',
+                        ),
+                      ),
+                      if (service == null)
+                        DetailSection(
+                          title: 'Thời hạn công khai',
+                          child: Wrap(
+                            spacing: AppLayout.sm,
+                            children: [
+                              for (final m in [5, 10, 15])
+                                ChoiceChip(
+                                  label: Text('$m phút'),
+                                  labelStyle: Theme.of(context).textTheme.labelLarge,
+                                  selected: minutes == m,
+                                  onSelected: (_) => update(() => minutes = m),
+                                ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: AppLayout.md),
+                      if (formError != null)
+                        Text(
+                          formError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                     ],
                   ),
-                const SizedBox(height: AppLayout.md),
-                const Text('Điểm đón: vị trí GPS hiện tại của bạn'),
-                if (_route != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppLayout.md),
-                    child: Text(
-                      '${_route!.durationText} · ${_route!.distanceText}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                if (formError != null)
-                  Text(
-                    formError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                const SizedBox(height: AppLayout.xl),
-                FilledButton(
-                  onPressed: sending
-                      ? null
-                      : () async {
-                          if (service == null &&
-                              requirement.text.trim().isEmpty) {
-                            update(() => formError = 'Nhập nội dung bạn cần.');
-                            return;
-                          }
-                          update(() => sending = true);
-                          try {
-                            final result = await _api.command({
-                              'type': edit == null ? 'create' : 'edit',
-                              if (edit != null) 'requestId': edit['id'],
-                              if (service != null) 'serviceId': service.id,
-                              if (edit == null) 'serviceTypeId': typeId,
-                              'pickup': {
-                                'lat': _position.latitude,
-                                'lng': _position.longitude,
-                              },
-                              'requirement': requirement.text.trim(),
-                              if (service == null)
-                                'durationSeconds': minutes * 60,
-                            });
-                            if (!mounted || !context.mounted) return;
-                            Navigator.pop(context);
-                            setState(() {
-                              _requests = true;
-                              _selected = null;
-                              if (result is Map && result['pickup'] != null) {
-                                _focused = Map<String, dynamic>.from(result);
-                              }
-                            });
-                            await _load();
-                          } catch (e) {
-                            if (context.mounted) {
-                              update(() {
-                                sending = false;
-                                formError = _message(e);
-                              });
+                  footer: FilledButton(
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            if (!pickupConfirmed) {
+                              update(
+                                () => formError =
+                                    'Chọn ${meetingLabel().toLowerCase()} trên bản đồ.',
+                              );
+                              return;
                             }
-                          }
-                        },
-                  child: Text(
-                    sending
-                        ? 'Đang gửi…'
-                        : edit != null
-                        ? 'Lưu thay đổi'
-                        : service == null
-                        ? 'Đăng yêu cầu'
-                        : 'Đặt phương tiện',
+                            if ((service == null || assistance()) &&
+                                requirement.trim().isEmpty) {
+                              update(
+                                () => formError = 'Nhập nội dung bạn cần.',
+                              );
+                              return;
+                            }
+                            update(() => sending = true);
+                            try {
+                              final note = requirement.trim();
+                              final result = await _api.command({
+                                'type': edit == null ? 'create' : 'edit',
+                                if (edit != null) 'requestId': edit['id'],
+                                if (service != null) 'serviceId': service.id,
+                                if (edit == null && service != null)
+                                  'serviceTypeId': typeId,
+                                if (edit == null && service == null)
+                                  'categoryId': category,
+                                'pickup': {
+                                  'lat': ridePickup.latitude,
+                                  'lng': ridePickup.longitude,
+                                },
+                                if (rideDestination != null)
+                                  'destination': pointJson(rideDestination!),
+                                if (edit != null && rideDestination == null)
+                                  'destination': null,
+                                if (note.isNotEmpty) 'requirement': note,
+                                if (service == null)
+                                  'durationSeconds': minutes * 60,
+                              });
+                              if (!mounted || !context.mounted) return;
+                              Navigator.pop(context);
+                              setState(() {
+                                _requests = true;
+                                _selected = null;
+                                if (result is Map && result['pickup'] != null) {
+                                  _focused = Map<String, dynamic>.from(result);
+                                }
+                              });
+                              await _load();
+                            } catch (e) {
+                              if (context.mounted) {
+                                update(() {
+                                  sending = false;
+                                  formError = mobileErrorMessage(e);
+                                });
+                              }
+                            }
+                          },
+                    child: Text(
+                      sending
+                          ? 'Đang gửi…'
+                          : edit != null
+                          ? 'Lưu thay đổi'
+                          : service == null
+                          ? 'Đăng yêu cầu'
+                          : assistance()
+                          ? 'Gửi yêu cầu hỗ trợ'
+                          : 'Đặt phương tiện',
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
+    if (mounted) {
+      setState(() {
+        _requestPickup = null;
+        _requestDestination = null;
+        _routeVersion++;
+        _route = null;
+        _routeEndpoints = null;
+        _routeSelected = false;
+        _selectedRoutePoints = [];
+        _loadingRoute = false;
+      });
+    }
+  }
+
+  Future<void> _selfLocation() async {
+    if (!_hasLocation) return;
+    final account = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SelfLocationSheet(
+        api: _api,
+        position: _position,
+        onAccount: () => Navigator.pop(context, true),
+      ),
+    );
+    if (!mounted) return;
+    if (account == true) {
+      await _account();
+    } else {
+      await _load(forceNearby: true);
+    }
   }
 
   Future<void> _account() async {
     if (!await _login() || !mounted) return;
-    final user = _api.user!;
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppLayout.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                user['fullName'] ?? 'Tài khoản',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppLayout.sm),
-              Text(
-                user['email'] ?? '',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: AppLayout.lg),
-              const Divider(),
-              for (final s in rows(
-                _snapshot['services'],
-              ).where((s) => s['mine'] == true))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(LucideIcons.car),
-                  title: Text(s['name'] ?? 'Dịch vụ'),
-                  trailing: const Icon(LucideIcons.chevron_right),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _owner(s);
-                  },
-                ),
-              TextButton(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  try {
-                    await _api.logout();
-                  } catch (_) {
-                    /* Local session is cleared even if logout endpoint is unavailable. */
-                  }
-                  if (mounted) {
-                    setState(() {
-                      _snapshot = {};
-                      _restored = false;
-                      _requests = false;
-                      _sharing = false;
-                      _serviceSharing.clear();
-                      _route = null;
-                      _focused = null;
-                    });
-                  }
-                },
-                child: const Text('Đăng xuất'),
-              ),
-            ],
-          ),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AccountScreen(
+          api: _api,
+          onEditService: (id) => _editProfile(id),
+          onConfigureService: _owner,
+          onLogout: () async {
+            try {
+              await _api.logout();
+            } catch (_) {
+              /* Local credentials are cleared by logout. */
+            }
+            if (mounted) {
+              setState(() {
+                _locationActor = null;
+                _resetLocationActor();
+                _snapshot = {};
+                _preorders = [];
+                _preorderError = null;
+                _restored = false;
+                _requests = false;
+                _sharing = false;
+                _route = null;
+                _focused = null;
+              });
+            }
+          },
         ),
       ),
     );
+    if (mounted) await _load(forceNearby: true);
+  }
+
+  Future<void> _editProfile([String? id]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ServiceProfileScreen(api: _api, initial: _position, serviceId: id),
+      ),
+    );
+    if (saved == true && mounted) {
+      try {
+        _api.user = Map<String, dynamic>.from(await _api.call('/auth/me'));
+      } catch (_) {
+        /* normal refresh can retry */
+      }
+      await _load(forceNearby: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã gửi hồ sơ xét duyệt.')),
+        );
+      }
+    }
   }
 
   Future<void> _owner(Json service) async {
@@ -735,10 +1969,11 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       final current = rows(config['services'])
           .where((s) => s['id'] == service['id'])
           .firstOrNull;
-      if (!mounted || current == null) return;
-      bool enabled = current['enabled'] == true;
-      bool active = detail['isActive'] == true;
-      int capacity = (current['capacity'] ?? 1) as int;
+      if (!mounted) return;
+      final assignedModules = (detail['modules'] as List? ?? []);
+      final enabledModules = {...(detail['enabledModules'] as List? ?? [])};
+      final approvedCapacity = current?['capacity'] as int?;
+      bool enabled = current?['enabled'] == true;
       bool saving = false;
       String? error;
       await showModalBottomSheet<void>(
@@ -749,94 +1984,131 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
           builder: (context, update) => SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(AppLayout.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: ListView(
+                shrinkWrap: true,
                 children: [
                   Text(
                     service['name'] ?? 'Quản lý dịch vụ',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Hoạt động'),
-                    value: active,
-                    onChanged: saving
-                        ? null
-                        : (v) async {
-                            update(() => saving = true);
-                            try {
-                              await _api.call(
-                                '/services/${service['id']}/status',
-                                method: 'PATCH',
-                                body: {'isActive': v},
-                              );
-                              await _load(forceNearby: true);
-                              if (context.mounted) {
-                                update(() {
-                                  active = v;
-                                  saving = false;
-                                });
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                update(() {
-                                  error = _message(e);
-                                  saving = false;
-                                });
-                              }
-                            }
-                          },
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Chia sẻ GPS từ điện thoại này'),
-                    value: _serviceSharing.contains(service['id']),
-                    onChanged: saving
-                        ? null
-                        : (value) async {
-                            update(() => saving = true);
-                            if (value) {
-                              await _locate();
-                              if (_gps) {
-                                _serviceSharing.add(service['id']);
-                                await _publishServicePosition();
-                              }
-                            } else {
+                  if (assignedModules.contains('delivery'))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.payments_outlined),
+                      title: const Text('Giá giao hàng'),
+                      subtitle: const Text(
+                        'Giá cơ bản, số km và giá vượt ngưỡng',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        builder: (_) => DeliveryTariffEditor(
+                          api: _api,
+                          serviceId: service['id'],
+                        ),
+                      ),
+                    ),
+                  if (detail['locationType'] == 'mobile')
+                    const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.my_location),
+                      title: Text('GPS của điện thoại đang đăng nhập'),
+                      subtitle: Text(
+                        'Vị trí dịch vụ cập nhật cùng vị trí của bạn.',
+                      ),
+                    ),
+                  for (final module in const {
+                    'order_food': 'Nhận đặt món',
+                    'delivery': 'Nhận giao hàng',
+                  }.entries)
+                    if (assignedModules.contains(module.key))
+                      SwitchListTile(
+                        title: Text(module.value),
+                        value: enabledModules.contains(module.key),
+                        onChanged: saving
+                            ? null
+                            : (value) async {
+                                update(() => saving = true);
+                                try {
+                                  await _api.call(
+                                    '/service-connections/services/${service['id']}/modules',
+                                    method: 'POST',
+                                    body: {
+                                      'moduleCode': module.key,
+                                      'isEnabled': value,
+                                    },
+                                    key: WorkspaceApi.commandKey(),
+                                  );
+                                  if (context.mounted) {
+                                    update(() {
+                                      if (value) {
+                                        enabledModules.add(module.key);
+                                      } else {
+                                        enabledModules.remove(module.key);
+                                      }
+                                      error = null;
+                                    });
+                                  }
+                                  await _load();
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    update(() => error = mobileErrorMessage(e));
+                                  }
+                                } finally {
+                                  if (context.mounted) {
+                                    update(() => saving = false);
+                                  }
+                                }
+                              },
+                      ),
+                  if (current != null) ...[
+                    SwitchListTile(
+                      title: Text(
+                        current['moduleCode'] == 'technical_assistance'
+                            ? 'Nhận yêu cầu hỗ trợ'
+                            : 'Nhận đặt xe',
+                      ),
+                      value: enabled,
+                      onChanged: saving || approvedCapacity == null
+                          ? null
+                          : (value) async {
+                              update(() => saving = true);
                               try {
                                 await _api.call(
-                                  '/services/${service['id']}/presence',
-                                  method: 'PATCH',
-                                  body: {'locationSharingEnabled': false},
+                                  '/connections/services/${service['id']}/configuration',
+                                  method: 'POST',
+                                  body: {
+                                    'capacity': approvedCapacity,
+                                    'enabled': value,
+                                  },
                                 );
-                                _serviceSharing.remove(service['id']);
+                                if (context.mounted) {
+                                  update(() {
+                                    enabled = value;
+                                    error = null;
+                                  });
+                                }
+                                await _load();
                               } catch (e) {
-                                error = _message(e);
+                                if (context.mounted) {
+                                  update(() => error = mobileErrorMessage(e));
+                                }
+                              } finally {
+                                if (context.mounted) {
+                                  update(() => saving = false);
+                                }
                               }
-                            }
-                            if (context.mounted) update(() => saving = false);
-                          },
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Nhận đặt phương tiện'),
-                    value: enabled,
-                    onChanged: saving ? null : (v) => update(() => enabled = v),
-                  ),
-                  if ((current['capacityCeiling'] ?? 0) > 1)
-                    DropdownButtonFormField<int>(
-                      initialValue: capacity,
-                      decoration: const InputDecoration(
-                        labelText: 'Số yêu cầu có thể tiếp nhận',
-                      ),
-                      items: [
-                        for (int i = 1; i <= current['capacityCeiling']; i++)
-                          DropdownMenuItem(value: i, child: Text('$i')),
-                      ],
-                      onChanged: saving
-                          ? null
-                          : (v) => update(() => capacity = v!),
+                            },
                     ),
+                    Text('Sức chứa đã duyệt: ${approvedCapacity ?? 'Chưa có'}'),
+                    if (approvedCapacity == null)
+                      const Text(
+                        'Khai sức chứa trong hồ sơ dịch vụ để gửi duyệt.',
+                      ),
+                  ],
                   if (error != null)
                     Text(
                       error!,
@@ -844,52 +2116,26 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                         color: Theme.of(context).colorScheme.error,
                       ),
                     ),
-                  FilledButton(
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            update(() => saving = true);
-                            try {
-                              await _api.call(
-                                '/connections/services/${service['id']}/configuration',
-                                method: 'POST',
-                                body: {
-                                  'capacity': capacity,
-                                  'enabled': enabled,
-                                },
-                              );
-                              if (context.mounted) Navigator.pop(context);
-                              await _load();
-                            } catch (e) {
-                              if (context.mounted) {
-                                update(() {
-                                  error = _message(e);
-                                  saving = false;
+                  if (current != null && approvedCapacity != null && enabled)
+                    OutlinedButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              try {
+                                await _api.command({
+                                  'type': 'ready',
+                                  'serviceId': service['id'],
                                 });
+                                await _load();
+                                if (context.mounted) Navigator.pop(context);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  update(() => error = mobileErrorMessage(e));
+                                }
                               }
-                            }
-                          },
-                    child: Text(saving ? 'Đang lưu…' : 'Lưu cấu hình'),
-                  ),
-                  OutlinedButton(
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            try {
-                              await _api.command({
-                                'type': 'ready',
-                                'serviceId': service['id'],
-                              });
-                              await _load();
-                              if (context.mounted) Navigator.pop(context);
-                            } catch (e) {
-                              if (context.mounted) {
-                                update(() => error = _message(e));
-                              }
-                            }
-                          },
-                    child: const Text('Đã phục vụ xong · Sẵn sàng'),
-                  ),
+                            },
+                      child: const Text('Đã phục vụ xong · Sẵn sàng'),
+                    ),
                 ],
               ),
             ),
@@ -897,29 +2143,21 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         ),
       );
     } catch (e) {
-      _notice(_message(e));
+      _notice(mobileErrorMessage(e));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ownIds = rows(_snapshot['services'])
-        .where((s) => s['mine'] == true)
-        .map((s) => s['id'])
-        .toSet();
+    final ownIds = {
+      ...rows(_api.user?['services']).map((s) => s['id']),
+      ...rows(_snapshot['services'])
+          .where((s) => s['mine'] == true)
+          .map((s) => s['id']),
+    };
     final filtered = _services
-        .where(
-          (s) =>
-              !(_gps &&
-                  ownIds.contains(s.id) &&
-                  const Distance().as(
-                        LengthUnit.Meter,
-                        _position,
-                        LatLng(s.latitude, s.longitude),
-                      ) <
-                      15),
-        )
+        .where((s) => !(s.isMobile && ownIds.contains(s.id)))
         .where(
           (s) =>
               (_categories.isEmpty || _categories.contains(s.categorySlug)) &&
@@ -928,7 +2166,36 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
               )),
         )
         .toList();
-    final count = rows(_snapshot['requests']).where(liveRequest).length;
+    final places = _places
+        .where(
+          (p) =>
+              withinRadar(
+                _position,
+                LatLng(p.marker.latitude, p.marker.longitude),
+                _radius,
+              ) &&
+              '${p.marker.name} ${p.marker.address} ${p.marker.categoryName}'
+                  .toLowerCase()
+                  .contains(_search.text.toLowerCase()),
+        )
+        .toList();
+    final markers = <NearbyService>[
+      if (_layer != 'tourism') ...filtered,
+      if (_layer != 'services')
+        ...places
+            .where(
+              (p) =>
+                  _tourismCategory == null ||
+                  rows(p.properties['categories'])
+                      .any((c) => c['name'] == _tourismCategory),
+            )
+            .map((p) => p.marker),
+    ];
+    final count =
+        rows(_snapshot['requests']).where(liveRequest).length +
+        _preorders
+            .where((s) => ['PENDING', 'ACCEPTED'].contains(s['status']))
+            .length;
     final capability = rows(_snapshot['services'])
         .where((s) => s['id'] == _selected?.id)
         .firstOrNull;
@@ -961,366 +2228,827 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         });
       }
     }
+    for (final pair in [
+      ('pickup', _deliveryPickup),
+      ('dropoff', _deliveryDropoff),
+    ]) {
+      if (pair.$2 != null) {
+        requests.add({
+          'id': 'delivery-${pair.$1}',
+          'draggable': _deliverySessionId == null,
+          'pickup': pointJson(pair.$2!),
+          'mapLabel': pair.$1 == 'pickup' ? '1 · Lấy hàng' : '2 · Nhận hàng',
+          'deliveryStop': pair.$1 == 'pickup' ? 1 : 2,
+        });
+      }
+    }
+    for (final (point, label, role) in [
+      (
+        _requestPickup,
+        _requestPointLabel,
+        _requestPointLabel.startsWith('Điểm đến hỗ trợ')
+            ? PickerPointRole.destination
+            : PickerPointRole.pickup,
+      ),
+      (_requestDestination, 'Điểm đến', PickerPointRole.destination),
+    ]) {
+      if (point != null) {
+        requests.add({
+          'id': 'request-draft-${role.name}',
+          'pickup': pointJson(point),
+          'mapLabel': label,
+          'pickerRole': role,
+        });
+      }
+    }
+    final content = _requests
+        ? ConnectionSheet(
+            key: ValueKey(_notificationOpenCount),
+            initialRequestId: _notificationRequestId,
+            api: _api,
+            snapshot: _snapshot,
+            localSessions: _preorders,
+            extraContent: (tab) {
+              final preorderFirst = _preorders.any(
+                (session) =>
+                    session['id'] == _notificationRequestId &&
+                    session['kind'] == 'PREORDER' &&
+                    localRequestGroup(session, _api.user?['id'] ?? '') == tab,
+              );
+              final preorderList = tab == 'current'
+                  ? const SizedBox.shrink()
+                  : PreorderSessions(
+                      api: _api,
+                      sessions: _preorders,
+                      actor: _api.user?['id'] ?? '',
+                      history: tab == 'history',
+                      initialSessionId: _notificationRequestId,
+                      onViewed: (id) => _noticeViewed('preorder', id),
+                      command: (command) async {
+                        await _api.call(
+                          '/service-connections/commands',
+                          method: 'POST',
+                          body: command,
+                          key: WorkspaceApi.commandKey(),
+                        );
+                        await _load();
+                      },
+                    );
+              return Column(
+                children: [
+                  if (preorderFirst) preorderList,
+                  DeliverySessionList(
+                    actor: _api.user?['id'] ?? '',
+                    sessions: _preorders,
+                    tab: tab,
+                    onOpen: (s) => _openDelivery(session: s),
+                  ),
+                  if (!preorderFirst) preorderList,
+                ],
+              );
+            },
+            actor: _api.user?['id'] ?? '',
+            busy: _busy,
+            viewingDetail: _focused != null,
+            routeSummary: _route == null
+                ? null
+                : '${_route!.durationText} · ${_route!.distanceText}',
+            error: _error,
+            syncError: _preorderError,
+            onRefresh: _load,
+            act: _act,
+            onCreate: _newRequest,
+            onClose: _closeMapPanel,
+            onFocus: _focus,
+            onViewed: (id) => _noticeViewed('booking', id),
+            onEdit: (r) => _create(edit: r),
+            sharing: _sharing,
+            onShare: _share,
+          )
+        : _place != null
+        ? TourismDetail(
+            place: _place!,
+            onReport: () => _reportPlace(_place!),
+            route: _route,
+            onClose: _closeMapPanel,
+            onRoute: () async {
+              if (!_hasLocation) await _locate();
+              if (_hasLocation && _place != null) {
+                await _drawRoute(
+                  _position,
+                  LatLng(_place!.marker.latitude, _place!.marker.longitude),
+                  startsAtUser: true,
+                );
+              }
+            },
+          )
+        : _selected != null
+        ? ServiceDetailPanel(
+            api: _api,
+            login: () => _login(restoreRequests: false),
+            reviewSummary: _reviewSummary,
+            service: _selected!,
+            key: ValueKey(_selected!.id),
+            menu:
+                (capability?['enabledModules'] as List? ?? []).contains(
+                      'order_food',
+                    ) ||
+                    (_selected!.connectionDetails['menu'] as List? ?? [])
+                        .isNotEmpty
+                ? PreorderMenu(
+                    key: ValueKey(_selected!.id),
+                    api: _api,
+                    serviceId: _selected!.id,
+                    login: _login,
+                    onCreated: () {
+                      setState(() {
+                        _selected = null;
+                        _requests = true;
+                      });
+                      _load();
+                    },
+                  )
+                : null,
+            address: _selected!.isMobile
+                ? (_liveAddress ?? 'Vị trí hiện tại trên bản đồ')
+                : _selected!.address,
+            route: _route,
+            loadingRoute: _loadingRoute,
+            owner: capability?['mine'] == true,
+            bookingEnabled: capability?['bookingEnabled'] == true,
+            available: capability?['available'] == true,
+            onClose: _closeMapPanel,
+            onDelivery:
+                (capability?['enabledModules'] as List? ?? []).contains(
+                  'delivery',
+                )
+                ? () => _openDelivery(service: _selected)
+                : null,
+            onBook: () => _create(service: _selected),
+            onManage: _account,
+            onServingRoute: () {
+              final service = _selected;
+              if (service == null || service.servingRoute.isEmpty) return;
+              final show =
+                  _visibleServingRouteId != service.id || _route != null;
+              setState(() {
+                _clearDirections();
+                _visibleServingRouteId = show ? service.id : null;
+              });
+              if (show) {
+                _map.currentState?.fitRoute(
+                  service.servingRoute,
+                  frameEndpoints: true,
+                );
+              }
+            },
+            showingServingRoute:
+                _route == null && _visibleServingRouteId == _selected!.id,
+            onRoute: () async {
+              if (!_hasLocation) await _locate();
+              if (_hasLocation && _selected != null) {
+                await _drawRoute(
+                  _position,
+                  LatLng(_selected!.latitude, _selected!.longitude),
+                  startsAtUser: true,
+                  serviceId: _selected!.id,
+                );
+              }
+            },
+          )
+        : RadarResults(
+            places: _layer == 'services' ? [] : places,
+            services: _layer == 'tourism' ? [] : filtered,
+            center: _position,
+            radiusKm: _radius,
+            loading:
+                (_layer != 'services' && _tourismLoading) ||
+                (_layer != 'tourism' && _nearbyLoading),
+            error:
+                [
+                  if (_layer != 'services' && _tourismError != null)
+                    _tourismError!,
+                  if (_layer != 'tourism' && _nearbyError != null)
+                    _nearbyError!,
+                ].where((e) => e.isNotEmpty).join(' ').isEmpty
+                ? null
+                : [
+                    if (_layer != 'services' && _tourismError != null)
+                      _tourismError!,
+                    if (_layer != 'tourism' && _nearbyError != null)
+                      _nearbyError!,
+                  ].join(' '),
+            onRetry: () {
+              _load(forceNearby: true);
+              _loadTourism();
+              unawaited(_loadCatalog());
+            },
+            onPlace: _selectPlace,
+            onService: _selectService,
+          );
+    final focusMode =
+        _deliveryOpen || _requests || _place != null || _selected != null;
+    final panelOpen =
+        !_deliveryOpen &&
+        (_requests || _place != null || _selected != null || _exploreOpen);
     return Scaffold(
+      key: _scaffold,
       resizeToAvoidBottomInset: false,
+      drawerScrimColor: const Color(0xFF0D2E28).withValues(alpha: .28),
+      drawer: WorkspaceSidebar(
+        name: _api.user?['fullName'],
+        pending: count,
+        dark: widget.isDark,
+        onTheme: widget.onToggleTheme,
+        onExplore: () {
+          Navigator.pop(context);
+          _closeMapPanel();
+        },
+        onList: () {
+          Navigator.pop(context);
+          setState(() {
+            _clearDirections();
+            _exploreOpen = true;
+            _requests = false;
+            _place = null;
+            _selected = null;
+          });
+        },
+        onRequests: () {
+          Navigator.pop(context);
+          _openRequestHub();
+        },
+        onAccount: () {
+          Navigator.pop(context);
+          _account();
+        },
+      ),
       body: Stack(
         children: [
-          widget.mapBuilder?.call(context) ??
-              GoongMapView(
-                key: _map,
-                styleUrl: AppEnv.goongStyleUrl(
-                  dark: widget.isDark,
-                  satellite: false,
+          Positioned.fill(
+            child:
+                widget.mapBuilder?.call(context) ??
+                GoongMapView(
+                  key: _map,
+                  styleUrl: AppEnv.goongStyleUrl(
+                    dark: widget.isDark,
+                    satellite: false,
+                  ),
+                  initialCenter: _position,
+                  initialZoom: 15.5,
+                  userPosition: _position,
+                  services: markers,
+                  selectedService: _place?.marker ?? _selected,
+                  selectedServiceRating:
+                      _place == null &&
+                          _selected != null &&
+                          _reviewSummary != null
+                      ? reviewSummaryLabel(_reviewSummary!)
+                      : null,
+                  showRadar: _hasLocation && !focusMode,
+                  radarPanelFraction: _exploreOpen ? .5 : .18,
+                  radiusKm: _radius,
+                  isNavigating: false,
+                  showUser: _hasLocation,
+                  userMoving: _moving,
+                  userBearing: _bearing,
+                  onUserTap: _selfLocation,
+                  vehiclePosition: _position,
+                  vehicleBearing: 0,
+                  routeOrigin: _route == null ? null : _routeEndpoints?.origin,
+                  routeDestination: _route == null ? null : _directionTarget,
+                  routePoints:
+                      _route?.points ??
+                      (_visibleServingRouteId == _selected?.id
+                          ? _selected?.servingRoute
+                          : null) ??
+                      const [],
+                  publishedServiceRoute:
+                      _route == null &&
+                      (_selected?.servingRoute.isNotEmpty ?? false) &&
+                      _visibleServingRouteId == _selected?.id,
+                  routeLegs: _deliveryRoutes.map((r) => r.points).toList(),
+                  routeSelected: _routeSelected,
+                  selectedRoutePoints: _selectedRoutePoints,
+                  onDraftDrag: (id, p) =>
+                      _deliveryPanelKey.currentState?.movePoint(
+                        id == 'delivery-pickup' ? 'pickup' : 'dropoff',
+                        p,
+                      ),
+                  onRouteTap: _route != null || _deliveryRoutes.isNotEmpty
+                      ? _routeMenu
+                      : null,
+                  onPointTap: _pointTap,
+                  requests: requests,
+                  onRequestTap: (r) {
+                    setState(() => _requests = true);
+                    final original = rows(_snapshot['requests'])
+                        .where((item) => item['id'] == r['id'])
+                        .firstOrNull;
+                    if (original != null) _focus(original);
+                  },
+                  onServiceTap: (service) {
+                    final place = _places
+                        .where((p) => p.marker.id == service.id)
+                        .firstOrNull;
+                    if (place != null) {
+                      _selectPlace(place);
+                    } else {
+                      _selectService(service);
+                    }
+                  },
+                  onMapTap: _closeMapPanel,
+                  onGesture: () {
+                    if (_exploreOpen) setState(() => _exploreOpen = false);
+                  },
                 ),
-                initialCenter: _position,
-                initialZoom: 15.5,
-                userPosition: _position,
-                services: filtered,
-                selectedService: _selected,
-                showRadar: false,
-                radiusKm: _radius,
-                isNavigating: false,
-                showUser: _gps,
-                userMoving: _moving,
-                userBearing: _bearing,
-                onUserTap: _account,
-                vehiclePosition: _position,
-                vehicleBearing: 0,
-                routePoints: _route?.points ?? [],
-                requests: requests,
-                onRequestTap: (r) {
-                  setState(() => _requests = true);
-                  final original = rows(_snapshot['requests'])
-                      .where((item) => item['id'] == r['id'])
-                      .firstOrNull;
-                  if (original != null) _focus(original);
-                },
-                onServiceTap: _selectService,
-                onMapTap: () => setState(() => _selected = null),
-                onGesture: () {},
-              ),
-          if (_loadingRoute)
-            const Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: LinearProgressIndicator(
-                semanticsLabel: 'Đang tìm tuyến đường',
+          ),
+          if (_deliveryOpen)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
+              child: SafeArea(
+                top: false,
+                child: Material(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight:
+                          (MediaQuery.sizeOf(context).height -
+                                  MediaQuery.viewInsetsOf(context).bottom -
+                                  MediaQuery.paddingOf(context).top -
+                                  32)
+                              .clamp(
+                                0.0,
+                                MediaQuery.sizeOf(context).height *
+                                    _requestSheetFraction,
+                              )
+                              .toDouble(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                      child: DeliveryPanel(
+                        key: _deliveryPanelKey,
+                        api: _api,
+                        openChat: _deliveryOpensChat,
+                        onChatViewed: (id) =>
+                            _noticeViewed('delivery_chat', id),
+                        onSession: (id) {
+                          if (mounted) {
+                            setState(() => _deliverySessionId = id);
+                          }
+                        },
+                        serviceId: _deliveryServiceId,
+                        serviceName: _deliveryName,
+                        sessionId: _deliverySessionId,
+                        initialPickup: _seedPickup,
+                        initialDropoff: _seedDropoff,
+                        currentLocation: _hasLocation ? _position : null,
+                        handoffLocation: _handoffLocation,
+                        locate: () async {
+                          await _locate();
+                          return _hasLocation ? _position : null;
+                        },
+                        pickPoint: _pickDelivery,
+                        onRoutes: (routes) {
+                          if (!mounted) return;
+                          setState(() => _deliveryRoutes = routes);
+                          if (routes.isNotEmpty) {
+                            _map.currentState?.fitRoute(
+                              routes.expand((r) => r.points).toList(),
+                              panelFraction: _requestSheetFraction,
+                              topInset: 96,
+                              directionEndpoints: true,
+                            );
+                          }
+                        },
+                        onPoints: (a, b) {
+                          if (mounted && _deliveryOpen) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted && _deliveryOpen) {
+                                setState(() {
+                                  _deliveryPickup = a;
+                                  _deliveryDropoff = b;
+                                });
+                                if (_deliveryRoutes.isEmpty &&
+                                    (a != null || b != null)) {
+                                  _map.currentState?.fitRoute(
+                                    [?a, ?b],
+                                    panelFraction: _requestSheetFraction,
+                                    topInset: 96,
+                                    directionEndpoints: true,
+                                  );
+                                }
+                              }
+                            });
+                          }
+                        },
+                        onEnded: _closeDelivery,
+                        onClose: _closeDelivery,
+                        onChanged: _load,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           SafeArea(
             child: LayoutBuilder(
-              builder: (context, constraints) => Stack(
-                children: [
-                  Positioned(
-                    top: AppLayout.md,
-                    left: AppLayout.md,
-                    right: AppLayout.md,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Material(
-                            color: theme.colorScheme.surface,
-                            borderRadius: AppRadius.md,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                'LOCA · Khám phá',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
+              builder: (context, viewport) {
+                final wide = viewport.maxWidth >= 700;
+                final panelWidth = wide ? 392.0 : viewport.maxWidth - 32;
+                final directionService = _services
+                    .where((s) => s.id == _directionServiceId)
+                    .firstOrNull;
+                final target = _directionTarget?.position;
+                return Stack(
+                  children: [
+                    if (!_nearNavigation &&
+                        _routeEndpoints?.origin.isUser == true &&
+                        _hasLocation &&
+                        target != null &&
+                        const Distance(roundResult: false)(_position, target) <
+                            100 &&
+                        !_deliveryOpen)
+                      Positioned(
+                        top: 12,
+                        left: 16,
+                        right: wide ? null : 16,
+                        width: wide ? 392 : null,
+                        child: NearApproachCard(
+                          origin: _position,
+                          target: target,
+                          gps: _navigationPositionValid,
+                          accuracy: (_resolvedLocation?['accuracy'] as num?)
+                              ?.toDouble(),
+                          capturedAt: _resolvedLocation?['capturedAt'] is num
+                              ? DateTime.fromMillisecondsSinceEpoch(
+                                  (_resolvedLocation!['capturedAt'] as num)
+                                      .toInt(),
+                                )
+                              : null,
+                          targetFresh:
+                              _selected?.isMobile != true ||
+                              (directionService != null &&
+                                  _nearbyAt != null &&
+                                  DateTime.now().difference(_nearbyAt!) <
+                                      const Duration(seconds: 15)),
+                          onClose: () => setState(_clearDirections),
+                          onOpen: () => setState(() => _nearNavigation = true),
                         ),
-                        const SizedBox(height: AppLayout.sm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: MapSearchBar(
-                                controller: _search,
-                                onChanged: (_) => setState(() {}),
-                                selectedCategories: _categories,
-                                onCategoriesChanged: (v) =>
-                                    setState(() => _categories = v),
-                              ),
-                            ),
-                            const SizedBox(width: AppLayout.sm),
-                            Material(
-                              color: theme.colorScheme.surface,
-                              borderRadius: AppRadius.md,
-                              elevation: 2,
-                              child: IconButton(
-                                tooltip: 'Tài khoản',
-                                onPressed: _account,
-                                icon: const Icon(LucideIcons.user_round),
-                              ),
-                            ),
-                          ],
+                      ),
+                    Positioned(
+                      top: 12,
+                      left: 16,
+                      right: wide ? null : 16,
+                      width: wide ? 460 : null,
+                      child: _MapPresence(
+                        visible: !focusMode,
+                        fromTop: true,
+                        child: WorkspaceMapHeader(
+                          search: _search,
+                          layer: _layer,
+                          categories: _categories,
+                          catalogCategories: _catalogCategories,
+                          categoryError: _categoryError,
+                          onRetryCategories: () {
+                            unawaited(_loadCatalog());
+                          },
+                          onMenu: () => _scaffold.currentState?.openDrawer(),
+                          onSearch: (_) => setState(() {
+                            _clearDirections();
+                            _exploreOpen = _search.text.isNotEmpty;
+                            _place = null;
+                            _selected = null;
+                            _requests = false;
+                          }),
+                          onCategories: (v) => setState(() {
+                            _categories = v;
+                            _exploreOpen = true;
+                          }),
+                          onLayer: (v) => setState(() {
+                            _clearDirections();
+                            _layer = v;
+                            _place = null;
+                            _selected = null;
+                          }),
                         ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    right: AppLayout.md,
-                    top: constraints.maxHeight * AppLayout.controlsTopFraction,
-                    child: Material(
-                      color: theme.colorScheme.surface,
-                      borderRadius: AppRadius.lg,
-                      elevation: 2,
-                      child: Column(
-                        children: [
-                          IconButton(
-                            tooltip: 'Vị trí của tôi',
-                            onPressed: () => _locate(),
-                            icon: const Icon(LucideIcons.locate_fixed),
-                          ),
-                          IconButton(
-                            tooltip: 'Đổi giao diện',
-                            onPressed: widget.onToggleTheme,
-                            icon: Icon(
-                              widget.isDark
-                                  ? LucideIcons.sun
-                                  : LucideIcons.moon,
-                            ),
-                          ),
-                          PopupMenuButton<double>(
-                            tooltip: 'Phạm vi tìm kiếm',
-                            icon: const Icon(LucideIcons.radar),
-                            initialValue: _radius,
-                            itemBuilder: (_) => [
-                              for (final km in [1.0, 3.0, 5.0, 10.0])
-                                PopupMenuItem(
-                                  value: km,
-                                  child: Text('${km.toInt()} km'),
-                                ),
-                            ],
-                            onSelected: (v) {
-                              setState(() => _radius = v);
-                              _load(forceNearby: true);
-                            },
-                          ),
-                        ],
                       ),
                     ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight:
-                            constraints.maxHeight * AppLayout.sheetMaxFraction,
-                      ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(AppLayout.sheetRadius),
-                          ),
-                          boxShadow: AppShadows.lg,
+                    Positioned(
+                      top: 154,
+                      right: 16,
+                      child: _MapPresence(
+                        visible: !focusMode,
+                        fromTop: true,
+                        child: WorkspaceMapTools(
+                          onZoomIn: () => _map.currentState?.zoomBy(1),
+                          onZoomOut: () => _map.currentState?.zoomBy(-1),
+                          radius: _radius,
+                          dark: widget.isDark,
+                          onTheme: widget.onToggleTheme,
+                          onRadius: (v) {
+                            setState(() => _radius = v);
+                            _map.currentState?.fitRadar(
+                              _position,
+                              v,
+                              panelFraction: _exploreOpen ? .5 : .18,
+                            );
+                            _load(forceNearby: true);
+                            _loadTourism();
+                            unawaited(_loadCatalog());
+                          },
                         ),
-                        child: Material(
-                          color: theme.colorScheme.surface,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(AppLayout.sheetRadius),
+                      ),
+                    ),
+                    if (!panelOpen && !_deliveryOpen)
+                      Positioned(
+                        bottom: 96,
+                        left: wide ? null : 16,
+                        right: 16,
+                        width: wide ? 392 : null,
+                        child: WorkspaceExplorePeek(
+                          places: _layer == 'services' ? 0 : places.length,
+                          services: _layer == 'tourism' ? 0 : filtered.length,
+                          onOpen: () => setState(() => _exploreOpen = true),
+                        ),
+                      ),
+                    Positioned(
+                      bottom: 12,
+                      left: wide ? null : 16,
+                      right: 16,
+                      width: wide ? 392 : null,
+                      child: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .18),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(AppLayout.lg),
-                            child: _requests
-                                ? ConnectionSheet(
-                                    snapshot: _snapshot,
-                                    actor: _api.user?['id'] ?? '',
-                                    busy: _busy,
-                                    routeSummary: _route == null
-                                        ? null
-                                        : '${_route!.durationText} · ${_route!.distanceText}',
-                                    error: _error,
-                                    act: _act,
-                                    onCreate: () => _create(),
-                                    onClose: () =>
-                                        setState(() => _requests = false),
-                                    onFocus: _focus,
-                                    onEdit: (r) => _create(edit: r),
-                                    sharing: _sharing,
-                                    onShare: _share,
-                                  )
-                                : _selected != null
-                                ? ServiceDetailPanel(
-                                    service: _selected!,
-                                    address: _selected!.isMobile
-                                        ? (_liveAddress ??
-                                              'Vị trí hiện tại trên bản đồ')
-                                        : _selected!.address,
-                                    route: _route,
-                                    loadingRoute: _loadingRoute,
-                                    owner: capability?['mine'] == true,
-                                    bookingEnabled:
-                                        capability?['bookingEnabled'] == true,
-                                    available: capability?['available'] == true,
-                                    onClose: () =>
-                                        setState(() => _selected = null),
-                                    onBook: () => _create(service: _selected),
-                                    onManage: () => _owner(capability!),
-                                    onRoute: () async {
-                                      if (!_gps) await _locate();
-                                      if (_gps && _selected != null) {
-                                        await _drawRoute(
-                                          _position,
-                                          LatLng(
-                                            _selected!.latitude,
-                                            _selected!.longitude,
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  )
-                                : Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      if (_error != null)
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                _error!,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Thử lại',
-                                              onPressed: () =>
-                                                  _load(forceNearby: true),
-                                              icon: const Icon(
-                                                LucideIcons.refresh_cw,
-                                              ),
-                                            ),
-                                          ],
+                        ),
+                        child: !panelOpen
+                            ? const SizedBox.shrink(key: ValueKey("closed"))
+                            : MapFloatingSurface(
+                                key: ValueKey(
+                                  _requests
+                                      ? "requests"
+                                      : _place?.marker.id ??
+                                            _selected?.id ??
+                                            "discovery",
+                                ),
+                                radius: 30,
+                                child: _requests
+                                    ? SizedBox(
+                                        height:
+                                            viewport.maxHeight *
+                                            _requestSheetFraction,
+                                        child: content,
+                                      )
+                                    : ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: _exploreOpen
+                                              ? viewport.maxHeight * .5
+                                              : _place != null ||
+                                                    _selected != null
+                                              ? viewport.maxHeight *
+                                                    _requestSheetFraction
+                                              : 0,
+                                          maxHeight:
+                                              viewport.maxHeight *
+                                              _requestSheetFraction,
                                         ),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'Dịch vụ gần bạn',
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleMedium,
+                                        child: SingleChildScrollView(
+                                          key: PageStorageKey(
+                                            _requests
+                                                ? 'requests'
+                                                : _place?.marker.id ??
+                                                      _selected?.id ??
+                                                      'discovery',
+                                          ),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            20,
+                                            8,
+                                            20,
+                                            20,
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Center(
+                                                child: IconButton(
+                                                  tooltip: 'Thu gọn khung',
+                                                  onPressed: _closeMapPanel,
+                                                  icon: Container(
+                                                    width: 38,
+                                                    height: 5,
+                                                    decoration: BoxDecoration(
+                                                      color: theme
+                                                          .colorScheme
+                                                          .outline,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            5,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  style: IconButton.styleFrom(
+                                                    minimumSize: const Size(
+                                                      64,
+                                                      28,
+                                                    ),
+                                                    padding: EdgeInsets.zero,
+                                                  ),
                                                 ),
-                                                const SizedBox(
-                                                  height: AppLayout.xs,
-                                                ),
-                                                Text(
-                                                  _nearbyLoading
-                                                      ? 'Đang tìm dịch vụ…'
-                                                      : '${filtered.length} dịch vụ · Bán kính ${_radius.toInt()} km',
-                                                  style:
-                                                      theme.textTheme.bodySmall,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: _nearbyExpanded
-                                                ? 'Thu gọn danh sách'
-                                                : 'Mở danh sách',
-                                            onPressed: () => setState(
-                                              () => _nearbyExpanded =
-                                                  !_nearbyExpanded,
-                                            ),
-                                            icon: Icon(
-                                              _nearbyExpanded
-                                                  ? LucideIcons.chevron_down
-                                                  : LucideIcons.chevron_up,
-                                            ),
-                                          ),
-                                          if (!_gps)
-                                            IconButton(
-                                              tooltip: 'Dùng vị trí hiện tại',
-                                              onPressed: () => _locate(),
-                                              style: IconButton.styleFrom(
-                                                backgroundColor: theme
-                                                    .colorScheme
-                                                    .primaryContainer,
-                                                foregroundColor:
-                                                    theme.colorScheme.primary,
                                               ),
-                                              icon: const Icon(
-                                                LucideIcons.locate_fixed,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      if (_nearbyLoading)
-                                        const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: AppLayout.lg,
+                                              content,
+                                            ],
                                           ),
-                                          child: LinearProgressIndicator(
-                                            semanticsLabel: 'Đang tải dịch vụ',
-                                          ),
-                                        ),
-                                      if (_nearbyExpanded &&
-                                          !_nearbyLoading &&
-                                          (_error == null ||
-                                              filtered.isNotEmpty))
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: AppLayout.md,
-                                          ),
-                                          child: NearbyCards(
-                                            services: filtered,
-                                            onSelect: (s) {
-                                              _selectService(s);
-                                              _map.currentState?.animateTo(
-                                                LatLng(s.latitude, s.longitude),
-                                                16,
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      const SizedBox(height: AppLayout.sm),
-                                      FilledButton.icon(
-                                        onPressed: () async {
-                                          if (await _login() && mounted) {
-                                            setState(() => _requests = true);
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          LucideIcons.plus,
-                                          size: AppLayout.icon,
-                                        ),
-                                        label: Text(
-                                          count > 0
-                                              ? 'Yêu cầu dịch vụ · $count'
-                                              : 'Yêu cầu dịch vụ',
                                         ),
                                       ),
-                                    ],
-                                  ),
-                          ),
+                              ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 20,
+                      left: wide ? null : 16,
+                      right: 16,
+                      width: wide ? panelWidth : null,
+                      child: _MapPresence(
+                        visible: !panelOpen && !_deliveryOpen,
+                        child: WorkspaceRequestAction(
+                          onCreate: _openRequestHub,
+                          onLocate: () => _locate(),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    if (_loadingRoute)
+                      const Positioned(
+                        top: 138,
+                        left: 36,
+                        right: 36,
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Đang tìm tuyến đường',
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
+          if (_foreground &&
+              _mobileNotices.isNotEmpty &&
+              _mobileNotices.first['actor'] == _api.user?['id'])
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 150,
+              right: 16,
+              left: 16,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: _MobileNoticeBanner(
+                    notice: _mobileNotices.first,
+                    count: _mobileNotices.length,
+                    onOpen: () =>
+                        unawaited(_openMobileNotice(_mobileNotices.first)),
+                    onDismiss: () {
+                      final notice = _mobileNotices.first;
+                      unawaited(
+                        BookingPushClient.dismissAnswered(
+                          notice['actor']!,
+                          notice['alertId']!,
+                          0,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          if (_nearNavigation &&
+              _routeEndpoints?.origin.isUser == true &&
+              _directionTarget != null)
+            Positioned.fill(
+              child: BlockSemantics(
+                child: NearApproachCard(
+                  fullScreen: true,
+                  destinationTitle:
+                      _selected?.name ?? _place?.marker.name ?? 'Điểm đến',
+                  origin: _position,
+                  target: _directionTarget!.position,
+                  gps: _navigationPositionValid,
+                  accuracy: (_resolvedLocation?['accuracy'] as num?)
+                      ?.toDouble(),
+                  capturedAt: _resolvedLocation?['capturedAt'] is num
+                      ? DateTime.fromMillisecondsSinceEpoch(
+                          (_resolvedLocation!['capturedAt'] as num).toInt(),
+                        )
+                      : null,
+                  targetFresh:
+                      _selected?.isMobile != true ||
+                      (_services.any((s) => s.id == _directionServiceId) &&
+                          _nearbyAt != null &&
+                          DateTime.now().difference(_nearbyAt!) <
+                              const Duration(seconds: 15)),
+                  onClose: () => setState(_clearDirections),
+                  onMap: () => setState(() => _nearNavigation = false),
+                ),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _MobileNoticeBanner extends StatelessWidget {
+  final Map<String, String> notice;
+  final int count;
+  final VoidCallback onOpen, onDismiss;
+
+  const _MobileNoticeBanner({
+    required this.notice,
+    required this.count,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: theme.colorScheme.surface,
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: Icon(
+            Icons.notifications_active_outlined,
+            color: theme.colorScheme.primary,
+          ),
+          title: Text(notice['title'] ?? 'Thông báo LOCA'),
+          subtitle: Text(
+            count > 1
+                ? 'Xem cập nhật · ${count - 1} thông báo khác'
+                : 'Xem cập nhật',
+          ),
+          onTap: onOpen,
+          trailing: IconButton(
+            tooltip: 'Bỏ qua thông báo',
+            onPressed: onDismiss,
+            icon: const Icon(Icons.close),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapPresence extends StatelessWidget {
+  final bool visible, fromTop;
+  final Widget child;
+  const _MapPresence({
+    required this.visible,
+    required this.child,
+    this.fromTop = false,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    return IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: AnimatedSlide(
+          offset: visible ? Offset.zero : Offset(0, fromTop ? -1.15 : 1.15),
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: duration,
+            child: child,
+          ),
+        ),
       ),
     );
   }

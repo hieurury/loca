@@ -34,7 +34,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
 - **Chi tiết từng bước**:
   1. Người dùng mở modal/trang đăng ký trên Web Client (`/register`).
   2. Nhập thông tin: Họ tên, Email, Mật khẩu, Số điện thoại (tùy chọn) và nhấn "Đăng ký".
-  3. Client gửi request `POST /api/v1/auth/register` với payload `RegisterDto`.
+  3. Client gửi request `POST /auth/register` với payload `RegisterDto`.
   4. Server kiểm tra tính hợp lệ dữ liệu và sự tồn tại của Email/Phone.
   5. Server băm mật khẩu bằng `bcrypt`, ghi bản ghi mới vào bảng `users`.
   6. Server trả về thông tin tài khoản (loại bỏ trường `password_hash`).
@@ -62,7 +62,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   - Khi xác thực thành công, server cấp phát cặp token: Access Token (JWT, hạn 15 phút) và Refresh Token (chuỗi ngẫu nhiên 96 ký tự băm SHA-256, hạn 7 ngày).
 - **Chi tiết từng bước**:
   1. Người dùng nhập định danh và mật khẩu trên form đăng nhập (`/login`).
-  2. Client gửi request `POST /api/v1/auth/login`.
+  2. Client gửi request `POST /auth/login`.
   3. Server tìm tài khoản theo Email hoặc Phone.
   4. Nếu tài khoản đang bị khóa tạm thời (`locked_until > now()`), server trả về lỗi `403 Forbidden` kèm thời gian còn lại.
   5. So khớp mật khẩu qua `bcrypt.compare()`:
@@ -88,7 +88,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   - **Phát hiện tấn công Replay Attack**: Nếu một token đã bị thu hồi được gửi lên lại, hệ thống từ chối ngay lập tức với mã `401 Unauthorized`.
 - **Chi tiết từng bước**:
   1. Client phát hiện Access Token hết hạn (qua interceptor hoặc mã 401).
-  2. Gửi request `POST /api/v1/auth/refresh` kèm `refreshToken`.
+  2. Gửi request `POST /auth/refresh` kèm `refreshToken`.
   3. Server băm token bằng SHA-256, tìm kiếm bản ghi trong `refresh_tokens`.
   4. Kiểm tra tính hợp lệ: nếu đã bị thu hồi hoặc hết hạn, trả về `401`.
   5. Thu hồi token cũ (`revoked_at = now()`), sinh cặp Access/Refresh token mới và lưu vào DB.
@@ -109,7 +109,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   - Chấm dứt phiên làm việc của người dùng trên thiết bị hiện tại bằng cách thu hồi Refresh Token tương ứng trong CSDL.
 - **Chi tiết từng bước**:
   1. Người dùng nhấn nút "Đăng xuất" trên giao diện Web hoặc Admin.
-  2. Client gửi `POST /api/v1/auth/logout` kèm `refreshToken`.
+  2. Client gửi `POST /auth/logout` kèm `refreshToken`.
   3. Server tìm bản ghi token trong CSDL và cập nhật `revoked_at = now()`.
   4. Client xóa toàn bộ token lưu trữ trong bộ nhớ và chuyển hướng về màn hình đăng nhập.
 - **Các kết quả mong đợi**:
@@ -173,7 +173,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
     - Hàm `ST_Distance(location, ...)` để tính toán chính xác khoảng cách đường chim bay từ người dùng đến từng cơ sở.
   - Trả về danh sách cơ sở kèm trạng thái vận hành hiện tại (`AVAILABLE`, `BUSY`, `PAUSED`, `OFFLINE`).
 - **Chi tiết từng bước**:
-  1. Khi bản đồ di chuyển hoặc người dùng thay đổi vị trí/bán kính quét, Client kích hoạt truy vấn `GET /api/v1/services/nearby?lat=...&lng=...&radius=...`.
+  1. Khi bản đồ di chuyển hoặc người dùng thay đổi vị trí/bán kính quét, Client kích hoạt truy vấn `GET /services/nearby?lat=...&lng=...&radius=...`.
   2. Server thực thi truy vấn không gian trên PostgreSQL.
   3. Kết quả được render thành các ghim đánh dấu (Markers) trên bản đồ GoongJS.
   4. Màu sắc ghim biểu thị trạng thái vận hành: Xanh lá (`AVAILABLE`), Vàng cam (`BUSY`), Xám/Đỏ (`OFFLINE`/`PAUSED`).
@@ -245,7 +245,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
      - Bước 2: Chọn danh mục ngành nghề và cấu hình module tính năng.
      - Bước 3: Ghim vị trí tọa độ cơ sở trên bản đồ tương tác hoặc chọn loại hình lưu động.
      - Bước 4: Tải ảnh bìa, avatar thương hiệu và kiểm tra lại thông tin tổng thể.
-  3. Nhấn "Gửi hồ sơ đăng ký". Client gửi `POST /api/v1/services`.
+  3. Nhấn "Gửi hồ sơ đăng ký". Client gửi `POST /services`.
   4. Server tạo bản ghi trong bảng `services` với `provider_id = user.id`.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `201 Created`.
@@ -279,7 +279,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
 - **Chi tiết từng bước**:
   1. Chủ cơ sở vào phần quản lý trạng thái dịch vụ.
   2. Chọn trạng thái mới (ví dụ: `BUSY` hoặc `PAUSED` kèm thời hạn).
-  3. Client gửi request `PATCH /api/v1/services/:id/status` kèm `{ status, pausedUntil }`.
+  3. Client gửi request `PATCH /services/:id/status` kèm `{ status, pausedUntil }`.
   4. Server xác thực quyền sở hữu cơ sở và cập nhật vào CSDL.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.
@@ -297,7 +297,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
     - **Nhánh 1 (Cơ sở chưa duyệt - PENDING / REJECTED)**: Cho phép cập nhật trực tiếp vào bảng `services`.
     - **Nhánh 2 (Cơ sở đã duyệt - APPROVED)**: Nếu chủ cơ sở thay đổi các thông tin nhạy cảm (Tên cơ sở, Tọa độ bản đồ, Địa chỉ, Loại hình vị trí), hệ thống **không ghi đè trực tiếp** vào cơ sở đang chạy mà tạo một bản đề xuất thay đổi trong bảng `service_revisions` với trạng thái `PENDING`. Dịch vụ cũ vẫn tiếp tục phục vụ trên bản đồ cho đến khi Quản trị viên duyệt bản cập nhật mới.
 - **Chi tiết từng bước**:
-  1. Chủ cơ sở gửi thông tin chỉnh sửa qua `PATCH /api/v1/services/:id`.
+  1. Chủ cơ sở gửi thông tin chỉnh sửa qua `PATCH /services/:id`.
   2. Server kiểm tra trạng thái hiện tại của cơ sở:
      - Nếu đang `APPROVED`: Tạo bản ghi mới trong bảng `service_revisions` với snapshot dữ liệu mới và trả về `{ directUpdate: false, message: "Đã tạo đề xuất chỉnh sửa chờ Admin duyệt" }`.
      - Nếu chưa `APPROVED`: Cập nhật trực tiếp vào `services` và trả về `{ directUpdate: true }`.
@@ -361,7 +361,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   1. Admin mở trang chi tiết dịch vụ (`/services/:id`).
   2. Xem xét các thông tin và nhấn "Duyệt hồ sơ".
   3. Hộp thoại xác nhận (ConfirmDialog) hiển thị yêu cầu xác thực hành động.
-  4. Admin xác nhận, Client gửi `POST /api/v1/admin/services/:id/approve`.
+  4. Admin xác nhận, Client gửi `POST /admin/services/:id/approve`.
   5. Server cập nhật `approval_status = 'APPROVED'`, lưu vết audit log.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.
@@ -380,7 +380,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
 - **Chi tiết từng bước**:
   1. Admin nhấn "Từ chối" trên trang chi tiết dịch vụ.
   2. Modal hiển thị ô nhập lý do từ chối bắt buộc.
-  3. Nhập lý do và xác nhận. Client gửi `POST /api/v1/admin/services/:id/reject` kèm `{ reason }`.
+  3. Nhập lý do và xác nhận. Client gửi `POST /admin/services/:id/reject` kèm `{ reason }`.
   4. Server lưu thông tin và trả về trạng thái cập nhật.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.
@@ -403,7 +403,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   2. Modal đình chỉ xuất hiện:
      - Chọn thời hạn định sẵn (3 ngày, 7 ngày, 14 ngày, 30 ngày) hoặc nhập thời hạn tùy chỉnh.
      - Nhập chi tiết lý do đình chỉ.
-  3. Admin nhấn "Xác nhận đình chỉ". Client gửi `POST /api/v1/admin/services/:id/suspend`.
+  3. Admin nhấn "Xác nhận đình chỉ". Client gửi `POST /admin/services/:id/suspend`.
   4. Server cập nhật `approval_status = 'SUSPENDED'`, ghi nhận `suspension_reason`, `suspended_until`, `suspended_at = now()`, `suspended_by = admin.id`.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.
@@ -422,7 +422,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
 - **Chi tiết từng bước**:
   1. Admin mở cơ sở đang bị đình chỉ, nhấn nút "Hủy đình chỉ / Mở lại".
   2. Xác nhận trong ConfirmDialog.
-  3. Client gửi `POST /api/v1/admin/services/:id/unsuspend`.
+  3. Client gửi `POST /admin/services/:id/unsuspend`.
   4. Server phục hồi dịch vụ về trạng thái `APPROVED`.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.
@@ -459,7 +459,7 @@ Tài liệu này mô tả chi tiết toàn bộ các chức năng hiện tại c
   1. Admin mở trang chi tiết người dùng.
   2. Nhấn "Khóa tài khoản" hoặc "Mở khóa tài khoản".
   3. Xác nhận qua ConfirmDialog.
-  4. Client gửi `PATCH /api/v1/admin/users/:id/lock` hoặc `PATCH /api/v1/admin/users/:id/unlock`.
+  4. Client gửi `PATCH /admin/users/:id/lock` hoặc `PATCH /admin/users/:id/unlock`.
   5. Server cập nhật trạng thái trong CSDL.
 - **Các kết quả mong đợi**:
   - **HTTP Status**: `200 OK`.

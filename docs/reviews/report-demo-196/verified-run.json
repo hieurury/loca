@@ -1,0 +1,182 @@
+{
+  "accounts": 11,
+  "unavailable": [
+    "Chuyển trọ Ninh Kiều 2"
+  ],
+  "delivery": {
+    "status": "ended",
+    "updates": 36,
+    "checks": [
+      {
+        "name": "Shipper không đọc được phiếu riêng của tiệm",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Khách chưa đăng nhập không đọc được vị trí",
+        "pass": true,
+        "status": 401
+      },
+      {
+        "name": "Tài khoản ngoài phiên không đọc được chi tiết",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không đọc được vị trí",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không cập nhật được vị trí",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không gửi được tin nhắn",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Khách và shipper nhận sự kiện cập nhật đúng kênh",
+        "pass": true
+      },
+      {
+        "name": "Socket của tài khoản ngoài phiên không nhận cập nhật",
+        "pass": true
+      },
+      {
+        "name": "Thử truy cập ngoài phiên không ghi vào lịch sử",
+        "pass": true
+      },
+      {
+        "name": "Shipper tới đúng tọa độ giao",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, vị trí riêng được thu hồi",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, thành viên không thấy chat",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, shipper không gửi thêm chat",
+        "pass": true,
+        "status": 409
+      },
+      {
+        "name": "Quản trị viên xem được lịch sử chat đã phát sinh",
+        "pass": true
+      }
+    ]
+  },
+  "preorder": {
+    "status": "ready"
+  },
+  "motion": {
+    "actor": "Xích lô chú tư",
+    "online": 200,
+    "start": 200,
+    "updates": 1,
+    "stop": 200,
+    "offline": 200
+  },
+  "tourism": {
+    "status": 200,
+    "places": 3
+  },
+  "roleWebCannotControl": true,
+  "publicDelivery": {
+    "status": "ended",
+    "estimate": {
+      "distanceMeters": 1280,
+      "durationSeconds": 280,
+      "currency": "VND",
+      "priceFrom": 10000,
+      "priceTo": 10000
+    },
+    "updates": 36,
+    "checks": [
+      {
+        "name": "Shipper không đọc được phiếu riêng của tiệm",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Khách chưa đăng nhập không đọc được vị trí",
+        "pass": true,
+        "status": 401
+      },
+      {
+        "name": "Tài khoản ngoài phiên không đọc được chi tiết",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không đọc được vị trí",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không cập nhật được vị trí",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Tài khoản ngoài phiên không gửi được tin nhắn",
+        "pass": true,
+        "status": 403
+      },
+      {
+        "name": "Khách và shipper nhận sự kiện cập nhật đúng kênh",
+        "pass": true
+      },
+      {
+        "name": "Socket của tài khoản ngoài phiên không nhận cập nhật",
+        "pass": true
+      },
+      {
+        "name": "Thử truy cập ngoài phiên không ghi vào lịch sử",
+        "pass": true
+      },
+      {
+        "name": "Shipper tới đúng tọa độ giao",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, vị trí riêng được thu hồi",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, thành viên không thấy chat",
+        "pass": true
+      },
+      {
+        "name": "Sau khi đóng, shipper không gửi thêm chat",
+        "pass": true,
+        "status": 409
+      },
+      {
+        "name": "Quản trị viên xem được lịch sử chat đã phát sinh",
+        "pass": true
+      }
+    ],
+    "pauseResume": true
+  },
+  "rolePorts": [
+    {
+      "port": 5196,
+      "status": 200
+    },
+    {
+      "port": 5197,
+      "status": 200
+    },
+    {
+      "port": 5198,
+      "status": 200
+    }
+  ]
+}

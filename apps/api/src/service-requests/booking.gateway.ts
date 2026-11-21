@@ -1,19 +1,23 @@
 import { Inject, Logger } from '@nestjs/common';
 import { WebSocketGateway, WebSocketServer, type OnGatewayConnection } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
-import { DataSource } from 'typeorm';
+import { JwtStrategy } from '../auth/strategies/jwt.strategy.js';
 import type { Server, Socket } from 'socket.io';
-@WebSocketGateway({ namespace:'/connections', cors:{origin:(origin:string|undefined,callback:(error:Error|null,allowed?:boolean)=>void)=>{const allowed=(process.env.CORS_ORIGINS??'http://localhost:5173,http://localhost:5174').split(',').map(x=>x.trim()).filter(Boolean);callback(null,!origin||allowed.includes(origin));},credentials:true} })
+import { socketCorsOrigin } from '../common/cors-origin.js';
+
+@WebSocketGateway({
+  namespace: '/connections',
+  cors: { origin: socketCorsOrigin, credentials: true },
+})
 export class BookingGateway implements OnGatewayConnection {
  @WebSocketServer() server:Server;
- constructor(@Inject(JwtService) private readonly jwt:JwtService,@Inject(DataSource) private readonly db:DataSource) {}
+ constructor(@Inject(JwtService) private readonly jwt:JwtService,@Inject(JwtStrategy) private readonly auth:JwtStrategy) {}
  async handleConnection(client:Socket) {
   try {
    const token=client.handshake.auth?.token;
    if(typeof token!=='string') throw new Error('unauthorized');
    const payload=await this.jwt.verifyAsync(token);
-   const [u]=await this.db.query("SELECT id FROM users WHERE id=$1 AND deleted_at IS NULL AND status='ACTIVE'",[payload.sub]);
-   if(!u) throw new Error('unauthorized');
+   const u=await this.auth.validate(payload);
    client.data.actor=u.id;
    // No client-supplied room names, no private location broadcast. Token expiry ends socket.
    const wait=Math.max(0,payload.exp*1000-Date.now());

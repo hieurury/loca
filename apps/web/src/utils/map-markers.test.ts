@@ -1,10 +1,10 @@
 import {describe,it,expect} from 'vitest'
 import {sampleMotion,motionLabel,representedOwnServices,visibleLabels} from './map-markers'
 describe('marker identity and motion',()=>{
- it('hợp nhất đúng xe của mình ở cùng vị trí, giữ cơ sở và xe của người khác',()=>{
+ it('gộp dịch vụ đang hoạt động của mình kể cả cơ sở cố định hoặc ở xa; giữ dịch vụ người khác',()=>{
   const a={id:'mine',latitude:10,longitude:105,isLiveLocation:true}
-  expect(representedOwnServices([a,{...a,id:'other'},{...a,id:'shop',isLiveLocation:false}],['mine','shop'],[105,10]).map(s=>s.id)).toEqual(['mine'])
-  expect(representedOwnServices([a],['mine'],[105.1,10])).toEqual([])
+  expect(representedOwnServices([a,{...a,id:'other'},{...a,id:'shop',isLiveLocation:false}],['mine','shop'],[105,10]).map(s=>s.id)).toEqual(['mine','shop'])
+  expect(representedOwnServices([a],['mine'],[105.1,10])).toEqual([a])
   expect(representedOwnServices([a],['mine'],null)).toEqual([])
  })
  it('bỏ hướng sau hai mẫu đứng yên dù tốc độ báo25; chạy lại khi dịch chuyển đủ',()=>{
@@ -37,4 +37,34 @@ it('danh sách cùng điểm dựa trên vị trí đang hiển thị và giữ 
  const {nearbyVisualEntries}=await import('./map-markers')
  const entries=[{id:'car',x:0,y:0},{id:'bike',x:10,y:4},{id:'far',x:70,y:0}]
  expect(nearbyVisualEntries(entries,{x:0,y:0},x=>x).map(x=>x.id)).toEqual(['car','bike'])
+})
+
+it('only offers active, approved owned services in map shortcuts',async()=>{
+ const {activeOwnedMapServices}=await import('./map-markers')
+ const approved={id:'active',isActive:true,online:true,approvalStatus:'APPROVED',status:'AVAILABLE'}
+ expect(activeOwnedMapServices([
+  approved,{...approved,id:'pending',approvalStatus:'PENDING'},
+  {...approved,id:'rejected',approvalStatus:'REJECTED'},{...approved,id:'suspended',approvalStatus:'SUSPENDED'},
+  {...approved,id:'disabled',isActive:false},{...approved,id:'offline',online:false},
+  {...approved,id:'offline-status',status:'OFFLINE'},
+  {...approved,id:'busy',status:'BUSY'},{...approved,id:'paused',status:'PAUSED'},
+  {id:'unknown',name:'Unverified'},
+ ]).map(service=>service.id)).toEqual(['active','busy','paused'])
+})
+
+it('keeps approved owner management when offline without adding an active map marker',async()=>{
+ const {approvedOwnedMapServices,activeOwnedMapServices}=await import('./map-markers')
+ const fruitShop={id:'fruit-shop',name:'Tiệm trái cây',approvalStatus:'APPROVED',isActive:false,online:false,status:'OFFLINE'}
+ const pending={...fruitShop,id:'pending',approvalStatus:'PENDING'}
+ const rejected={...fruitShop,id:'rejected',approvalStatus:'REJECTED'}
+ const suspended={...fruitShop,id:'suspended',approvalStatus:'SUSPENDED'}
+ const services=[fruitShop,pending,rejected,suspended]
+ expect(approvedOwnedMapServices(services).map(service=>service.id)).toEqual(['fruit-shop'])
+ expect(activeOwnedMapServices(services)).toEqual([])
+ fruitShop.isActive=true;fruitShop.online=true;fruitShop.status='AVAILABLE'
+ expect(approvedOwnedMapServices(services).map(service=>service.id)).toEqual(['fruit-shop'])
+ expect(activeOwnedMapServices(services).map(service=>service.id)).toEqual(['fruit-shop'])
+ fruitShop.online=false;fruitShop.status='OFFLINE'
+ expect(approvedOwnedMapServices(services).map(service=>service.id)).toEqual(['fruit-shop'])
+ expect(activeOwnedMapServices(services)).toEqual([])
 })

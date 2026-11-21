@@ -1,15 +1,15 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import HomePage from '@/pages/HomePage.vue'
-import { api, ACCESS_TOKEN_KEY } from '@/services/api'
-import { connectionLock, setConnectionLock } from '@/services/connection-lock'
 import NotFoundPage from '@/pages/NotFoundPage.vue'
 
 const routes: RouteRecordRaw[] = [
-  { path: '/connections', name: 'Connections', redirect: to => ({path:'/',query:{...to.query,connections:'1'}}) },
+  {path:'/catalog',name:'TourismCatalog',component:()=>import('@/pages/TourismCatalogPage.vue')},
+  {path:'/',name:'Home',component:HomePage},
+  { path: '/local-connections', name: 'LocalConnections', redirect: to => ({path:'/',query:{layers:'services',...(to.query.kind==='PREORDER'?{preorder:to.query.sessionId||'1'}:{delivery:to.query.sessionId||'1',...(to.query.serviceId?{serviceId:to.query.serviceId}:{})})}}) },
+  { path: '/connections', name: 'Connections', redirect: to => ({path:'/',query:{...to.query,layers:'services',connections:'1'}}) },
   {
-    path: '/',
-    name: 'Home',
-    component: HomePage,
+    path: '/services',
+    redirect: to=>({path:'/',query:{...to.query,layers:'services'}}),
   },
   {
     path: '/login',
@@ -57,13 +57,4 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach(async to => {
-  if(to.path === '/')return true;
-  if(typeof localStorage==='undefined' || !localStorage.getItem(ACCESS_TOKEN_KEY)){setConnectionLock('');return true;}
-  try {
-    const snapshot=await api.get<any>('/connections');
-    setConnectionLock(snapshot.requests.find((r:any)=>r.status==='ACCEPTED')?.id || '');
-  } catch { /* Keep the established lock during a temporary sync failure. */ }
-  return connectionLock.value ? {path:'/'} : true;
-});
 export default router

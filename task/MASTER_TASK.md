@@ -285,3 +285,252 @@ Tổng ID đã cấp hiện tại:149; TASK_15 có9task (141–149). Chi tiết 
 - [Task152](TASK_16.md): triển khai pilot cấu hình hồ sơ kết nối Di chuyển/Ăn uống, type-first/provider/customer/admin. Đã được phép migration/dev triển khai;57API+102Web tests/builds/34kiểm tra live3vai trò và UI đạt phạm vi pilot. Sơ đồ thêm thuộc tính, giữ lớp/quan hệ; chưa toàn chuỗi clickUI/mobile. Tổng ID152; TASK_16 có2task.
 
 - [Task153](TASK_16.md): hoàn thành cải tiến cấu hình riêng menu/lịch/ngôn ngữ; snapshotv2 không thêm bảng.73API/105Webtests/3builds/19HTTP thật và CUA đạt phạm vi, giới hạn ở báo cáo. Tổng ID153; TASK_16 có3task.
+
+- [Task154](TASK_16.md): hoàn thành phạm vi development khu vực nhập tay/tuyến Directions;85API/107Webtests/3builds/7HTTP thật/editor/customerUI đạt, giới hạn ở báo cáo; tổng ID154, TASK_16 có4task.
+
+- Task155: hoàn thành nhóm đăng ký Ăn uống rộng/businessType theo profile;110Web/52APItests liênquan/3builds/CUA đạt, không migration; tổngID155/TASK_16 có5task.
+
+- Task155 bổ sung Di chuyển: ba nhóm đăng ký rộng và loại hình tự mô tả theo phiên bản;112Web/52APItests liên quan/build3app đạt. Không đổi taxonomyDB/migration.
+
+- Task156: hoàn thành phạm vi development tách Di chuyển/Vận tải; áp dụng2category/8type theo phép user, checksum dữ liệu cũ nguyên vẹn;113Web/57APItests liênquan/build3app/CUA đạt. Tổng ID156/TASK_16 có6task.
+
+| 157 | Quy hoạch và nâng cấp kiến trúc kết nối: catalog/schema, đặt trước, lấy hộ, báo cáo và kháng cáo | [TASK_16.md](TASK_16.md) | Đang làm; kế hoạch P1–P6, chưa nghiệm thu |
+
+Tổng ID đã cấp hiện tại:157; TASK_16 có7task. Không tự chạy migration hoặc thay luồng ride đang dùng.
+
+- Task157 tiến độ2026-10-29: sourcecatalog/profile/workflow/report và Web/AdminUI triển khai; API198/Web134tests/build3app đạt, CUAfixture/61UIregression đạt. Migration5bảng/smoke chuẩn bị chưa chạy; chưa nghiệm thuDB/GPS/toàntrình, giữ Đang làm. Chi tiết Task157/TASK_16 và báo cáo connection-upgrade-157.
+
+
+- Task157 hoàn thành phạm vi source + nghiệm thu cách ly2026-10-30: HTTP21/SQL25/API14 và API198/Web142tests/build3app đạt, UI3vai trò thật. Không rolloutDBhiện tại/production, không đổi mobile/commit; giới hạn Goong/GPS/MDJ và bằng chứng xem TASK_16/report157.
+
+- Task158 nhận2026-10-30: user duyệt bước1–3 tiếp theo; nghiệm thu tương thích/bản đồ, đồng bộ MDJ, khóa taxonomy và ràng buộc. Chỉ môi trường cách ly, chưa rolloutDBhiện tại. Tổng ID158/TASK_16 có8task.
+
+- Task158 cập nhật: Goong thật và tạo nhu cầu lấy hộ qua UI đạt, ảnh ở docs/reviews/connection-followup-158; tương thích24/24, API198/198/build, SQL3kiểm tra đạt. FK mới chỉ ápDBcáchly; MDJ IDs/refs/baseline kiểm tra đạt. Chưa chốt: concurrency taxonomy nhiều transaction và rà đầy đủ đường cập nhật; GPS vật lý/StarUMLrender chưa nghiệm thu.
+
+- Task158 cập nhật cuối2026-10-30: source hardening và concurrency thật10/10 đạt; API202/Web142 tests, build3app, tương thích24/APIinvariants14/SQLinvariants25 và schema-rehearsal6 đạt. Preflight DBhiện tại chỉ đọc không dữ liệu sai. Gói chuyển đổi docs/architecture/connection-rollout-158.md đã chuẩn bị. Chưa rollout: auto-review từ chối full-data backup/clone vì quyền giữDB không bao gồm sao chép dữ liệu nhạy cảm; chưa tạo archive/key/clone từ lệnh bị từ chối, không bypass. Cần user duyệt fullbackup+restore cáchly và sau nghiệmthu mới applyDBhiện tại; Task158 còn Đang làm tại gate này, mobile dừng.
+
+- Task159 nhận2026-10-30: tài khoản nghiệm thu từ bảng user, mởroute64/optionalstops, control môphỏngmới. TổngID159/TASK_16có9task; DBhiện tại chưareset/rollout.
+
+- Task159 cập nhật: đã khởi tạo10 tài khoản theo bảng trên môi trường159 mới cách ly (API3157/PG55459/Redis56359), email sửa đúng xác nhận, seed chạy lại không trùng. Một bootstrap admin kỹ thuật riêng; chưa tạo8dịch vụ trong pha accounts-only. Route2–64/optionalstops và DEV vị trí khách đúng tọa độ đã triển khai. API214/Web148tests, build3app, engine/server16+seed5tests đạt; preview5191 desktop/tablet/mobile không tràn, chọnbus đủ22điểm. Report docs/reviews/test-workspace-159/README.md. Chờ xác nhận mới nạp2keyGoong: auto-review từ chối đọc.env dù có dẫn phép cũ; không bypass. DBhiện tại chỉ đọc counts/FK, chưa backup/reset/rollout158; SQLreset mới review+ROLLBACK. Cấu hình riêng159 lưu owner-only ngoàiGit tại ~/.local/share/loca-test-workspaces/task159, không còn phụ thuộc/tmp.
+
+- Task159 hoàn thành phạm vi chuẩn bị + nghiệm thu cách ly2026-10-30: user cấp lại quyền2keyGoong, đã tạo/duyệt đủ8dịch vụ và10account theo bảng, đúng8/7/22điểm/3tọađộ cửa hàng. Control thật5190 và Web5182/API3157 chạy;18 kiểm tra control/API/Postgres đạt, quan sát Goong/marker/tiến độ thật ở3widths. Lỗi source/layer bản đồ lúc tải đầu đã sửa và quan sát lại. Xe khác đang được điều khiển không bị dừng; testactor02 đã dừng. Report159 có receipts/ảnh. Không reset/rolloutDBhiện tại, không coi Goongapproval là phép backup/xóa; Task158 còn gate riêng.
+
+- Task160 nhận2026-10-30: toggle tuyến trên mainmap, focus/popover, stagger và icon từngloại. TổngID160/TASK_16có10task.
+
+- Task160 source4điều chỉnh đã triển khai: toggle route mainmap,focushide/z80,popupfade,stagger/reducedmotion,subtypeicons. Web157tests/build đạt; browserrouteon/focus1visible7hidden/icon6glyph vàdelayinitialđãxem, ảnh reportmap-interactions-160. BrowserbịdisabledWorksettings trước nghiệmthuclose/outside/filterreplay/responsivecuối nên taskcònĐanglàm phần kiểmchứng này; không DB/APIchanges.
+
+- Task161 nhận2026-10-30: useryêucầuImpeccable; skillcài+polish hẹp, browserdisabledchưavisualQA. TổngID161/TASK_17có1task.
+
+- Task162 nhận/hoàn thành2026-10-30: userduyệt backup/restore/migrateDBchính và testđặttrước2site.32bảngcũgiữnguyên;schema29/30đãáplica_db,APIroleverified;UIkhách5173/quán5174→READYv5/0positions saureload. Reportmain-preorder-162; khôngreset/remoteproduction. TổngID162/TASK_17có2task. Gatebackup/applyTask158đãđạt, khôngđồngnghĩamọiflowđãtestDBchính.
+
+- Task163 nhận2026-10-30: đặt trước trong map chính theo user, giữ nghiệp vụ và API, chờ nghiệm thu hai phía. TổngID163/TASK_17có3task.
+
+- Task163 hoàn thành2026-10-30: MapPreorderPanel tíchhợpHome/CTA/navbar/thôngbáo, giữAPI/nghiệpvụ. UIchính2phía READYvàCANCELLED/tảilại/390px/ridepanel đạt; reportmap-preorder-163, build/typecheck/157Webtestsđạt. KhôngDBchanges hoặcnghiệmthushipping/offlinetoànbộ.
+
+- Task164 nhận2026-10-30: cải thiện UI chi tiết/tabs/menu/chọnmón2bước/quánhàngđợi/lịchsử theo user, chat tạmẩn; giữschema/nghiệpvụREADY. TổngID164/TASK_17có4task.
+
+- Task164 hoàn thành2026-10-30: thiết kếlạitheophản hồiuser, menu3preview/tab/chọnmónvàchốt2bước, quánhàngđợi/lịchsử/mónảnh/từchốiđỏ+lýdo, chatẩnkhôngxóadữliệu. UI2rolethậtREJECTEDv2/READYv3; giữphiênuser;164Webtests/build/typecheck/390/768/desktop/theme/taxonomyUIđạt. Reportpreorder-ui-164; khôngschema/dependencychanges.
+
+- Task165 nhận2026-10-31: đồngbộmain đúngbảngmới10account/8dịchvụ, subagentsoạnmô tả; backupmãhóa/10loginđạt. Gatephone/websitebắtbuộc,auto-reviewtừchốicontactexample.comchưaduyệt; userquestionpending. Chưa8dịchvụ/xóathừa/demo. TổngID165/TASK_17có5task.
+
+- Task165 hoàn thành2026-10-31: main8dịchvụallowlist/tênchínhxác/tọađộ/tuyếnchuẩn,10loginđúng,4thừaxóamềm;1subagentsoạnmô tả/menu. Userduyệtgiảlậpcontact sauauto-review,8sđt000/2website. DemoUIchínhkhách/tiệmtráicâyREADYv3/0positions/lịchsửđạt; reportservice-reconcile-165. Backupmãhóamớiverified,khôngmigration/resetlịchsử/dependency.
+
+- Task166 hoàn thành2026-10-31: bổ sung thiết kế Du lịch độc lập, admin quản trị/user báo cáo, chuẩn dữ liệu đa nguồn; UC-DL01–12 và hai hình UML đầy đủ thuộc tính. Đồng bộ bốn tài liệu product, MDJ và hợp đồng GeoJSON; chỉ thay tài liệu, chưa runtime/DB/StarUML trực tiếp. TổngID166/TASK_17 có6task.
+
+- Task167 hoàn thành2026-10-31: bước1 đồng bộ thiết kế Du lịch theo sơ đồ profile đã duyệt; 6 bảng, sửa trực tiếp, bỏ revision/nguồn/nhật ký nhập và UC12. Product/MDJ/GeoJSON/ảnh UC thống nhất; các model UML ngoài TOURISM nguyên vẹn. Chưa runtime/DB/StarUML trực tiếp. TổngID167/TASK_17 có7task.
+
+- Task168 cập nhật2026-10-31: schema6bảng và source API quản trị Du lịch/profile1–1, quyền ADMIN, validation/transaction/stale timestamp; build/26tourismtests/API240tests đạt. docs/architecture/tourism-admin-api.md bàn giao. Chưa apply SQL hoặc nghiệm thu DB/HTTPthật, chưa import/UI/publicAPI. TổngID168/TASK_17 có8task.
+
+- Task169 hoàn thành2026-10-31: bỏ api/v1 khỏi Admin/Tourism và client/scripts đang dùng;102HTTP routes không version prefix/không trùngmethodpath. API/adminbuild/API240tests/nodecheck5script/diffđạt; docs/architecture/rest-routes.md. KhôngDB/envthật/dependency; chưa toàn bộruntimeHTTP/adminUI. TổngID169/TASK_17 có9task.
+
+- Task170 nhận2026-10-31: yêu cầu Du lịch chạy trên map thật. Đang tích hợp publicGeoJSON/report/import và web/adminchính; rootTourism/service riêng. Runtime3000/5173/5174 mởlại,Goongthậtđãxem. Chưaáp SQL, đang chờ quyền cụ thể;31tourismtests đạt. TổngID170/TASK_17 có10task.
+
+- Task171 nhận2026-10-31: user chặn hướng táchmap và yêu cầu agent refactor; chuyển Home thành owner1map/KeepAlive, overlaytourism và modeboth, detail có ảnh thật3điểm/bỏprovenance. Browser12toggle1instance/0mapconfig/tile/style;168Webtests/buildđạt sơbộ; đangQAcuối. Task170 schema3điểm đãáp/nạp theo phép user, UXcũ bị thay bởi171. TổngID171/TASK_18 có1task.
+
+- Task171 điều chỉnh theo duyệt mới: Bản đồ mặc định cả hai lớp, navigation Danh mục dành trang card ở bước sau; giữ map và bộ lọc riêng. QA desktop/mobile, build và168Webtests đạt.
+
+- [Task172](TASK_18.md) hoàn thành: bốn danh mục Du lịch dùng nút icon, bỏ place_kind khỏi model/API/admin/DB theo phép user. Migration/rollback rehearsal đạt, counts giữ nguyên; build3app,168Webtests/32tourismtests và HTTP/browserthật đạt.
+
+- [Task173](TASK_18.md): sidebar ba tab Yêu cầu của tôi / Đang xử lý / Lịch sử, phân nhóm dữ liệu của chính user, lịch sử tập trung; nút tạo riêng.173tests/build đạt, browser lịch sử thật/mở chi tiết đạt; chưa chạy lại vòng nghiệp vụ hai role.
+
+- [Task174](TASK_18.md): tạo nhu cầu công khai theo danh mục cha, màn riêng/Back/ẩn tabs, bỏ chọn direct/loại con. API/Web build,250APItests/173Webtests và browser form/back đạt; không migration hoặc tạo demand giả trên DBchính.
+
+- [Task175](TASK_18.md) hoàn thành2026-11-01: UIhai site publicĂnuống/10p→marker→offer→select→hai bênhoàntất→Lịchsử. ReceiptCOMPLETED/1offer/2confirms/0GPS/AVAILABLE. SửagenericACCEPTEDkhôngdùngrideUI;250APItests/174Webtests/buildđạt. Report public-request-live-175, hai tabđangmở.
+
+- [Task176](TASK_18.md) hoàn thành: thêm site xíchlô5175; demoDi chuyểnpublic→offer→select→2confirm→COMPLETED. Receipt/ảnhcyclo-live-176,giữ3tab. RuntimeCORSthêm đúnglocalhost5175, khôngsource/.env/migrationchange; khôngdemoGPSchuyểnđộng.
+
+- [Task177](TASK_18.md) hoàn thành: yêu cầu đã nối kết không khóa UI/router, Đang xử lý mở lại được; tiến độ READY/ARRIVED + thông báo global và xác nhận hành động nguy hiểm. 254APItests/179Webtests/build/diff đạt; hai luồng thật food/travel COMPLETED, report request-continuity-177. Không migration; thông báo trong ứng dụng, chưa OS push.
+
+- [Task178](TASK_18.md) hoàn thành: online lease90s/heartbeat20s, logout tắt ngay, map/booking thống nhất;264API/180Web/13Flutter vàbuild/analyze/diff đạt. Browser/HTTP thật tiệm1→logout0, expiry95sđạt; report online-presence-178. Không migration; dịch vụ thử đã offline, muốn hiện cần bật lại.
+
+- [Task179](TASK_18.md) hoàn thành: hợp nhất controller online/trạng thái/di chuyển; mặc định mới offline, foodBUSY nhận và báo chờ, travelBUSY/PAUSED không nhận mới.270API/184Web/21controller tests và2build đạt; food thật COMPLETED, Goongcyclo16updates. Report unified-simulator-179; giữ controller5190, dịch vụ thử offline; khôngmigration.
+
+- [Task180](TASK_18.md) nhận 2026-11-02: báo cáo/khiếu nại, đánh giá xác thực tương tác và tái cấu trúc Admin; đang làm source và kiểm chứng, chưa chạy migration. Tổng ID180, TASK_18 có10task.
+
+- [Task180](TASK_18.md) cập nhật 2026-11-02: source/API/UI Admin và phản hồi đã kiểm chứng 372API/192Web tests,3build đạt; browser fixture1440/768/390. Chưa nghiệm thu DB thật, migration20261102_feedback.sql chỉ chuẩn bị; chờ cho phép áp schema và kiểm tra toàn luồng.
+
+- [Task181](TASK_19.md) đang làm 2026-11-02: đồng bộ Flutter Mobile với hệ thống hiện tại, UI liền khối và nghiệm thu trực tiếp trên trình duyệt; không migration/DB/dependency.
+
+- [Task181](TASK_19.md) đổi hướng theo user: Mobile map toàn màn hình, khối nổi, sidebar toggle, CTA yêu cầu riêng, palette/marker/popover mềm hơn. Chỉ bản xem trước; dừng nghiệm thu UI cho đến khi user xem thiết kế.
+
+
+- [Task182](TASK_19.md) nhận 2026-11-03, đang làm: thiết kế Vận chuyển theo 3 subtype; mở lại API/Web/Admin, bản product nháp và kế hoạch kỹ thuật đã có. Chưa apply dọn taxonomy (auto-review từ chối, chờ duyệt cụ thể). ID cấp mới nhất 182, TASK_19 có 2 task; các bảng chỉ số lịch sử phía trên không được dựng lại.
+
+
+- Task182 cập nhật 2026-11-03 theo xác nhận user: thiết kế/mô tả được duyệt tạm thời; đã apply inactive 8 nhóm và đổi tên van-tai thành Vận chuyển qua API quản trị. API public đúng3 nhóm; counts trước/sau11danh mục/42loại/23dịch vụ/31hồ sơ giữ nguyên. Snapshot taxonomy trước/sau tại docs/reviews/freight-182; gate auto-review trước đã giải quyết. Bộ lọc Web lấy active taxonomy; chưa triển khai schema/form freight. Task182 còn Đang làm phần triển khai tiếp theo, không còn chờ duyệt dọn danh mục.
+
+
+- Task182 cập nhật theo yêu cầu xóa hẳn DB ngày2026-11-03: đã DELETE transaction5 nhóm không có services/service_requests tham chiếu (Thực phẩm & Nông sản, Làm đẹp & Chăm sóc, Du lịch & Lưu trú, Y tế & Sức khỏe, Giải trí & Thể thao),17loại hình và24liên kết type-module; không xóa config_modules/dịch vụ/hồ sơ. Còn6nhóm trongDB:3nhóm chính active và3nhóm cũ inactive có8hồ sơ tham chiếu (gộpDi chuyển5/Sửa chữa1/Tạp hóa2). Đã hỏi user quyết định xóa hồ sơ/lịch sử liên quan hoặc phân loại lại trước khi xóa3nhóm còn lại. Chưa thực thi phần phụ thuộc. Admin mặc định lọc active và có nút hiện mục ngừng sử dụng; typecheck đạt.
+
+
+- [Task183](TASK_19.md) đang làm2026-11-03: đối chiếu bảng11account, lưu bản riêng owner-only và quy tắc cleanup trongAGENTS. Chưa xóa14account/15hồ sơ ngoài bảng do auto-review chặn lịch sử phụ thuộc;1admin liên quan lịch sử giữ lại cần phương án riêng. [Chi tiết](../docs/reviews/freight-182/account-cleanup-status.md). ID mới nhất183;TASK_19 có3task181–183.
+
+
+- [Task184](TASK_19.md) đang làm2026-11-03: bổ sung Giao hộ24h vào bảng12account, loginHTTP200; chờ liên hệ công khai để tạo hồ sơ.18domain testsđạt; testruntimeWeb/Mobile chưa chạy,Flutter chưa thấyCOLLECTION. [Kế hoạch](../docs/architecture/shipper-184-test-plan.md). ID mới nhất184,TASK_19 có4task.
+
+
+- Task184 cập nhật2026-11-03: liên hệ user đã cung cấp, hồ sơ Giao hộ24h APPROVED vàdeliveryđãbật; API direct/public lấy→giao→nhận COMPLETEDv5/v6đạt. WebUIthấyshipper/form/hịchsử;chưafullUI2phía. FlutterchưacóCOLLECTION nênMobilechưađạt,khôngthaygenericrequest.2phiênQA184và11events/11commandsđãdọn,IDcòn0;giữaccount/hồsơ. Bằngchứng docs/reviews/shipper-184/README.md. CònĐanglàm: UItoàntrình/vùnghủy-lỗi/tíchhợpMobile.
+
+
+- Task183 cập nhật2026-11-03 sau user xác nhận rõ xóa lịch sử test: đã COMMIT dọn13user/15service/7connection sessions/43booking requests và rows phụ thuộc; giữ11user hiện hữu/9service trong bảng,5connection sessions của phạm vi giữ. DB còn3category/13type. Admin cũea47ee92 bịDEACTIVATED+deleted_at và revoke refresh; giữ1bản ghi tác giả do hồ sơ published/Du lịch tham chiếu, chưa hard-delete để bảo toàn lịch sử. Không gán reviewer/tác giả sang admin chính. Giao hộ24h giữ nguyên; account Chuyển trọNinhKiều2 chưa được tạo. Không còn15hồ sơ ngoài bảng;13account ngoài bảng đãharddelete. Còn giới hạn:1historical actor tombstone trongDB,khôngđăngnhậpđược.
+
+
+### Sửa marker di động — 2026-11-03
+- Điều traDB: Giao hộ24h đã cólive_location đúngđiểmđầu, nhưnglocation_sharing_enabled=false; nhận định trước về thiếu tọa độ là sai.
+- Sửa createService: presence của mobile dùng tọa độ nhập làm live_location và bật sharing ban đầu; vẫnOFFLINE/PENDING, chỉ lên public sau duyệt và online. Fixed giữsharingfalse. Không đổi hành vi opt-out của hồ sơ hiện có hoặc reset vị trí khi bậtonline.
+- Giao hộ24h được bậtsharing qua API đúng yêu cầu; không ghiđèlive_location. Nearby và browser thấy marker Đang đứng yên. Offline→hidden,online→visible,ST_AsText vịtrígiữnguyên.
+-14/14tests mobile-initial-location/operating-state/map-visibilityđạt; APIbuildđạt. Khôngtạoaccount/service/sessiontest. Ảnh docs/reviews/shipper-184/marker-fixed.png.
+
+
+- [Task185](TASK_19.md) đanglàm2026-11-03: tíchhợpĐặtgiaohàngvà2điểmlấy/giaovàomap,chungformdirect/public,gỡUIcôngcụLocalConnectionsPage.ĐangQA2role/refresh/responsive/cleanup. IDmới185,TASK_19có5task.
+
+
+- Task185 hoàn thành phạm vi Web ngày 2026-11-03: Đặt giao hàng trong map, hai điểm dùng chung thao tác pick/GPS, direct/public và tiến độ/lịch sử trong hub. Gỡ hai UI công cụ cũ, mọi link chuyển map; URL cũ redirect đã kiểm tra. Hai luồng UI thật 2 role COMPLETED v5/v6, reload và quyền riêng tư đạt; desktop/390/768 đã xem. 184 Web tests và build/typecheck đạt. Hai phiên QA185 cùng 11 events/11 commands đã dọn, ID còn 0. [Bằng chứng](../docs/reviews/map-delivery-185/README.md). Không migration; Flutter COLLECTION và dẫn đường theo chặng còn ngoài phạm vi này.
+
+- [Task186](TASK_19.md) ngày2026-11-03: nâng luồng giao hàng trực tiếp và công khai; ba bước địa điểm/hàng/xác nhận, tuyến2chặng, giá cơ bản/ngưỡng/vượt và60sserver. Web187/API379tests qua;2phiênQAđãdọn. Đang nghiệm thu browser cuối; khôngmigration/Flutter. IDmới186,TASK_19có6task.
+- Task186 hoàn thành phạm vi Web/API2026-11-03: hai chặng/giá cơ bản/dấu ? đã xem browser; deadline60sserver kiểm chứng; QAđãdọn. Web187/API379tests, buildsđạt. Flutter/turn-by-turn ngoài phạm vi.
+
+- [Task187](TASK_19.md) nhận2026-11-04: kết hợp tuyến hiện có với tạo yêu cầu theo loại qua popover/submenu vàviềnchọn. ĐangQA Web, khôngschema/DB. IDmới187,TASK_19có7task.
+- Task187 hoàn thành2026-11-04: browser2sidebar/menu/viền/endpointđạt;190Webtests/build/typecheckqua. Không tạoDBtest,migration. Chi tiết TASK_19 và reviewroute-request-187.
+
+- [Task188](TASK_19.md) nhận2026-11-04: chuẩn hóa giao hàng/địađiểm/tuyến/giá và tác vụ provider/hub trênFlutter. ĐangnghiệmthuFlutterWeb,39testsđạt;khôngdeviceAndroid/iOS/DBtest. IDmới188,TASK_19có8task.
+- Task188 hoàn thành tíchhợpFlutter2026-11-04:43tests/analyzer/buildWebđạt; browser390/320vàlifecyclegiaohàngmockđạt. Sửa polylineDart2JS/camera/chồngchrome/phânnhómprovider;khôngDBtest. ChưaAndroid/iOSthật. Chi tiếtTASK_19/reviewmobile-delivery-188.
+
+- [Task189](TASK_19.md) nhận2026-11-05: user duyệt kế hoạch củng cố sau review; đợt1 auth/GPS, các đợt sau nghiệm thu phản hồi/Admin/Mobile và hiệu năng. Đang kiểm chứng; không migration/deploy.
+
+- Task189 đợt1 ngày2026-11-05: sửa auth eligibility/refresh rotation/password revoke/OTP và retry GPS, API391tests/build/diff đạt. Còn các đợt sau; chưa migration/DB concurrency thật.
+
+- Task189 tiếp tục2026-11-05: auth transaction/credentialVersion/rate guard/mail adapter và kiểm chứng auth+feedback PostgreSQL dùng một lần đạt; container đã dọn. Đang QA Mobile profile; chưa hoàn tất kế hoạch6đợt.
+
+- Task189 bàn giao tiếp tục2026-11-05: source authSMTP/recovery/Mobileprofile/catalog/import/capacity đã sửa; API401/Web214/Admin24/Flutter49tests và4buildđạt. DBauth/feedbackcontainer vàSMTPsinkcáchlyđạt/đãdọn. Còn prerequisite/nghiệmthu và phạm vi tốiưu/parity như reportstabilization-189; không coi6đợt hoàn tất.
+
+- [Task190](TASK_19.md) nhận2026-11-05: userưu tiênhoànthiệnAdmin,tạmgácNodemailer. Kếhoạch6đợt; bắtđầunềnsốliệu/menu/pendingprofiles; chưanghiệmthutoànAdmin.
+
+- Task190đợt1 ngày2026-11-05: analyticsvàcharttheomenu, pendingprofiles/hàngđợiđãbổsung; API405/Admin27tests+builds/PGcáchlyđạt. UIpreviewmộtphần, cònQAendtoend/darkmodevàđợt2–6. Xemreportadmin-190; chưahoànthiệntoànAdmin.
+
+- Task190 cập nhật chart theo yêu cầu mới2026-11-05: ECharts đường/tròn Dashboard, thanh Audit, số liệu theo menu; bộ lọc ngày/trạng thái/tiêu chí phối hợp và sửa filter dịch vụ danh mục/loại hình/locationType. BuildAPI/Admin, APIAdmin60/Admin28tests đạt; CUA Admin chính/dữ liệu thật1440/768/390 sáng/tối và đối chiếu lọc đạt. Không tạo dữ liệu nghiệp vụ test, không có dữ liệu test mới cần dọn; tab/Admin5174/API3000 giữ chạy. Feedback thiếu bảng nên unavailable, không migration. [Bằng chứng và giới hạn](../docs/reviews/admin-190/README.md#cập-nhật-echarts-và-kiểm-tra-runtime-thật). Task190 còn Đang làm; đợt2–6 chưa nghiệm thu đầy đủ.
+
+- Task190 bổ sung2026-11-06: sửa sizing checkbox/select và layout nhóm lọc; thêm danh mục trong loại hình, quan hệ chức năng, phân loại Du lịch, kind báo cáo, số sao/nguồn đánh giá, trạng thái tiếp nhận/hủy/hạn chế. BuildAPI/Admin, Admin31/API106tests liên quan đạt; UI Admin chính1440/934/390 và lọc thật đạt. Không dữ liệu nghiệp vụ test/migration; nguồn đánh giá DB thật còn thiếu. [Chi tiết](../docs/reviews/admin-190/filters/README.md). Task190 tiếp tục Đang làm.
+
+- [Task191](TASK_20.md),2026-11-07: tiếp tục Mobile theo yêu cầu user; editor phương tiện/giá/khu vực, API3000/FlutterWeb5173 chạy và11account login/read/logout đạt,1account401. Đang kiểm tra cuối/nghiệm thu, không migration/dữ liệu nghiệp vụ thử. Chi tiết và giới hạn tạiTASK_20.
+
+- Task191 kiểm tra cuối:51tests toàn bộ/analyzer/buildWebđạt,3transporttests cuối đạt; còn UIowner/toàntrình2phía/thiết bị thật.
+
+- Task191 bổ sung: sửa click xuyênMapLibre làm thẻ khám phá đóng ngay; browser mở/đóng/mở lại đạt. KhungMobile hiển thị qua preview.html cố định390×844; analyzer/13workspace tests/diffđạt. KhôngDB/dependency.
+
+- Task191 bổ sung nềnmap: Web/Mobile tắtPOIGoong theo user; giữ lớp địa lý/overlayLOCA. Webbuild/Flutteranalyzer đạt,MobileWeb sáng/tối đã xem; khôngDB/dependency.
+
+- Task191 layoutmarker: panel52%,sửaoffsetMercator512px;browserBếnNinhKiều390×844/analyzer/13tests/diffđạt. KhôngDB/dependency.
+
+- Task191 radar+vịtrítest: Mobileradarbbox/khoảngcách,thumbtròn48px,fixturedebugtheotàikhoảnvàGPSrelease;54tests/analyzer/browserradiusđạt. Chi tiếtTASK_20vàmobile-test-location.md;chưaGPSthiếtbịthật.
+
+- Task191 UIkhámphá: mộtlistchung+badgeDu lịch/Dịch vụthayhainhómriêng;54tests/analyzer/browserđạt,khôngDB/dependency.
+
+- Task191 theo user: bỏnhãnTESTUI,fixturegiớihạnWebdebugloopback;native/releaseGPS,chạythậtkhingườidùngyêucầu. Analyzer/hotreload/diffđạt.
+
+- Task191radarUI: togglecycle/vùngradar/autofitcamera/staggermarker;54tests/analyzer/browserđạt,khôngDB/dependency.
+
+- Task191mapcluster:gom52pxMercator/count/bungnhóm,nhãnIDtheomụcsửalệchpanel;56tests/analyzer/browserđạt. KhôngDB/dependency,giớihạnnativelưuTASK_20.
+
+- Task191clusterđổi theouser: zoomphâncấpthayspiderfy,dạngtrònsốgiữa;browser3→2+1→lẻvàtestsnhóm/analyzerđạt. KhôngDB/dependency.
+
+- Task191 account Mobile: route riêng/thông tin cá nhân/dịch vụ sở hữu/CRUD/trạng thái nhanh, module theo khả năng và trợ năng. 62tests đạt, browser tiệm trái cây đã xem; chưa nghiệm thu thiết bị/toàn trình, chi tiếtTASK_20 và reviewmobile-191.
+
+- Task191 chỉnh lại UI account theo user: cover/avatar và thông tin cá nhân làm chính, dịch vụ thành hàng với điều khiển phải;8accounttests/analyzer đạt, khôngDB. Chi tiếtTASK_20/reviewmobile-191.
+
+- Task191 marker bản thân: địa chỉ hiện tại+≤2dịchvụ/toggle ngay trênmap;4tests/analyzer/browserđạt,quyền duyệt giữ nguyên,khôngDB. F01 đồng bộ yêu cầu mới hiển thị cảdịchvụoffline đểbật nhanh.
+
+- Task191 chỉ đường: camera fit paintedbounds/đầumút thật, né sheet/nhãn và refit sauresize;109tests/analyzer/browser390/320đạt. KhôngDB/GPS, chi tiếtTASK_20.
+
+- Task191 lỗi thoát chỉ đường: gom luồng đóng, dọn route/loading/focus/highlight, bỏ response muộn và timer camera;111tests/analyzer/browser đạt. Chi tiếtTASK_20/reviewmobile-191.
+
+
+- Task192 (2026-11-10): lập kế hoạch giao hộ về hạn xử lý, giữ chỗ, sự cố/trả hàng, bằng chứng và nghiệm thu UI/API; đã đối chiếu nguồn nền tảng và mâu thuẫn đặc tả. Đang làm/chờ duyệt trước triển khai; không thay nghiệp vụ/DB trong đợt lập kế hoạch. [Chi tiết](TASK_20.md), [kế hoạch](../docs/architecture/freight-completion-plan-192.md). Tổng ID đã cấp hiện tại192; TASK_20 có2task191–192, giữ các snapshot lịch sử.
+
+
+- Task192 cập nhật10/11/2026: user duyệt thu gọn về hỗ trợ kết nối; đã triển khai API/Web/Flutter và nhãn Admin, Product đồng bộ.233Web/62API/7Mobiletests+15kiểm chứng PostgreSQL cách ly/analyzer/3build đạt, UI hai vai đã review. Hoàn thành phạm vi triển khai thử; không DB chính/migration, còn giới hạn native/Auth/HTTP/UI thật và busy generic. [Chi tiết](TASK_20.md), [bằng chứng](../docs/reviews/connection-192/README.md). Không cấp ID mới;TASK_20 có2task191–192.
+
+- Task193 (10/11/2026): nhận yêu cầu chat theo phiên, thu hồi lịch sử thành viên sau đóng, Admin xem lại, realtime/unread/phân loại thông báo/reset sidebar. Hoàn thành phạm vi triển khai thử11/11: sidebar thành cửa sổ chat/quay lại, thu hồi/reset khi đóng;240Web/69API/8Flutter,2build/analyzer/Socket.IO đạt,18DBchecks phiên trước đã dọn. [Chi tiết](TASK_20.md), [bằng chứng/giới hạn](../docs/reviews/chat-193/README.md). ID mới nhất193;TASK_20 có3task191–193.
+
+- Task193 bổ sung11/11: giá tham khảo cấu hình shipper vẫn hiện sau kết nối, Ghi chú riêng;242Web/8Flutter/analyzer/Webbuild và CUA fixture đạt. Không thay dữ liệu thật, xem reviewchat-193.
+
+- Task194 (11/11/2026): sửa nút Tiếp tục/khả dụng; user thay quy tắc Task192 bằng tự BUSY khi nhận, tự AVAILABLE khi đóng, giữ lựa chọn pause/offline. Hoàn thành;243Web/84API/8Fluttertests,26PostgreSQL RAMchecks/2build/analyzer/browser Tiếp tục đạt. [Bằng chứng/giới hạn](../docs/reviews/availability-194/README.md), [chi tiết](TASK_20.md). ID mới nhất194.
+
+- Task195 (11/11/2026): demo giao hộ realtime lấy tại vị trí bản thân/giao điểm user cấp, hai kênh/outsider và lưu tài liệu; Hoàn thành,245Web/70API/2build,56điểm đúng đích/30kiểm tra cách ly/sau đóng đạt. Demo RAM được giữ tạm dừng để user tiếp tục; không DB chính. [Chi tiết](TASK_20.md), [review](../docs/reviews/connection-demo-195/README.md). ID mới nhất195.
+
+- Task196 (2026-11-11) hợp nhất demo báo cáo, runtime cách ly, giữ tài khoản người dùng và dọn môi trường test xác minh được. [Chi tiết](TASK_20.md) · [Review](../docs/reviews/report-demo-196/README.md). ID mới nhất196.
+
+- Task197 (2026-11-11) bổ sung mốc lấy/giao/xác nhận cho phiên vận chuyển và thanh thao tác đáy Web. Chat, vị trí và khả dụng đồng bộ theo vòng đời phiên. Hoàn thành phạm vi đã duyệt. [Chi tiết](TASK_20.md).
+
+- Task198 tách mốc báo giao khỏi hoàn tất, giải phóng shipper và đóng chat khi giao, tự hoàn tất sau 72 giờ nếu chưa phản ánh. Bổ sung đối chiếu vị trí lấy/giao. [Chi tiết](TASK_20.md).
+
+- Task199 (11/11/2026) sửa luồng đặt xe theo điểm đón, đồng bộ bảng chờ và Lịch sử, sửa gửi ghi chú rỗng trên Mobile và ngăn xác nhận lặp cập nhật lại khả dụng. [Chi tiết và kiểm chứng](TASK_20.md#task199--rà-soát-luồng-dịch-vụ-di-chuyển-theo-luồng-giao-hàng).
+
+- Task200 (12/11/2026) kiểm tra quyền module tại luồng tiếp nhận và chuyển sức chứa đặt xe sang đề xuất của dịch vụ, duyệt bởi Admin. [Chi tiết](TASK_20.md#task200--quyền-chức-năng-theo-module-và-duyệt-sức-chứa).
+
+- Task201 (12/11/2026) đưa sức chứa đặt xe vào hồ sơ dịch vụ, tách cấu hình chính sách và xử lý báo cáo trong Admin. [Chi tiết](TASK_21.md#task201--duyệt-sức-chứa-cùng-hồ-sơ-dịch-vụ).
+
+- Task202 (12/11/2026) cấu hình thời hạn đặt xe, đặt món và giao hàng theo chức năng dịch vụ. [Chi tiết](TASK_21.md#task202--cấu-hình-thời-hạn-theo-chức-năng-dịch-vụ).
+
+- Task203 (12/11/2026) chỉnh Bản đồ hệ thống, giữ dữ liệu và camera qua chuyển mục, cập nhật vị trí/trạng thái. [Chi tiết](TASK_21.md#task203--bản-đồ-hệ-thống-quản-trị).
+
+- Task204 (13/11/2026) hoàn thiện báo cáo và đánh giá sau kết nối. [Chi tiết](TASK_21.md#task204--báo-cáo-và-đánh-giá-sau-kết-nối).
+
+- Task205 (14/11/2026) mở đánh giá trực tiếp từ trang dịch vụ và giữ báo cáo theo phiên. [Chi tiết](TASK_21.md#task205--đánh-giá-trực-tiếp-dịch-vụ).
+
+- Task206 (14/11/2026) cập nhật cấu hình di động của hai xe du lịch và công bố 22 trạm Xe buýt 14. [Chi tiết](TASK_21.md#task206--tuyến-di-động-và-trạm-xe-buýt-14).
+
+- Task207 (16/11/2026) rà soát Flutter, bổ sung logo và biểu tượng ứng dụng, kiểm tra API phát triển và cài bản debug lên Redmi Note 8 Pro. [Chi tiết](TASK_21.md#task207--rà-soát-flutter-và-cài-thử-trên-redmi).
+
+- Task208 (17/11/2026) mở rộng FCM Android từ đặt xe sang các cập nhật đặt món, giao hàng, chat, tiến độ và kết quả báo cáo. Đã áp migration phát triển. Redmi đã phát âm khi LOCA mở và chạy nền. Còn kiểm tra khóa màn hình và các luồng thật ngoài đặt món. [Chi tiết](TASK_21.md#task208--thử-thông-báo-phản-hồi-trên-android).
+- Task209 (17/11/2026) áp quy tắc một phiên đăng nhập và đồng bộ GPS qua PostgreSQL cho bản đồ, chỉ đường và bàn giao. Kiểm thử HTTP cách ly đạt. Còn nghiệm thu APK 2009 trên thiết bị thật. [Chi tiết](TASK_21.md#task209--phiên-đăng-nhập-và-vị-trí-dùng-chung).
+
+- Task210 (18/11/2026) hoàn thiện xác thực email và khôi phục mật khẩu theo phạm vi tối thiểu user chốt; giữ Nodemailer/SMTP, không mở rộng hạ tầng. Hoàn thành mã nguồn/kiểm thử cách ly và nghiệm thu xác thực email Gmail thật: tài khoản ACTIVE, đăng nhập/đọc hồ sơ/đăng xuất đạt; giữ tài khoản test. [Chi tiết](TASK_21.md#task210--hoàn-thiện-xác-thực-email-và-khôi-phục-mật-khẩu). ID mới nhất 210.
+
+- Task211 (19/11/2026): đã nối la bàn Android dưới 100 m; 145 Flutter tests, analyzer phạm vi và kiểm thử mũi tên trên Redmi bằng simulator đạt. Đã cài bản cuối qua USB, xác nhận UI la bàn 51 m trên Redmi; đang giữ actor demo ONLINE/manual theo yêu cầu người dùng. [Chi tiết](TASK_22.md). ID mới nhất 211.
+
+- Task212 (19/11/2026) hoàn thành phạm vi: đồng bộ một nguồn GPS cho MOBILE, FIXED theo điểm đăng ký và owner có chỉ đường, màn la bàn riêng dưới 100 m. Redmi đã cài2012, độ lệch owner/service 0 m; 150 Flutter/154 API tests đạt. Đang giữ demo actor-03 theo yêu cầu. [Chi tiết](TASK_22.md). ID mới nhất 212.
+
+- Task213 (19/11/2026) hoàn thành luật/bộ tài khoản và giả lập trong Admin có xác thực ADMIN; purge được duyệt, giữ 35 audit và chuyển tác giả du lịch theo yêu cầu. Nguồn14/DB13 hợp lệ, thiếu một tài khoản không tự tạo; 217API/6Web/12Flutter tests đạt, APK2013 đã cài. [Chi tiết](TASK_22.md). ID mới nhất 213.
+
+- Bổ sung Task213 (19/11/2026): đã khôi phục hai chế độ Theo cấu hình / Thủ công và khung nhóm tài khoản; browser chạy thử cả hai đạt, 83 API tests và build/typecheck đạt. [Chi tiết](TASK_22.md).
+
+- Cập nhật Task213 (19/11/2026): bấm map áp dụng ngay, khóa3giây ở UI/API; đã sửa marker người dùng thiếu GPS bằng điểm cấu hình có nhãn và căn camera. Browser kiểm chứng một marker/một audit khi bấm dồn;85API/6Web tests và build/typecheck đạt. [Chi tiết](TASK_22.md).
+
+- Task214 (19/11/2026) hoàn thành mã nguồn/kiểm thử cách ly: bubble, sửa/hủy trước kết nối; Di chuyển chỉ bắt buộc đón, Vận chuyển đủ hai điểm. 121 API, 116/117 Web (1 assertion owner directions cũ), API/Web build và browser390px đạt; chưa DB thật/Mobile. Không schema/DB chính; [chi tiết](TASK_22.md#task214--bong-bóng-và-chỉnh-sửa-yêu-cầu-vận-chuyển-công-khai). ID mới nhất 214.
+
+- Task215 (20/11/2026), hoàn thành mã nguồn/dữ liệu phát triển (chưa thiết bị thật): dọn định nghĩa cũ, triển khai Sửa chữa & Cứu hộ một điểm đến hỗ trợ và đồng bộ Mobile/Web. [Chi tiết](TASK_22.md#task215--dọn-định-nghĩa-cũ-và-triển-khai-sửa-chữa--cứu-hộ). ID mới nhất215.
+
+- Task216 (20/11/2026), hoàn thành chuẩn bị môi trường test: tạo đúng tài khoản Cứu hộ 24h do người dùng yêu cầu và mở ba phiên Web cứu hộ/khách/shipper. [Chi tiết](TASK_22.md#task216--mở-ba-web-kiểm-thử-với-tài-khoản-cứu-hộ-24h). ID mới nhất216.
+
+- Task217 (20/11/2026), hoàn thành phạm vi Web: sidebar ba vùng, vị trí nhập/tìm/bản thân/bản đồ và route tự động. 321 tests/build/browser đạt; không sửa DB thật. [Chi tiết](TASK_22.md#task217--chuẩn-hóa-sidebar-yêu-cầu-và-tuyến-bản-đồ). ID mới nhất217.
+
+- Task218 (20/11/2026), hoàn thành đồng bộ trạng thái từ chối hồ sơ lần đầu và sửa UI quyền duyệt. Một bản ghi cũ đã đối chiếu/đồng bộ, lịch sử giữ nguyên; 129API/49Admin tests và2build đạt. [Chi tiết](TASK_22.md#task218--đồng-bộ-trạng-thái-từ-chối-hồ-sơ-dịch-vụ-lần-đầu). ID mới nhất218.
+
+- Task219 (20/11/2026), hoàn thành bảng điều hướng nền đặc, bố cục và camera thích ứng;335Web tests/build và browser sáng/tối/320–390px đạt. [Chi tiết](TASK_22.md#task219--thiết-kế-lại-bảng-điều-hướng-bản-đồ-với-nền-đặc). ID mới nhất219.
+
+- Task220 (20/11/2026), ARCHITECTURAL, hoàn thành21/11/2026 trong phạm vi đã duyệt: chuẩn hóa Di động/Lộ trình/Tuyến, đường thủy do nhà cung cấp vạch và hồ sơ từng trạm; API/Web/Admin/Flutter/giả lập. [Chi tiết](TASK_22.md#task220--chuẩn-hóa-di-động-lộ-trình-tuyến-và-đường-thủy). ID mới nhất220; TASK_22 đủ10/10.
+
+- Task220 cập nhật21/11: hoàn thành mã nguồn và8hồ sơ;165API/337Web/156Flutter/3build/analyzer, CUA và live Du thuyền12điểm/cleanup đạt. User đã cho phép Goong cho hai xe du lịch; version3/Lộ trình8/7điểm/không trạm đã công bố, giữ bản cũ; DB/API công khai khớp,0PENDING. [Chi tiết](TASK_22.md#task220--chuẩn-hóa-di-động-lộ-trình-tuyến-và-đường-thủy), [bằng chứng](../docs/reviews/service-movement-220/README.md).
+
+- Task221 (21/11/2026) hoàn thành sửa phản hồi chạy thử KT01–KT05 và dropdown nhiều lựa chọn; ghi kết quả/giới hạn trên Sheet. [Chi tiết](TASK_23.md). Tổng ID đã cấp hiện tại:221; TASK_23 có1task.

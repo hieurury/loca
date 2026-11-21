@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
+
 import '../theme/app_colors.dart';
 
 /// ServiceCategoryItem — Đại diện cho một danh mục dịch vụ trong hệ thống LOCA
@@ -17,58 +18,36 @@ class ServiceCategoryItem {
   });
 }
 
-/// LOCA_SERVICE_CATEGORIES — Danh mục dịch vụ chuẩn hoá theo docs/DESIGN_SYSTEM.md
+/// API taxonomy is authoritative; presentation never creates service definitions.
 class ServiceCatalog {
   ServiceCatalog._();
-
-  static const List<ServiceCategoryItem> categories = [
-    ServiceCategoryItem(
-      slug: 'all',
-      name: 'Tất cả',
-      icon: LucideIcons.layout_grid,
-      color: AppColors.primary,
-    ),
-    ServiceCategoryItem(
-      slug: 'di-chuyen',
-      name: 'Di chuyển & Vận tải',
-      icon: LucideIcons.car,
-      color: AppColors.catTransport,
-    ),
-    ServiceCategoryItem(
-      slug: 'an-uong',
-      name: 'Ẩm thực & Đồ uống',
-      icon: LucideIcons.utensils,
-      color: AppColors.catFood,
-    ),
-    ServiceCategoryItem(
-      slug: 'thuc-pham',
-      name: 'Thực phẩm & Nông sản',
-      icon: LucideIcons.shopping_bag,
-      color: AppColors.catGrocery,
-    ),
-    ServiceCategoryItem(
-      slug: 'sua-chua',
-      name: 'Sửa chữa & Kỹ thuật',
-      icon: LucideIcons.wrench,
-      color: AppColors.catRepair,
-    ),
-    ServiceCategoryItem(
-      slug: 'luu-tru',
-      name: 'Lưu trú & Khách sạn',
-      icon: LucideIcons.bed,
-      color: AppColors.catHotel,
-    ),
-    ServiceCategoryItem(
-      slug: 'lam-dep-suc-khoe',
-      name: 'Làm đẹp & Sức khỏe',
-      icon: LucideIcons.sparkles,
-      color: AppColors.catBeauty,
-    ),
-    ServiceCategoryItem(
-      slug: 'dich-vu-khac',
-      name: 'Dịch vụ khác',
-      icon: LucideIcons.layers,
-      color: AppColors.catOther,
-    ),
+  static const all = ServiceCategoryItem(
+    slug: 'all',
+    name: 'Tất cả',
+    icon: LucideIcons.layout_grid,
+    color: AppColors.primary,
+  );
+  static List<ServiceCategoryItem> fromApi(List<Map<String, dynamic>> rows) => [
+    for (final row in rows)
+      if (row['isActive'] != false &&
+          row['slug'] is String &&
+          row['name'] is String)
+        ServiceCategoryItem(
+          slug: row['slug'] as String,
+          name: row['name'] as String,
+          icon: switch (row['slug']) {
+            'an-uong' => LucideIcons.utensils,
+            'di-chuyen' => LucideIcons.car,
+            'van-tai' => LucideIcons.truck,
+            'sua-chua-cuu-ho' => LucideIcons.wrench,
+            _ => LucideIcons.store,
+          },
+          color: switch (row['slug']) {
+            'an-uong' => AppColors.catFood,
+            'di-chuyen' || 'van-tai' => AppColors.catTransport,
+            'sua-chua-cuu-ho' => AppColors.catRepair,
+            _ => AppColors.catOther,
+          },
+        ),
   ];
 }

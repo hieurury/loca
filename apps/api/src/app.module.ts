@@ -1,3 +1,6 @@
+import { FeedbackModule } from './feedback/feedback.module.js';
+import { TourismModule } from './tourism/tourism.module.js';
+import { ConnectionsModule } from './connections/connections.module.js';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -20,6 +23,9 @@ import { ServiceRequestsModule } from './service-requests/service-requests.modul
     UploadModule,
     TrackingModule,
     ServiceRequestsModule,
+    ConnectionsModule,
+    TourismModule,
+    FeedbackModule,
   ],
   controllers: [],
   providers: [],

@@ -1,3 +1,9 @@
+import { ServiceRequestsModule } from '../service-requests/service-requests.module.js';
+import { MapModule } from '../map/map.module.js';
+import { AdminSimulationController } from './admin-simulation.controller.js';
+import { AdminSimulationService } from './admin-simulation.service.js';
+import { TrackingModule } from '../tracking/tracking.module.js';
+import { AdminAnalyticsService } from './admin-analytics.service.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserEntity } from '../auth/entities/user.entity.js';
@@ -28,10 +34,13 @@ import { AdminController } from './admin.controller.js';
       AdminAuditLogEntity,
     ]),
     AuthModule,
+    MapModule,
+    ServiceRequestsModule,
+    TrackingModule,
     ServicesModule,
   ],
-  controllers: [AdminController],
-  providers: [AdminService],
+  controllers: [AdminController, AdminSimulationController],
+  providers: [AdminSimulationService, AdminService, AdminAnalyticsService],
   exports: [AdminService],
 })
 export class AdminModule {}

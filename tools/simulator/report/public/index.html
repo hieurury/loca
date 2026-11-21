@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOCA Demo · Bảng điều khiển</title>
+  <link rel="stylesheet" href="/report.css">
+  <script type="module" src="/report.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="/">LOCA<span> / Demo</span></a>
+  <span class="environment">Môi trường cách ly</span>
+</header>
+<main>
+  <div class="intro">
+    <h1>Bảng điều khiển demo</h1>
+    <p id="accounts">Đang tải dữ liệu trình diễn…</p>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <section class="delivery" aria-labelledby="delivery-title">
+    <div class="section-head">
+      <h2 id="delivery-title">Giao trái cây</h2>
+      <span id="phase" class="badge" role="status">Đang tải</span>
+    </div>
+    <dl class="metrics">
+      <div><dt>Điểm lấy</dt><dd>Vị trí khách hàng</dd></div>
+      <div><dt>Điểm giao</dt><dd>10.024970, 105.775196</dd></div>
+      <div><dt>Phí tham khảo</dt><dd id="estimate">—</dd></div>
+      <div><dt>Lượt gửi vị trí</dt><dd id="updates">0</dd></div>
+    </dl>
+    <div class="roles" aria-label="Mở giao diện theo vai trò">
+      <a id="customer" target="loca-demo-customer" rel="noopener">Khách hàng ↗</a>
+      <a id="shipper" target="loca-demo-shipper" rel="noopener">Shipper ↗</a>
+      <a id="outsider" target="loca-demo-outsider" rel="noopener">Tài khoản ngoài phiên ↗</a>
+    </div>
+    <div class="actions" aria-label="Điều khiển phiên giao hộ">
+      <button data-action="prepare" class="primary" disabled>Yêu cầu trực tiếp</button>
+      <button data-action="prepare-public" disabled>Đăng yêu cầu công khai</button>
+      <button data-action="offer" class="primary" disabled>Shipper gửi đề nghị</button>
+      <button data-action="select" class="primary" disabled>Khách chấp nhận đề nghị</button>
+      <button data-action="accept" class="primary" disabled>Shipper nhận</button>
+      <button data-action="start" class="primary" disabled>Chạy giao hàng</button>
+      <button data-action="pause" disabled>Tạm dừng</button>
+      <button data-action="privacy" disabled>Kiểm tra quyền</button>
+      <button data-action="end" class="danger" disabled>Đóng kết nối</button>
+    </div>
+    <details id="results" hidden>
+      <summary id="result-summary">Kết quả kiểm tra</summary>
+      <ul id="checks"></ul>
+    </details>
+  </section>
+  <section aria-labelledby="others">
+    <h2 id="others">Kịch bản khác</h2>
+    <div class="scenarios">
+      <article><h3>Di chuyển và hiện diện</h3><p>Điều khiển xe buýt, xích lô và trạng thái tiếp nhận của các dịch vụ.</p><a href="/motion">Mở điều khiển di chuyển →</a></article>
+      <article>
+        <h3>Đặt trước tại tiệm</h3>
+        <p id="preorder-status" role="status">Chưa đặt trái cây</p>
+        <div class="actions" aria-label="Điều khiển phiếu đặt trước">
+          <button data-action="preorder-create" disabled>Đặt trái cây</button>
+          <button data-action="preorder-ready" disabled>Tiệm báo đã soạn</button>
+        </div>
+        <a id="shop" target="loca-demo-outsider" rel="noopener">Mở web của tiệm ↗</a>
+        <a id="preorderCustomer" target="loca-demo-customer" rel="noopener">Mở phiếu phía khách ↗</a>
+      </article>
+      <article><h3>Khám phá bản đồ</h3><p>Mở lớp du lịch để tra cứu các địa điểm đã công bố.</p><a id="tourism" target="loca-demo-customer" rel="noopener">Mở bản đồ du lịch ↗</a></article>
+    </div>
+  </section>
+</main>
+</body>
+</html>

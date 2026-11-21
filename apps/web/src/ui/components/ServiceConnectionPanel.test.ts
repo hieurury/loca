@@ -16,6 +16,7 @@ vi.mock("@/store/auth", () => ({
 }));
 vi.mock("@/services/api", () => ({
   API_BASE_URL: "http://test",
+  ApiError: class ApiError extends Error { statusCode:number; constructor(statusCode:number,message:string){super(message);this.statusCode=statusCode} },
   api: { get: mocks.get, post: mocks.post, patch:mocks.patch },
 }));
 vi.mock("@/services/map.service", () => ({
@@ -30,6 +31,10 @@ vi.mock("socket.io-client", () => ({
   }),
 }));
 import ServiceConnectionPanel from "./ServiceConnectionPanel.vue";
+// Keep the confirmation contract while excluding DOM CSS transitions from the custom renderer.
+vi.mock('./ActionModal.vue',()=>({default:{props:['isOpen','isLoading','title'],emits:['confirm','cancel'],setup:(props:any,{emit}:any)=>()=>props.isOpen?h('div',{role:'dialog'},[h('p',props.title),h('button',{disabled:props.isLoading,onClick:()=>emit('confirm')},'Xác nhận'),h('button',{onClick:()=>emit('cancel')},'Quay lại')]):null}}));
+import ServiceOnlinePresence from "./ServiceOnlinePresence.vue";
+import PublicRequestSession from "./PublicRequestSession.vue";
 import ConnectionNavigation from "./ConnectionNavigation.vue";
 import OwnerServiceControls from "./OwnerServiceControls.vue";
 import ExternalNavWarningModal from "./ExternalNavWarningModal.vue";
@@ -152,7 +157,7 @@ const snapshot = (status = "ACCEPTED") => ({
         }
       : {},
 });
-function mount(initialProps: Record<string,any> = {}) {
+function mount(initialProps: Record<string,any> = {}, focusExisting = true) {
   const panelProps = reactive(initialProps);
   const root = node("root"),
     panel = ref<any>(),
@@ -163,12 +168,14 @@ function mount(initialProps: Record<string,any> = {}) {
       h("main", [h(ServiceConnectionPanel, {
         ...panelProps,
         ref: panel,
+        onFreightRequest: () => events.push(["freight"]),
         onRoute: (v: any) => events.push(["route", v]),
         onFocusMeeting: (v:any) => events.push(["focus",v]),
         onDraftPoints: (v:any) => events.push(["draft",v]),
         onPreviewRoutes: (v: any) => events.push(["preview", v]),
         onPublicRequests:(v:any)=>events.push(["public",v]),
         onWaitingMap: (v: any) => events.push(["waiting", v]),
+        onEnded: () => events.push(["ended"]),
         onMapSession: (v: any) => {events.push(["session", v]);session.value=v;},
       }), session.value ? h(ConnectionNavigation, {session:session.value,
         onScene:(v:any)=>events.push(["navigation",v]),
@@ -182,6 +189,11 @@ function mount(initialProps: Record<string,any> = {}) {
         h("a", slots.default?.()),
   });
   app.mount(root);
+  if(focusExisting)void Promise.resolve().then(async()=>{
+    const value=await mocks.get.mock.results[0]?.value;
+    const r=value?.requests?.find((r:any)=>r.status==='ACCEPTED' || (r.customerId===testAuth.user.id && r.status.startsWith('PENDING')) || r.status==='REJECTED');
+    if(r)panel.value?.openHubRequest(r.id);
+  });
   return { root, app, panel, events, panelProps };
 }
 beforeEach(() => {
@@ -204,18 +216,143 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("Product map booking safety", () => {
-  it("creates a public request through only server-granted categories and types",async()=>{
-    const state:any={...snapshot(),requests:[],bookings:[],positions:{},serviceTypes:[{id:'taxi',name:'Taxi',categoryId:'travel',categoryName:'Di chuyển'}]};
-    mocks.get.mockResolvedValue(state);const {root,app}=mount({currentLocation:{lat:10.03,lng:105.77}});await flush();
-    await button(root,'Yêu cầu dịch vụ').props.onClick();await flush();
+  it("clears the waiting map when the customer closes the request", async () => {
+    mocks.get.mockResolvedValue(snapshot("PENDING_ACCEPTANCE"));
+    const { app, panel, events } = mount({ embedded: true }, false);
+    await flush();
+    await panel.value.openHubRequest("request");
+    await flush();
+    expect(events.filter(([name]) => name === "waiting").at(-1)?.[1].request.id).toBe("request");
+    panel.value.closePanel();
+    await flush();
+    expect(events.filter(([name]) => name === "waiting").at(-1)).toEqual(["waiting", null]);
+    app.unmount();
+  });
+
+  it("restores the current location after the customer chooses a different pickup", async () => {
+    mocks.get.mockResolvedValue({ ...snapshot(), requests: [], bookings: [], positions: {} });
+    const currentLocation = { lat: 10.03, lng: 105.77 };
+    const { root, app, panel } = mount({ currentLocation }, false);
+    await flush();
+    panel.value.start({ id: "service", name: "Taxi LOCA" });
+    await flush();
+    expect(button(root, "Vị trí của tôi")).toBeDefined();
+    await button(root, "Chọn trên map").props.onClick();
+    panel.value.pickPoint({ lat: 10.04, lng: 105.78 });
+    await flush();
+    await button(root, "Vị trí của tôi").props.onClick();
+    await flush();
+    await button(root, "Đặt phương tiện").props.onClick();
+    expect(mocks.post).toHaveBeenCalledWith("/connections/commands", {
+      command: expect.objectContaining({ pickup: currentLocation }),
+    }, expect.anything());
+    app.unmount();
+  });
+
+  it("opens the selected ride even with a public request pending and emits its end once", async () => {
+    const active = snapshot();
+    const publicRequest = {
+      ...active.requests[0]!, id: "public", serviceId: null,
+      status: "PENDING_OFFERS", requirement: "Tìm xe cho nhóm",
+    };
+    mocks.get.mockResolvedValue({ ...active, requests: [...active.requests, publicRequest] });
+    const { root, app, panel, events } = mount({ embedded: true }, false);
+    await flush();
+    await panel.value.openHubRequest("request");
+    await flush();
+    expect(text(root)).not.toContain(publicRequest.requirement);
+    expect(events.filter(([name]) => name === "session").at(-1)?.[1].request.id).toBe("request");
+
+    const completed = snapshot("COMPLETED");
+    mocks.get.mockResolvedValue({ ...completed, requests: [...completed.requests, publicRequest] });
+    await mocks.handlers["connections:changed"]();
+    await mocks.handlers["connections:changed"]();
+    await flush();
+    expect(events.filter(([name]) => name === "ended")).toHaveLength(1);
+    expect(events.filter(([name]) => name === "session").at(-1)).toEqual(["session", null]);
+    app.unmount();
+  });
+
+  it('requires confirmation for progress and completion, and does not submit while offline',async()=>{
+    const root=node('root'),progress=vi.fn(),confirm=vi.fn();
+    const session=reactive<any>({request:{id:'public',customerId:'customer',categoryId:'food'},actorId:'provider',category:{slug:'an-uong'},booking:{},service:{name:'Quán'},online:true,busy:false});
+    const app=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session,onProgress:progress,onConfirm:confirm})});app.mount(root);await flush();
+    await button(root,'Đã chuẩn bị xong món').props.onClick();await flush();expect(progress).not.toHaveBeenCalled();
+    const accept=()=>all(root).find(n=>n.type==='button' && text(n).trim()==='Xác nhận')!;
+    await accept().props.onClick();await flush();expect(progress).toHaveBeenCalledWith('READY');
+    await button(root,'Xác nhận hoàn tất').props.onClick();await flush();expect(confirm).not.toHaveBeenCalled();
+    session.online=false;await flush();await accept().props.onClick();await flush();expect(confirm).not.toHaveBeenCalled();
+    session.online=true;await button(root,'Xác nhận hoàn tất').props.onClick();await flush();session.request.id='different-request';await flush();expect(accept()).toBeUndefined();expect(confirm).not.toHaveBeenCalled();app.unmount();
+  });
+
+  it('does not reopen a matched request after close, background refresh or selecting history',async()=>{
+    const {app,panel,events}=mount({},false);await flush();
+    expect(events.filter(([n])=>n==='session').at(-1)?.[1]).toBeFalsy();
+    await panel.value.openHubRequest('request');await flush();
+    expect(events.filter(([n])=>n==='session').at(-1)?.[1]?.request.status).toBe('ACCEPTED');
+    panel.value.closePanel();await flush();
+    await mocks.handlers['connections:changed']();await flush();
+    expect(events.filter(([n])=>n==='session').at(-1)?.[1]).toBeNull();
+    panel.value.openHub('history');await flush();
+    expect(events.filter(([n])=>n==='session').at(-1)?.[1]).toBeNull();
+    await panel.value.openHubRequest('request');await flush();
+    expect(events.filter(([n])=>n==='session').at(-1)?.[1]?.request.id).toBe('request');
+    expect(mocks.post).not.toHaveBeenCalled();app.unmount();
+  });
+
+  it('allows a public ride with pickup only after removing the optional destination',async()=>{
+    mocks.get.mockImplementation(async(path:string)=>path.startsWith('/geocode/reverse')?{address:'Địa chỉ đã chọn'}:{...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'travel',name:'Di chuyển',slug:'di-chuyen'}]});
+    const {root,app,panel,events}=mount({embedded:true,currentLocation:{lat:12.03,lng:107.77}});await flush();await panel.value.startFromRoute({lat:12,lng:107},{lat:13,lng:108});await flush();
+    expect(text(root)).toContain('Điểm đến (không bắt buộc)');button(root,'Bỏ điểm đến').props.onClick();await flush();
+    expect(events.filter(([name])=>name==='draft').at(-1)?.[1].some((point:any)=>point.id==='draft-destination')).toBe(false);
+    all(root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Cần xe đón tại đây');await flush();expect(button(root,'Công khai yêu cầu').props.disabled).toBe(false);
+    await button(root,'Công khai yêu cầu').props.onClick();await flush();const command=mocks.post.mock.calls.at(-1)?.[1].command;expect(command).toMatchObject({type:'create',pickup:{lat:12.03,lng:107.77}});expect(command).not.toHaveProperty('destination');app.unmount();
+  });
+  it('seeds a route ride with current pickup and the selected destination without targeting a service',async()=>{
+    mocks.get.mockImplementation(async(path:string)=>path.startsWith('/geocode/reverse')?{address:path.includes('lat=11')?'Địa chỉ điểm đến':'Địa chỉ điểm đón'}:{...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'travel',name:'Di chuyển',slug:'di-chuyen'}]});
+    const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.03,lng:105.77}});await flush();await panel.value.startFromRoute({lat:10,lng:105},{lat:11,lng:106});await flush();
+    expect(text(root)).toContain('11.000000, 106.000000');expect(all(root).filter(n=>n.type==='input').map(n=>n.value)).toEqual(['Địa chỉ điểm đón','Địa chỉ điểm đến']);expect(all(root).filter(n=>n.type==='button'&&text(n).includes('Vị trí của tôi'))).toHaveLength(2);expect(mocks.post).not.toHaveBeenCalled();all(root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Cần xe đi theo tuyến');await flush();await button(root,'Công khai yêu cầu').props.onClick();await flush();expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:expect.objectContaining({categoryId:'travel',pickup:{lat:10.03,lng:105.77},destination:{lat:11,lng:106}})},expect.anything());expect(mocks.post.mock.calls[0][1].command.serviceId).toBeUndefined();app.unmount();
+  });
+  it('edits both ride addresses independently and previews the selected trip',async()=>{
+    const state={...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'travel',name:'Di chuyển',slug:'di-chuyen'}]};
+    mocks.get.mockImplementation(async(path:string)=>path.startsWith('/geocode/reverse')?{address:'Địa chỉ đã chọn'}:state);
+    mocks.directions.mockImplementation(async(a:number[],b:number[])=>({coordinates:[a,b],distanceMeters:1000,durationSeconds:300,distanceText:'1 km',durationText:'5 phút'}));
+    const {root,app,panel,events}=mount({embedded:true,currentLocation:{lat:12.03,lng:107.77}},false);await flush();
+    await panel.value.startFromRoute({lat:12,lng:107},{lat:13,lng:108});await flush();
+    expect(events.filter(([name])=>name==='preview').at(-1)?.[1]).toContainEqual(expect.objectContaining({role:'trip',coordinates:[[107.77,12.03],[108,13]]}));
+    const locate=all(root).filter(n=>n.type==='button'&&text(n).includes('Vị trí của tôi'));
+    await locate[1]!.props.onClick();await flush();
+    let points=events.filter(([name])=>name==='draft').at(-1)?.[1];
+    expect(points.find((p:any)=>p.id==='draft-pickup')).toMatchObject({latitude:12.03,longitude:107.77});
+    expect(points.find((p:any)=>p.id==='draft-destination')).toMatchObject({latitude:12.03,longitude:107.77});
+    all(root).filter(n=>n.type==='button'&&text(n).includes('Chọn trên map'))[1]!.props.onClick();panel.value.pickPoint({lat:13.1,lng:108.1});await flush();
+    await all(root).filter(n=>n.type==='button'&&text(n).includes('Vị trí của tôi'))[0]!.props.onClick();await flush();
+    points=events.filter(([name])=>name==='draft').at(-1)?.[1];
+    expect(points.find((p:any)=>p.id==='draft-pickup')).toMatchObject({latitude:12.03,longitude:107.77});
+    expect(points.find((p:any)=>p.id==='draft-destination')).toMatchObject({latitude:13.1,longitude:108.1});
+    expect(mocks.post).not.toHaveBeenCalled();app.unmount();
+  });
+  it('hands freight to the two-point delivery workflow',async()=>{
+    mocks.get.mockResolvedValue({...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'freight',name:'Vận chuyển',slug:'van-tai'}]});
+    const {root,app,panel,events}=mount({embedded:true});await flush();
+    panel.value.openHub('new');await flush();
+    await button(root,'Vận chuyển').props.onClick();await flush();
+    expect(events).toContainEqual(['freight']);
+    expect(text(root)).not.toContain('Nội dung yêu cầu');
+    expect(mocks.post).not.toHaveBeenCalled();app.unmount();
+  });
+  it("creates a public request through the parent category without selecting a child type",async()=>{
+    const state:any={...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'travel',name:'Di chuyển',slug:'di-chuyen'}],serviceTypes:[{id:'taxi',name:'Taxi',categoryId:'travel',categoryName:'Di chuyển'}]};
+    mocks.get.mockResolvedValue(state);const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.03,lng:105.77}});await flush();
+    panel.value.openHub('new');await flush();
     expect(text(root)).toContain('Chọn danh mục');expect(text(root)).not.toContain('Ăn uống');
     await button(root,'Di chuyển').props.onClick();await flush();
-    await button(root,'Taxi').props.onClick();await flush();
-    expect(button(root,'Xác nhận yêu cầu').props.disabled).toBe(true);
+    expect(text(root)).not.toContain('Taxi');
+    expect(button(root,'Công khai yêu cầu').props.disabled).toBe(true);
     all(root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Cần xe đón tại cổng');
     await button(root,'10 phút').props.onClick();await flush();
-    await button(root,'Xác nhận yêu cầu').props.onClick();await flush();
-    expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:expect.objectContaining({type:'create',serviceTypeId:'taxi',requirement:'Cần xe đón tại cổng',durationSeconds:600,pickup:{lat:10.03,lng:105.77}})},expect.anything());
+    await button(root,'Công khai yêu cầu').props.onClick();await flush();
+    expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:expect.objectContaining({type:'create',categoryId:'travel',requirement:'Cần xe đón tại cổng',durationSeconds:600,pickup:{lat:10.03,lng:105.77}})},expect.anything());
     expect(mocks.post.mock.calls[0][1].command.serviceId).toBeUndefined();
     expect(mocks.directions).not.toHaveBeenCalled();app.unmount();
   });
@@ -272,7 +409,7 @@ describe("Product map booking safety", () => {
     await button(root,'Đặt phương tiện').props.onClick();await flush();await flush();
     expect(events.slice(index).some(([name,value])=>name==='preview'&&value.length===0)).toBe(false);
     expect(events.slice(index).some(([name,value])=>name==='route'&&value===null)).toBe(false);
-    panel.value.closePanel();await flush();expect(events.filter(([name])=>name==='preview').at(-1)?.[1]).toEqual(route);app.unmount();
+    panel.value.closePanel();await flush();expect(events.filter(([name])=>name==='preview').at(-1)?.[1]).toEqual([]);app.unmount();
   });
   it("renders a compact public summary and cancels with no reason form",async()=>{
     const state:any=snapshot('PENDING_OFFERS');state.requests[0]={...state.requests[0],serviceId:null,requirement:'Cần xe đi bến Ninh Kiều',createdAt:Date.now()-1000};state.serviceTypes=[{id:'taxi',name:'Taxi',categoryId:'travel',categoryName:'Di chuyển'}];
@@ -320,7 +457,7 @@ describe("Product map booking safety", () => {
     panel.value.start({id: "service"});
     await flush();
     expect(mocks.directions).toHaveBeenCalled();
-    await button(root, "Chọn điểm đón").props.onClick();
+    await button(root, "Chọn trên map").props.onClick();
     panel.value.pickPoint({lat: 10.032, lng: 105.772});
     await flush();
     const latest = pending.splice(-2);
@@ -354,8 +491,8 @@ describe("Product map booking safety", () => {
     await flush();
     expect(button(root,"Đặt phương tiện").props.disabled).toBe(true);
     expect(text(root)).toContain("Dịch vụ chưa được bật tính năng đặt phương tiện");
-    expect(button(root,"Chọn điểm đón")).toBeDefined();
-    for(const label of ["Điểm đến","Dùng vị trí hiện tại","Tìm xe khác","Tìm xe phù hợp"])
+    expect(button(root,"Chọn trên map")).toBeDefined();
+    for(const label of ["Điểm đến","Tìm xe khác","Tìm xe phù hợp"])
       expect(button(root,label)).toBeUndefined();
     expect(mocks.post).not.toHaveBeenCalled();
     app.unmount();
@@ -487,7 +624,7 @@ describe("Product map booking safety", () => {
     mocks.get.mockResolvedValue(snapshot("PENDING_ACCEPTANCE"));
     const { root, app } = mount();
     await flush();
-    expect(text(root)).toContain("Đang yêu cầu dịch vụ");
+    expect(text(root)).toContain("Đang chờ tài xế phản hồi");
     expect(text(root)).toContain("30");
     expect(
       all(root).some((n) => n.props["aria-label"] === "Đóng bảng đặt xe"),
@@ -523,6 +660,7 @@ describe("Product map booking safety", () => {
     let state = snapshot("PENDING_ACCEPTANCE");
     mocks.get.mockImplementation((path:string) => Promise.resolve(path.startsWith("/services/") ? {id:"service",name:"Taxi LOCA",latitude:10.035,longitude:105.775} : state));
     const {app, events} = mount({currentLocation:{lat:10.04,lng:105.78}});
+    await flush();
     await flush();
     const waiting = events.filter(([name])=>name==="waiting").at(-1)?.[1];
     expect(waiting.request.id).toBe("request");
@@ -650,7 +788,7 @@ describe("Product map booking safety", () => {
     await flush();
     panel.value.pickPoint({ lat: 10, lng: 105 });
     await flush();
-    await button(root, "Chọn điểm đón").props.onClick();
+    await button(root, "Chọn trên map").props.onClick();
     panel.value.pickPoint({ lat: 10, lng: 105 });
     await flush();
     const waiting = snapshot("PENDING_ACCEPTANCE");
@@ -658,7 +796,7 @@ describe("Product map booking safety", () => {
     mocks.get.mockResolvedValue(waiting);
     await button(root, "Đặt phương tiện").props.onClick();
     await flush();
-    expect(text(root)).toContain("Đang yêu cầu dịch vụ");
+    expect(text(root)).toContain("Đang chờ tài xế phản hồi");
     expect(text(root)).toContain("30");
     const expired = snapshot("EXPIRED");
     expired.requests[0]!.id = "new-request";
@@ -749,7 +887,7 @@ it("provider không bị gán CTU khi vị trí đến chậm, và điểm đã 
  expect(text(root)).not.toContain("ĐH Cần Thơ");expect(button(root,"Đặt phương tiện").props.disabled).toBe(true);
  panelProps.currentLocation={lat:10.04,lng:105.78};await flush();
  expect(text(root)).toContain("Vị trí hiện tại của bạn");
- await button(root,"Chọn điểm đón").props.onClick();panel.value.pickPoint({lat:10.05,lng:105.79});await flush();
+ await button(root,"Chọn trên map").props.onClick();panel.value.pickPoint({lat:10.05,lng:105.79});await flush();
  panelProps.currentLocation={lat:10.041,lng:105.781};await flush();
  await button(root,"Đặt phương tiện").props.onClick();
  expect(mocks.post).toHaveBeenCalledWith("/connections/commands",{command:expect.objectContaining({pickup:{lat:10.05,lng:105.79}})},expect.anything());app.unmount();
@@ -763,18 +901,31 @@ it("khách đứng yên vẫn tính lại tuyến xe live sau ngưỡng60m/6s",a
 });
 
 describe("owner service controls",()=>{
- const service=()=>({id:"own",ownerId:"customer",name:"Xanh SM",approvalStatus:"APPROVED",operatingStatus:"AVAILABLE",isActive:true,address:"Cần Thơ"} as any);
+ const service=()=>({id:"own",ownerId:"customer",name:"Xanh SM",categorySlug:"di-chuyen",approvalStatus:"APPROVED",operatingStatus:"AVAILABLE",isActive:true,address:"Cần Thơ"} as any);
  const cfg=(extra:any={})=>({services:[{id:"own",ownerId:"customer",enabled:true,capacity:1,capacityCeiling:2,occupied:[],...extra}]});
  const mountOwner=(value:any=cfg())=>{
   mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?service():value));
   const root=node('root'),events:any[]=[];
   const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:service(),onUpdated:(s:any)=>events.push(s)})});app.mount(root);return{root,app,events};
  };
+ for(const pending of [{pendingRequests:1},{pendingOffers:1}])it(`locks owner availability for pending matching ${JSON.stringify(pending)}`,async()=>{
+  const {root,app}=mountOwner(cfg(pending));await flush();
+  for(const label of ['Hoạt động dịch vụ','Trạng thái phục vụ','Nhận đặt xe'])expect(all(root).find(n=>n.props['aria-label']===label)?.props.disabled).toBe(true);
+  expect(text(root)).toContain('Hãy phản hồi yêu cầu hoặc rút đề nghị');
+  // Revalidate at mutation time too: a pending request can arrive after the last poll.
+  await all(root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')!.props.onClick();await flush();
+  expect(mocks.patch).not.toHaveBeenCalled();expect(mocks.post).not.toHaveBeenCalled();app.unmount();
+ });
  it("own detail hides customer-only actions and distance",async()=>{
   mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?service():cfg()));
   const root=node('root');const app=renderer.createApp({setup:()=>()=>h(ServiceDetailBottomPanel,{isOpen:true,service:{...service(),distanceMeters:0,phone:'0123456789'},bookingEnabled:true,bookingAvailable:true})});app.mount(root);await flush();
-  expect(text(root)).toContain('Quản lý dịch vụ');for(const label of ['Chỉ đường','Gọi điện','Đặt phương tiện','Mở trong bản đồ ngoài','Cách bạn'])expect(text(root)).not.toContain(label);
+  expect(text(root)).toContain('Quản lý dịch vụ');for(const label of ['Gọi điện','Đặt phương tiện','Mở trong bản đồ ngoài','Cách bạn'])expect(text(root)).not.toContain(label);
   expect(all(root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')).toBeDefined();app.unmount();
+ });
+ it('owner serving dropdown uses the existing state API without altering booking configuration',async()=>{
+  const {root,app}=mountOwner();await flush();const select=all(root).find(n=>n.type==='select' && n.props['aria-label']==='Trạng thái phục vụ')!;
+  expect(select).toBeDefined();await select.props.onChange({target:{value:'PAUSED'}});await flush();
+  expect(mocks.patch).toHaveBeenCalledWith('/services/own/operating-status',{status:'PAUSED'});expect(mocks.post).not.toHaveBeenCalled();app.unmount();
  });
  it("booking toggle uses granted capacity and never writes a ceiling or ready command",async()=>{
   mocks.post.mockResolvedValue({configured:true});const {root,app}=mountOwner();await flush();
@@ -782,9 +933,9 @@ describe("owner service controls",()=>{
   expect(mocks.post).toHaveBeenCalledWith('/connections/services/own/configuration',{capacity:1,enabled:false});
   expect(mocks.patch).not.toHaveBeenCalled();expect(mocks.post.mock.calls.some(c=>c[0]==='/connections/commands')).toBe(false);app.unmount();
  });
- it("ungranted capacity is disabled; occupied service cannot force AVAILABLE",async()=>{
+ it("ungranted capacity is disabled; an occupied service may go offline without forcing AVAILABLE",async()=>{
   let mounted=mountOwner(cfg({capacity:null,capacityCeiling:null}));await flush();expect(all(mounted.root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.disabled).toBe(true);mounted.app.unmount();
-  mounted=mountOwner(cfg({occupied:['booking'],activeBookings:1}));await flush();expect(all(mounted.root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')!.props.disabled).toBe(true);expect(all(mounted.root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.disabled).toBe(false);mounted.app.unmount();
+  mounted=mountOwner(cfg({occupied:['booking'],activeBookings:1}));await flush();expect(all(mounted.root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')!.props.disabled).toBe(false);expect(all(mounted.root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.disabled).toBe(false);mounted.app.unmount();
  });
  it("failed save keeps the server switch state and shows a retry",async()=>{
   mocks.post.mockRejectedValue(new Error('Lưu thất bại'));const {root,app}=mountOwner();await flush();await all(root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.onClick();await flush();
@@ -804,19 +955,19 @@ describe('live map address',()=>{
   props.point=[105.226,10.226];await flush();props.point=[105.227,10.227];await flush();expect(mocks.get).toHaveBeenCalledTimes(1);await vi.advanceTimersByTimeAsync(8000);await flush();expect(mocks.get).toHaveBeenLastCalledWith('/geocode/reverse?lat=10.227&lng=105.227');app.unmount();
  });
 });
-it('owner mutation rechecks fresh occupancy and does not apply an activity change from an old empty panel',async()=>{
- let configCalls=0;const owner={id:'own-fresh',ownerId:'customer',name:'Xe',approvalStatus:'APPROVED',operatingStatus:'AVAILABLE',isActive:true};
+it('owner may go offline during a request without canceling it or forcing AVAILABLE',async()=>{
+ let configCalls=0;const owner={id:'own-fresh',ownerId:'customer',name:'Xe',categorySlug:'di-chuyen',approvalStatus:'APPROVED',operatingStatus:'AVAILABLE',isActive:true};
  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?owner:{services:[{id:owner.id,ownerId:'customer',enabled:true,capacity:1,capacityCeiling:2,occupied:++configCalls>1?['accepted']:[]}]}));
- const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:owner as any})});app.mount(root);await flush();await all(root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')!.props.onClick();await flush();expect(mocks.patch).not.toHaveBeenCalled();expect(text(root)).toContain('Đang có chuyến phục vụ');app.unmount();
+ const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:owner as any})});app.mount(root);await flush();await all(root).find(n=>n.props['aria-label']==='Hoạt động dịch vụ')!.props.onClick();await flush();expect(mocks.patch).toHaveBeenCalledWith('/services/own-fresh/operating-status',{isActive:false});expect(mocks.post).not.toHaveBeenCalled();expect(text(root)).toContain('yêu cầu đang xử lý vẫn được giữ');app.unmount();
 });
-it('booking toggle does not silently persist a capacity draft',async()=>{
- const owner={id:'own-draft',ownerId:'customer',name:'Xe',approvalStatus:'APPROVED',operatingStatus:'AVAILABLE',isActive:true};
+it('uses the approved capacity with no separate proposal controls',async()=>{
+ const owner={id:'own-draft',ownerId:'customer',name:'Xe',categorySlug:'di-chuyen',approvalStatus:'APPROVED',operatingStatus:'AVAILABLE',isActive:true};
  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?owner:{services:[{id:owner.id,ownerId:'customer',enabled:true,capacity:1,capacityCeiling:2,occupied:[]}]}));mocks.post.mockResolvedValue({configured:true});
- const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:owner as any})});app.mount(root);await flush();const input=all(root).find(n=>n.type==='input'&&n.props.type==='number')!;input.props['onUpdate:modelValue'](2);await flush();await all(root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.onClick();await flush();expect(mocks.post).toHaveBeenCalledWith('/connections/services/own-draft/configuration',{capacity:1,enabled:false});app.unmount();
+ const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:owner as any})});app.mount(root);await flush();expect(all(root).find(n=>n.type==='input'&&n.props.type==='number')).toBeUndefined();await all(root).find(n=>n.props['aria-label']==='Nhận đặt xe')!.props.onClick();await flush();expect(mocks.post).toHaveBeenCalledWith('/connections/services/own-draft/configuration',{capacity:1,enabled:false});app.unmount();
 });
 
 it('ready requires an explicit owner action and uses the guarded booking command',async()=>{
- const owner={id:'own-ready',ownerId:'customer',name:'Xe',approvalStatus:'APPROVED',operatingStatus:'BUSY',isActive:true};
+ const owner={id:'own-ready',ownerId:'customer',name:'Xe',categorySlug:'di-chuyen',approvalStatus:'APPROVED',operatingStatus:'BUSY',isActive:true};
  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?owner:{services:[{id:owner.id,ownerId:'customer',enabled:true,capacity:1,capacityCeiling:1,occupied:[]}]}));mocks.post.mockResolvedValue({ready:true});
  const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:owner as any})});app.mount(root);await flush();expect(mocks.post).not.toHaveBeenCalled();await button(root,'Sẵn sàng nhận khách').props.onClick();await flush();expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:{type:'ready',serviceId:'own-ready'}},expect.objectContaining({headers:expect.objectContaining({'Idempotency-Key':expect.any(String)})}));app.unmount();
 });
@@ -862,4 +1013,155 @@ it('public discovery remains on the map without a direct incoming notification',
  expect(text(root)).not.toContain('Yêu cầu dịch vụ mới');expect(all(root).some(n=>n.type==='aside')).toBe(false);
  expect(events.filter(([name])=>name==='public').at(-1)?.[1]).toEqual(expect.arrayContaining([expect.objectContaining({id:'public-request-request'})]));
  panel.value.focusRequest('request');await flush();expect(text(root)).toContain('Gửi đề nghị');app.unmount();
+});
+
+describe('application online heartbeat',()=>{
+ it('renews in the background, stops on logout, and ignores a late response after changing actor',async()=>{
+  vi.stubGlobal('window',{addEventListener:vi.fn(),removeEventListener:vi.fn()});vi.stubGlobal('navigator',{onLine:true});vi.stubGlobal('document',{visibilityState:'hidden',addEventListener:vi.fn(),removeEventListener:vi.fn()});
+  testAuth.user.services=[{id:'shop',isActive:true}];mocks.post.mockResolvedValue({serviceIds:['shop']});
+  const root=node('root'),app=renderer.createApp({setup:()=>()=>h(ServiceOnlinePresence)});app.mount(root);await flush();
+  expect(mocks.post).toHaveBeenCalledWith('/services/presence/heartbeat',{});expect(testAuth.user.services[0].online).toBe(true);
+  await vi.advanceTimersByTimeAsync(20_000);expect(mocks.post).toHaveBeenCalledTimes(2);
+  let resolve!:(value:any)=>void;mocks.post.mockImplementationOnce(()=>new Promise(r=>resolve=r));
+  await vi.advanceTimersByTimeAsync(20_000);testAuth.isAuthenticated=false;await flush();resolve({serviceIds:[]});await flush();
+  expect(testAuth.user.services[0].online).toBe(true);await vi.advanceTimersByTimeAsync(40_000);expect(mocks.post).toHaveBeenCalledTimes(3);app.unmount();
+ });
+});
+
+it('an older heartbeat cannot overwrite a newly saved serving state',async()=>{
+ vi.stubGlobal('window',{addEventListener:vi.fn(),removeEventListener:vi.fn()});vi.stubGlobal('navigator',{onLine:true});vi.stubGlobal('document',{addEventListener:vi.fn(),removeEventListener:vi.fn()});
+ testAuth.user.services=[{id:'shop',isActive:true,status:'AVAILABLE'}];let resolve!:(v:any)=>void;mocks.post.mockImplementationOnce(()=>new Promise(r=>resolve=r));
+ const app=renderer.createApp({setup:()=>()=>h(ServiceOnlinePresence)});app.mount(node('root'));await flush();
+ testAuth.user.services=[{id:'shop',isActive:true,status:'PAUSED'}];resolve({serviceIds:['shop'],services:[{id:'shop',status:'AVAILABLE'}]});await flush();expect(testAuth.user.services[0].status).toBe('PAUSED');app.unmount();
+});
+
+describe('Technical assistance UI semantics',()=>{
+ const assistance=()=>({...snapshot(),serviceTypes:[{id:'repair-type',name:'Vá lốp lưu động',categorySlug:'sua-chua-cuu-ho'}],services:[{id:'repair',name:'Dịch vụ vá lốp',serviceTypeId:'repair-type',categorySlug:'sua-chua-cuu-ho',bookingEnabled:true,available:true,mine:false}],requests:[],bookings:[],positions:{}});
+ it('sends an issue and one support destination without ride vocabulary',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?{id:'repair',name:'Dịch vụ vá lốp',categorySlug:'sua-chua-cuu-ho',latitude:10.03,longitude:105.77}:assistance()));
+  const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.03,lng:105.77}},false);await flush();
+  panel.value.start({id:'repair',name:'Dịch vụ vá lốp',categorySlug:'sua-chua-cuu-ho'});await flush();
+  expect(text(root)).toContain('Điểm đến hỗ trợ');
+  expect(text(root)).not.toContain('Tài xế');expect(text(root)).not.toContain('Điểm đón');
+  expect(button(root,'Gửi yêu cầu hỗ trợ').props.disabled).toBe(true);
+  all(root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Xe thủng lốp cần vá tại chỗ');await flush();
+  await button(root,'Gửi yêu cầu hỗ trợ').props.onClick();await flush();
+  expect(mocks.post.mock.calls[0][1].command).toMatchObject({type:'create',serviceId:'repair',serviceTypeId:'repair-type',pickup:{lat:10.03,lng:105.77},requirement:'Xe thủng lốp cần vá tại chỗ'});
+  expect(mocks.post.mock.calls[0][1].command.destination).toBeUndefined();app.unmount();
+ });
+});
+
+function assistanceDetailState(){
+ const state:any=snapshot('PENDING_OFFERS');
+ state.requestCategories=[{id:'repair',name:'Sửa chữa & Cứu hộ',slug:'sua-chua-cuu-ho'}];
+ state.services[0]={...state.services[0],mine:true,publicRequestAvailable:true,categoryId:'repair',categorySlug:'sua-chua-cuu-ho',name:'Cứu hộ 24h'};
+ state.requests[0]={...state.requests[0],serviceId:null,customerId:'another-customer',categoryId:'repair',requestKind:'ASSISTANCE',eligibleServiceIds:['service'],requirement:'Cần vá lốp tại chỗ',expiresAt:Date.now()+600000};
+ return state;
+}
+const detailDirections={coordinates:[[105.01,10.01],[105,10]],durationText:'4 phút',distanceText:'1,2 km',distanceMeters:1200,durationSeconds:240,vehicle:'car'};
+it('shows one identity header, highlighted intent and provider actions in the footer with an automatic route',async()=>{
+ const state=assistanceDetailState();mocks.get.mockResolvedValue(state);mocks.directions.mockResolvedValue(detailDirections);
+ const {root,app,panel,events}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();
+ await panel.value.openHubRequest('request');await flush();
+ const sidebar=all(root).find(n=>n.type==='aside')!;
+ expect(sidebar.children.filter(n=>['header','div','footer'].includes(n.type)).map(n=>n.type)).toEqual(['header','div','footer']);
+ expect(all(sidebar).filter(n=>n.type==='header').length).toBe(1);
+ expect(text(sidebar.children.find(n=>n.type==='header')!)).toContain('Sửa chữa & Cứu hộ');
+ expect(text(sidebar.children.find(n=>n.type==='footer')!)).toContain('Gửi đề nghị');
+ expect(text(sidebar.children.find(n=>n.props.class==='panel-body')!)).not.toContain('Gửi đề nghị');
+ expect(mocks.directions).toHaveBeenCalledWith([105.01,10.01],[105,10],'car');
+ expect(text(root)).toContain('4 phút');expect(text(root)).toContain('Điểm đến hỗ trợ');
+ expect(events.filter(([name,value])=>name==='preview'&&value.length).at(-1)?.[1][0].coordinates).toEqual(detailDirections.coordinates);
+ app.unmount();
+});
+it('discards a late detail route after closing and clears its markers',async()=>{
+ const state=assistanceDetailState();mocks.get.mockResolvedValue(state);let finish!:(route:any)=>void;mocks.directions.mockImplementation(()=>new Promise(resolve=>finish=resolve));
+ const {app,panel,events}=mount({embedded:true,currentLocation:{lat:10.01,lng:105.01}},false);await flush();await panel.value.openHubRequest('request');await flush();
+ panel.value.closePanel();await flush();finish(detailDirections);await flush();
+ expect(events.filter(([name])=>name==='preview').at(-1)).toEqual(['preview',[]]);
+ expect(events.filter(([name])=>name==='draft').at(-1)).toEqual(['draft',[]]);
+ app.unmount();
+});
+it('keeps the destination visible with recovery text when directions fail and does not fake a route',async()=>{
+ const state=assistanceDetailState();mocks.get.mockResolvedValue(state);mocks.directions.mockRejectedValue(Error('unavailable'));
+ const {root,app,panel,events}=mount({embedded:true,currentLocation:{lat:10.01,lng:105.01}},false);await flush();await panel.value.openHubRequest('request');await flush();
+ expect(text(root)).toContain('Chưa tính được đường đi');expect(button(root,'Tính lại đường đi')).toBeDefined();
+ expect(events.filter(([name])=>name==='draft').at(-1)?.[1][0].id).toBe('request-detail-request');
+ expect(events.some(([name,value])=>name==='preview'&&value.length)).toBe(false);app.unmount();
+});
+it('does not start directions for historical requests',async()=>{
+ const state=assistanceDetailState();state.requests[0].status='EXPIRED';mocks.get.mockResolvedValue(state);
+ const {app,panel}=mount({embedded:true,currentLocation:{lat:10.01,lng:105.01}},false);await flush();await panel.value.openHubRequest('request');await flush();
+ expect(mocks.directions).not.toHaveBeenCalled();app.unmount();
+});
+it('uses the same address input with map and current-location controls for direct assistance',async()=>{
+ const state=assistanceDetailState();state.requests=[];state.services[0].mine=false;mocks.get.mockResolvedValue(state);
+ const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.01,lng:105.01}},false);await flush();panel.value.start({id:'service',name:'Cứu hộ 24h',categorySlug:'sua-chua-cuu-ho'});await flush();
+ expect(all(root).some(n=>n.type==='input'&&n.props.role==='combobox'&&n.props['aria-label']==='Điểm đến hỗ trợ')).toBe(true);
+ expect(button(root,'Vị trí của tôi')).toBeDefined();expect(button(root,'Chọn trên map')).toBeDefined();
+ const header=all(root).find(n=>n.type==='header')!;expect(text(header)).toContain('Cứu hộ 24h');expect(all(root).filter(n=>n.type==='h3'&&text(n)==='Cứu hộ 24h').length).toBe(0);app.unmount();
+});
+it('does not recalculate detail directions on each countdown tick or unchanged snapshot poll',async()=>{
+ const state=assistanceDetailState();mocks.get.mockResolvedValue(state);mocks.directions.mockResolvedValue(detailDirections);
+ const {app,panel}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();await panel.value.openHubRequest('request');await flush();
+ const calls=mocks.directions.mock.calls.length;await vi.advanceTimersByTimeAsync(3000);await flush();
+ expect(mocks.directions.mock.calls.length).toBe(calls);app.unmount();
+});
+it('does not redraw a previous request when its route finishes after another request is selected',async()=>{
+ const state=assistanceDetailState();state.requests.push({...state.requests[0],id:'second',pickup:{lat:10.02,lng:105.02}});mocks.get.mockResolvedValue(state);
+ const finishes=new Map<string,(value:any)=>void>();mocks.directions.mockImplementation((_from:any,to:any)=>new Promise(resolve=>finishes.set(to.join(','),resolve)));
+ const {app,panel,events}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();await panel.value.openHubRequest('request');await flush();await panel.value.openHubRequest('second');await flush();
+ const latest={...detailDirections,coordinates:[[105.01,10.01],[105.02,10.02]]};finishes.get('105.02,10.02')!(latest);await flush();finishes.get('105,10')!(detailDirections);await flush();
+ expect(events.filter(([name,value])=>name==='preview'&&value.length).at(-1)?.[1][0].coordinates).toEqual(latest.coordinates);app.unmount();
+});
+it('routes a direct provider request from its matching service even without public eligible-service ids',async()=>{
+ const state=assistanceDetailState();state.requests[0].serviceId='service';state.requests[0].status='PENDING_ACCEPTANCE';delete state.requests[0].eligibleServiceIds;mocks.get.mockResolvedValue(state);mocks.directions.mockResolvedValue(detailDirections);
+ const {root,app,panel}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();await panel.value.openHubRequest('request');await flush();
+ expect(mocks.directions).toHaveBeenCalledWith([105.01,10.01],[105,10],'car');expect(text(all(root).find(n=>n.type==='footer')!)).toContain('Nhận yêu cầu');app.unmount();
+});
+it('keeps typed location text after the parent clears the previously selected point',async()=>{
+ const state=assistanceDetailState();state.requests=[];state.services[0].mine=false;mocks.get.mockResolvedValue(state);
+ const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.01,lng:105.01}},false);await flush();panel.value.start({id:'service',name:'Cứu hộ 24h',categorySlug:'sua-chua-cuu-ho'});await flush();
+ const field=all(root).find(n=>n.type==='input'&&n.props.role==='combobox')!;field.props['onUpdate:modelValue']('Đường Trần Văn Hoài');await field.props.onInput();await flush();
+ expect(field.value).toBe('Đường Trần Văn Hoài');expect(button(root,'Gửi yêu cầu hỗ trợ').props.disabled).toBe(true);app.unmount();
+});
+it('clears the preview route when its pending request expires',async()=>{
+ const state=assistanceDetailState();state.requests[0].expiresAt=Date.now()+1000;mocks.get.mockResolvedValue(state);mocks.directions.mockResolvedValue(detailDirections);
+ const {app,panel,events}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();await panel.value.openHubRequest('request');await flush();await vi.advanceTimersByTimeAsync(2000);await flush();
+ expect(events.filter(([name])=>name==='preview').at(-1)).toEqual(['preview',[]]);app.unmount();
+});
+it('keeps a route to the customer visible after a public assistance request is accepted',async()=>{
+ const state=assistanceDetailState();state.requests[0].status='ACCEPTED';state.requests[0].serviceId='service';state.positions={request:{owner:{point:{lat:10.012,lng:105.012},at:Date.now()}}};mocks.get.mockResolvedValue(state);mocks.directions.mockResolvedValue(detailDirections);
+ const {app,panel,events}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);await flush();await panel.value.openHubRequest('request');await flush();
+ expect(events.filter(([name,value])=>name==='preview'&&value.length).at(-1)?.[1][0].coordinates).toEqual(detailDirections.coordinates);
+ expect(events.filter(([name,value])=>name==='session'&&value).at(-1)?.[1].routePreview.durationText).toBe('4 phút');app.unmount();
+});
+
+function mountNavigationHud219(overrides:Record<string,any>={}){
+ const root=node('root'),events:any[]=[];
+ const session=reactive({isActive:true,isLoading:false,vehicle:'bike',durationText:'1 giờ 12 phút',distanceText:'38,4 km',distanceMeters:38400,isNearApproach:false,errorMessage:null,service:{id:'navigation-service',name:'Dịch vụ hỗ trợ tại chỗ',categorySlug:'sua-chua-cuu-ho',locationType:'fixed',address:'Địa chỉ đích đến'},...overrides});
+ const app=renderer.createApp({setup:()=>()=>h(NavigationHudBar,{session:session as any,onStop:()=>events.push(['stop']),onSwitchVehicle:(vehicle:string)=>events.push(['vehicle',vehicle]),onNavigateExternal:(service:any)=>events.push(['external',service.id])})});app.mount(root);
+ return {root,app,session,events};
+}
+it('navigation dock keeps the full multi-unit duration, destination and distance readable',async()=>{
+ const m=mountNavigationHud219();await flush();expect(text(m.root)).toContain('1 giờ 12 phút');expect(text(m.root)).toContain('38,4 km');expect(text(m.root)).toContain('Địa chỉ đích đến');
+ const panel=all(m.root).find(n=>n.props['aria-label']==='Bảng điều hướng hành trình')!;expect(panel.children.filter(n=>['header','div','footer'].includes(n.type)).map(n=>n.type)).toEqual(['header','div','footer']);m.app.unmount();
+});
+it('navigation dock exposes selected vehicle and emits only a different enabled choice',async()=>{
+ const m=mountNavigationHud219();await flush();expect(button(m.root,'Xe máy').props['aria-pressed']).toBe(true);expect(button(m.root,'Ô tô').props['aria-pressed']).toBe(false);
+ button(m.root,'Xe máy').props.onClick();button(m.root,'Ô tô').props.onClick();expect(m.events).toEqual([['vehicle','car']]);m.app.unmount();
+});
+it('loading navigation keeps stop and external navigation usable without exposing stale estimates',async()=>{
+ const m=mountNavigationHud219({isLoading:true});await flush();expect(text(m.root)).toContain('Đang tính đường đi');expect(text(m.root)).not.toContain('38,4 km');expect(button(m.root,'Ô tô').props.disabled).toBe(true);
+ button(m.root,'Ô tô').props.onClick();button(m.root,'Dừng').props.onClick();button(m.root,'Bản đồ ngoài').props.onClick();expect(m.events).toEqual([['stop'],['external','navigation-service']]);m.app.unmount();
+});
+it('navigation errors replace stale estimates and preserve the stop control',async()=>{
+ const m=mountNavigationHud219({errorMessage:'Chưa tải được đường đi.'});await flush();expect(text(m.root)).toContain('Chưa tải được đường đi.');expect(text(m.root)).not.toContain('38,4 km');expect(all(m.root).some(n=>n.props.role==='alert')).toBe(true);expect(button(m.root,'Dừng')).toBeDefined();m.app.unmount();
+});
+it('near-arrival navigation does not claim an outdated route distance is below 100 metres',async()=>{
+ const m=mountNavigationHud219({isNearApproach:true,distanceMeters:1200});await flush();expect(text(m.root)).toContain('Bạn đang ở gần điểm đến');expect(text(m.root)).not.toContain('Còn 1200 m');
+ m.session.distanceMeters=84.6;await flush();expect(text(m.root)).toContain('Còn 85 m đến điểm đến');m.app.unmount();
+});
+it('inactive navigation renders no dock',async()=>{
+ const m=mountNavigationHud219({isActive:false});await flush();expect(all(m.root).some(n=>n.props['aria-label']==='Bảng điều hướng hành trình')).toBe(false);m.app.unmount();
 });

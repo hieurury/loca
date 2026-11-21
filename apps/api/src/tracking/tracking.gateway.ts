@@ -1,3 +1,5 @@
+import { Subject } from 'rxjs';
+import {OnlinePresenceService} from './online-presence.service.js';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -10,11 +12,12 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { socketCorsOrigin } from '../common/cors-origin.js';
 import { RedisGeoService, LocationPayload } from './redis-geo.service.js';
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: socketCorsOrigin,
     credentials: true,
   },
   namespace: '/tracking',
@@ -24,10 +27,13 @@ export class TrackingGateway
 {
   private readonly logger = new Logger(TrackingGateway.name);
 
+  private readonly mapEvents = new Subject<{ type: 'position' | 'status'; data: LocationPayload | { serviceId: string; status: string; isActive: boolean } }>();
+  readonly serviceMapEvents = this.mapEvents.asObservable();
+
   @WebSocketServer()
   server: Server;
 
-  constructor(private readonly redisGeoService: RedisGeoService) {}
+  constructor(private readonly redisGeoService: RedisGeoService,private readonly onlinePresence:OnlinePresenceService) {}
 
   afterInit() {
     this.logger.log('Tracking WebSocket Gateway đã sẵn sàng tại namespace [/tracking]');
@@ -35,7 +41,7 @@ export class TrackingGateway
     // Lắng nghe Redis Pub/Sub để phát tán sự kiện tới tất cả client đang kết nối
     const subClient = this.redisGeoService.getSubscriberClient();
     if (subClient) {
-      subClient.subscribe('loca:chan:location_updated', (err) => {
+      subClient.subscribe('loca:chan:location_updated','loca:chan:presence_changed', (err) => {
         if (err) {
           this.logger.error(`Lỗi subscribe Redis Pub/Sub: ${err.message}`);
         } else {
@@ -43,12 +49,13 @@ export class TrackingGateway
         }
       });
 
-      subClient.on('message', (channel, message) => {
+      subClient.on('message', async (channel, message) => {
+        if(channel==='loca:chan:presence_changed'){try{this.broadcastServiceStatusChanged(JSON.parse(message))}catch{}return;}
         if (channel === 'loca:chan:location_updated') {
           try {
             const payload = JSON.parse(message);
             // Broadcast sự kiện service:moved tới toàn bộ client đang mở bản đồ
-            this.server.emit('service:moved', payload);
+            if((await this.onlinePresence.visibleIds()).includes(payload.serviceId))this.broadcastServiceMoved(payload);
           } catch (e) {
             // ignore parse error
           }
@@ -80,16 +87,17 @@ export class TrackingGateway
 
     const radius = data.radiusKm || 5.0;
     // Lấy danh sách các xe live tức thì từ Redis Geo
+    const online=new Set(await this.onlinePresence.visibleIds());
     const liveServices = await this.redisGeoService.getNearbyServices(data.lat, data.lng, radius);
 
     // Trả về cho riêng client này danh sách tọa độ live mới nhất
     client.emit('area:initial_live_services', {
       center: { lat: data.lat, lng: data.lng },
       radiusKm: radius,
-      items: liveServices,
+      items: liveServices.filter(s=>online.has(s.id)),
     });
 
-    return { status: 'ok', count: liveServices.length };
+    return { status: 'ok', count: liveServices.filter(s=>online.has(s.id)).length };
   }
 
   /**
@@ -100,13 +108,7 @@ export class TrackingGateway
     @ConnectedSocket() client: any,
     @MessageBody() payload: LocationPayload,
   ) {
-    if (!payload || !payload.serviceId) {
-      return { status: 'error', message: 'Thiếu thông tin serviceId' };
-    }
-
-    // Ghi vào Redis Geo (tự động publish ra kênh Pub/Sub và broadcast tới các client)
-    await this.redisGeoService.updateLocation(payload);
-    return { status: 'ok' };
+    return {status:'error',message:'Gửi vị trí qua PATCH /services/:id/presence có xác thực chủ dịch vụ.'};
   }
 
   /**
@@ -114,11 +116,14 @@ export class TrackingGateway
    */
   broadcastServiceStatusChanged(payload: { serviceId: string; status: string; isActive: boolean }) {
     this.server?.emit('service:status_changed', payload);
+    this.mapEvents.next({ type: 'status', data: payload });
   }
 
   broadcastServiceMoved(payload: LocationPayload) {
     if (this.server) {
       this.server.emit('service:moved', payload);
     }
+    const { serviceId, lat, lng, updatedAt } = payload;
+    this.mapEvents.next({ type: 'position', data: { serviceId, lat, lng, updatedAt } });
   }
 }

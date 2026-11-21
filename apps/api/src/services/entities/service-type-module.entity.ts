@@ -12,8 +12,8 @@ import { ConfigModuleEntity } from './config-module.entity.js';
 /**
  * Bảng SERVICE_TYPE_MODULE — bảng nối (N-N) giữa ServiceType và ConfigModule.
  *
- * Xác định module nào được bật mặc định cho một loại hình dịch vụ.
- * Ví dụ: ServiceType "Quán ăn" mặc định bật module "order_food" và "delivery".
+ * Xác định module nào được phép sử dụng cho một loại hình dịch vụ.
+ * Ví dụ: ServiceType "Quán ăn" được cấp quyền dùng "order_food" và "delivery"; từng dịch vụ bật riêng.
  *
  * PK tổ hợp: (service_type_id, config_module_id)
  *
@@ -38,8 +38,9 @@ export class ServiceTypeModuleEntity {
   configModule: Relation<ConfigModuleEntity>;
 
   /**
-   * Có bật sẵn (mặc định) cho loại hình dịch vụ này không?
-   * Khi Provider tạo dịch vụ, chỉ các module có is_enabled = true mới được suggest bật.
+   * Quyền khả dụng của module cho loại hình này, không phải giá trị mặc định đăng ký.
+   * Runtime yêu cầu quyền này, module active và service_module_configs.is_enabled cùng hợp lệ.
+   * Tắt quyền có thể ngăn mọi dịch vụ thuộc loại này tiếp nhận yêu cầu mới.
    */
   @Column({ name: 'is_enabled', type: 'boolean', default: true })
   isEnabled: boolean;

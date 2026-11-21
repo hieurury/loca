@@ -1,0 +1,13 @@
+{
+  "requestId": "74ecf937-9f2e-46bc-9a66-a5327f01870d",
+  "status": "COMPLETED",
+  "requirement": "Cần xích lô đón tại Đại học Cần Thơ, đi Bến Ninh Kiều",
+  "durationSeconds": 600,
+  "category": "Di chuyển",
+  "service": "Xích lô chú tư",
+  "acceptedOffers": 1,
+  "customerConfirmed": true,
+  "providerConfirmed": true,
+  "positions": 0,
+  "servicePresence": "AVAILABLE"
+}

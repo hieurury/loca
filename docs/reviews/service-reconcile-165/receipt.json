@@ -1,0 +1,93 @@
+{
+  "at": "2026-10-31T03:24:38.121Z",
+  "database": "loca_db",
+  "backup": "/home/hieurury/.local/share/loca-db-backups/task165-2026-10-31T03-17-04-909Z",
+  "accountsAuthenticated": 10,
+  "services": [
+    {
+      "id": "b8555080-7905-462e-af33-0d21f268da84",
+      "name": "Tiệm bánh mì Ngọc Ngạn",
+      "owner_id": "406ccfa5-dc08-402d-b85d-358f345d5e18",
+      "slug": "tiem-banh-an-vat",
+      "lat": 10.02702548149246,
+      "lng": 105.77033471535964
+    },
+    {
+      "id": "e2334eef-f659-458a-ac4d-5ea4cf8c1ea8",
+      "name": "Tiệm trái cây tươi 68",
+      "owner_id": "49af233e-890d-48f9-936b-5c5e2d97751f",
+      "slug": "tiem-banh-an-vat",
+      "lat": 10.027853927589597,
+      "lng": 105.770473002603
+    },
+    {
+      "id": "48cef843-4be2-408c-8b48-268a3a53a6d1",
+      "name": "Xe buýt 14",
+      "owner_id": "15110c29-ac68-41c6-a802-34597621095a",
+      "slug": "di-chuyen-xe-buyt",
+      "lat": 10.010795320410454,
+      "lng": 105.75186956672097
+    },
+    {
+      "id": "c316c283-adc3-4a86-b40c-4ad5d80c3802",
+      "name": "Xe cà phê Lộc",
+      "owner_id": "bc936351-c244-44d1-aff5-1b13343339ec",
+      "slug": "quan-cafe-tra-sua",
+      "lat": 10.025694212127116,
+      "lng": 105.76711459700533
+    },
+    {
+      "id": "f74b486b-276c-48e2-bd93-f59f577ad0da",
+      "name": "Xe du lịch thành phố 1",
+      "owner_id": "204789bb-f28d-4fc8-b4e0-1e82146fd463",
+      "slug": "di-chuyen-xe-dich-vu",
+      "lat": 10.034964080358021,
+      "lng": 105.78905747280689
+    },
+    {
+      "id": "dba1acc4-9721-4e06-ada4-85985aa7d7db",
+      "name": "Xe du lịch thành phố 3",
+      "owner_id": "06fae34e-89dc-45a6-a9fd-0dff9085c4d7",
+      "slug": "di-chuyen-xe-dich-vu",
+      "lat": 10.028334295188376,
+      "lng": 105.78025444852089
+    },
+    {
+      "id": "e4ca9fbb-41a1-41ec-b688-993e8481c6d8",
+      "name": "Xích lô anh Tài",
+      "owner_id": "9ac43161-bb70-49d3-8a47-a397446a09e8",
+      "slug": "di-chuyen-xe-dich-vu",
+      "lat": 10.031182,
+      "lng": 105.787912
+    },
+    {
+      "id": "1bda5cbf-ddfc-4743-8875-5fdb6ae59d7f",
+      "name": "Xích lô chú tư",
+      "owner_id": "a2a5f4ca-2acb-4d4a-ae8b-e5e7a152ed49",
+      "slug": "di-chuyen-xe-dich-vu",
+      "lat": 10.033482,
+      "lng": 105.788286
+    }
+  ],
+  "removed": [
+    {
+      "id": "21ef041a-8e9f-4eb6-b009-9e2ab69819b3",
+      "name": "GrabBike"
+    },
+    {
+      "id": "391b66ba-b8ec-41ec-af22-d18bd8e03255",
+      "name": "shipper khu vực"
+    },
+    {
+      "id": "d8053930-5d77-4fec-b7ee-143ecb03ba19",
+      "name": "[Mẫu đánh giá 152] Ăn uống"
+    },
+    {
+      "id": "0f193cf4-6744-45fe-a3c7-ca2363da1702",
+      "name": "sssss"
+    }
+  ],
+  "coordinatesPreserved": true,
+  "waypointsPreserved": true,
+  "credentialsNotExported": true
+}

@@ -1,0 +1,9 @@
+{
+  "scope": "isolated-socket-193",
+  "participantInvalidation": true,
+  "outsiderExcluded": true,
+  "revokedCredentialRejected": true,
+  "bodyContainsOnlySessionId": true,
+  "realNestAndSocketIO": true,
+  "noDatabaseWrites": true
+}

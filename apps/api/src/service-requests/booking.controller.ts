@@ -3,7 +3,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { BookingService } from './booking.service.js';
 import { BookingGateway } from './booking.gateway.js';
-import { IsObject, IsUUID, IsBoolean, IsString, MaxLength, IsInt, Min, Max, IsOptional } from 'class-validator';
+import { BookingPushService } from './booking-push.service.js';
+import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy.js';
+import { IsObject, IsUUID, IsBoolean, IsString, MaxLength, IsInt, Min, Max, Matches } from 'class-validator';
 class CommandBody { @IsObject() command: Record<string, unknown> }
 class AssessmentBody {
  @IsUUID() requestId:string;
@@ -13,12 +15,21 @@ class AssessmentBody {
  @IsString() @MaxLength(1000) reason:string;
 }
 class PolicyBody { @IsObject() policy: import('./domain/booking.js').BookingPolicy; }
-class ConfigurationBody { @IsInt() @Min(1) @Max(100) capacity:number; @IsBoolean() enabled:boolean; @IsOptional() @IsInt() @Min(1) @Max(100) capacityCeiling?:number; }
+class ConfigurationBody { @IsInt() @Min(1) @Max(100) capacity:number; @IsBoolean() enabled:boolean; }
 class RevocationBody { @IsString() @MaxLength(1000) reason:string; }
+class DeviceBody { @Matches(/^[A-Za-z0-9_-]{22}$/) fid: string; }
 @Controller('connections')
 @UseGuards(JwtAuthGuard)
 export class BookingController {
- constructor(@Inject(BookingService) private readonly booking: BookingService, @Inject(BookingGateway) private readonly gateway: BookingGateway) {}
+ constructor(@Inject(BookingService) private readonly booking: BookingService, @Inject(BookingGateway) private readonly gateway: BookingGateway, @Inject(BookingPushService) private readonly push: BookingPushService) {}
+ @Post('push-devices/register') async registerPush(@CurrentUser() user: AuthenticatedUser, @Body() body: DeviceBody) {
+  await this.push.register(user.id, body.fid, user.sessionId);
+  return { registered: true };
+ }
+ @Post('push-devices/revoke') async revokePush(@CurrentUser('id') actor: string, @Body() body: DeviceBody) {
+  await this.push.revoke(actor, body.fid);
+  return { registered: false };
+ }
  @Post('admin/assess') assess(@CurrentUser('id') actor:string,@Headers('idempotency-key') key:string,@Body() body:AssessmentBody){return this.booking.assess(actor,key,body);}
  @Post('admin/restrictions/:id/revoke') revoke(@CurrentUser('id') actor:string,@Param('id',new ParseUUIDPipe()) id:string,@Body() body:RevocationBody){return this.booking.revoke(actor,id,body.reason);}
  @Post('admin/policy') policy(@CurrentUser('id') actor:string,@Body() body:PolicyBody){return this.booking.configurePolicy(actor,body.policy);}

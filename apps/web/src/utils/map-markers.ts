@@ -1,4 +1,10 @@
 export type MarkerPoint = [number, number]
+export function approvedOwnedMapServices<T extends {id:string;approvalStatus?:string}>(services:readonly T[]):T[] {
+  return services.filter(service=>service.approvalStatus?.toUpperCase()==='APPROVED')
+}
+export function activeOwnedMapServices<T extends {id:string;isActive?:boolean;online?:boolean;approvalStatus?:string;status?:string;operatingStatus?:string}>(services:readonly T[]):T[] {
+  return approvedOwnedMapServices(services).filter(service=>service.isActive===true&&service.online!==false&&(service.status||service.operatingStatus)?.toUpperCase()!=='OFFLINE')
+}
 export type Motion = { point: MarkerPoint; at: number; moving: boolean; still: number; bearing: number }
 export function distanceM(a: MarkerPoint, b: MarkerPoint) {
   return Math.hypot((b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180),(b[1]-a[1])*110574)
@@ -18,8 +24,8 @@ export function sampleMotion(previous: Motion | undefined, point: MarkerPoint, a
 export function motionLabel(motion?: Motion, now=Date.now()) {
   return !motion || now-motion.at>10000 ? 'Chưa rõ chuyển động' : motion.moving ? 'Đang di chuyển' : 'Đang đứng yên'
 }
-export function representedOwnServices<T extends {id:string;latitude:number;longitude:number;isLiveLocation?:boolean;locationType?:string}>(services:T[], ownIds:string[], point:MarkerPoint|null) {
-  return point ? services.filter(s=>ownIds.includes(s.id)&&(s.isLiveLocation||s.locationType==='mobile')&&distanceM(point,[s.longitude,s.latitude])<=25) : []
+export function representedOwnServices<T extends {id:string}>(services:T[], ownIds:string[], point:MarkerPoint|null) {
+  return point ? services.filter(s=>ownIds.includes(s.id)) : []
 }
 export type LabelBox = {id:string;x:number;y:number;width:number;priority:number}
 export function visibleLabels(boxes:LabelBox[]) {

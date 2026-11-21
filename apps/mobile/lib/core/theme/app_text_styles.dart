@@ -5,13 +5,16 @@ class AppTextStyles {
   AppTextStyles._();
 
   static TextStyle title({Color? color}) => TextStyle(
-    fontSize: 22,
+    fontFamily: 'BeVietnamPro',
+    fontSize: 23,
     fontWeight: FontWeight.w700,
     height: 1.25,
+    letterSpacing: -.5,
     color: color,
   );
 
   static TextStyle heading({Color? color}) => TextStyle(
+    fontFamily: 'BeVietnamPro',
     fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 1.3,
@@ -19,6 +22,7 @@ class AppTextStyles {
   );
 
   static TextStyle subheading({Color? color}) => TextStyle(
+    fontFamily: 'BeVietnamPro',
     fontSize: 15,
     fontWeight: FontWeight.w500,
     height: 1.35,
@@ -26,6 +30,7 @@ class AppTextStyles {
   );
 
   static TextStyle body({Color? color, FontWeight? fontWeight}) => TextStyle(
+    fontFamily: 'BeVietnamPro',
     fontSize: 14,
     fontWeight: fontWeight ?? FontWeight.w400,
     height: 1.45,
@@ -33,6 +38,7 @@ class AppTextStyles {
   );
 
   static TextStyle caption({Color? color, FontWeight? fontWeight}) => TextStyle(
+    fontFamily: 'BeVietnamPro',
     fontSize: 12,
     fontWeight: fontWeight ?? FontWeight.w400,
     height: 1.4,

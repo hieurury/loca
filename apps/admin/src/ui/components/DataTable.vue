@@ -116,7 +116,7 @@ function goToPage(p: number | string) {
           <tr v-if="loading">
             <td :colspan="columns.length" class="py-12 text-center">
               <div class="flex flex-col items-center justify-center gap-2">
-                <Loader2 class="w-6 h-6 animate-spin text-[#0F6E56]" />
+                <Loader2 class="w-6 h-6 animate-spin text-[#11695D]" />
                 <span class="text-xs text-[var(--text-muted)]">Đang tải dữ liệu...</span>
               </div>
             </td>
@@ -192,7 +192,7 @@ function goToPage(p: number | string) {
             :class="[
               'min-w-7 h-7 px-2 py-1 rounded text-xs font-medium transition-colors cursor-pointer text-center',
               p === page
-                ? 'bg-[#0F6E56] text-white border border-[#0F6E56]'
+                ? 'bg-[#11695D] text-white border border-[#11695D]'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-subtle)] text-[var(--text-main)]'
             ]"
             @click="goToPage(p)"

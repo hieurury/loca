@@ -1,3 +1,6 @@
+import { CredentialMailService } from './credential-mail.service.js';
+import { CredentialRateGuard } from './credential-rate.guard.js';
+import {TrackingModule} from '../tracking/tracking.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
@@ -15,11 +18,12 @@ import { AuthService } from './auth.service.js';
 import { TokenService } from './token.service.js';
 import { PasswordService } from './password.service.js';
 import { AuthController } from './auth.controller.js';
+import { AccountLocationService } from './account-location.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { RolesGuard } from './guards/roles.guard.js';
 
 @Module({
-  imports: [
+  imports: [TrackingModule,
     TypeOrmModule.forFeature([
       UserEntity,
       UserSecurityEntity,
@@ -48,12 +52,15 @@ import { RolesGuard } from './guards/roles.guard.js';
   ],
   controllers: [AuthController],
   providers: [
+    CredentialRateGuard,
+    CredentialMailService,
     AuthService,
+    AccountLocationService,
     TokenService,
     PasswordService,
     JwtStrategy,
     RolesGuard,
   ],
-  exports: [AuthService, TokenService, PassportModule, JwtModule],
+  exports: [AuthService, TokenService, PassportModule, JwtModule, JwtStrategy],
 })
 export class AuthModule { }

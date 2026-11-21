@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Bundled Be Vietnam Pro: Vietnamese glyphs, no runtime font request. */
 @font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:400; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-400.ttf") format("truetype"); }
 @font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:500; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-500.ttf") format("truetype"); }
@@ -46,8 +48,9 @@
   --border-hover: #BACCC2;
 
   --text-main: #20352E;
-  --text-muted: #5C7066;
-  --text-disabled: #65776E;
+  --text-muted: #485C52;
+  --text-disabled: #52665B;
+  --border-control: #768B7E;
 
   --color-primary: #11695D;
   --color-primary-hover: #0B5148;
@@ -56,8 +59,9 @@
 
   --color-accent: #B84D43;
   --color-accent-hover: #983D35;
-  --color-accent-ink: #B84D43;
+  --color-accent-ink: #A33831;
   --color-accent-subtle: #FAEBE8;
+  --color-danger: #A33831;
 
   --shadow-card: none;
   --shadow-card-hover: none;
@@ -66,6 +70,7 @@
 
 .dark {
   color-scheme: dark;
+  --border-control: var(--border-hover);
 
   /* Theme Tối (Dark Mode) - Neutral nền tối sâu */
   --bg-app: #111714;
@@ -87,6 +92,7 @@
   --color-accent: #B84D43;
   --color-accent-hover: #E46A42;
   --color-accent-ink: #F0A59A;
+  --color-danger: #FFB4AB;
   --color-accent-subtle: #3E2522;
 
   --shadow-card: none;
@@ -123,7 +129,7 @@ body {
   --marker-outline: #FFFFFF;
   --marker-on-color: #FFFFFF;
   --marker-z-self: 60;
-  --marker-z-selected: 50;
+  --marker-z-selected: 80;
   --marker-z-peer: 10;
 }
 :root {
@@ -151,3 +157,15 @@ button, input, select, textarea { font:inherit; }
 
 .dark :is(.text-\(--color-primary\), .hover\:text-\(--color-primary\):hover) { color:var(--color-primary-ink); }
 .dark :is(.text-\(--color-accent\), .hover\:text-\(--color-accent\):hover) { color:var(--color-accent-ink); }
+
+:root:not(.dark) :where(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+:root:not(.dark) :is(.account-page, .auth-page, .review-dialog) :where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
+  textarea, select
+):not(:disabled) {
+  border-color: var(--border-control);
+}

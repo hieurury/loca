@@ -1,0 +1,9 @@
+{
+  "scope": "CPU capacity reconstruction only; not DB or production load",
+  "services": 500,
+  "requests": 20000,
+  "rounds": 5,
+  "medianBeforeMs": 211.00506000000007,
+  "medianAfterMs": 0.6952810000000227,
+  "equivalent": true
+}

@@ -6,7 +6,8 @@
  * - Tương tác 2 chiều với Marker trên bản đồ (Hover/Click -> Fly to marker & open popup)
  * - Hiển thị badge danh mục theo màu và icon chuẩn hóa
  */
-import { computed } from 'vue'
+import {serviceStatus} from '../../utils/service-status'
+import { computed, ref } from 'vue'
 import {
   X,
   MapPin,
@@ -44,6 +45,8 @@ const emit = defineEmits<{
   (e: 'clear-search'): void
   (e: 'change-radius', radiusKm: number): void
 }>()
+
+const brokenImages=ref<Record<string,boolean>>({})
 
 function formatDistance(meters?: number): string {
   if (meters === undefined || meters === null) return ''
@@ -168,65 +171,14 @@ const radiusLabel = computed(() => {
           @keydown.space.prevent="emit('select-service', svc)"
           @click="emit('select-service', svc)"
         >
-          <!-- Thẻ category & khoảng cách hàng trên cùng -->
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="flex items-center gap-1.5">
-              <!-- Category Badge -->
-              <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium text-(--text-muted)"
-
-              >
-                <component
-                  :is="getCategoryConfig(svc.categorySlug).iconComponent"
-                  class="w-3 h-3"
-                />
-                <span>{{ getCategoryConfig(svc.categorySlug).shortName }}</span>
-              </span>
-
-              <!-- Status dot -->
-              <span
-                class="inline-flex items-center gap-1 text-[10px] font-medium text-(--text-muted)"
-              >
-                <span
-                  class="w-1.5 h-1.5 rounded-full"
-                  :class="svc.isActive !== false && svc.operatingStatus.toLowerCase() === 'available' ? 'bg-[#10B981]' : 'bg-(--text-muted)'"
-                />
-                {{ svc.isActive !== false && svc.operatingStatus.toLowerCase() === 'available' ? (svc.locationType === 'mobile' || svc.isLiveLocation ? 'Sẵn sàng' : 'Mở cửa') : 'Tạm nghỉ' }}
-              </span>
-            </div>
-
-            <!-- Khoảng cách -->
-            <div
-              v-if="svc.distanceMeters !== undefined"
-              class="flex items-center gap-1 text-xs font-bold text-(--text-main)"
-            >
-              <Navigation class="w-3 h-3" />
-              <span>{{ formatDistance(svc.distanceMeters) }}</span>
-            </div>
+          <div class="result-identity">
+            <img v-if="svc.avatarUrl && !brokenImages[svc.id]" :src="svc.avatarUrl" :alt="svc.name" @error="brokenImages[svc.id]=true" class="result-avatar"/>
+            <div v-else class="result-avatar-empty" aria-label="Dịch vụ chưa có ảnh đại diện"><Store :size="23"/></div>
+            <div class="result-heading"><h4>{{svc.name}}</h4><span class="result-category"><component :is="getCategoryConfig(svc.categorySlug).iconComponent" :size="13"/>{{getCategoryConfig(svc.categorySlug).shortName}}</span></div>
           </div>
-
-          <!-- Thông tin chính: Avatar + Tên + Mô tả -->
-          <div class="flex items-start gap-3">
-            <img
-              :src="svc.avatarUrl || getCategoryConfig(svc.categorySlug).avatarDefault"
-              :alt="svc.name"
-              class="w-12 h-12 rounded-md object-cover border border-(--border-subtle) shrink-0 bg-(--bg-surface-subtle)"
-            />
-
-            <div class="flex-1 min-w-0">
-              <h4 class="font-bold text-sm text-(--text-main) group-hover:text-(--color-primary) transition-colors truncate">
-                {{ svc.name }}
-              </h4>
-              <p v-if="svc.description" class="text-xs text-(--text-muted) line-clamp-1 mt-0.5">
-                {{ svc.description }}
-              </p>
-              <div class="flex items-center gap-1 text-xs text-(--text-muted) mt-1 truncate">
-                <MapPin class="w-3.5 h-3.5 shrink-0 text-(--text-muted)" />
-                <span class="truncate">{{ svc.locationType === 'mobile' || svc.isLiveLocation ? 'Vị trí hiện tại trên bản đồ' : svc.address }}</span>
-              </div>
-
-            </div>
-          </div>
+          <p v-if="svc.description" class="result-summary">{{svc.description}}</p>
+          <p class="result-address"><MapPin :size="13"/><span>{{svc.locationType==='mobile'||svc.isLiveLocation?'Vị trí hiện tại trên bản đồ':svc.address}}</span></p>
+          <div class="result-footer"><span class="result-status"><i :class="{'is-open':serviceStatus(svc).accepting}"/>{{serviceStatus(svc).label}}</span><span v-if="svc.distanceMeters!==undefined" class="result-distance"><Navigation :size="12"/>{{formatDistance(svc.distanceMeters)}}</span></div>
         </article>
       </div>
     </aside>
@@ -248,4 +200,18 @@ button:focus-visible,article:focus-visible{outline:2px solid var(--color-primary
   transform: translateX(-105%);
   opacity: 0;
 }
+</style>
+
+<style scoped>
+.map-results{width:360px!important;top:144px!important;border-radius:12px!important;box-shadow:0 4px 18px #0001!important}
+.map-results-heading{padding:18px 20px!important}.map-results-heading h3{font-size:16px;font-weight:650}
+.map-results .map-result-card{border:0!important;border-radius:0!important;box-shadow:none!important;padding:16px 8px!important;border-bottom:1px solid var(--border-subtle)!important;background:transparent}
+.map-results .map-result-card[aria-pressed=true]{background:var(--bg-surface-subtle)!important;box-shadow:inset 3px 0 var(--map-primary-text)!important}
+.result-avatar-empty{width:56px;height:56px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--bg-surface-subtle);color:var(--text-muted)}
+.map-result-card img{width:56px;height:56px;border:0}.map-result-card h4{font-size:14px;line-height:20px}.map-result-card p{line-height:18px}
+@media(max-width:767px){.map-results{top:180px!important;max-height:calc(100dvh - 200px)}}
+</style>
+
+<style scoped>
+.result-identity{display:flex;align-items:center;gap:12px}.result-heading{min-width:0}.result-heading h4{font-size:15px;line-height:21px;font-weight:650;color:var(--text-main);margin:0}.result-category{display:flex;align-items:center;gap:5px;margin-top:5px;color:var(--text-muted);font-size:11px}.result-summary{font-size:12px;line-height:18px;color:var(--text-muted);margin:12px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.result-address{display:flex;align-items:flex-start;gap:5px;font-size:12px;color:var(--text-muted);line-height:18px}.result-address svg{flex:none;margin-top:2px}.result-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:11px;color:var(--text-muted)}.result-status,.result-distance{display:flex;align-items:center;gap:5px}.result-status i{width:5px;height:5px;border-radius:50%;background:var(--text-muted)}.result-status i.is-open{background:var(--map-primary-text)}.result-distance{font-weight:600;color:var(--text-main)}.result-avatar{object-fit:cover;border-radius:8px;flex:none}
 </style>

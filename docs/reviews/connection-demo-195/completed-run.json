@@ -1,0 +1,153 @@
+{
+  "scope": "isolated-nest-postgres-jwt-socket-demo195",
+  "sessionA": "408d2b8d-e708-4a66-9613-132ce97ae7b1",
+  "sessionB": "10729eb6-1969-4391-93fb-a98e94e9c468",
+  "pickup": {
+    "lat": 10.030595,
+    "lng": 105.768795
+  },
+  "dropoff": {
+    "lat": 10.02497,
+    "lng": 105.775196
+  },
+  "checks": [
+    {
+      "name": "outsider → A: detail bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "outsider → A: vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "outsider → A: gửi vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "outsider → A: chat bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "outsider → A: kết thúc bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer2 → A: detail bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer2 → A: vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer2 → A: gửi vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer2 → A: chat bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer2 → A: kết thúc bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider2 → A: detail bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider2 → A: vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider2 → A: gửi vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider2 → A: chat bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider2 → A: kết thúc bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "customer → B: vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "provider → B: vị trí bị chặn",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "Người ngoài không đọc được bảng điều phối",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "Không JWT không đọc được vị trí",
+      "passed": true,
+      "status": 401
+    },
+    {
+      "name": "customer nhận invalidation A",
+      "passed": true
+    },
+    {
+      "name": "provider nhận invalidation A",
+      "passed": true
+    },
+    {
+      "name": "outsider không nhận sự kiện A",
+      "passed": true
+    },
+    {
+      "name": "customer2 không nhận sự kiện A",
+      "passed": true
+    },
+    {
+      "name": "Sau đóng vị trí trống",
+      "passed": true
+    },
+    {
+      "name": "Sau đóng thành viên không đọc lịch sử chat",
+      "passed": true
+    },
+    {
+      "name": "Admin đọc lịch sử sau đóng",
+      "passed": true
+    },
+    {
+      "name": "Sau đóng không ghi vị trí tiếp",
+      "passed": true,
+      "status": 409
+    },
+    {
+      "name": "Kênh B vẫn mở độc lập",
+      "passed": true
+    }
+  ],
+  "phase": "Kết nối A đã kết thúc",
+  "realControllerServiceJwtStrategy": true,
+  "demoLoginIssuer": true,
+  "noMainDatabaseWrites": true,
+  "cleanup": true,
+  "note": "Vòng demo đầy đủ trước khi khởi động instance cuối; container RAM của vòng này đã được dọn."
+}

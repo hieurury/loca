@@ -4,7 +4,7 @@ import { DEFAULT_POLICY, validBookingPolicy, emptyBookingState, executeBooking, 
 describe('Service Request business invariants', () => {
   let state: BookingState, seq: number;
   const t = 1_000_000, pickup = { lat: 10.03, lng: 105.77 };
-  const service = (id: string, ownerId: string, limit = 1) => ({ id, ownerId, serviceTypeId: 'ride', eligible: true, enabled: true, available: true, limit, occupied: [] as string[] });
+  const service = (id: string, ownerId: string, limit = 1) => ({ id, ownerId, serviceTypeId: 'ride', eligible: true, enabled: true, publicEnabled: true, available: true, limit, occupied: [] as string[] });
   function run(actor: string, cmd: BookingCommand, at = t, key = `command_${++seq}`): any {
     // Mirrors durable transaction rollback: errors must not leak partial changes.
     const draft = structuredClone(state); const result = executeBooking(draft, actor, key, cmd, at); state = draft; return result;
@@ -13,6 +13,50 @@ describe('Service Request business invariants', () => {
   const publicRequest = (): BookingRequest => run('customer', { type: 'create', serviceTypeId: 'ride', pickup });
   beforeEach(() => { seq = 0; state = emptyBookingState(); state.services.car = service('car', 'driver'); state.services.car2 = service('car2', 'driver2'); });
 
+  it('allows a ride with pickup alone and lets the owner add or remove its optional destination before connection',()=>{
+    state.services.car.categoryId='mobility';
+    const r=run('customer',{type:'create',categoryId:'mobility',pickup,requirement:'Cần xe đón',durationSeconds:300});expect(r.destination).toBeNull();
+    const added=run('customer',{type:'edit',requestId:r.id,pickup,requirement:'Cần xe đón',durationSeconds:300,destination:{lat:10.04,lng:105.78}});expect(added.destination).toEqual({lat:10.04,lng:105.78});
+    run('driver',{type:'offer',requestId:r.id,serviceId:'car'});
+    const cleared=run('customer',{type:'edit',requestId:r.id,pickup,requirement:'Cần xe đón',durationSeconds:300,destination:null});expect(cleared.destination).toBeNull();expect(Object.values(state.offers)[0]?.status).toBe('INVALIDATED');expect(cleared.expiresAt).toBe(r.expiresAt);
+  });
+  it('does not restore availability when a completed public connection is confirmed again', () => {
+    state.services.car.categoryId = 'mobility';
+    const request = run('customer', { type: 'create', categoryId: 'mobility', pickup });
+    const offer = run('driver', { type: 'offer', requestId: request.id, serviceId: 'car' });
+    run('customer', { type: 'select', offerId: offer.id });
+    run('customer', { type: 'confirm', requestId: request.id }, t + 1);
+    const completed = run('driver', { type: 'confirm', requestId: request.id }, t + 2);
+
+    state.services.car.available = false;
+    const repeated = run('driver', { type: 'confirm', requestId: request.id }, t + 3);
+    expect(repeated).toEqual(completed);
+    expect(state.services.car.available).toBe(false);
+  });
+
+  it('persists provider progress without ending the session or freeing capacity, rejects outsiders and stale commands',()=>{
+    const r=direct();run('driver',{type:'accept',requestId:r.id});
+    const cmd={type:'progress' as const,requestId:r.id,progress:'ARRIVED' as const,expectedStatus:'ACCEPTED' as const};
+    expect(()=>run('customer',cmd)).toThrow('quyền');expect(()=>run('driver2',cmd)).toThrow('quyền');
+    const result=run('driver',cmd,t+10,'progress_key_123');
+    expect(result).toMatchObject({status:'ACCEPTED',progress:'ARRIVED',progressAt:t+10});
+    expect(run('driver',cmd,t+20,'progress_key_123')).toEqual(result);
+    expect(run('driver',cmd,t+30).progressAt).toBe(t+10);
+    expect(state.services.car.occupied).toEqual([r.id]);
+    expect(()=>run('driver',{...cmd,progress:'READY'})).toThrow('Tiến độ');
+    run('customer',{type:'confirm',requestId:r.id});
+    expect(state.requests[r.id].status).toBe('ACCEPTED');
+    run('driver',{type:'confirm',requestId:r.id});
+    expect(()=>run('driver',cmd)).toThrow('thay đổi');
+  });
+  it('losing online eligibility does not cancel the matched request or prevent participant completion',()=>{
+    const r=direct();run('driver',{type:'accept',requestId:r.id});
+    state.services.car.eligible=false;state.services.car.available=false;
+    expect(state.requests[r.id].status).toBe('ACCEPTED');expect(state.services.car.occupied).toEqual([r.id]);
+    run('customer',{type:'confirm',requestId:r.id});expect(state.requests[r.id].status).toBe('ACCEPTED');
+    run('driver',{type:'confirm',requestId:r.id});expect(state.requests[r.id].status).toBe('COMPLETED');
+    expect(()=>run('driver',{type:'ready',serviceId:'car'})).toThrow('điều kiện');
+  });
   it('requires an owned live request and a nonblank refusal reason, persisted idempotently',()=>{
     const r=direct();
     for(const reason of ['', '   ', 'a'.repeat(1001)])expect(()=>run('driver',{type:'reject',requestId:r.id,reason})).toThrow('lý do');
@@ -156,4 +200,34 @@ describe('Service Request business invariants', () => {
     for(const patch of [{directSeconds:NaN},{restrictionMinutes:Infinity},{violationThreshold:1.5},{publicMinSeconds:901},{offerSeconds:0}])expect(validBookingPolicy({...DEFAULT_POLICY,...patch})).toBe(false);
   });
 
+});
+
+describe('Public parent-category requests',()=>{
+ it('matches providers across different child types in the selected parent category',()=>{
+  const state=emptyBookingState(),now=1000000;
+  state.services.food={id:'food',ownerId:'provider',serviceTypeId:'bakery',categoryId:'food-category',eligible:true,enabled:false,publicEnabled:false,available:true,limit:1,occupied:[]};
+  const request=executeBooking(state,'customer','create-key-001',{type:'create',categoryId:'food-category',pickup:{lat:10,lng:105},requirement:'Cần đồ ăn mang đến',durationSeconds:300},now,DEFAULT_POLICY) as BookingRequest;
+  expect(request.serviceTypeId).toBeUndefined();expect(request.categoryId).toBe('food-category');
+  expect(() => executeBooking(state,'provider','offer-key-001',{type:'offer',requestId:request.id,serviceId:'food'},now+1,DEFAULT_POLICY)).toThrow('Dịch vụ không nhận yêu cầu');
+  state.services.food.publicEnabled = true;
+  const offer=executeBooking(state,'provider','offer-key-001',{type:'offer',requestId:request.id,serviceId:'food'},now+1,DEFAULT_POLICY) as Offer;
+  state.services.food.publicEnabled = false;
+  expect(() => executeBooking(state,'customer','select-key-001',{type:'select',offerId:offer.id},now+2,DEFAULT_POLICY)).toThrow('Dịch vụ không nhận yêu cầu');
+  state.services.food.publicEnabled = true;
+  executeBooking(state,'customer','select-key-001',{type:'select',offerId:offer.id},now+2,DEFAULT_POLICY);
+  expect(state.requests[request.id].status).toBe('ACCEPTED');
+  executeBooking(state,'customer','confirm-customer-001',{type:'confirm',requestId:request.id},now+3,DEFAULT_POLICY);
+  expect(state.requests[request.id].status).toBe('ACCEPTED');
+  executeBooking(state,'provider','confirm-provider-001',{type:'confirm',requestId:request.id},now+4,DEFAULT_POLICY);
+  expect(state.requests[request.id].status).toBe('COMPLETED');expect(state.services.food.occupied).toEqual([]);expect(state.services.food.available).toBe(true);
+ });
+ it('rejects a provider from another parent category',()=>{
+  const state=emptyBookingState(),now=1000000;
+  state.services.car={id:'car',ownerId:'provider',serviceTypeId:'taxi',categoryId:'travel',eligible:true,enabled:true,available:true,limit:1,occupied:[]};
+  const r=executeBooking(state,'customer','create-key-001',{type:'create',categoryId:'food',pickup:{lat:10,lng:105},requirement:'Cần đồ ăn',durationSeconds:300},now,DEFAULT_POLICY) as BookingRequest;
+  expect(()=>executeBooking(state,'provider','offer-key-001',{type:'offer',requestId:r.id,serviceId:'car'},now+1,DEFAULT_POLICY)).toThrow();
+ });
+ it('rejects mixing parent-category demand with a direct service',()=>{
+  expect(()=>executeBooking(emptyBookingState(),'customer','create-key-001',{type:'create',categoryId:'food',serviceTypeId:'bakery',pickup:{lat:10,lng:105}},1000000,DEFAULT_POLICY)).toThrow();
+ });
 });

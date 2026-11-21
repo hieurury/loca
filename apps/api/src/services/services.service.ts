@@ -1,10 +1,20 @@
+import { allowedLocationTypes, assertProfileMovement, profileBaseLocation } from './service-movement.js';
+import { SimulationState } from '../tracking/simulation-state.js';
+import {OnlinePresenceService} from '../tracking/online-presence.service.js';
+import { MapService } from '../map/map.service.js';
+import { resolveServiceAreaRoute } from './service-area-route.js';
 import { validateConnectionDetails } from './connection-details.js';
+import {
+  profileSchemaForCategory,
+  type ProfileSchema,
+} from './profile-schema.js';
 import {
   Injectable,
   Inject,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
@@ -66,7 +76,61 @@ export class ServicesService {
     private readonly dataSource: DataSource,
     private readonly redisGeoService: RedisGeoService,
     private readonly trackingGateway: TrackingGateway,
+    @Inject(MapService) private readonly mapService?: MapService,
+    @Inject(OnlinePresenceService) private readonly onlinePresence?: OnlinePresenceService,
+    @Inject(SimulationState) private readonly simulation?: SimulationState,
   ) {}
+
+  private locationPoint(geography:boolean) {
+    const fallback=geography?'COALESCE(pub.base_location::geography, s.base_location, CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location END)':'COALESCE(pub.base_location::geometry, s.base_location::geometry, CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location::geometry END)';
+    return this.simulation?.pointSql(fallback,!geography) ?? fallback;
+  }
+
+  async heartbeat(ownerId:string){return this.onlinePresence!.heartbeat(ownerId)}
+
+  private async requireRideCapacityGrant(
+    details: Record<string, unknown> | undefined,
+    serviceTypeId: string,
+    db: Pick<DataSource, 'query'>,
+  ) {
+    if (details?.rideCapacity === undefined) return;
+    const [grant] = await db.query(`SELECT 1 FROM service_type_modules tm
+      JOIN config_modules cm ON cm.id=tm.config_module_id
+      WHERE tm.service_type_id=$1 AND tm.is_enabled AND cm.code IN ('ride_hailing','technical_assistance') AND cm.is_active`, [serviceTypeId]);
+    if (!grant) throw new BadRequestException('Loại hình chưa được cấp chức năng tiếp nhận yêu cầu');
+  }
+
+  private async resolveConnectionDetails(value: unknown, category: string, publishedRoute: unknown = undefined) {
+    const details = validateConnectionDetails(
+      value,
+      profileSchemaForCategory(category),
+    );
+    if (details.serviceAreaMode === 'route') {
+      const requested = details.serviceRoute as { vehicle: string; waypoints: number[][] };
+      const approved = publishedRoute as {
+        vehicle?: string; waypoints?: number[][];
+        geometry?: { type: string; coordinates: number[][] };
+        distanceMeters?: number; durationSeconds?: number; pathSource?: string; waypointGeometryIndices?: number[];
+      } | undefined;
+      if (approved?.geometry?.type === 'LineString' &&
+          approved.geometry.coordinates?.length >= 2 &&
+          requested.vehicle === approved.vehicle &&
+          JSON.stringify(requested.waypoints) === JSON.stringify(approved.waypoints)) {
+        return { ...details, serviceRoute: {
+          ...requested,
+          geometry: approved.geometry,
+          distanceMeters: approved.distanceMeters,
+          durationSeconds: approved.durationSeconds,
+          pathSource: approved.pathSource,
+          waypointGeometryIndices: approved.waypointGeometryIndices,
+        } };
+      }
+      if (!this.mapService && requested.vehicle !== 'boat')
+        throw new BadRequestException('Dịch vụ chỉ đường chưa sẵn sàng');
+      return resolveServiceAreaRoute(details, this.mapService!);
+    }
+    return details;
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. Provider cập nhật thông tin dịch vụ (quản lý qua SERVICE_PROFILE)
@@ -98,15 +162,36 @@ export class ServicesService {
 
     const [currentType] = await this.dataSource.query(
       `SELECT st.id, st.slug, sc.slug AS "categorySlug" FROM service_types st
-       JOIN service_categories sc ON sc.id = st.category_id WHERE st.id = $1`, [service.serviceTypeId]);
-    if ((dto.serviceTypeId && dto.serviceTypeId !== service.serviceTypeId) ||
-        (dto.serviceTypeSlug && dto.serviceTypeSlug !== currentType?.slug)) {
-      throw new BadRequestException('Không đổi loại của hồ sơ hiện có; hãy đăng ký dịch vụ phù hợp riêng');
+       JOIN service_categories sc ON sc.id = st.category_id WHERE st.id = $1`,
+      [service.serviceTypeId],
+    );
+    if (
+      (dto.serviceTypeId && dto.serviceTypeId !== service.serviceTypeId) ||
+      (dto.serviceTypeSlug && dto.serviceTypeSlug !== currentType?.slug)
+    ) {
+      throw new BadRequestException(
+        'Không đổi loại của hồ sơ hiện có; hãy đăng ký dịch vụ phù hợp riêng',
+      );
     }
-    const details = dto.connectionDetails === undefined ? undefined
-      : validateConnectionDetails(dto.connectionDetails, currentType?.categorySlug);
+    const requestedRoute = (dto.connectionDetails as Record<string, any> | undefined)?.serviceRoute;
+    const published = requestedRoute && service.publishedProfileId
+      ? await this.profileRepo.findOne({ where: { id: service.publishedProfileId } })
+      : null;
+    const publishedRoute = published?.connectionDetails?.serviceRoute;
+    const details =
+      dto.connectionDetails === undefined
+        ? undefined
+        : await this.resolveConnectionDetails(
+            dto.connectionDetails,
+            currentType?.categorySlug,
+            publishedRoute,
+          );
 
-    const isLive = Boolean(service.publishedProfileId) || service.approvalStatus === ApprovalStatus.APPROVED;
+    await this.requireRideCapacityGrant(details, service.serviceTypeId, this.dataSource);
+
+    const isLive =
+      Boolean(service.publishedProfileId) ||
+      service.approvalStatus === ApprovalStatus.APPROVED;
 
     // ── Nhánh A: Dịch vụ chưa live (vừa tạo hoặc đang chờ duyệt / bị từ chối) ──
     if (!isLive) {
@@ -127,35 +212,23 @@ export class ServicesService {
       }
 
       if (dto.name !== undefined) profile.name = dto.name;
-      if (dto.description !== undefined) profile.description = dto.description ?? null;
-      if (dto.avatarUrl !== undefined) profile.avatarUrl = dto.avatarUrl ?? null;
-      if (dto.backgroundUrl !== undefined) profile.backgroundUrl = dto.backgroundUrl ?? null;
-      if (dto.coverImageUrl !== undefined) profile.backgroundUrl = dto.coverImageUrl ?? null;
+      if (dto.description !== undefined)
+        profile.description = dto.description ?? null;
+      if (dto.avatarUrl !== undefined)
+        profile.avatarUrl = dto.avatarUrl ?? null;
+      if (dto.backgroundUrl !== undefined)
+        profile.backgroundUrl = dto.backgroundUrl ?? null;
+      if (dto.coverImageUrl !== undefined)
+        profile.backgroundUrl = dto.coverImageUrl ?? null;
       if (dto.phone !== undefined) profile.phone = dto.phone ?? null;
       if (dto.website !== undefined) profile.website = dto.website ?? null;
       if (dto.address !== undefined) profile.address = dto.address ?? null;
-      if (dto.baseLocation !== undefined) profile.baseLocation = dto.baseLocation ?? null;
-      if (dto.latitude !== undefined && dto.longitude !== undefined) {
-        profile.baseLocation = `POINT(${dto.longitude} ${dto.latitude})`;
-      }
       if (details !== undefined) profile.connectionDetails = details;
+      profile.baseLocation = profileBaseLocation(profile.baseLocation, dto, currentType?.categorySlug, profile.connectionDetails ?? {}, currentType?.slug);
       profile.status = ServiceProfileStatus.PENDING;
       profile.rejectionReason = null;
 
       const savedProfile = await this.profileRepo.save(profile);
-
-      // Cập nhật loại hình dịch vụ nếu có
-      if (dto.serviceTypeId) {
-        service.serviceTypeId = dto.serviceTypeId;
-      } else if (dto.serviceTypeSlug) {
-        const [type] = await this.dataSource.query(
-          `SELECT id FROM service_types WHERE slug = $1 AND is_active = true`,
-          [dto.serviceTypeSlug],
-        );
-        if (type?.id) {
-          service.serviceTypeId = type.id;
-        }
-      }
 
       // Sync legacy columns trên service để backward compat
       service.name = savedProfile.name;
@@ -171,7 +244,7 @@ export class ServicesService {
 
       const saved = await this.serviceRepo.save(service);
 
-      if (dto.latitude !== undefined && dto.longitude !== undefined) {
+      if (savedProfile.baseLocation !== null && dto.latitude !== undefined && dto.longitude !== undefined) {
         await this.dataSource.query(
           `UPDATE services SET base_location = ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography WHERE id = $3`,
           [dto.longitude, dto.latitude, serviceId],
@@ -194,22 +267,27 @@ export class ServicesService {
 
     if (pendingProfile) {
       if (dto.name !== undefined) pendingProfile.name = dto.name;
-      if (dto.description !== undefined) pendingProfile.description = dto.description ?? null;
-      if (dto.avatarUrl !== undefined) pendingProfile.avatarUrl = dto.avatarUrl ?? null;
-      if (dto.backgroundUrl !== undefined) pendingProfile.backgroundUrl = dto.backgroundUrl ?? null;
-      if (dto.coverImageUrl !== undefined) pendingProfile.backgroundUrl = dto.coverImageUrl ?? null;
+      if (dto.description !== undefined)
+        pendingProfile.description = dto.description ?? null;
+      if (dto.avatarUrl !== undefined)
+        pendingProfile.avatarUrl = dto.avatarUrl ?? null;
+      if (dto.backgroundUrl !== undefined)
+        pendingProfile.backgroundUrl = dto.backgroundUrl ?? null;
+      if (dto.coverImageUrl !== undefined)
+        pendingProfile.backgroundUrl = dto.coverImageUrl ?? null;
       if (dto.phone !== undefined) pendingProfile.phone = dto.phone ?? null;
-      if (dto.website !== undefined) pendingProfile.website = dto.website ?? null;
-      if (dto.address !== undefined) pendingProfile.address = dto.address ?? null;
-      if (dto.baseLocation !== undefined) pendingProfile.baseLocation = dto.baseLocation ?? null;
-      if (dto.latitude !== undefined && dto.longitude !== undefined) {
-        pendingProfile.baseLocation = `POINT(${dto.longitude} ${dto.latitude})`;
-      }
+      if (dto.website !== undefined)
+        pendingProfile.website = dto.website ?? null;
+      if (dto.address !== undefined)
+        pendingProfile.address = dto.address ?? null;
       if (details !== undefined) pendingProfile.connectionDetails = details;
+      pendingProfile.baseLocation = profileBaseLocation(pendingProfile.baseLocation, dto, currentType?.categorySlug, pendingProfile.connectionDetails ?? {}, currentType?.slug);
       pendingProfile.rejectionReason = null;
     } else {
       const currentProfile = service.publishedProfileId
-        ? await this.profileRepo.findOne({ where: { id: service.publishedProfileId } })
+        ? await this.profileRepo.findOne({
+            where: { id: service.publishedProfileId },
+          })
         : null;
       const latestProfile = await this.profileRepo.findOne({
         where: { serviceId },
@@ -221,17 +299,34 @@ export class ServicesService {
         serviceId,
         versionNo: nextVersion,
         name: dto.name ?? currentProfile?.name ?? service.name ?? '',
-        description: dto.description !== undefined ? (dto.description ?? null) : (currentProfile?.description ?? service.description),
-        avatarUrl: dto.avatarUrl !== undefined ? (dto.avatarUrl ?? null) : (currentProfile?.avatarUrl ?? service.avatarUrl),
-        backgroundUrl: (dto.backgroundUrl ?? dto.coverImageUrl) !== undefined
-          ? (dto.backgroundUrl ?? dto.coverImageUrl ?? null)
-          : (currentProfile?.backgroundUrl ?? service.backgroundUrl),
-        phone: dto.phone !== undefined ? (dto.phone ?? null) : (currentProfile?.phone ?? service.phone),
-        website: dto.website !== undefined ? (dto.website ?? null) : (currentProfile?.website ?? service.website),
-        address: dto.address !== undefined ? (dto.address ?? null) : (currentProfile?.address ?? service.address),
-        baseLocation: dto.latitude !== undefined && dto.longitude !== undefined
-          ? `POINT(${dto.longitude} ${dto.latitude})`
-          : (dto.baseLocation !== undefined ? (dto.baseLocation ?? null) : (currentProfile?.baseLocation ?? service.baseLocation)),
+        description:
+          dto.description !== undefined
+            ? (dto.description ?? null)
+            : (currentProfile?.description ?? service.description),
+        avatarUrl:
+          dto.avatarUrl !== undefined
+            ? (dto.avatarUrl ?? null)
+            : (currentProfile?.avatarUrl ?? service.avatarUrl),
+        backgroundUrl:
+          (dto.backgroundUrl ?? dto.coverImageUrl) !== undefined
+            ? (dto.backgroundUrl ?? dto.coverImageUrl ?? null)
+            : (currentProfile?.backgroundUrl ?? service.backgroundUrl),
+        phone:
+          dto.phone !== undefined
+            ? (dto.phone ?? null)
+            : (currentProfile?.phone ?? service.phone),
+        website:
+          dto.website !== undefined
+            ? (dto.website ?? null)
+            : (currentProfile?.website ?? service.website),
+        address:
+          dto.address !== undefined
+            ? (dto.address ?? null)
+            : (currentProfile?.address ?? service.address),
+        baseLocation: profileBaseLocation(
+          currentProfile ? currentProfile.baseLocation : service.baseLocation,
+          dto, currentType?.categorySlug, details ?? currentProfile?.connectionDetails ?? {}, currentType?.slug,
+        ),
         connectionDetails: details ?? currentProfile?.connectionDetails ?? {},
         status: ServiceProfileStatus.PENDING,
       });
@@ -241,7 +336,9 @@ export class ServicesService {
 
     // Backward compat với bảng legacy service_revisions nếu cần
     try {
-      let legacyRev = await this.revisionRepo.findOne({ where: { serviceId, status: RevisionStatus.PENDING } });
+      let legacyRev = await this.revisionRepo.findOne({
+        where: { serviceId, status: RevisionStatus.PENDING },
+      });
       const revData: Partial<ServiceRevisionEntity> = {
         serviceId,
         name: savedPendingProfile.name ?? '',
@@ -278,7 +375,13 @@ export class ServicesService {
     ownerId: string,
     dto: UpdateOperatingStatusDto,
   ): Promise<Partial<ServicePresenceEntity>> {
-    const service = await this.serviceRepo.findOne({
+    const result = await this.dataSource.transaction(async manager => {
+    // Serialize with request creation, offers and acceptance before reading their state.
+    await manager.query("SET LOCAL lock_timeout='5s'");
+    await manager.query('SELECT pg_advisory_xact_lock(830121)');
+    const serviceRepo = manager.getRepository(ServiceEntity);
+    const presenceRepo = manager.getRepository(ServicePresenceEntity);
+    const service = await serviceRepo.findOne({
       where: { id: serviceId },
     });
 
@@ -287,7 +390,9 @@ export class ServicesService {
     }
 
     if (service.ownerId !== ownerId) {
-      throw new ForbiddenException('Bạn không có quyền thay đổi trạng thái dịch vụ này');
+      throw new ForbiddenException(
+        'Bạn không có quyền thay đổi trạng thái dịch vụ này',
+      );
     }
 
     if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
@@ -302,25 +407,40 @@ export class ServicesService {
       );
     }
 
-    // Đồng bộ trạng thái hoạt động kinh doanh (is_active & presence.status)
-    const targetActive: boolean =
-      dto.isActive !== undefined
-        ? Boolean(dto.isActive)
-        : dto.status !== undefined
-        ? dto.status === ServicePresenceStatus.AVAILABLE || dto.status === ServicePresenceStatus.BUSY
-        : true;
-
-    const targetStatus: ServicePresenceStatus =
-      dto.status || (targetActive ? ServicePresenceStatus.AVAILABLE : ServicePresenceStatus.OFFLINE);
+    if(dto.isActive===undefined && dto.status===undefined)throw new BadRequestException('Cần chọn trạng thái hoạt động');
+    const targetActive=dto.isActive ?? (dto.status!==ServicePresenceStatus.OFFLINE);
+    let targetStatus=dto.status || (targetActive?ServicePresenceStatus.AVAILABLE:ServicePresenceStatus.OFFLINE);
+    if(targetActive===(targetStatus===ServicePresenceStatus.OFFLINE))throw new BadRequestException('Trạng thái online và phục vụ không thống nhất');
+    if (!targetActive || targetStatus !== ServicePresenceStatus.AVAILABLE) {
+      const [waiting] = await manager.query(`SELECT (
+        EXISTS(SELECT 1 FROM booking.requests r WHERE r.data->>'serviceId'=$1
+          AND r.data->>'status'='PENDING_ACCEPTANCE'
+          AND (r.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000)
+        OR EXISTS(SELECT 1 FROM booking.offers o JOIN booking.requests r ON r.id=o.request_id
+          WHERE o.data->>'serviceId'=$1 AND o.data->>'status'='PENDING'
+          AND r.data->>'status'='PENDING_OFFERS'
+          AND (o.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000
+          AND (r.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000)
+        ) AS pending`, [serviceId]);
+      if (waiting?.pending) throw new ConflictException('Hãy phản hồi yêu cầu hoặc rút đề nghị đang chờ trước khi đổi trạng thái tiếp nhận.');
+    }
+    if(targetStatus===ServicePresenceStatus.AVAILABLE){
+      const rows=await manager.query(`SELECT sc.slug AS "categorySlug",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,GREATEST(COALESCE((SELECT jsonb_array_length(mc.config_data->'occupied') FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='technical_assistance'),jsonb_array_length(c.occupied),0),(SELECT count(*)::int FROM booking.requests r WHERE r.data->>'serviceId'=s.id::text AND r.data->>'status'='ACCEPTED') ) AS occupied,EXISTS(SELECT 1 FROM connection_workflows.sessions x WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id AND x.status IN ('ACCEPTED','PICKED_UP','DELIVERED') AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)) AS "deliveryBusy" FROM services s JOIN service_types t ON t.id=s.service_type_id JOIN service_categories sc ON sc.id=t.category_id LEFT JOIN booking.capacity c ON c.service_id=s.id LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED' WHERE s.id=$1`,[serviceId]);
+      const row=rows?.[0];
+      if(row && (row.deliveryBusy===true||Number(row.occupied)>=Number(row.capacity))){
+        if(dto.status===ServicePresenceStatus.AVAILABLE)throw new BadRequestException('Đang phục vụ hết khả năng tiếp nhận; không thể chuyển sang sẵn sàng');
+        targetStatus=ServicePresenceStatus.BUSY;
+      }
+    }
 
     // Cập nhật bảng SERVICES
     service.isActive = targetActive;
-    await this.serviceRepo.save(service);
+    await serviceRepo.save(service);
 
     // Cập nhật hoặc tạo mới bản ghi SERVICE_PRESENCE
-    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
+    let presence = await presenceRepo.findOne({ where: { serviceId } });
     if (!presence) {
-      presence = this.presenceRepo.create({ serviceId });
+      presence = presenceRepo.create({ serviceId });
     }
 
     presence.status = targetStatus;
@@ -329,12 +449,15 @@ export class ServicesService {
         ? new Date(dto.pausedUntil)
         : null;
 
-    const savedPresence = await this.presenceRepo.save(presence);
-    this.trackingGateway.broadcastServiceStatusChanged({ serviceId, status: targetStatus, isActive: service.isActive });
+    const savedPresence = await presenceRepo.save(presence);
     return {
       ...savedPresence,
       isActive: service.isActive,
-    } as any;
+    } as Partial<ServicePresenceEntity> & {isActive:boolean};
+    });
+    if(result.isActive && ['AVAILABLE','BUSY','PAUSED'].includes(result.status!))await this.onlinePresence?.heartbeat(ownerId);else await this.onlinePresence?.stop([serviceId]);
+    this.trackingGateway.broadcastServiceStatusChanged({serviceId,status:result.status!,isActive:result.isActive});
+    return result;
   }
 
   /**
@@ -353,7 +476,9 @@ export class ServicesService {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
-    service.isActive = status === ServicePresenceStatus.AVAILABLE || status === ServicePresenceStatus.BUSY;
+    service.isActive =
+      status === ServicePresenceStatus.AVAILABLE ||
+      status === ServicePresenceStatus.BUSY || status === ServicePresenceStatus.PAUSED;
     await this.serviceRepo.save(service);
 
     let presence = await this.presenceRepo.findOne({ where: { serviceId } });
@@ -366,10 +491,22 @@ export class ServicesService {
       presence.pausedUntil = null;
     }
 
-    await this.writeAuditLog(adminId, 'update_operating_status_by_admin', 'services', serviceId, { status });
+    await this.writeAuditLog(
+      adminId,
+      'update_operating_status_by_admin',
+      'services',
+      serviceId,
+      { status },
+    );
 
     const saved = await this.presenceRepo.save(presence);
-    this.trackingGateway.broadcastServiceStatusChanged({ serviceId, status, isActive: service.isActive });
+    // Administrative permission changes do not impersonate a connected owner.
+    if(!service.isActive)await this.onlinePresence?.stop([serviceId]);
+    this.trackingGateway.broadcastServiceStatusChanged({
+      serviceId,
+      status,
+      isActive: service.isActive,
+    });
     return saved;
   }
 
@@ -390,7 +527,9 @@ export class ServicesService {
     }
 
     if (service.ownerId !== ownerId) {
-      throw new ForbiddenException('Bạn không có quyền thay đổi trạng thái dịch vụ này');
+      throw new ForbiddenException(
+        'Bạn không có quyền thay đổi trạng thái dịch vụ này',
+      );
     }
 
     if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
@@ -411,6 +550,7 @@ export class ServicesService {
     }
 
     if (dto.status !== undefined) {
+      await this.updateOperatingStatus(serviceId,ownerId,{status:dto.status,pausedUntil:dto.pausedUntil});
       presence.status = dto.status;
       presence.pausedUntil =
         dto.status === ServicePresenceStatus.PAUSED && dto.pausedUntil
@@ -422,21 +562,25 @@ export class ServicesService {
       presence.locationSharingEnabled = dto.locationSharingEnabled;
     }
 
-    if (dto.accuracyM !== undefined) {
-      presence.locationAccuracyM = dto.accuracyM;
-    }
-
+    if(dto.status!==undefined){service.isActive=['AVAILABLE','BUSY','PAUSED'].includes(dto.status);await this.serviceRepo.save(service);}
     const saved = await this.presenceRepo.save(presence);
+    if(service.isActive && ['AVAILABLE','BUSY','PAUSED'].includes(saved.status))await this.onlinePresence?.heartbeat(ownerId);else await this.onlinePresence?.stop([serviceId]);
 
     if (typeof dto.latitude === 'number' && typeof dto.longitude === 'number') {
-      await this.dataSource.query(
-        `UPDATE service_presence
+      const [[location]] = await this.dataSource.query(
+        `UPDATE service_presence presence
          SET live_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
-             location_updated_at = NOW()
-         WHERE service_id = $1`,
-        [serviceId, dto.longitude, dto.latitude],
+             location_accuracy_m = $4,
+             location_updated_at = clock_timestamp()
+         FROM services service LEFT JOIN service_profiles profile ON profile.id=service.published_profile_id
+         WHERE presence.service_id = $1 AND service.id=presence.service_id
+           AND profile.base_location IS NULL AND service.base_location IS NULL
+         RETURNING presence.location_updated_at`,
+        [serviceId, dto.longitude, dto.latitude, dto.accuracyM ?? null],
       );
-      saved.locationUpdatedAt = new Date();
+      if (!location) return saved;
+      saved.locationAccuracyM = dto.accuracyM ?? null;
+      saved.locationUpdatedAt = location.location_updated_at;
 
       // Đồng bộ In-Memory Redis Geo & Broadcast WebSocket tức thì
       const locationPayload = {
@@ -452,7 +596,7 @@ export class ServicesService {
       };
 
       this.redisGeoService.updateLocation(locationPayload).catch(() => {});
-      this.trackingGateway.broadcastServiceMoved(locationPayload);
+      if((await this.onlinePresence?.visibleIds() || []).includes(serviceId))this.trackingGateway.broadcastServiceMoved(locationPayload);
     }
 
     return saved;
@@ -485,7 +629,21 @@ export class ServicesService {
       order: { versionNo: 'DESC' },
     });
 
+    // A stale service flag must not publish an already reviewed profile.
+    if (!pendingProfile) {
+      const latestProfile = await this.profileRepo.findOne({
+        where: { serviceId },
+        order: { versionNo: 'DESC' },
+      });
+      if (latestProfile) {
+        throw new BadRequestException(
+          'Không có hồ sơ đang chờ duyệt. Chủ dịch vụ cần gửi lại hồ sơ trước khi phê duyệt.',
+        );
+      }
+    }
+
     if (pendingProfile) {
+      assertProfileMovement(pendingProfile.baseLocation, pendingProfile.connectionDetails ?? {});
       pendingProfile.status = ServiceProfileStatus.APPROVED;
       pendingProfile.reviewedBy = adminId;
       pendingProfile.reviewedAt = new Date();
@@ -504,6 +662,7 @@ export class ServicesService {
     }
 
     service.approvalStatus = ApprovalStatus.APPROVED;
+    service.isActive = false;
     service.rejectionReason = null;
     service.suspendedUntil = null;
     service.suspendedAt = null;
@@ -515,12 +674,18 @@ export class ServicesService {
     if (!presence) {
       presence = this.presenceRepo.create({
         serviceId,
-        status: ServicePresenceStatus.AVAILABLE,
+        status: ServicePresenceStatus.OFFLINE,
       });
       await this.presenceRepo.save(presence);
     }
 
-    await this.writeAuditLog(adminId, 'approve_service', 'services', serviceId, null);
+    await this.writeAuditLog(
+      adminId,
+      'approve_service',
+      'services',
+      serviceId,
+      null,
+    );
 
     return saved;
   }
@@ -595,7 +760,9 @@ export class ServicesService {
       );
     }
 
-    const suspendedUntil = dto.suspendedUntil ? new Date(dto.suspendedUntil) : null;
+    const suspendedUntil = dto.suspendedUntil
+      ? new Date(dto.suspendedUntil)
+      : null;
 
     service.approvalStatus = ApprovalStatus.SUSPENDED;
     service.suspendedAt = new Date();
@@ -621,10 +788,16 @@ export class ServicesService {
     });
     await this.moderationRepo.save(event);
 
-    await this.writeAuditLog(adminId, 'suspend_service', 'services', serviceId, {
-      suspensionReason: dto.suspensionReason,
-      suspendedUntil,
-    });
+    await this.writeAuditLog(
+      adminId,
+      'suspend_service',
+      'services',
+      serviceId,
+      {
+        suspensionReason: dto.suspensionReason,
+        suspendedUntil,
+      },
+    );
 
     return saved;
   }
@@ -672,7 +845,13 @@ export class ServicesService {
     });
     await this.moderationRepo.save(event);
 
-    await this.writeAuditLog(adminId, 'unsuspend_service', 'services', serviceId, null);
+    await this.writeAuditLog(
+      adminId,
+      'unsuspend_service',
+      'services',
+      serviceId,
+      null,
+    );
 
     return saved;
   }
@@ -684,12 +863,19 @@ export class ServicesService {
     serviceId: string,
     revisionId: string,
     adminId: string,
-  ): Promise<{ service: Partial<ServiceEntity>; revision?: any; profile?: any }> {
-    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
+  ): Promise<{
+    service: Partial<ServiceEntity>;
+    revision?: any;
+    profile?: any;
+  }> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
+    const previouslyMobile=service.baseLocation==null;
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -710,6 +896,7 @@ export class ServicesService {
           );
         }
 
+        assertProfileMovement(profile.baseLocation, profile.connectionDetails ?? {});
         profile.status = ServiceProfileStatus.APPROVED;
         profile.reviewedBy = adminId;
         profile.reviewedAt = new Date();
@@ -759,13 +946,26 @@ export class ServicesService {
         );
       }
 
-      const savedService = await queryRunner.manager.save(ServiceEntity, service);
+      if(previouslyMobile !== (service.baseLocation==null)){
+        const presence=await this.presenceRepo.findOne({where:{serviceId}});
+        if(presence){presence.locationSharingEnabled=service.baseLocation==null;await queryRunner.manager.save(ServicePresenceEntity,presence);}
+      }
+      const savedService = await queryRunner.manager.save(
+        ServiceEntity,
+        service,
+      );
 
       if (profile) {
-        savedProfile = await queryRunner.manager.save(ServiceProfileEntity, profile);
+        savedProfile = await queryRunner.manager.save(
+          ServiceProfileEntity,
+          profile,
+        );
       }
       if (revision) {
-        savedRevision = await queryRunner.manager.save(ServiceRevisionEntity, revision);
+        savedRevision = await queryRunner.manager.save(
+          ServiceRevisionEntity,
+          revision,
+        );
       }
 
       const auditLog = this.auditRepo.create({
@@ -800,8 +1000,14 @@ export class ServicesService {
     revisionId: string,
     adminId: string,
     dto: RejectRevisionDto,
-  ): Promise<{ service: Partial<ServiceEntity>; revision?: any; profile?: any }> {
-    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
+  ): Promise<{
+    service: Partial<ServiceEntity>;
+    revision?: any;
+    profile?: any;
+  }> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
@@ -852,14 +1058,31 @@ export class ServicesService {
       }
 
       if (profile) {
-        savedProfile = await queryRunner.manager.save(ServiceProfileEntity, profile);
+        savedProfile = await queryRunner.manager.save(
+          ServiceProfileEntity,
+          profile,
+        );
       }
       if (revision) {
-        savedRevision = await queryRunner.manager.save(ServiceRevisionEntity, revision);
+        savedRevision = await queryRunner.manager.save(
+          ServiceRevisionEntity,
+          revision,
+        );
       }
 
-      service.rejectionReason = `[Bản chỉnh sửa bị từ chối] ${dto.rejectionReason}`;
-      const savedService = await queryRunner.manager.save(ServiceEntity, service);
+      const rejectedInitialSubmission =
+        !service.publishedProfileId && service.approvalStatus === ApprovalStatus.PENDING;
+      if (rejectedInitialSubmission) {
+        service.approvalStatus = ApprovalStatus.REJECTED;
+        service.isActive = false;
+      }
+      service.rejectionReason = rejectedInitialSubmission
+        ? dto.rejectionReason
+        : `[Bản chỉnh sửa bị từ chối] ${dto.rejectionReason}`;
+      const savedService = await queryRunner.manager.save(
+        ServiceEntity,
+        service,
+      );
 
       const auditLog = this.auditRepo.create({
         adminId,
@@ -898,14 +1121,18 @@ export class ServicesService {
    * Bảo mật IDOR: chỉ chủ dịch vụ (ownerId === user.id) hoặc admin mới xem được.
    */
   async getRevisions(serviceId: string, user: UserEntity): Promise<any[]> {
-    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
 
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
     if (user.role !== UserRole.ADMIN && service.ownerId !== user.id) {
-      throw new ForbiddenException('Bạn không có quyền xem lịch sử chỉnh sửa dịch vụ này');
+      throw new ForbiddenException(
+        'Bạn không có quyền xem lịch sử chỉnh sửa dịch vụ này',
+      );
     }
 
     const profiles = await this.profileRepo.find({
@@ -979,7 +1206,7 @@ export class ServicesService {
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
-        (sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
+        (pub.base_location IS NULL AND s.base_location IS NULL AND sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         st.id AS "serviceTypeId",
         st.slug AS "serviceTypeSlug",
         st.name AS "serviceTypeName",
@@ -1015,7 +1242,10 @@ export class ServicesService {
   /**
    * Provider xóa mềm dịch vụ của mình
    */
-  async deleteService(serviceId: string, ownerId: string): Promise<{ success: boolean; message: string }> {
+  async deleteService(
+    serviceId: string,
+    ownerId: string,
+  ): Promise<{ success: boolean; message: string }> {
     const service = await this.serviceRepo.findOne({
       where: { id: serviceId },
     });
@@ -1050,7 +1280,12 @@ export class ServicesService {
     serviceId: string,
     revisionId: string,
     ownerId: string,
-  ): Promise<{ success: boolean; message: string; revision?: any; profile?: any }> {
+  ): Promise<{
+    success: boolean;
+    message: string;
+    revision?: any;
+    profile?: any;
+  }> {
     const service = await this.serviceRepo.findOne({
       where: { id: serviceId },
     });
@@ -1060,7 +1295,9 @@ export class ServicesService {
     }
 
     if (service.ownerId !== ownerId) {
-      throw new ForbiddenException('Bạn không có quyền thao tác trên dịch vụ này');
+      throw new ForbiddenException(
+        'Bạn không có quyền thao tác trên dịch vụ này',
+      );
     }
 
     // 1. Kiểm tra trong service_profiles trước
@@ -1093,7 +1330,9 @@ export class ServicesService {
     });
 
     if (!revision) {
-      throw new NotFoundException(`Đề xuất chỉnh sửa #${revisionId} không tồn tại hoặc không thuộc dịch vụ này`);
+      throw new NotFoundException(
+        `Đề xuất chỉnh sửa #${revisionId} không tồn tại hoặc không thuộc dịch vụ này`,
+      );
     }
 
     if (revision.status !== RevisionStatus.PENDING) {
@@ -1118,7 +1357,11 @@ export class ServicesService {
    * Lấy thông tin chi tiết dịch vụ.
    * Bảo mật A4: dịch vụ chưa được duyệt chỉ hiển thị cho chủ sở hữu hoặc admin.
    */
-  async getServiceById(serviceId: string, requestingUserId?: string, requestingUserRole?: string): Promise<any> {
+  async getServiceById(
+    serviceId: string,
+    requestingUserId?: string,
+    requestingUserRole?: string,
+  ): Promise<any> {
     const [service] = await this.dataSource.query(
       `
       SELECT
@@ -1133,9 +1376,9 @@ export class ServicesService {
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
-        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
-        ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
-        ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
+        CASE WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
+        ST_Y(${this.locationPoint(false)}) AS "latitude",
+        ST_X(${this.locationPoint(false)}) AS "longitude",
         s.approval_status AS "approvalStatus",
         s.published_profile_id AS "publishedProfileId",
         s.rejection_reason AS "rejectionReason",
@@ -1144,13 +1387,15 @@ export class ServicesService {
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
-        (sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
+        (pub.base_location IS NULL AND s.base_location IS NULL AND sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         st.id AS "serviceTypeId",
         st.slug AS "serviceTypeSlug",
         st.name AS "serviceTypeName",
         sc.id AS "categoryId",
         sc.name AS "categoryName",
         sc.slug AS "categorySlug",
+        capabilities.modules,
+        capabilities."enabledModules",
         s.created_at AS "createdAt",
         s.updated_at AS "updatedAt"
       FROM services s
@@ -1158,6 +1403,14 @@ export class ServicesService {
       LEFT JOIN service_types st ON st.id = s.service_type_id
       LEFT JOIN service_categories sc ON sc.id = st.category_id
       LEFT JOIN service_presence sp ON sp.service_id = s.id
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(array_agg(cm.code ORDER BY cm.code), ARRAY[]::varchar[]) AS modules,
+          COALESCE(array_agg(cm.code ORDER BY cm.code) FILTER (WHERE sm.is_enabled), ARRAY[]::varchar[]) AS "enabledModules"
+        FROM service_type_modules tm
+        JOIN config_modules cm ON cm.id=tm.config_module_id AND cm.is_active
+        LEFT JOIN service_module_configs sm ON sm.service_id=s.id AND sm.module_code=cm.code
+        WHERE tm.service_type_id=st.id AND tm.is_enabled AND st.is_active AND sc.is_active
+      ) capabilities
       WHERE s.id = $1 AND s.deleted_at IS NULL
     `,
       [serviceId],
@@ -1184,6 +1437,8 @@ export class ServicesService {
       service.hasPendingRevision = Boolean(pendingProfile);
     }
 
+    service.online=(await this.onlinePresence?.visibleIds() || []).includes(serviceId);
+    if(!service.online)service.operatingStatus='OFFLINE';
     return service;
   }
 
@@ -1194,12 +1449,17 @@ export class ServicesService {
   async getNearbyServices(dto: NearbyServicesDto) {
     const lat = dto.lat;
     const lng = dto.lng;
-    const radiusMeters = Math.max(100, Math.min(50000, (dto.radius || 1.0) * 1000));
+    const radiusMeters = Math.max(
+      100,
+      Math.min(50000, (dto.radius || 1.0) * 1000),
+    );
     const limit = Math.max(1, Math.min(100, dto.limit || 50));
 
     const params: any[] = [lng, lat, radiusMeters, limit];
     let filterClause = '';
-    let paramIndex = 5;
+    params.push(await this.onlinePresence?.visibleIds() || []);
+    filterClause+=' AND s.id=ANY($5::uuid[])';
+    let paramIndex = 6;
 
     if (dto.category && dto.category.trim() !== '' && dto.category !== 'all') {
       const cat = dto.category.trim();
@@ -1225,10 +1485,10 @@ export class ServicesService {
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
-        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
-        ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
-        ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
-        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN true ELSE false END AS "isLiveLocation",
+        CASE WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
+        ST_Y(${this.locationPoint(false)}) AS "latitude",
+        ST_X(${this.locationPoint(false)}) AS "longitude",
+        (pub.base_location IS NULL AND s.base_location IS NULL AND sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         s.approval_status AS "approvalStatus",
         COALESCE(s.is_active, true) AS "isActive",
         COALESCE(sp.status, CASE WHEN s.is_active = false THEN 'OFFLINE'::operating_status ELSE 'AVAILABLE'::operating_status END) AS "operatingStatus",
@@ -1237,8 +1497,8 @@ export class ServicesService {
         sc.id AS "categoryId",
         sc.name AS "categoryName",
         sc.slug AS "categorySlug",
-        ROUND(ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
-        ROUND((ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm",
+        ROUND(ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
+        ROUND((ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm",
         s.created_at AS "createdAt"
       FROM services s
       LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
@@ -1249,9 +1509,9 @@ export class ServicesService {
         AND s.approval_status = 'APPROVED'
         AND s.is_active = true
         AND (s.suspended_until IS NULL OR s.suspended_until <= NOW())
-        AND ST_DWithin(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
+        AND ST_DWithin(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
         ${filterClause}
-      ORDER BY ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
+      ORDER BY ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
       LIMIT $4
     `;
 
@@ -1272,7 +1532,11 @@ export class ServicesService {
     const limit = Math.max(1, Math.min(50, dto.limit || 20));
     const offset = (page - 1) * limit;
 
-    const hasCoords = typeof dto.lat === 'number' && typeof dto.lng === 'number' && !isNaN(dto.lat) && !isNaN(dto.lng);
+    const hasCoords =
+      typeof dto.lat === 'number' &&
+      typeof dto.lng === 'number' &&
+      !isNaN(dto.lat) &&
+      !isNaN(dto.lng);
     const params: any[] = [];
     let paramIndex = 1;
 
@@ -1282,10 +1546,10 @@ export class ServicesService {
     if (hasCoords) {
       params.push(dto.lng, dto.lat);
       distanceSelect = `
-        ROUND(ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
-        ROUND((ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm"
+        ROUND(ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::numeric, 1) AS "distanceMeters",
+        ROUND((ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) / 1000)::numeric, 2) AS "distanceKm"
       `;
-      distanceOrder = `ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC,`;
+      distanceOrder = `ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC,`;
       paramIndex = 3;
     }
 
@@ -1317,6 +1581,9 @@ export class ServicesService {
       countIdx++;
     }
 
+    const onlineIds=await this.onlinePresence?.visibleIds() || [];
+    params.push(onlineIds);filterClause+=` AND s.id=ANY($${paramIndex++}::uuid[])`;
+    countParams.push(onlineIds);countFilterClause+=` AND s.id=ANY($${countIdx++}::uuid[])`;
     const countRes = await this.dataSource.query(
       `
       SELECT COUNT(*)::int AS total
@@ -1336,7 +1603,7 @@ export class ServicesService {
 
     let orderBy = 's.created_at DESC';
     if (dto.sortBy === 'distance' && hasCoords) {
-      orderBy = `ST_Distance(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location ELSE NULL END, pub.base_location::geography, s.base_location), ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC`;
+      orderBy = `ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC`;
     } else if (dto.sortBy === 'name') {
       orderBy = 'COALESCE(pub.name, s.name) ASC';
     } else if (hasCoords) {
@@ -1355,10 +1622,10 @@ export class ServicesService {
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
-        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN 'mobile' WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
-        ST_Y(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "latitude",
-        ST_X(COALESCE(CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN sp.live_location::geometry ELSE NULL END, pub.base_location::geometry, s.base_location::geometry)) AS "longitude",
-        CASE WHEN sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL THEN true ELSE false END AS "isLiveLocation",
+        CASE WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
+        ST_Y(${this.locationPoint(false)}) AS "latitude",
+        ST_X(${this.locationPoint(false)}) AS "longitude",
+        (pub.base_location IS NULL AND s.base_location IS NULL AND sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
         s.approval_status AS "approvalStatus",
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
@@ -1396,8 +1663,13 @@ export class ServicesService {
   /**
    * Xóa mềm dịch vụ bởi Admin
    */
-  async deleteServiceByAdmin(serviceId: string, adminId: string): Promise<void> {
-    const service = await this.serviceRepo.findOne({ where: { id: serviceId } });
+  async deleteServiceByAdmin(
+    serviceId: string,
+    adminId: string,
+  ): Promise<void> {
+    const service = await this.serviceRepo.findOne({
+      where: { id: serviceId },
+    });
 
     if (!service) {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
@@ -1413,7 +1685,13 @@ export class ServicesService {
       await this.presenceRepo.save(presence);
     }
 
-    await this.writeAuditLog(adminId, 'delete_service', 'services', serviceId, null);
+    await this.writeAuditLog(
+      adminId,
+      'delete_service',
+      'services',
+      serviceId,
+      null,
+    );
   }
 
   /**
@@ -1462,16 +1740,26 @@ export class ServicesService {
       ORDER BY st.sort_order ASC NULLS LAST, st.name ASC
     `);
 
+    const categorySchemas = new Map<string, Readonly<ProfileSchema>>(
+      categories.map((category: any) => [
+        category.id,
+        { ...profileSchemaForCategory(category.slug), allowedLocationTypes: allowedLocationTypes(category.slug) },
+      ]),
+    );
     const typesByCategory = new Map<string, any[]>();
     for (const t of types) {
       if (!typesByCategory.has(t.categoryId)) {
         typesByCategory.set(t.categoryId, []);
       }
-      typesByCategory.get(t.categoryId)!.push(t);
+      typesByCategory
+        .get(t.categoryId)!
+        .push({ ...t, ...categorySchemas.get(t.categoryId),allowedLocationTypes:allowedLocationTypes(categories.find((c:any)=>c.id===t.categoryId)?.slug,t.slug) });
     }
 
     return categories.map((c: any) => ({
       ...c,
+      ...profileSchemaForCategory(c.slug),
+      allowedLocationTypes: allowedLocationTypes(c.slug),
       types: typesByCategory.get(c.id) || [],
     }));
   }
@@ -1480,14 +1768,15 @@ export class ServicesService {
    * Lấy danh sách các loại hình dịch vụ con (tùy chọn lọc theo categoryId hoặc categorySlug).
    */
   async getServiceTypes(categoryIdentifier?: string) {
-    let whereClause = 'WHERE st.is_active = true';
+    let whereClause = 'WHERE st.is_active = true AND sc.is_active = true';
     const params: any[] = [];
     if (categoryIdentifier) {
       params.push(categoryIdentifier.trim());
       whereClause += ` AND (st.category_id::text = $1 OR sc.slug = $1)`;
     }
 
-    return this.dataSource.query(`
+    const types = await this.dataSource.query(
+      `
       SELECT
         st.id,
         st.category_id AS "categoryId",
@@ -1516,8 +1805,15 @@ export class ServicesService {
       LEFT JOIN config_modules cm ON stm.config_module_id = cm.id AND cm.is_active = true
       ${whereClause}
       GROUP BY st.id, sc.id
-      ORDER BY st.sort_order ASC NULLS LAST, st.name ASC
-    `, params);
+      ORDER BY sc.sort_order ASC NULLS LAST, st.sort_order ASC NULLS LAST, st.name ASC
+    `,
+      params,
+    );
+    return types.map((type: any) => ({
+      ...type,
+      ...profileSchemaForCategory(type.categorySlug),
+      allowedLocationTypes: allowedLocationTypes(type.categorySlug,type.slug),
+    }));
   }
 
   /**
@@ -1528,39 +1824,56 @@ export class ServicesService {
    *   3. Tạo bản ghi service_presence khởi tạo (status = OFFLINE).
    */
   async createService(userId: string, dto: CreateServiceDto) {
-    // Kiểm tra service_type hợp lệ
-    let serviceTypeId = dto.serviceTypeId;
-
-    if (!serviceTypeId && dto.serviceTypeSlug) {
-      const [type] = await this.dataSource.query(
-        `SELECT id FROM service_types WHERE slug = $1 AND is_active = true`,
-        [dto.serviceTypeSlug],
-      );
-      if (!type) {
-        throw new BadRequestException('Loại hình dịch vụ không tồn tại hoặc đã ngừng hỗ trợ');
-      }
-      serviceTypeId = type.id;
-    }
-
-    if (!serviceTypeId) {
-      throw new BadRequestException('Vui lòng chọn loại hình dịch vụ cụ thể');
-    }
-
-    const [typeInfo] = await this.dataSource.query(
-      `SELECT st.id, sc.slug AS "categorySlug" FROM service_types st JOIN service_categories sc ON sc.id = st.category_id
-       WHERE st.id = $1 AND st.is_active = true AND sc.is_active = true`, [serviceTypeId]);
-    if (!typeInfo) throw new BadRequestException('Loại hình dịch vụ không còn hoạt động');
-    const details = validateConnectionDetails(dto.connectionDetails, typeInfo.categorySlug);
-    if (Object.keys(details).length && !dto.phone?.trim() && !dto.website?.trim()) {
-      throw new BadRequestException('Cần số điện thoại hoặc website để khách liên hệ');
-    }
-
     const isMobile = dto.locationType === 'mobile';
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
+      // Kiểm tra service_type hợp lệ
+      let serviceTypeId = dto.serviceTypeId;
+
+      if (!serviceTypeId && dto.serviceTypeSlug) {
+        const [type] = await queryRunner.query(
+          `SELECT id FROM service_types WHERE slug = $1 AND is_active = true FOR SHARE`,
+          [dto.serviceTypeSlug],
+        );
+        if (!type) {
+          throw new BadRequestException(
+            'Loại hình dịch vụ không tồn tại hoặc đã ngừng hỗ trợ',
+          );
+        }
+        serviceTypeId = type.id;
+      }
+
+      if (!serviceTypeId) {
+        throw new BadRequestException('Vui lòng chọn loại hình dịch vụ cụ thể');
+      }
+
+      // Hold taxonomy stable until the pending profile has been persisted.
+      const [typeInfo] = await queryRunner.query(
+        `SELECT st.id, st.slug, sc.slug AS "categorySlug" FROM service_types st JOIN service_categories sc ON sc.id = st.category_id
+       WHERE st.id = $1 AND st.is_active = true AND sc.is_active = true FOR SHARE OF st, sc`,
+        [serviceTypeId],
+      );
+      if (!typeInfo)
+        throw new BadRequestException('Loại hình dịch vụ không còn hoạt động');
+      const details = await this.resolveConnectionDetails(
+        dto.connectionDetails,
+        typeInfo.categorySlug,
+      );
+      profileBaseLocation(null, {...dto, locationType:dto.locationType ?? 'fixed'}, typeInfo.categorySlug, details, typeInfo.slug);
+      await this.requireRideCapacityGrant(details, serviceTypeId, queryRunner);
+      if (
+        Object.keys(details).length &&
+        !dto.phone?.trim() &&
+        !dto.website?.trim()
+      ) {
+        throw new BadRequestException(
+          'Cần số điện thoại hoặc website để khách liên hệ',
+        );
+      }
+
       // Insert service record
       const [created] = await queryRunner.query(
         `INSERT INTO services (
@@ -1575,12 +1888,14 @@ export class ServicesService {
           address,
           base_location,
           approval_status,
+          is_active,
           created_at,
           updated_at
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8, $9,
           CASE WHEN $12::boolean THEN NULL ELSE ST_SetSRID(ST_MakePoint($10, $11), 4326)::geography END,
           'PENDING',
+          false,
           NOW(),
           NOW()
         ) RETURNING id, name, approval_status AS "approvalStatus", created_at AS "createdAt"`,
@@ -1652,7 +1967,7 @@ export class ServicesService {
            $1,
            'OFFLINE',
            CASE WHEN $2 = true THEN ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography ELSE NULL END,
-           false,
+           $2,
            CASE WHEN $2 = true THEN NOW() ELSE NULL END,
            NOW()
          )`,
@@ -1662,7 +1977,8 @@ export class ServicesService {
       await queryRunner.commitTransaction();
 
       return {
-        message: 'Hồ sơ đăng ký dịch vụ đã được gửi thành công. Vui lòng chờ Ban Quản trị xét duyệt.',
+        message:
+          'Hồ sơ đăng ký dịch vụ đã được gửi thành công. Vui lòng chờ Ban Quản trị xét duyệt.',
         service: {
           id: created.id,
           name: created.name,
@@ -1685,7 +2001,13 @@ export class ServicesService {
     targetId: string,
     metadata: Record<string, any> | null,
   ): Promise<void> {
-    const log = this.auditRepo.create({ adminId, action, targetType, targetId, metadata });
+    const log = this.auditRepo.create({
+      adminId,
+      action,
+      targetType,
+      targetId,
+      metadata,
+    });
     await this.auditRepo.save(log);
   }
 }

@@ -1,0 +1,15 @@
+/* One semantic palette for request list and delivery detail badges. */
+[data-request-tone]{--status-fill:#edf0f2;--status-ink:#495665}
+[data-request-tone="waiting"]{--status-fill:#fff1cb;--status-ink:#805500}
+[data-request-tone="active"]{--status-fill:#e5efff;--status-ink:#24599a}
+[data-request-tone="success"]{--status-fill:#def3e5;--status-ink:#20633d}
+[data-request-tone="danger"]{--status-fill:#fce5e4;--status-ink:#a12b26}
+[data-request-tone="attention"]{--status-fill:#ffead7;--status-ink:#93460b}
+.dark [data-request-tone]{--status-fill:#303a42;--status-ink:#ced7df}
+.dark [data-request-tone="waiting"]{--status-fill:#493c1c;--status-ink:#ffdc85}
+.dark [data-request-tone="active"]{--status-fill:#243d5a;--status-ink:#b4d1ff}
+.dark [data-request-tone="success"]{--status-fill:#234735;--status-ink:#a2e7b9}
+.dark [data-request-tone="danger"]{--status-fill:#502a2b;--status-ink:#ffb9b3}
+.dark [data-request-tone="attention"]{--status-fill:#513520;--status-ink:#ffca9a}
+.hub-request-status[data-request-tone],.delivery-panel .delivery-status[data-request-tone]{background:var(--status-fill);color:var(--status-ink);font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.hub-request-status[data-request-tone]::before,.delivery-status[data-request-tone]::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}

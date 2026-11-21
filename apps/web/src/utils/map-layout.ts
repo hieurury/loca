@@ -1,10 +1,11 @@
 export interface OverlayRect { top:number; right:number; bottom:number }
 /** Keep route endpoints out of the map's visible overlays, including short panels. */
-export function bookingMapPadding(width:number,height:number,panel?:OverlayRect|null,toolbarBottom=128) {
+export function bookingMapPadding(width:number,height:number,panel?:OverlayRect|null,toolbarBottom=128,bottomOverlayTop?:number) {
   const top=Math.min(Math.max(96,toolbarBottom+24),Math.max(24,height-160));
   const left=width>=768 ? Math.min((panel?.right ?? 400)+96,Math.max(32,width-256)) : 80;
   const right=80;
-  const desiredBottom=width>=768 ? 64 : panel ? height-panel.top+32 : height*.55+32;
+  const panelBottom=width>=768 ? 64 : panel ? height-panel.top+32 : Number.isFinite(bottomOverlayTop)?24:height*.55+32;
+  const desiredBottom=Math.max(panelBottom,Number.isFinite(bottomOverlayTop)?height-bottomOverlayTop!+24:0);
   const bottom=Math.max(24,Math.min(desiredBottom,height-top-96));
   return {top,bottom,left,right};
 }

@@ -1,8 +1,15 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { UserProfileEntity } from './entities/user-profile.entity.js';
+import { UserEntity } from './entities/user.entity.js';
+import { UserSecurityEntity } from './entities/user-security.entity.js';
+import { VerificationTokenEntity } from './entities/verification-token.entity.js';
+import { RefreshTokenEntity } from './entities/refresh-token.entity.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthService } from './auth.service.js';
 import { UserRole, UserStatus, UserGender } from './enums/auth.enums.js';
+import { Logger } from '@nestjs/common';
 
 describe('AuthService (Unit Tests)', () => {
+  afterEach(() => vi.unstubAllEnvs());
   let authService: AuthService;
   let mockUserRepository: any;
   let mockSecurityRepository: any;
@@ -10,6 +17,7 @@ describe('AuthService (Unit Tests)', () => {
   let mockVerificationTokenRepository: any;
   let mockPasswordService: any;
   let mockTokenService: any;
+  let mockMail: any;
 
   beforeEach(() => {
     mockUserRepository = {
@@ -35,6 +43,7 @@ describe('AuthService (Unit Tests)', () => {
       findOne: vi.fn(),
       create: vi.fn((data) => ({ id: 'mock-token-uuid', ...data })),
       save: vi.fn((token) => Promise.resolve(token)),
+      update: vi.fn(),
     };
 
     mockPasswordService = {
@@ -58,6 +67,15 @@ describe('AuthService (Unit Tests)', () => {
       revokeAllUserTokens: vi.fn(),
     };
 
+    const repositories = new Map<any, any>();
+    const manager = { getRepository: (entity: any) => repositories.get(entity) };
+    repositories.set(UserEntity, mockUserRepository);
+    repositories.set(UserProfileEntity, mockProfileRepository);
+    repositories.set(UserSecurityEntity, mockSecurityRepository);
+    repositories.set(VerificationTokenEntity, mockVerificationTokenRepository);
+    repositories.set(RefreshTokenEntity, { update: mockTokenService.revokeAllUserTokens });
+    mockUserRepository.manager = { transaction: vi.fn(action => action(manager)) };
+    mockMail = { assertReady: vi.fn(), send: vi.fn().mockResolvedValue(undefined) };
     authService = new AuthService(
       mockUserRepository,
       mockSecurityRepository,
@@ -65,6 +83,8 @@ describe('AuthService (Unit Tests)', () => {
       mockVerificationTokenRepository,
       mockPasswordService,
       mockTokenService,
+      undefined,
+      mockMail,
     );
   });
 
@@ -124,6 +144,50 @@ describe('AuthService (Unit Tests)', () => {
         fullName: 'Test User',
       }),
     ).rejects.toThrow('Email này đã được sử dụng');
+  });
+
+  it('giữ tài khoản chờ xác thực và cho gửi lại khi SMTP lỗi sau commit', async () => {
+    vi.stubEnv('REQUIRE_EMAIL_VERIFICATION', 'true');
+    vi.stubEnv('NODE_ENV', 'production');
+    mockUserRepository.findOne.mockResolvedValue(null);
+    mockMail.send.mockRejectedValue(new Error('isolated transport failure'));
+    const log = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const result = await authService.register({email:'person@example.invalid',password:'test-password',fullName:'Người thử'});
+      expect(result.user.status).toBe(UserStatus.PENDING_VERIFICATION);
+      expect(result.message).toContain('Đã tạo tài khoản nhưng chưa gửi được email');
+      expect(result.verificationCode).toBeUndefined();
+      expect(mockUserRepository.save).toHaveBeenCalledOnce();
+      expect(mockVerificationTokenRepository.save).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledWith('Credential email delivery failed');
+    } finally { log.mockRestore(); }
+  });
+
+  it('không tạo tài khoản khi cấu hình mail bắt buộc còn thiếu', async () => {
+    vi.stubEnv('REQUIRE_EMAIL_VERIFICATION', 'true');
+    mockUserRepository.findOne.mockResolvedValue(null);
+    mockMail.assertReady.mockImplementation(() => { throw new Error('isolated missing configuration'); });
+    await expect(authService.register({email:'person@example.invalid',password:'test-password',fullName:'Người thử'})).rejects.toThrow();
+    expect(mockUserRepository.save).not.toHaveBeenCalled();
+    expect(mockMail.send).not.toHaveBeenCalled();
+  });
+
+  it('gửi lại chỉ thay mã cho tài khoản đang chờ, không kích hoạt tài khoản', async () => {
+    const user = {id:'pending',email:'person@example.invalid',status:UserStatus.PENDING_VERIFICATION};
+    mockUserRepository.findOne.mockResolvedValue(user);
+    const result = await authService.resendVerification({email:user.email});
+    expect(result.message).toContain('Đã tiếp nhận yêu cầu');
+    expect(mockVerificationTokenRepository.update).toHaveBeenCalledWith(expect.objectContaining({userId:'pending',type:'EMAIL_VERIFY'}),{usedAt:expect.any(Date)});
+    expect(mockVerificationTokenRepository.update.mock.invocationCallOrder[0]).toBeLessThan(mockVerificationTokenRepository.save.mock.invocationCallOrder[0]);
+    expect(mockMail.send).toHaveBeenCalledWith(user.email,'123456','EMAIL_VERIFY');
+    expect(user.status).toBe(UserStatus.PENDING_VERIFICATION);
+  });
+
+  it.each([UserStatus.ACTIVE,UserStatus.LOCKED,UserStatus.DEACTIVATED])('không kích hoạt lại tài khoản %s bằng mã email', async status => {
+    mockUserRepository.findOne.mockResolvedValue({id:'u',status});
+    await expect(authService.verifyEmail({email:'person@example.invalid',code:'123456'})).rejects.toMatchObject({status:400});
+    expect(mockVerificationTokenRepository.findOne).not.toHaveBeenCalled();
+    expect(mockUserRepository.save).not.toHaveBeenCalled();
   });
 
   it('đăng nhập thành công và cấp phát token pair', async () => {
@@ -193,10 +257,53 @@ describe('AuthService (Unit Tests)', () => {
         email: 'user@loca.vn',
         password: 'wrong_password',
       }),
-    ).rejects.toThrow('Mật khẩu không chính xác');
+    ).rejects.toMatchObject({ status: 401, message: 'Email hoặc mật khẩu không chính xác' });
 
     expect(mockSecurity.failedLoginCount).toBe(1);
     expect(mockSecurityRepository.save).toHaveBeenCalledWith(mockSecurity);
+  });
+
+  it.each([null, UserStatus.PENDING_VERIFICATION, UserStatus.LOCKED, UserStatus.DEACTIVATED])(
+    'trả cùng lỗi đăng nhập khi trạng thái là %s', async status => {
+      mockUserRepository.findOne.mockResolvedValue(status ? { id: 'u', status } : null);
+      mockSecurityRepository.findOne.mockResolvedValue({ passwordHash: 'stored-hash' });
+
+      await expect(authService.login({ email: 'test@example.invalid', password: 'wrong' }))
+        .rejects.toMatchObject({ status: 401, message: 'Email hoặc mật khẩu không chính xác' });
+      expect(mockPasswordService.comparePassword).toHaveBeenCalledTimes(1);
+      expect(mockTokenService.createTokenPair).not.toHaveBeenCalled();
+    },
+  );
+
+  it('vẫn áp dụng khóa tạm thời ở lần sai thứ năm với phản hồi giống lần sai đầu', async () => {
+    const user = { id: 'u', status: UserStatus.ACTIVE };
+    const security = { passwordHash: 'stored-hash', failedLoginCount: 4, lockedUntil: null as Date | null };
+    mockUserRepository.findOne.mockResolvedValue(user);
+    mockSecurityRepository.findOne.mockResolvedValue(security);
+    mockPasswordService.comparePassword.mockResolvedValue(false);
+
+    await expect(authService.login({ email: 'test@example.invalid', password: 'wrong' }))
+      .rejects.toMatchObject({ status: 401, message: 'Email hoặc mật khẩu không chính xác' });
+    expect(user.status).toBe(UserStatus.LOCKED);
+    expect(security.lockedUntil).toBeInstanceOf(Date);
+    expect(mockSecurityRepository.save).toHaveBeenCalledWith(security);
+  });
+
+  it('trả cùng phản hồi khôi phục dù email lạ hay máy chủ gửi thư gặp lỗi', async () => {
+    const log = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const user = { id: 'u', email: 'test@example.invalid', status: UserStatus.ACTIVE };
+      mockMail.send.mockRejectedValue(new Error('Email transport failed'));
+      mockUserRepository.findOne.mockResolvedValueOnce(null).mockResolvedValue(user);
+
+      const unknown = await authService.forgotPassword({ email: 'unknown@example.invalid' });
+      const known = await authService.forgotPassword({ email: user.email });
+      expect(JSON.stringify(known)).toBe(JSON.stringify(unknown));
+      expect(mockMail.send).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith('Credential email delivery failed');
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('cập nhật hồ sơ người dùng (USER_PROFILE) thành công', async () => {
@@ -243,6 +350,7 @@ describe('AuthService (Unit Tests)', () => {
       passwordChangedAt: null,
     };
 
+    mockUserRepository.findOne.mockResolvedValue({ id: 'user-uuid', status: UserStatus.ACTIVE });
     mockSecurityRepository.findOne.mockResolvedValue(mockSecurity);
     mockPasswordService.comparePassword.mockResolvedValue(true);
     mockPasswordService.hashPassword.mockResolvedValue('hashed_new');
@@ -257,5 +365,17 @@ describe('AuthService (Unit Tests)', () => {
     expect(mockSecurity.failedLoginCount).toBe(0);
     expect(mockSecurity.passwordChangedAt).toBeInstanceOf(Date);
     expect(mockSecurityRepository.save).toHaveBeenCalledWith(mockSecurity);
+    expect(mockTokenService.revokeAllUserTokens).toHaveBeenCalledWith(expect.objectContaining({userId:'user-uuid'}), expect.objectContaining({revokedAt: expect.any(Date)}));
+    expect(mockVerificationTokenRepository.update).toHaveBeenCalledWith(expect.objectContaining({userId:'user-uuid',type:'PASSWORD_RESET'}),{usedAt:expect.any(Date)});
   });
+});
+
+describe('logout presence ordering',()=>{
+ it('turns off only the owner of the session revoked by logout; an unknown token cannot switch off another actor',async()=>{
+  const steps:string[]=[];const token={revokeRefreshToken:vi.fn(async()=>{steps.push('revoke');return 'owner'})};
+  const online={stopOwner:vi.fn(async(id:string)=>{steps.push('offline:'+id)})};
+  const auth=new AuthService({} as any,{} as any,{} as any,{} as any,{} as any,token as any,online as any);
+  await auth.logout('test-only-refresh');expect(steps).toEqual(['revoke','offline:owner']);
+  token.revokeRefreshToken.mockResolvedValueOnce(null as any);await auth.logout('invalid-test-only');expect(online.stopOwner).toHaveBeenCalledTimes(1);
+ });
 });

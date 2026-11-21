@@ -7,6 +7,7 @@ import { computed } from 'vue'
 
 interface Props {
   status: string
+  label?: string
   size?: 'sm' | 'md'
   showDot?: boolean
 }
@@ -137,16 +138,16 @@ const config: Record<string, BadgeStyle> = {
   user: {
     label: 'Người dùng',
     bg: 'bg-teal-50 dark:bg-teal-950/40',
-    text: 'text-[#0F6E56] dark:text-teal-400',
+    text: 'text-[#11695D] dark:text-teal-400',
     border: 'border-teal-200 dark:border-teal-900/50',
-    dot: 'bg-[#0F6E56]',
+    dot: 'bg-[#11695D]',
   },
   provider: {
     label: 'Nhà cung cấp',
     bg: 'bg-teal-50 dark:bg-teal-950/40',
-    text: 'text-[#0F6E56] dark:text-teal-400',
+    text: 'text-[#11695D] dark:text-teal-400',
     border: 'border-teal-200 dark:border-teal-900/50',
-    dot: 'bg-[#0F6E56]',
+    dot: 'bg-[#11695D]',
   },
   customer: {
     label: 'Khách hàng',
@@ -197,6 +198,6 @@ const sizeClasses = computed(() =>
       v-if="showDot"
       :class="['inline-flex rounded-full h-1.5 w-1.5 shrink-0', resolved.dot]"
     />
-    <span>{{ resolved.label || status }}</span>
+    <span>{{ label ?? (resolved.label || status) }}</span>
   </span>
 </template>

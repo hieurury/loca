@@ -8,10 +8,12 @@ import '../../../../core/theme/app_layout.dart';
 import '../../../../core/constants/service_catalog.dart';
 
 class CategoryChipBar extends StatelessWidget {
+  final List<ServiceCategoryItem> categories;
   final String selectedSlug;
   final ValueChanged<String> onSelected;
   const CategoryChipBar({
     super.key,
+    this.categories = const [],
     required this.selectedSlug,
     required this.onSelected,
   });
@@ -21,10 +23,10 @@ class CategoryChipBar extends StatelessWidget {
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: AppLayout.lg),
-      itemCount: ServiceCatalog.categories.length,
+      itemCount: categories.length + 1,
       separatorBuilder: (_, index) => const SizedBox(width: AppLayout.sm),
       itemBuilder: (context, index) {
-        final item = ServiceCatalog.categories[index];
+        final item = index == 0 ? ServiceCatalog.all : categories[index - 1];
         final selected = item.slug == selectedSlug;
         return Semantics(
           selected: selected,

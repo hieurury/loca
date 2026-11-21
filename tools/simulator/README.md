@@ -1,3 +1,13 @@
+# Giả lập hiện hành nằm trong Admin
+
+Đăng nhập ứng dụng quản trị bằng ADMIN và mở `/simulation` (menu **Giả lập thực tế**). Không tạo thêm tài khoản, không dùng CLI hoặc credential owner để điều khiển thử nghiệm. Nguồn loopback/CLI cũ đã ngừng theo quyết định người dùng ở Task213.
+
+[Thiết kế và quy tắc](../../docs/architecture/admin-simulation-213.md) · [Bộ tài khoản được giữ](../../docs/architecture/controlled-test-accounts.md)
+
+---
+
+Các ghi chép bên dưới là lịch sử, không còn là hướng dẫn vận hành hiện hành.
+
 # Mô phỏng tuyến xe LOCA
 
 Các tuyến hiện hành nằm trong [routes.json](routes.json), dùng đúng bốn tọa độ người dùng cấp. Xanh SM dùng Goong `car`, GrabBike dùng `bike`; cả hai bật đặt xe, capacity 1. Địa chỉ lấy bằng reverse geocode từ API Goong qua backend, không tự đặt tên đường hoặc số nhà.
@@ -53,3 +63,16 @@ LOCA_SIMULATOR_ACCOUNT_FILE="$HOME/.local/share/loca-map-accounts/20261022/accou
 Script chỉ gửi lệnh position cho phiên ACCEPTED mà tài khoản tham gia; không tạo/nhận/hủy/xác nhận chuyến. Đổi LAT/LNG khi khởi chạy lại để thử điểm khác. Tuyến xe do simulate.js phát qua presence; vị trí riêng dùng cùng tọa độ đó. Nếu không chạy script hoặc chia sẻ GPS thật, vị trí riêng hết TTL30s và Web báo thiếu vị trí, không tự sinh chuyển động. Tọa độ mặc định DEV trên bản đồ khám phá chỉ là điểm khởi tạo, không phải bộ phát GPS.
 
 Goong hết lượt (429): script không dựng đường thẳng thay thế. App báo giới hạn và có nút thử lại; backend cache tuyến hợp lệ5phút (đúng điểm đầu/cuối/phương tiện), gộp request trùng; server ngừng REST dùng chung key ít nhất60giây, tăng dần tới30phút khi429 lặp và tôn trọng Retry-After. Reverse geocode cũng được cache/gộp tại server giữa các tab. Cache không khắc phục được quota đã hết cho tuyến chưa có dữ liệu.
+
+## Bộ điều khiển mới
+
+Dùng [control/README.md](control/README.md) cho giao diện browser: chọn người/xe, chạy, tạm dừng, tiếp tục, dừng và tốc độ. Công cụ terminal cũ được giữ để đối chiếu, không tự chạy cùng công cụ mới.
+
+
+## Demo giao hộ và cách ly kênh riêng
+
+[Demo Task195](connection-demo/README.md) chạy theo điểm lấy bản thân và điểm giao10.024970,105.775196, có điều khiển chạy/tạm dừng/tiếp tục/demo mới, hai kênh độc lập và vai ngoài cuộc. Dùng Nest/JWT/Socket.IO và PostgreSQL RAM riêng, không dùng tài khoản/DB chính; có ảnh và receipt quyền/vị trí/chat sau đóng.
+
+## Trình diễn báo cáo
+
+Dùng [LOCA Demo báo cáo](report/README.md) để chạy các kịch bản trong cùng một môi trường riêng. Các mục phía trên lưu hướng dẫn và bằng chứng của những đợt nghiệm thu trước.

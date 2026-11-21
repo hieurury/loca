@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '../ui/styles/account-pages.css'
+import {serviceStatus as servingStatus} from '../utils/service-status'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -32,7 +33,7 @@ import { useAuthStore } from '../store/auth.js'
 import { useThemeStore } from '../store/theme.js'
 import { serviceApiService } from '../services/service.service.js'
 import { api } from '../services/api.js'
-import { CATEGORIES_MAP, getCategoryConfig } from '../constants/categories'
+import { CATEGORIES_MAP } from '../constants/categories'
 import type { UserServiceInfo } from '../services/auth.service'
 import ActionModal from '../ui/components/ActionModal.vue'
 
@@ -45,23 +46,18 @@ function serviceIcon(service: UserServiceInfo) {
   return CATEGORIES_MAP[service.categorySlug || '']?.iconComponent || Store
 }
 function serviceEnabled(service: UserServiceInfo) {
-  return service.isActive !== false && !['OFFLINE', 'offline'].includes(service.status || '')
+  return service.isActive===true && service.online!==false && !['OFFLINE','offline'].includes(service.status || '')
 }
-function serviceStatus(service: UserServiceInfo) {
-  if (!serviceEnabled(service)) return 'Đã tắt hoạt động'
-  if (service.status?.toUpperCase() === 'BUSY') return 'Đang bận'
-  if (service.status?.toUpperCase() === 'PAUSED') return 'Tạm dừng'
-  return 'Đang hoạt động'
-}
+function serviceStatus(service: UserServiceInfo) {return servingStatus({...service,operatingStatus:service.status}).label}
+
 const failedImages = ref<Record<string, boolean>>({})
 function usableImage(url?: string | null) {
   return url && !failedImages.value[url] ? resolveImageUrl(url) : ''
 }
 function serviceImage(service: UserServiceInfo, kind: 'cover' | 'avatar') {
-  const category = getCategoryConfig(service.categorySlug)
   const candidates = kind === 'cover'
-    ? [service.backgroundUrl, service.coverImageUrl, category.coverDefault]
-    : [service.avatarUrl, category.avatarDefault]
+    ? [service.backgroundUrl, service.coverImageUrl]
+    : [service.avatarUrl]
   return candidates.find((url) => usableImage(url)) || ''
 }
 function markImageFailed(url?: string | null) { if (url) failedImages.value[url] = true }
@@ -552,28 +548,19 @@ async function handleChangePassword() {
 
 // Bật / Tắt trạng thái hoạt động kinh doanh của dịch vụ (Mở cửa / Đóng cửa)
 async function toggleServiceOperatingStatus(service: any) {
-  const isCurrentlyActive = service.isActive !== false && service.status !== 'OFFLINE' && service.status !== 'offline'
-  const targetActive = !isCurrentlyActive
-  const targetStatus = targetActive ? 'AVAILABLE' : 'OFFLINE'
-
+  const targetActive = !serviceEnabled(service)
   try {
     service.isTogglingStatus = true
-    await serviceApiService.updateOperatingStatus(service.id, {
-      isActive: targetActive,
-      status: targetStatus,
-    })
-    service.isActive = targetActive
-    service.status = targetStatus
-    showNotification(
-      targetActive
-        ? `Đã bật hoạt động cho cơ sở "${service.name}". Khách hàng có thể nhìn thấy cơ sở đang mở cửa!`
-        : `Đã tắt hoạt động cho cơ sở "${service.name}". Cơ sở hiển thị trạng thái đóng cửa.`
-    )
-  } catch (err: any) {
-    showNotification(`Lỗi cập nhật trạng thái hoạt động: ${err.message}`)
-  } finally {
-    service.isTogglingStatus = false
-  }
+    await serviceApiService.updateOperatingStatus(service.id, {isActive:targetActive})
+    await authStore.refreshProfile()
+    showNotification(targetActive?`Đã bật trực tuyến cho "${service.name}".`:`Đã chuyển "${service.name}" về offline. Các yêu cầu đang xử lý vẫn được giữ.`)
+  } catch (err: any) {showNotification(`Không cập nhật được trực tuyến: ${err.message}`)}
+  finally {service.isTogglingStatus=false}
+}
+async function updateServiceServingStatus(service:UserServiceInfo,status:string){
+  try{service.isTogglingStatus=true;await serviceApiService.updateOperatingStatus(service.id,{status});await authStore.refreshProfile();showNotification(`Đã cập nhật trạng thái phục vụ của "${service.name}".`)}
+  catch(err:any){showNotification(`Không cập nhật được trạng thái: ${err.message}`)}
+  finally{service.isTogglingStatus=false}
 }
 
 // Hủy dịch vụ chờ duyệt hoặc hủy bản đề xuất chỉnh sửa
@@ -643,6 +630,7 @@ async function handleModalConfirm() {
       <div class="profile-header-inner">
         <router-link to="/" class="profile-back"><Compass :size="20" /><span>Về bản đồ</span></router-link>
         <nav aria-label="Tài khoản" class="profile-toolbar">
+          <router-link to="/?layers=services&delivery=1" class="profile-back">Giao hàng trên bản đồ</router-link>
           <button type="button" :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" @click="themeStore.toggleTheme"><Sun v-if="themeStore.isDark" :size="18" /><Moon v-else :size="18" /></button>
           <button type="button" aria-label="Làm mới hồ sơ" @click="handleRefreshData"><RotateCcw :size="18" :class="{ 'animate-spin': isRefreshing }" /></button>
           <button type="button" aria-label="Đăng xuất" @click="handleLogout"><LogOut :size="18" /><span>Đăng xuất</span></button>
@@ -679,7 +667,7 @@ async function handleModalConfirm() {
                 class="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-2.5 animate-in fade-in duration-200"
               >
                 <div class="flex items-start gap-2.5">
-                  <Eye class="w-4 h-4 text-amber-600 dark:text-[var(--text-muted)] shrink-0 mt-0.5" />
+                  <Eye class="w-4 h-4 text-amber-800 dark:text-[var(--text-muted)] shrink-0 mt-0.5" />
                   <div class="text-xs flex-1">
                     <p class="font-bold">Đang xem trước ảnh mới</p>
                     <p class="text-xs opacity-85 mt-0.5">
@@ -798,10 +786,11 @@ async function handleModalConfirm() {
                     <p v-if="service.description" class="profile-service-description">{{ service.description }}</p>
                     <div class="profile-service-contact"><p v-if="service.address"><MapPin :size="16"/><span>{{ service.address }}</span></p><p v-if="service.phone"><Phone :size="16"/><span>{{ service.phone }}</span></p></div>
                     <div v-if="service.hasPendingRevision" class="profile-revision-note"><span><Clock :size="16"/>Có bản cập nhật chờ duyệt</span><button type="button" @click.stop="promptCancelService(service)">Hủy đề xuất</button></div>
+                    <label class="profile-serving-control"><span>Trạng thái phục vụ</span><select :aria-label="'Trạng thái phục vụ · '+service.name" :value="(service.status || 'OFFLINE').toUpperCase()" :disabled="service.isTogglingStatus || !serviceEnabled(service)" @change="updateServiceServingStatus(service,($event.target as HTMLSelectElement).value)"><option value="AVAILABLE">{{service.categorySlug==='an-uong'?'Có thể phục vụ ngay':'Có thể tiếp nhận'}}</option><option value="BUSY">{{service.categorySlug==='an-uong'?'Đông đúc · cần chờ':'Đang bận'}}</option><option value="PAUSED">Tạm dừng nhận yêu cầu</option><option value="OFFLINE" disabled>Offline</option></select></label>
                     <div class="profile-service-actions">
                       <button type="button" class="service-edit" @click="handleEditService(service.id)"><Pencil :size="16"/>Chỉnh sửa</button>
                       <router-link to="/"><ExternalLink :size="16"/>Xem bản đồ</router-link>
-                      <button type="button" class="service-power" :disabled="service.isTogglingStatus" @click.stop="toggleServiceOperatingStatus(service)"><Power :size="16"/>{{ service.isTogglingStatus ? 'Đang cập nhật…' : serviceEnabled(service) ? 'Tắt hoạt động' : 'Bật hoạt động' }}</button>
+                      <button type="button" class="service-power" :disabled="service.isTogglingStatus" @click.stop="toggleServiceOperatingStatus(service)"><Power :size="16"/>{{ service.isTogglingStatus ? 'Đang cập nhật…' : serviceEnabled(service) ? 'Chuyển offline' : 'Bật trực tuyến' }}</button>
                     </div>
                   </div>
                 </article>
@@ -841,7 +830,7 @@ async function handleModalConfirm() {
                       <!-- Lý do từ chối nếu có -->
                       <div
                         v-if="(service.approvalStatus === 'REJECTED' || service.approvalStatus === 'rejected') && service.rejectionReason"
-                        class="text-xs text-rose-600 dark:text-rose-400 mt-2 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-md border border-rose-200 dark:border-rose-900/60 leading-relaxed"
+                        class="text-xs text-rose-700 dark:text-rose-400 mt-2 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-md border border-rose-200 dark:border-rose-900/60 leading-relaxed"
                       >
                         <span class="font-bold">Lý do từ chối:</span> {{ service.rejectionReason }}
                       </div>
@@ -899,7 +888,7 @@ async function handleModalConfirm() {
                     <button
                       type="button"
                       @click.stop="promptCancelService(service)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
                       title="Hủy yêu cầu xét duyệt"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -995,7 +984,7 @@ async function handleModalConfirm() {
           <!-- Họ và tên -->
           <div class="space-y-1.5">
             <label for="field-editForm-fullName" class="text-xs font-semibold text-[var(--text-main)] block">
-              Họ và tên <span class="text-rose-500">*</span>
+              Họ và tên <span class="text-[var(--color-danger)]">*</span>
             </label>
             <input
               id="field-editForm-fullName"
@@ -1054,14 +1043,14 @@ async function handleModalConfirm() {
                   <button
                     v-if="editModalAvatarPreview || editForm.avatarUrl"
                     type="button"
-                    class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+                    class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-[var(--color-danger)] transition-colors cursor-pointer"
                     title="Xóa ảnh đại diện"
                     @click="removeModalAvatar"
                   >
                     Xóa
                   </button>
                 </div>
-                <p v-if="editModalAvatarFile" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                <p v-if="editModalAvatarFile" class="text-xs text-emerald-800 dark:text-emerald-400 font-medium">
                   Đã chọn: {{ editModalAvatarFile.name }} (Chờ lưu)
                 </p>
                 <p v-else class="text-xs text-[var(--text-muted)]">
@@ -1113,14 +1102,14 @@ async function handleModalConfirm() {
                 <button
                   v-if="editModalBgPreview || editForm.backgroundUrl"
                   type="button"
-                  class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+                  class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] text-[var(--color-danger)] transition-colors cursor-pointer"
                   title="Xóa ảnh bìa"
                   @click="removeModalBg"
                 >
                   Xóa
                 </button>
               </div>
-              <p v-if="editModalBgFile" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium truncate max-w-[200px]">
+              <p v-if="editModalBgFile" class="text-xs text-emerald-800 dark:text-emerald-400 font-medium truncate max-w-[200px]">
                 Đã chọn: {{ editModalBgFile.name }}
               </p>
               <p v-else class="text-xs text-[var(--text-muted)]">
@@ -1185,7 +1174,7 @@ async function handleModalConfirm() {
           <!-- Mật khẩu hiện tại -->
           <div class="space-y-1.5">
             <label for="field-passwordForm-currentPassword" class="text-xs font-semibold text-[var(--text-main)] block">
-              Mật khẩu hiện tại <span class="text-rose-500">*</span>
+              Mật khẩu hiện tại <span class="text-[var(--color-danger)]">*</span>
             </label>
             <div class="relative">
               <input
@@ -1211,7 +1200,7 @@ async function handleModalConfirm() {
           <!-- Mật khẩu mới -->
           <div class="space-y-1.5">
             <label for="field-passwordForm-newPassword" class="text-xs font-semibold text-[var(--text-main)] block">
-              Mật khẩu mới <span class="text-rose-500">*</span>
+              Mật khẩu mới <span class="text-[var(--color-danger)]">*</span>
             </label>
             <div class="relative">
               <input
@@ -1238,7 +1227,7 @@ async function handleModalConfirm() {
           <!-- Xác nhận mật khẩu mới -->
           <div class="space-y-1.5">
             <label for="field-passwordForm-confirmPassword" class="text-xs font-semibold text-[var(--text-main)] block">
-              Xác nhận mật khẩu mới <span class="text-rose-500">*</span>
+              Xác nhận mật khẩu mới <span class="text-[var(--color-danger)]">*</span>
             </label>
             <div class="relative">
               <input

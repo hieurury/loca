@@ -3,7 +3,7 @@
  * Tách biệt hoàn toàn với apps/web: key localStorage riêng, kiểm tra role ADMIN.
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onScopeDispose } from 'vue'
 import {
   adminAuthService,
   type AdminUserProfile,
@@ -25,6 +25,9 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const refreshToken = ref<string | null>(null)
   const isLoading = ref(false)
   const errorMessage = ref<string | null>(null)
+  let authGeneration = 0
+  let refreshing: Promise<boolean> | null = null
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
 
   const isAuthenticated = computed(() => !!accessToken.value && !!user.value)
   const isAdmin = computed(() => isRoleAdmin(user.value?.role))
@@ -35,32 +38,23 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   async function initAuth() {
     const savedAccess = localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
     const savedRefresh = localStorage.getItem(ADMIN_REFRESH_TOKEN_KEY)
-    const savedUser = localStorage.getItem(ADMIN_USER_KEY)
-
-    if (savedAccess && savedUser) {
+    if (savedAccess || savedRefresh) {
+      const generation = authGeneration
       try {
         accessToken.value = savedAccess
         refreshToken.value = savedRefresh
-        user.value = JSON.parse(savedUser)
-
-        // Kiểm tra token hợp lệ ngầm
-        try {
-          const freshUser = await adminAuthService.getMe(savedAccess)
-          if (!isRoleAdmin(freshUser.role)) {
-            logout()
-            return
-          }
-          user.value = freshUser
-          localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(freshUser))
-        } catch {
-          if (savedRefresh) {
-            await refreshTokens()
-          } else {
-            logout()
-          }
+        user.value = null
+        if (!savedAccess) { await refreshTokens(); return }
+        const freshUser = await adminAuthService.getMe(savedAccess)
+        if (generation !== authGeneration) return
+        if (!isRoleAdmin(freshUser.role)) {
+          expireSession()
+          return
         }
+        user.value = freshUser
+        localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(freshUser))
       } catch {
-        logout()
+        if (generation === authGeneration) await refreshTokens()
       }
     }
   }
@@ -86,34 +80,45 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   /**
    * Refresh token
    */
-  async function refreshTokens() {
+  function refreshTokens(): Promise<boolean> {
+    if (refreshing) return refreshing
     if (!refreshToken.value) {
-      logout()
-      return
+      expireSession()
+      return Promise.resolve(false)
     }
-    try {
-      const res = await adminAuthService.refreshToken(refreshToken.value)
-      if (!isRoleAdmin(res.user.role)) {
-        logout()
-        return
+    const generation = authGeneration, token = refreshToken.value
+    refreshing = (async () => {
+      try {
+        const res = await adminAuthService.refreshToken(token)
+        if (generation !== authGeneration) return false
+        if (!isRoleAdmin(res.user.role)) { expireSession(); return false }
+        setAuthData(res.accessToken, res.refreshToken, res.user)
+        return true
+      } catch {
+        if (generation === authGeneration) expireSession()
+        return false
       }
-      setAuthData(res.accessToken, res.refreshToken, res.user)
-    } catch {
-      logout()
-    }
+    })().finally(() => { refreshing = null })
+    return refreshing
   }
 
   /**
    * Đăng xuất
    */
   async function logout() {
-    if (refreshToken.value) {
-      await adminAuthService.logout(refreshToken.value)
-    }
+    const token = refreshToken.value
     clearAuthData()
+    if (token) await adminAuthService.logout(token)
+  }
+
+  function expireSession(expectedAccess?: string) {
+    if (expectedAccess && accessToken.value !== expectedAccess) return
+    clearAuthData()
+    errorMessage.value = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   }
 
   function setAuthData(access: string, refresh: string, profile: AdminUserProfile) {
+    authGeneration++
     accessToken.value = access
     refreshToken.value = refresh
     user.value = profile
@@ -123,6 +128,8 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   function clearAuthData() {
+    authGeneration++
+    clearTimeout(expiryTimer)
     accessToken.value = null
     refreshToken.value = null
     user.value = null
@@ -131,6 +138,25 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     localStorage.removeItem(ADMIN_REFRESH_TOKEN_KEY)
     localStorage.removeItem(ADMIN_USER_KEY)
   }
+
+  // Refresh at the token deadline even if the current screen makes no requests.
+  watch([accessToken, user], () => {
+    clearTimeout(expiryTimer)
+    if (!isAuthenticated.value) return
+    try {
+      const payload = accessToken.value!.split('.')[1]!
+      const expiresAt = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000
+      if (!Number.isFinite(expiresAt)) return
+      const schedule = () => {
+        expiryTimer = setTimeout(() => {
+          if (Date.now() < expiresAt) schedule()
+          else void refreshTokens()
+        }, Math.min(Math.max(0, expiresAt - Date.now()), 2_147_483_647))
+      }
+      schedule()
+    } catch { /* The server still validates opaque or malformed tokens. */ }
+  }, { flush: 'sync' })
+  onScopeDispose(() => clearTimeout(expiryTimer))
 
   return {
     user,
@@ -143,6 +169,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     initAuth,
     login,
     refreshTokens,
+    expireSession,
     logout,
   }
 })

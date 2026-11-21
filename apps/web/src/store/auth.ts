@@ -20,7 +20,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoading = ref(false)
   const errorMessage = ref<string | null>(null)
 
-  const isAuthenticated = computed(() => !!accessToken.value && !!user.value)
+  const isLoggingOut=ref(false)
+  const isAuthenticated = computed(() => !!accessToken.value && !!user.value && !isLoggingOut.value)
 
   /**
    * Khởi tạo trạng thái xác thực từ localStorage khi tải ứng dụng
@@ -40,6 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
         }
       }) as EventListener)
 
+      window.addEventListener('storage',(event)=>{if(event.key===ACCESS_TOKEN_KEY && !event.newValue)clearAuthData()})
       window.addEventListener('loca:session-expired', (() => {
         accessToken.value = null
         refreshToken.value = null
@@ -102,11 +104,9 @@ export const useAuthStore = defineStore('auth', () => {
     errorMessage.value = null
     try {
       const res = await authApiService.register(payload)
-      // Tự động đăng nhập sau khi đăng ký thành công
-      await login({
-        email: payload.email,
-        password: payload.password,
-      })
+      if (res.user.status === 'ACTIVE') {
+        await login({email:payload.email,password:payload.password})
+      }
       return res
     } catch (err: any) {
       errorMessage.value = err.message || 'Đăng ký thất bại'
@@ -137,10 +137,9 @@ export const useAuthStore = defineStore('auth', () => {
    * Đăng xuất người dùng
    */
   async function logout() {
-    if (refreshToken.value) {
-      await authApiService.logout(refreshToken.value)
-    }
-    clearAuthData()
+    isLoggingOut.value=true
+    try{if(refreshToken.value)await authApiService.logout(refreshToken.value)}
+    finally{clearAuthData();isLoggingOut.value=false}
   }
 
   function setAuthData(access: string, refresh: string, profile: UserProfile) {
@@ -190,7 +189,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function changePassword(payload: ChangePasswordPayload) {
     if (!accessToken.value) throw new Error('Chưa đăng nhập')
-    return authApiService.changePassword(payload, accessToken.value)
+    const result = await authApiService.changePassword(payload, accessToken.value)
+    clearAuthData()
+    return result
   }
 
   return {

@@ -119,3 +119,5 @@
  .profile-service-actions button,.profile-service-actions a{flex:1 1 auto}
  .profile-service-actions .service-power{margin-left:0}
 }
+
+.profile-serving-control{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;font-size:13px;color:var(--text-muted)}.profile-serving-control select{flex:1;min-width:200px;min-height:44px;padding:9px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-main);background:var(--bg-surface);font:inherit}.profile-serving-control select:disabled{opacity:.5}.profile-serving-control select:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}

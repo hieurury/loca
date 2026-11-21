@@ -1,0 +1,22 @@
+// Explicitly gated additive schema rollout. No .env or credentials are read or printed.
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+if(!process.argv.includes('--apply-approved'))throw new Error('Requires explicit migration approval and --apply-approved');
+const file='apps/api/src/database/migrations/20261031_tourism.sql';const sql=readFileSync(file,'utf8');
+const names=['tourism_places','tourism_place_profiles','tourism_categories','tourism_place_categories','tourism_media','tourism_place_reports'];
+const expected=JSON.stringify(names.toSorted());const created=[...sql.matchAll(/CREATE TABLE (\w+)/g)].map(x=>x[1]);
+if(JSON.stringify(created.toSorted())!==expected||/\b(DROP|TRUNCATE|ALTER\s+TABLE)\b/i.test(sql))throw new Error('Unexpected migration scope');
+const query=text=>{try{return execFileSync('docker',['exec','-i','loca-postgres','sh','-lc','exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At'],{input:text,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();}catch(e){throw new Error('Migration failed; transaction rolled back. Review SQL in an approved session.');}};
+const database=query('SELECT current_database()');if(database!=='loca_db')throw new Error('Unexpected target database');
+const tables=JSON.parse(query("SELECT COALESCE(json_agg(tablename ORDER BY tablename),'[]') FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'spatial_ref_sys'"));
+if(tables.some(n=>names.includes(n)))throw new Error('Some tourism tables already exist; do not blindly rerun');
+const fingerprint=t=>query(`SELECT count(*)||'|'||coalesce(md5(string_agg(md5(row_to_json(x)::text),'' ORDER BY md5(row_to_json(x)::text))),'empty') FROM "${t.replaceAll('"','""')}" x;`);
+const before=Object.fromEntries(tables.map(t=>[t,fingerprint(t)]));
+query(sql);
+const after=Object.fromEntries(tables.map(t=>[t,fingerprint(t)]));
+const unchanged=tables.every(t=>before[t]===after[t]);
+const receipt={at:new Date().toISOString(),database,migration:file,sha256:createHash('sha256').update(sql).digest('hex'),tablesCreated:names,existingTableCount:tables.length,existingDataUnchanged:unchanged};
+mkdirSync('docs/reviews/tourism-170',{recursive:true});writeFileSync('docs/reviews/tourism-170/schema-receipt.json',JSON.stringify(receipt,null,2)+'\n');
+if(!unchanged)throw new Error('Existing data changed concurrently; inspect receipt before continuing');
+console.log(JSON.stringify(receipt));

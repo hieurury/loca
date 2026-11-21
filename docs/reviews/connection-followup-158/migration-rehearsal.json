@@ -1,0 +1,29 @@
+{
+  "at": "2026-10-30T05:41:39.625Z",
+  "scope": "loca-task157-isolated",
+  "source": "current loca_db schema only; no data copied",
+  "isolatedDatabase": "loca_task158_rehearsal_1793338897985",
+  "migrations": [
+    {
+      "file": "20261029_connection_workflows.sql",
+      "sha256": "ddff3badae38d969d200e1d1e9162e1286078812efc17304f4029969578b5c0b"
+    },
+    {
+      "file": "20261030_catalog_integrity.sql",
+      "sha256": "80207ebfa50956c48c3748ef5d294eea19a712ebc7c421333a83abeefebed933"
+    }
+  ],
+  "checks": [
+    "Current schema restored into isolated database",
+    "Both migrations applied",
+    "Both migrations safely reapplied",
+    "Public table columns unchanged",
+    "Five workflow tables created",
+    "Both catalog FKs validated"
+  ],
+  "passed": 6,
+  "limitations": [
+    "Schema-only restore; full data backup/restore remains a rollout action",
+    "Current database received only read-only pg_dump"
+  ]
+}

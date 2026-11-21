@@ -15,8 +15,11 @@ export class AdminAuditLogEntity {
   id: string;
 
   @Index('idx_admin_audit_logs_admin_id')
-  @Column({ name: 'admin_id', type: 'uuid' })
-  adminId: string;
+  @Column({ name: 'admin_id', type: 'uuid', nullable: true })
+  adminId: string | null;
+
+  @Column({ name: 'deleted_actor_refs', type: 'jsonb', default: {} })
+  deletedActorRefs: Record<string, string>;
 
   @Column({ type: 'varchar', length: 100 })
   action: string;
@@ -33,7 +36,7 @@ export class AdminAuditLogEntity {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
-  @ManyToOne(() => UserEntity, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => UserEntity, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn({ name: 'admin_id' })
-  admin: UserEntity;
+  admin: UserEntity | null;
 }

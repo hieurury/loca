@@ -1,22 +1,10 @@
 <script setup lang="ts">
-/**
- * NavigationHudBar.vue — Khung điều hướng nổi phía dưới màn hình (Bottom Navigation Panel)
- * Thay thế vị trí của phần chi tiết dịch vụ (ServiceDetailBottomPanel) khi đang trong phiên chỉ đường.
- * Chuẩn Design System LOCA:
- * - Dock ở phía dưới màn hình (bottom-3 sm:bottom-4), căn giữa màn hình với hiệu ứng trượt mượt mà
- * - Frosted Glassmorphism sang trọng (bg-surface/95, backdrop-blur-2xl, border-subtle, shadow-2xl)
- * - Tương phản cao, tự động thích ứng chế độ Sáng / Tối (Dark / Light mode)
- * - Hiển thị tên dịch vụ đích, địa chỉ, loại hình (Lưu động / Cố định)
- * - Chỉ số cự ly (km/m) và thời gian dự kiến (phút) to rõ, dễ quan sát khi di chuyển
- * - Bộ chuyển đổi phương tiện Xe máy / Ô tô trực quan dạng Pill tabs
- * - Cảnh báo cự ly gần (<100m) sinh động với hiệu ứng tiếp cận
- * - Nút "Dừng chỉ đường" nổi bật và nút "Google Maps" tiện lợi
- */
+/** Solid map dock: destination, route summary, then navigation actions. */
 import { computed } from 'vue'
 import {useLiveAddress} from '../../utils/live-address'
 import {
   X,
-  Bike,
+  Motorbike,
   Car,
   Radio,
   MapPin,
@@ -56,7 +44,7 @@ function handleStop() {
 }
 
 function handleSwitch(vehicle: 'bike' | 'car') {
-  emit('switch-vehicle', vehicle)
+  if (!props.session.isLoading && vehicle !== props.session.vehicle) emit('switch-vehicle', vehicle)
 }
 
 function handleExternal() {
@@ -68,181 +56,57 @@ function handleExternal() {
 
 <template>
   <Transition name="bottom-hud-slide">
-    <div
-      v-if="session.isActive"
-      class="map-navigation-hud fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 pointer-events-none flex justify-center px-3 sm:px-4 select-none"
-    >
-      <div
-        :class="[
-          'pointer-events-auto w-full max-w-165 flex flex-col p-3.5 sm:p-4 rounded-2xl bg-(--bg-surface)/95 backdrop-blur-2xl border shadow-2xl transition-all duration-300',
-          session.isNearApproach
-            ? 'border-emerald-500/60 shadow-emerald-500/20 ring-2 ring-emerald-500/30'
-            : 'border-(--border-subtle) shadow-black/30',
-        ]"
-        role="region"
-        aria-label="Bảng điều hướng hành trình"
-      >
-        <!-- HÀNG TRÊN: TÊN ĐÍCH ĐẾN, BADGE, ĐỊA CHỈ & NÚT DỪNG -->
-        <div class="flex items-center justify-between gap-3 pb-2.5 border-b border-(--border-subtle)/60">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <!-- Icon nhận diện loại dịch vụ -->
-            <div
-              :class="[
-                'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm transition-transform',
-                isMobileService ? 'bg-amber-500 shadow-amber-500/25' : 'bg-[#0F6E56] shadow-[#0F6E56]/25',
-              ]"
-            >
-              <Radio v-if="isMobileService" class="w-4.5 h-4.5 animate-pulse" />
-              <MapPin v-else class="w-4.5 h-4.5" />
-            </div>
-
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs sm:text-sm font-bold text-(--text-main) truncate max-w-65 sm:max-w-95 block">
-                  {{ session.service?.name || 'Điểm dịch vụ' }}
-                </span>
-                <span
-                  v-if="isMobileService"
-                  class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0 border border-amber-500/30 flex items-center gap-1"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                  Lưu động
-                </span>
-                <span
-                  v-else-if="catConfig"
-                  class="px-2 py-0.5 rounded-full text-[10px] font-semibold text-white shrink-0"
-                  :style="{ backgroundColor: catConfig.color }"
-                >
-                  {{ catConfig.shortName }}
-                </span>
-              </div>
-              <span v-if="displayAddress" class="text-[11px] text-(--text-muted) truncate block mt-0.5" :title="displayAddress">
-                {{ displayAddress }}
-              </span>
-            </div>
+    <div v-if="session.isActive" class="map-navigation-hud">
+      <section class="navigation-panel" role="region" aria-label="Bảng điều hướng hành trình" :aria-busy="session.isLoading">
+        <header class="navigation-destination">
+          <component :is="catConfig?.iconComponent || MapPin" :size="24" class="destination-icon" aria-hidden="true"/>
+          <div class="destination-copy">
+            <div class="destination-title"><h2>{{session.service?.name || 'Điểm dịch vụ'}}</h2><span v-if="catConfig" class="destination-category">{{catConfig.shortName}}</span></div>
+            <p v-if="displayAddress" class="destination-address" :title="displayAddress">{{displayAddress}}</p>
           </div>
+        </header>
 
-          <!-- NÚT DỪNG ĐIỀU HƯỚNG NHANH -->
-          <button
-            type="button"
-            class="px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition-colors border border-rose-500/25 shrink-0 cursor-pointer text-xs font-bold"
-            title="Dừng điều hướng"
-            @click="handleStop"
-          >
-            <X class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">Dừng</span>
-          </button>
+        <div class="navigation-summary">
+          <p v-if="session.isLoading" class="navigation-loading" role="status"><Loader2 :size="20" aria-hidden="true"/>Đang tính đường đi…</p>
+          <p v-else-if="session.errorMessage" class="navigation-error" role="alert">{{session.errorMessage}}</p>
+          <dl v-else class="route-metrics">
+            <div><dt>Thời gian dự kiến</dt><dd class="route-duration">{{session.durationText || 'Chưa có ước tính'}}</dd></div>
+            <div><dt>Quãng đường</dt><dd>{{session.distanceText || 'Chưa có ước tính'}}</dd></div>
+          </dl>
+          <p v-if="!session.isLoading && !session.errorMessage && session.isNearApproach" class="navigation-notice" role="status"><CheckCircle2 :size="18" aria-hidden="true"/><span>{{Number.isFinite(session.distanceMeters) && session.distanceMeters<=100 ? `Còn ${Math.max(0,Math.round(session.distanceMeters))} m đến điểm đến` : 'Bạn đang ở gần điểm đến'}}</span></p>
+          <p v-else-if="isMobileService" class="navigation-mobile"><Radio :size="16" aria-hidden="true"/>Đường đi cập nhật theo vị trí dịch vụ lưu động.</p>
         </div>
 
-        <!-- HÀNG GIỮA: CHỈ SỐ ETA (THỜI GIAN, KHOẢNG CÁCH) & BỘ CHỌN PHƯƠNG TIỆN -->
-        <div class="flex items-center justify-between gap-3 pt-3">
-          <!-- Khối chỉ số Thời gian & Quãng đường -->
-          <div class="flex items-baseline gap-2 sm:gap-3 min-w-0">
-            <div v-if="session.isLoading" class="flex items-center gap-2 text-xs sm:text-sm text-(--text-muted) py-1">
-              <Loader2 class="w-4 h-4 animate-spin text-[#0F6E56]" />
-              <span class="font-medium">Đang tối ưu lộ trình...</span>
-            </div>
-            <template v-else>
-              <div class="flex items-baseline gap-1">
-                <span class="text-2xl sm:text-3xl font-black text-[#0F6E56] dark:text-emerald-400 leading-none tracking-tight">
-                  {{ session.durationText ? session.durationText.split(' ')[0] : '--' }}
-                </span>
-                <span class="text-xs sm:text-sm font-bold text-(--text-muted)">
-                  {{ session.durationText ? session.durationText.split(' ').slice(1).join(' ') : 'phút' }}
-                </span>
-              </div>
-              <span class="text-(--border-subtle) font-bold text-base">•</span>
-              <div class="flex items-baseline gap-1">
-                <span class="text-base sm:text-lg font-extrabold text-(--text-main)">
-                  {{ session.distanceText || '-- km' }}
-                </span>
-              </div>
-            </template>
+        <footer class="navigation-footer">
+          <div class="navigation-vehicles" role="group" aria-label="Phương tiện chỉ đường">
+            <button type="button" :aria-pressed="session.vehicle==='bike'" :disabled="session.isLoading" @click="handleSwitch('bike')"><Motorbike :size="18" aria-hidden="true"/>Xe máy</button>
+            <button type="button" :aria-pressed="session.vehicle==='car'" :disabled="session.isLoading" @click="handleSwitch('car')"><Car :size="18" aria-hidden="true"/>Ô tô</button>
           </div>
-
-          <!-- Nhóm chọn phương tiện di chuyển & Nút Google Maps -->
-          <div class="flex items-center gap-2 shrink-0">
-            <!-- Nhóm chọn phương tiện -->
-            <div class="flex items-center bg-(--bg-surface-subtle) p-0.5 rounded-xl border border-(--border-subtle)">
-              <!-- Nút Xe máy -->
-              <button
-                type="button"
-                :class="[
-                  'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                  session.vehicle === 'bike'
-                    ? 'bg-[#0F6E56] text-white shadow-xs'
-                    : 'text-(--text-muted) hover:text-(--text-main)',
-                ]"
-                :disabled="session.isLoading"
-                @click="handleSwitch('bike')"
-              >
-                <Bike class="w-3.5 h-3.5" />
-                <span class="hidden sm:inline">Xe máy</span>
-              </button>
-
-              <!-- Nút Ô tô -->
-              <button
-                type="button"
-                :class="[
-                  'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                  session.vehicle === 'car'
-                    ? 'bg-[#0F6E56] text-white shadow-xs'
-                    : 'text-(--text-muted) hover:text-(--text-main)',
-                ]"
-                :disabled="session.isLoading"
-                @click="handleSwitch('car')"
-              >
-                <Car class="w-3.5 h-3.5" />
-                <span class="hidden sm:inline">Ô tô</span>
-              </button>
-            </div>
-
-            <!-- Nút Bản đồ ngoài (Google Maps) -->
-            <button
-              type="button"
-              class="w-8 h-8 rounded-xl flex items-center justify-center bg-(--bg-surface-subtle) hover:bg-(--border-subtle)/40 text-(--text-muted) hover:text-(--text-main) border border-(--border-subtle) transition-colors cursor-pointer"
-              title="Mở bằng Google Maps"
-              @click="handleExternal"
-            >
-              <ExternalLink class="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <!-- THÔNG BÁO CỰ LY GẦN (<100m) HOẶC DỊCH VỤ LƯU ĐỘNG LIVE -->
-        <div
-          v-if="session.isNearApproach"
-          class="mt-2.5 pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-xl"
-        >
-          <div class="flex items-center gap-1.5 min-w-0">
-            <CheckCircle2 class="w-4 h-4 text-emerald-500 shrink-0" />
-            <span class="truncate">Bạn đã đến rất gần điểm đến (khoảng cách &lt; 100m)</span>
-          </div>
-          <span class="font-mono text-emerald-700 dark:text-emerald-300 font-black shrink-0">
-            {{ session.distanceMeters }} m
-          </span>
-        </div>
-        <div
-          v-else-if="isMobileService"
-          class="mt-2.5 pt-2 border-t border-amber-500/20 flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-3 py-1.5 rounded-xl"
-        >
-          <Radio class="w-3.5 h-3.5 animate-pulse text-amber-500 shrink-0" />
-          <span class="truncate">Lộ trình tự động bám sát theo vị trí xe di chuyển thời gian thực</span>
-        </div>
-      </div>
+          <button type="button" class="navigation-external" :disabled="!session.service" @click="handleExternal"><ExternalLink :size="18" aria-hidden="true"/>Bản đồ ngoài</button>
+          <button type="button" class="navigation-stop" aria-label="Dừng chỉ đường" @click="handleStop"><X :size="18" aria-hidden="true"/>Dừng</button>
+        </footer>
+      </section>
     </div>
   </Transition>
 </template>
 
 <style scoped>
-.bottom-hud-slide-enter-active,
-.bottom-hud-slide-leave-active {
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.bottom-hud-slide-enter-from,
-.bottom-hud-slide-leave-to {
-  opacity: 0;
-  transform: translateY(28px) scale(0.97);
-}
+.map-navigation-hud{position:fixed;z-index:40;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;padding:0 16px;pointer-events:none}
+.navigation-panel{width:100%;max-width:620px;pointer-events:auto;overflow:hidden;border-radius:12px;background:var(--bg-surface);color:var(--text-main);box-shadow:0 6px 24px rgb(0 0 0 / 16%);backdrop-filter:none;-webkit-backdrop-filter:none}
+.navigation-destination{display:flex;align-items:flex-start;gap:12px;padding:16px 20px 14px}
+.destination-icon{flex:none;color:var(--color-primary-ink,var(--color-primary));margin-top:2px}
+.destination-copy{min-width:0;flex:1}.destination-title{display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap}.destination-title h2{font-size:18px;font-weight:700;line-height:1.4;margin:0;overflow-wrap:anywhere}.destination-category{font-size:12px;line-height:1.5;color:var(--text-muted)}
+.destination-address{font-size:13px;line-height:1.6;margin:4px 0 0;color:var(--text-muted);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.navigation-summary{padding:0 20px 16px}.route-metrics{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:0;padding-top:14px;border-top:1px solid var(--border-subtle)}.route-metrics>div{min-width:0}.route-metrics dt{font-size:13px;line-height:1.5;color:var(--text-muted);margin-bottom:4px}.route-metrics dd{font-size:24px;font-weight:700;line-height:1.25;margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.route-metrics .route-duration{font-size:28px;color:var(--color-primary-ink,var(--color-primary))}
+.navigation-loading{display:flex;align-items:center;gap:10px;min-height:64px;margin:0;font-size:14px}.navigation-loading svg{color:var(--color-primary-ink,var(--color-primary));animation:route-spin 1s linear infinite}.navigation-error{font-size:14px;line-height:1.6;margin:0;padding-top:12px;color:var(--color-danger)}
+.navigation-notice,.navigation-mobile{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5;margin:12px 0 0}.navigation-notice{padding:10px 12px;border-radius:8px;background:var(--color-primary-subtle,var(--bg-surface-subtle));color:var(--text-main)}.navigation-notice svg,.navigation-mobile svg{flex:none;margin-top:1px}.navigation-mobile{color:var(--text-muted)}
+.navigation-footer{display:flex;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid var(--border-subtle);background:var(--bg-surface)}
+.navigation-footer button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 12px;border:0;border-radius:8px;background:var(--bg-surface-subtle);color:var(--text-main);font:inherit;font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap;cursor:pointer}
+.navigation-footer button:hover:not(:disabled){background:var(--border-subtle)}.navigation-footer button:focus-visible{outline:2px solid var(--color-primary-ink,var(--color-primary));outline-offset:3px}.navigation-footer button:disabled{opacity:.5;cursor:not-allowed}
+.navigation-vehicles{display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--bg-surface-subtle)}.navigation-vehicles button{background:var(--bg-surface-subtle)}.navigation-vehicles button[aria-pressed=true],.navigation-vehicles button[aria-pressed=true]:hover{background:var(--color-primary);color:var(--text-on-primary,#fff)}
+.navigation-external{margin-left:auto}.navigation-footer .navigation-stop{color:var(--color-danger)}
+.bottom-hud-slide-enter-active,.bottom-hud-slide-leave-active{transition:transform .2s cubic-bezier(.16,1,.3,1)}.bottom-hud-slide-enter-from,.bottom-hud-slide-leave-to{transform:translateY(24px)}
+@keyframes route-spin{to{transform:rotate(360deg)}}
+@media(max-width:540px){.map-navigation-hud{padding:0 12px;bottom:max(12px,env(safe-area-inset-bottom))}.navigation-destination{padding:14px 16px 12px;gap:10px}.destination-title h2{font-size:17px}.destination-category{font-size:12px}.navigation-summary{padding:0 16px 14px}.route-metrics{gap:12px;padding-top:12px}.route-metrics dd,.route-metrics .route-duration{font-size:24px}.navigation-footer{padding:10px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.navigation-vehicles{grid-column:1/-1}.navigation-vehicles button{flex:1}.navigation-external{margin-left:0}.navigation-footer button{font-size:14px}.navigation-footer .navigation-stop{justify-content:center}}
+@media(prefers-reduced-motion:reduce){.bottom-hud-slide-enter-active,.bottom-hud-slide-leave-active{transition:none}.navigation-loading svg{animation:none}}
 </style>

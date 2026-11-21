@@ -35,6 +35,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
     redirect: '/dashboard',
     children: [
+      {path:'simulation',name:'AdminSimulation',component:()=>import('../pages/SimulationPage.vue'),meta:{title:'Giả lập thực tế'}},
+      { path: 'feedback', name: 'AdminFeedback', component: () => import('../pages/FeedbackPage.vue'), meta: { title: 'Báo cáo & đánh giá' } },
+      { path: 'catalog', name: 'AdminCatalog', component: () => import('../pages/CatalogPage.vue'), meta: { title: 'Danh mục & chức năng' } },
+      { path: 'audit', name: 'AdminAudit', component: () => import('../pages/AuditLogsPage.vue'), meta: { title: 'Nhật ký quản trị' } },
+      {path:'tourism',name:'AdminTourism',component:()=>import('../pages/TourismPage.vue'),meta:{title:'Địa điểm du lịch'}},
       // Dashboard
       {
         path: 'dashboard',
@@ -50,7 +55,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Bản đồ hệ thống', fullscreen: true },
       },
 
-      { path: 'booking', name: 'AdminBooking', component: () => import('../pages/booking/BookingControlPage.vue'), meta: { title: 'Điều phối & cấu hình đặt xe' } },
+      { path: 'connection-reports', name: 'AdminConnectionReports', component: () => import('../pages/ConnectionReportsPage.vue'), meta: { title: 'Báo cáo kết nối' } },
+
+      { path: 'booking', name: 'AdminBooking', component: () => import('../pages/booking/BookingControlPage.vue'), meta: { title: 'Chính sách dịch vụ' } },
+
+      { path: 'booking-incidents', name: 'AdminBookingIncidents', component: () => import('../pages/booking/BookingControlPage.vue'), meta: { title: 'Hủy & hạn chế đặt xe' } },
 
       // Quản lý dịch vụ — có sub-routes
       {
@@ -68,8 +77,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'services/reported',
         name: 'AdminServicesReported',
-        component: ServicesPage,
-        meta: { title: 'Dịch vụ bị báo cáo', filterPreset: 'reported' },
+        redirect: '/feedback',
       },
       {
         path: 'services/:id',

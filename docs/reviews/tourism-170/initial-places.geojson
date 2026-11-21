@@ -1,0 +1,56 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          105.78812899800005,
+          10.032077387000072
+        ]
+      },
+      "properties": {
+        "name": "Bến Ninh Kiều",
+        "address": "Hai Bà Trưng, Cần Thơ",
+        "summary": "Không gian tham quan ven sông, gắn với hình ảnh đô thị Cần Thơ.",
+        "description": "Bến Ninh Kiều nằm bên sông Hậu, là điểm dạo bộ và ngắm cảnh quen thuộc tại Cần Thơ. Khu vực có công viên và không gian sinh hoạt công cộng ven sông.",
+        "visit_notes": "Thông tin tham khảo: https://csdl.vietnamtourism.gov.vn/dest/?item=431. Tọa độ đại diện được đối chiếu bằng Goong Geocode ngày 31/10/2026; chưa xác minh điểm vào hoặc giờ tham quan thực địa."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          105.75221318800004,
+          10.072333313000058
+        ]
+      },
+      "properties": {
+        "name": "Đình Bình Thủy",
+        "address": "Lê Hồng Phong, Bình Thủy, Cần Thơ",
+        "summary": "Ngôi đình truyền thống, còn được biết đến với tên đình Long Tuyền.",
+        "description": "Đình Bình Thủy là địa điểm tìm hiểu kiến trúc và sinh hoạt văn hóa đình làng tại Cần Thơ. Khi tham quan, cần giữ trật tự và tôn trọng không gian thờ tự.",
+        "visit_notes": "Thông tin tham khảo: https://csdl.vietnamtourism.gov.vn/dest/?item=391. Tọa độ đại diện được đối chiếu bằng Goong Geocode ngày 31/10/2026; chưa xác minh điểm vào hoặc giờ tham quan thực địa."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          105.75402381500004,
+          10.07171634100007
+        ]
+      },
+      "properties": {
+        "name": "Chùa Nam Nhã",
+        "address": "612 Cách Mạng Tháng Tám, Cần Thơ",
+        "summary": "Địa điểm văn hóa và tín ngưỡng gắn với lịch sử địa phương.",
+        "description": "Chùa Nam Nhã còn có tên Nam Nhã Đường, là địa điểm tham quan kiến trúc và tìm hiểu lịch sử ở Cần Thơ. Du khách nên lựa chọn trang phục phù hợp khi vào khuôn viên.",
+        "visit_notes": "Thông tin tham khảo: https://csdl.vietnamtourism.gov.vn/dest/?item=358. Tọa độ đại diện được đối chiếu bằng Goong Geocode ngày 31/10/2026; chưa xác minh điểm vào hoặc giờ tham quan thực địa."
+      }
+    }
+  ]
+}

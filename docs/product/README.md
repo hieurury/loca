@@ -35,3 +35,9 @@ Trạng thái được ghi theo phê duyệt của người dùng. Các khác bi
 Bốn tài liệu trong thư mục này được tiếp nhận ở trạng thái hiện có và giữ nguyên nội dung.
 Chưa có bản nguồn V2 độc lập hoặc sơ đồ trước bổ sung để xác minh phiên bản và lịch sử 12 quan hệ được nhắc tới.
 Sơ đồ vẫn cần mở bằng StarUML để kiểm tra bố cục, nhãn, bội số và đường nối trực quan.
+
+## Phân hệ Du lịch
+
+[Thiết kế và đặc tả use case](TOURISM_DESIGN.md) bổ sung phạm vi đã thống nhất: chỉ ADMIN tạo/sửa/nhập dữ liệu, USER báo cáo điểm hiện có; Du lịch mặc định và độc lập Dịch vụ. Có hình sơ đồ lớp đầy đủ thuộc tính và sơ đồ UML use case kèm nguồn chỉnh sửa.
+
+Thiết kế Du lịch hiện hành dùng profile 1–1, sửa trực tiếp; hình được duyệt là [sơ đồ profile](diagrams/tourism-classes-profile.png). Các tệp tourism-classes.png/puml và tourism-schema.json trước đó là bản đề xuất cũ, không dùng triển khai. Không còn UC-DL12 hoặc bảng lưu nguồn/lần nhập.

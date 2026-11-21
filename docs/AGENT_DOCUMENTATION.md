@@ -2,6 +2,12 @@
 
 Mục đích: định tuyến đọc tài liệu theo nhu cầu; đây là tài liệu vận hành, không phải đặc tả sản phẩm.
 
+## Tách biệt báo cáo luận văn
+
+Báo cáo luận văn, mẫu trình bày, tài liệu tham khảo cho báo cáo và các bản xuất Word/PDF được quản lý ngoài repository. Không lưu nội dung báo cáo vào `docs/`, `outputs/` hoặc nhật ký task của hệ thống.
+
+Tài liệu trong repository phục vụ đặc tả, thiết kế và hỗ trợ Agent phát triển, kiểm chứng hệ thống. Báo cáo có thể tham khảo các nguồn này nhưng có văn phong, bố cục và quy cách trình bày riêng. Việc biên tập báo cáo không tự thay đổi yêu cầu nghiệp vụ, thiết kế đã duyệt hoặc trạng thái hoàn thiện của hệ thống.
+
 | Nguồn hiện có | Phân loại theo nội dung | Khi nào đọc |
 | --- | --- | --- |
 | [Architecture hub](ARCHITECTURE.md) | Developer, có đường dẫn và lịch sử triển khai | Cần định vị module |

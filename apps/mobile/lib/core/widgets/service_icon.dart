@@ -1,34 +1,112 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
-/// One restrained Lucide vocabulary for categories, rows, map pins and popovers.
+import '../services/mobile_api_service.dart';
+import '../theme/app_colors.dart';
+
+/// Shared service categories and their colors.
 enum ServiceIconKind {
-  transport(LucideIcons.car),
-  food(LucideIcons.utensils),
-  grocery(LucideIcons.shopping_basket),
-  repair(LucideIcons.wrench),
-  hotel(LucideIcons.bed_double),
-  wellness(LucideIcons.heart_pulse),
-  other(LucideIcons.store),
-  neighborhood(LucideIcons.map_pin),
-  bike(LucideIcons.bike);
+  transport(LucideIcons.car, AppColors.catTransport),
+  food(LucideIcons.utensils, AppColors.catFood),
+  grocery(LucideIcons.shopping_basket, AppColors.catGrocery),
+  repair(LucideIcons.wrench, AppColors.catRepair),
+  hotel(LucideIcons.bed_double, AppColors.catHotel),
+  wellness(LucideIcons.heart_pulse, AppColors.catBeauty),
+  other(LucideIcons.store, AppColors.catOther),
+  tourism(LucideIcons.landmark, AppColors.primary),
+  neighborhood(LucideIcons.map_pin, AppColors.primary),
+  bike(LucideIcons.bike, Color(0xFF765097)),
+  bus(LucideIcons.bus_front, Color(0xFF275E9D)),
+  van(LucideIcons.bus, Color(0xFF285B72)),
+  taxi(LucideIcons.car_taxi_front, Color(0xFF865A17)),
+  freight(LucideIcons.truck, Color(0xFF764B32)),
+  boat(LucideIcons.ship, Color(0xFF315F80)),
+  coffee(LucideIcons.coffee, Color(0xFF825035));
 
   final IconData icon;
-  const ServiceIconKind(this.icon);
+  final Color color;
+  const ServiceIconKind(this.icon, this.color);
+
+  IconData get mapGlyph => switch (this) {
+    transport => Icons.directions_car_filled,
+    food => Icons.restaurant,
+    grocery => Icons.shopping_basket,
+    repair => Icons.handyman,
+    hotel => Icons.hotel,
+    wellness => Icons.favorite,
+    other => Icons.store,
+    tourism => icon,
+    neighborhood => Icons.place,
+    bike => Icons.two_wheeler,
+    bus => Icons.directions_bus_filled,
+    van => Icons.airport_shuttle,
+    taxi => Icons.local_taxi,
+    freight => Icons.local_shipping,
+    boat => Icons.directions_boat_filled,
+    coffee => Icons.local_cafe,
+  };
+
+  static ServiceIconKind fromService(NearbyService service) => fromCategory(
+    service.categorySlug,
+    service.categoryName,
+    service.name,
+    service.serviceTypeSlug,
+    service.connectionDetails['vehicleType']?.toString(),
+  );
 
   static ServiceIconKind fromCategory(
     String? slug, [
     String name = '',
     String serviceName = '',
+    String? serviceTypeSlug,
+    String? vehicleType,
   ]) {
     final key = '${slug ?? ''} $name'.toLowerCase();
-    if (key.contains('di-chuyen') || key.contains('vận tải')) {
-      final label = serviceName.toLowerCase();
-      return label.contains('bike') || label.contains('ôm') ? bike : transport;
+    if (key.contains('tourism')) return tourism;
+    final type = serviceTypeSlug?.toLowerCase() ?? '';
+    final label = serviceName.toLowerCase();
+    if (key.contains('van-tai') || key.contains('vận tải')) return freight;
+    if (key.contains('di-chuyen') ||
+        key.contains('di chuyển') ||
+        key.contains('transport')) {
+      if (vehicleType == 'bus' ||
+          type == 'xe-buyt' ||
+          label.contains('xe buýt')) {
+        return bus;
+      }
+      if (vehicleType == 'van') return van;
+      if (vehicleType == 'boat' || type == 'tau-thuyen') return boat;
+      if (vehicleType == 'taxi' ||
+          type.contains('taxi') ||
+          label.contains('taxi')) {
+        return taxi;
+      }
+      if (const ['motorbike', 'bicycle', 'cyclo'].contains(vehicleType) ||
+          type == 'xe-om' ||
+          label.contains('bike') ||
+          label.contains('xích lô')) {
+        return bike;
+      }
+      return transport;
     }
-    if (key.contains('an-uong') || key.contains('ẩm thực')) return food;
-    if (key.contains('thuc-pham') || key.contains('nông sản')) return grocery;
-    if (key.contains('sua-chua') || key.contains('kỹ thuật')) return repair;
+    if (key.contains('an-uong') ||
+        key.contains('ăn uống') ||
+        key.contains('ẩm thực') ||
+        key.contains('cà phê')) {
+      return type.contains('ca-phe') || label.contains('cà phê')
+          ? coffee
+          : food;
+    }
+    if (key.contains('thuc-pham') ||
+        key.contains('nông sản') ||
+        key.contains('tạp hóa')) {
+      return grocery;
+    }
+    if (key.contains('sua-chua') ||
+        key.contains('kỹ thuật') ||
+        key.contains('cứu hộ')) {
+      return repair;
+    }
     if (key.contains('luu-tru') ||
         key.contains('lưu trú') ||
         key.contains('du lịch')) {
@@ -48,14 +126,16 @@ class ServiceIcon extends StatelessWidget {
     Canvas canvas,
     Rect target,
     ServiceIconKind kind,
-    Color color,
-  ) {
+    Color color, {
+    bool forMap = false,
+  }) {
+    final icon = forMap ? kind.mapGlyph : kind.icon;
     final glyph = TextPainter(
       text: TextSpan(
-        text: String.fromCharCode(kind.icon.codePoint),
+        text: String.fromCharCode(icon.codePoint),
         style: TextStyle(
-          fontFamily: kind.icon.fontFamily,
-          package: kind.icon.fontPackage,
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
           fontSize: target.shortestSide * .65,
           color: color,
         ),
@@ -73,16 +153,20 @@ class ServiceIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final foreground = dark
+        ? Color.lerp(kind.color, Colors.white, .64)!
+        : kind.color;
     return SizedBox(
       width: width,
       height: height,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.primaryContainer,
+          color: Color.lerp(theme.colorScheme.surface, kind.color, .13),
           shape: BoxShape.circle,
         ),
-        child: Center(child: Icon(kind.icon, size: 20, color: colors.primary)),
+        child: Center(child: Icon(kind.icon, size: 20, color: foreground)),
       ),
     );
   }

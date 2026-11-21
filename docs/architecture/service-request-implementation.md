@@ -63,3 +63,13 @@ Ngày2026-10-20, người dùng cho phép DBdev sau preflight/backup và dùng G
 Webdev http://localhost:5173/connections dùngAPI3000. Nghiệmthu hai account vẫn trên5180/5181 vớiAPI3100; biến LOCA_RUNTIME_MAP_URL=http://127.0.0.1:3000 chỉ bật proxy map/directions của script nghiệmthu, không thay đổi DB/Redis isolation hoặc copykey. Khởi động dự án dùng cơ chếruntime có sẵn; agent không mở/in .env.
 
 ConnectionSessionMap tái sử dụng GoongMap nhưng override min-height tại nơi dùng vì component bản đồ chính có min-h-screen. Chỉ tìm đường khi map load; so tọa độ thay vì identity object snapshot, thu hồi nguồn vị trí xóa tuyến và bỏ kết quả async đến muộn. Ba test component bảo vệ các quy tắc này; đã đối chiếu với bản đồ/tuyến thật trên hai phiênWeb.
+
+### Quyền module và đề xuất sức chứa
+
+- Quyền nhận yêu cầu mới cần module đang hoạt động, liên kết loại hình được bật và cấu hình dịch vụ được bật. Luồng công khai theo danh mục chọn module tương ứng trước khi hiển thị hoặc ghép nối. Đặt trực tiếp và giao hàng công khai kiểm tra module của nghiệp vụ yêu cầu.
+- Chủ dịch vụ khai `rideCapacity` trong hồ sơ. Booking đọc giá trị từ hồ sơ APPROVED đang công bố. Thao tác duyệt hồ sơ áp dụng mức mới qua việc đổi hồ sơ công bố. Công tắc nhận đặt xe chỉ dùng mức đã duyệt. Bảng `booking.capacity` vẫn giữ chỗ đang chiếm dụng và là nguồn sức chứa dự phòng cho hồ sơ cũ.
+- Cấu hình sức chứa đang có tiếp tục được dùng. Dữ liệu cấp trần trước đây được giữ để tra cứu. Dữ liệu đề xuất riêng trước đây được giữ để tra cứu. Quy trình mới duyệt chung với hồ sơ dịch vụ.
+
+### Chính sách thời hạn theo chức năng
+
+Chính sách đặt món và giao hàng được lưu theo khóa riêng trong dữ liệu chính sách hiện có. Cập nhật một chức năng giữ dữ liệu của các chức năng khác và ghi nhật ký quản trị. Đặt món và giao hàng chốt mốc hết hạn khi gửi yêu cầu. Giao hàng chốt thời hạn xác nhận khi bên giao báo đã giao. Các mốc đã ghi vẫn dùng cho yêu cầu cũ.

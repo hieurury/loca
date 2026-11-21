@@ -3,8 +3,10 @@ import {
   IsString,
   IsNotEmpty,
   IsEnum,
+  IsIn,
   IsInt,
   IsBoolean,
+  ValidateIf,
   IsUUID,
   Min,
   Max,
@@ -30,6 +32,10 @@ export class AdminSuspendServiceDto {
 
 export class AdminQueryServicesDto {
   @IsOptional()
+  @IsEnum({pending:'pending'})
+  review?: 'pending';
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -51,12 +57,16 @@ export class AdminQueryServicesDto {
   operatingStatus?: OperatingStatus;
 
   @IsOptional()
-  @IsString()
+  @IsUUID('4')
   categoryId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['fixed','mobile'])
   locationType?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  serviceTypeId?: string;
 
   @IsOptional()
   @IsString()
@@ -94,6 +104,20 @@ export class UpdateUserRoleDto {
   @IsEnum(UserRole, { message: 'role không hợp lệ' })
   @IsNotEmpty({ message: 'role không được để trống' })
   role: UserRole;
+
+  @IsOptional()
+  @IsEnum(UserRole)
+  expectedRole?: UserRole;
+
+  @IsString()
+  @IsNotEmpty()
+  reason: string;
+}
+
+export class DeleteUserDto {
+  @IsString()
+  @IsNotEmpty()
+  reason: string;
 }
 
 export class CreateCategoryDto {
@@ -240,4 +264,17 @@ export class UpdateConfigModuleDto {
   @IsOptional()
   @Type(() => Number)
   sortOrder?: number;
+}
+
+export class UpdateTypeModuleDto {
+  @IsBoolean()
+  isEnabled: boolean;
+
+  @ValidateIf((_object, value) => value !== null)
+  @IsBoolean()
+  expectedEnabled: boolean | null;
+
+  @IsString()
+  @IsNotEmpty()
+  reason: string;
 }

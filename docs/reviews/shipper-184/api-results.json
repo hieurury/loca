@@ -1,0 +1,27 @@
+[
+  {
+    "mode": "direct",
+    "id": "af6eb196-b07d-41f0-91a7-0b87908f3d16",
+    "states": [
+      "PENDING",
+      "ACCEPTED",
+      "PICKED_UP",
+      "DELIVERED",
+      "COMPLETED"
+    ],
+    "finalVersion": 5
+  },
+  {
+    "mode": "public",
+    "id": "31bab786-d7b5-4fd0-ac58-3599407b3f20",
+    "states": [
+      "PENDING",
+      "PENDING",
+      "ACCEPTED",
+      "PICKED_UP",
+      "DELIVERED",
+      "COMPLETED"
+    ],
+    "finalVersion": 6
+  }
+]

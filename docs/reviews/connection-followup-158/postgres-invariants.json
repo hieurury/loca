@@ -1,0 +1,9 @@
+{
+  "scope": "Task157 isolated SQL invariants",
+  "container": "loca-task157-postgres",
+  "database": "loca_task157",
+  "checks": 25,
+  "passed": true,
+  "transaction": "ROLLBACK",
+  "at": "2026-10-30T05:41:40.651Z"
+}

@@ -36,6 +36,7 @@ export interface UserServiceInfo {
   serviceTypeSlug?: string
   serviceConfig?: Record<string, any>
   status?: 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE' | string
+  online?: boolean
   isActive?: boolean
   isTogglingStatus?: boolean
   pausedUntil?: string | null
@@ -130,7 +131,7 @@ export const authApiService = {
    */
   async register(
     payload: RegisterPayload,
-  ): Promise<{ user: UserProfile; verificationCode?: string }> {
+  ): Promise<{ user: UserProfile; message?: string; verificationCode?: string }> {
     return api.post('/auth/register', payload, { skipAuth: true })
   },
 
@@ -229,6 +230,10 @@ export const authApiService = {
   /**
    * 8. Kích hoạt tài khoản người dùng bằng mã OTP email
    */
+  async resendVerification(payload: ForgotPasswordPayload): Promise<{success:boolean;message:string}> {
+    return api.post('/auth/resend-verification', payload, {skipAuth:true})
+  },
+
   async verifyEmail(
     payload: VerifyEmailPayload,
   ): Promise<{ success: boolean; message: string }> {

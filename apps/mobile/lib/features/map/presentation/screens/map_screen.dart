@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../../../core/constants/app_env.dart';
+import '../../../../core/constants/service_catalog.dart';
 import '../../../../core/services/mobile_api_service.dart';
 import '../../../../core/theme/app_layout.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -71,6 +72,18 @@ class _MapScreenState extends State<MapScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   // Dữ liệu dịch vụ đồng bộ từ máy chủ API
+  Future<void> _loadCategories() async {
+    final data = await MobileApiService.getCategories();
+    if (!mounted) return;
+    setState(
+      () => _catalogCategories = ServiceCatalog.fromApi([
+        for (final category in data)
+          {'slug': category.slug, 'name': category.name},
+      ]),
+    );
+  }
+
+  List<ServiceCategoryItem> _catalogCategories = [];
   List<NearbyService> _services = [];
   bool _isLoadingServices = true;
 
@@ -103,6 +116,7 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     _fetchServerServices();
+    unawaited(_loadCategories());
   }
 
   @override
@@ -555,6 +569,7 @@ class _MapScreenState extends State<MapScreen> {
                                                 LucideIcons.arrow_up,
                                     )
                                   : MapSearchBar(
+                                      categories: _catalogCategories,
                                       key: const ValueKey('search'),
                                       controller: _searchController,
                                       onChanged: (_) => setState(() {}),

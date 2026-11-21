@@ -1,0 +1,162 @@
+{
+  "at": "2026-10-30T10:16:53.513Z",
+  "mode": "READ ONLY; plan only",
+  "database": "loca_db",
+  "tables": [
+    {
+      "table": "booking.audit",
+      "action": "CLEAR",
+      "rows": 20
+    },
+    {
+      "table": "booking.bookings",
+      "action": "CLEAR",
+      "rows": 16
+    },
+    {
+      "table": "booking.cancellations",
+      "action": "CLEAR",
+      "rows": 17
+    },
+    {
+      "table": "booking.capacity",
+      "action": "CLEAR",
+      "rows": 3
+    },
+    {
+      "table": "booking.capacity_grants",
+      "action": "CLEAR",
+      "rows": 3
+    },
+    {
+      "table": "booking.commands",
+      "action": "CLEAR",
+      "rows": 236
+    },
+    {
+      "table": "booking.offers",
+      "action": "CLEAR",
+      "rows": 7
+    },
+    {
+      "table": "booking.policy",
+      "action": "KEEP",
+      "rows": 1
+    },
+    {
+      "table": "booking.positions",
+      "action": "CLEAR",
+      "rows": 0
+    },
+    {
+      "table": "booking.requests",
+      "action": "CLEAR",
+      "rows": 43
+    },
+    {
+      "table": "booking.restrictions",
+      "action": "CLEAR",
+      "rows": 0
+    },
+    {
+      "table": "booking.violations",
+      "action": "CLEAR",
+      "rows": 1
+    },
+    {
+      "table": "public.admin_audit_logs",
+      "action": "CLEAR",
+      "rows": 27
+    },
+    {
+      "table": "public.config_modules",
+      "action": "KEEP",
+      "rows": 4
+    },
+    {
+      "table": "public.refresh_tokens",
+      "action": "CLEAR",
+      "rows": 374
+    },
+    {
+      "table": "public.request_locations",
+      "action": "CLEAR",
+      "rows": 0
+    },
+    {
+      "table": "public.request_offers",
+      "action": "CLEAR",
+      "rows": 0
+    },
+    {
+      "table": "public.service_categories",
+      "action": "KEEP",
+      "rows": 11
+    },
+    {
+      "table": "public.service_moderation_events",
+      "action": "CLEAR",
+      "rows": 4
+    },
+    {
+      "table": "public.service_module_configs",
+      "action": "CLEAR",
+      "rows": 3
+    },
+    {
+      "table": "public.service_presence",
+      "action": "CLEAR",
+      "rows": 13
+    },
+    {
+      "table": "public.service_profiles",
+      "action": "CLEAR",
+      "rows": 21
+    },
+    {
+      "table": "public.service_requests",
+      "action": "CLEAR",
+      "rows": 0
+    },
+    {
+      "table": "public.service_revisions",
+      "action": "CLEAR",
+      "rows": 5
+    },
+    {
+      "table": "public.service_type_modules",
+      "action": "KEEP",
+      "rows": 53
+    },
+    {
+      "table": "public.service_types",
+      "action": "KEEP",
+      "rows": 42
+    },
+    {
+      "table": "public.services",
+      "action": "CLEAR",
+      "rows": 13
+    },
+    {
+      "table": "public.user_profiles",
+      "action": "CLEAR",
+      "rows": 13
+    },
+    {
+      "table": "public.user_security",
+      "action": "CLEAR",
+      "rows": 13
+    },
+    {
+      "table": "public.users",
+      "action": "CLEAR",
+      "rows": 13
+    },
+    {
+      "table": "public.verification_tokens",
+      "action": "CLEAR",
+      "rows": 0
+    }
+  ]
+}

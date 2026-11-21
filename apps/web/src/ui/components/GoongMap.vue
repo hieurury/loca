@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { routeMarkers } from '../../utils/service-route-stops'
+import { api } from "../../services/api";
+import {deliveryLegColor,deliveryMarkerColor} from '../../utils/delivery-presentation'
+import { hideBasemapPois } from '../../utils/basemap'
+import {serviceStatus} from '../../utils/service-status'
 import { ref, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { bookingMapPadding,detailMapOffset } from '../../utils/map-layout'
 import {requestBubbleHtml} from '../../utils/request-bubble'
@@ -13,6 +18,7 @@ import type { NearbyServiceItem } from '../../services/service.service'
 import { serviceApiService } from '../../services/service.service'
 import { useLiveAddress } from '../../utils/live-address'
 import { escapeHtml } from '../../utils/html'
+import { serviceMarkerIconPath } from '../../utils/service-marker-icon'
 import { glideMarker as smoothGlideMarker } from '../../utils/marker-glide'
 import { sampleMotion, motionLabel, representedOwnServices, visibleLabels, nearbyVisualEntries, distanceM, type Motion } from '../../utils/map-markers'
 
@@ -22,10 +28,13 @@ export interface NearbyUserItem {
   id: string
   name: string
   role?: 'customer' | 'driver' | 'provider' | string
-  markerKind?: 'vehicle' | 'pickup' | 'destination' | 'request'
+  markerKind?: 'vehicle' | 'pickup' | 'destination' | 'request' | 'provider'
+  completedPickup?: boolean
+  draggable?: boolean
   requestOwner?: boolean
   requestType?: string
   serviceTypeSlug?: string
+  categorySlug?: string
   avatarUrl?: string
   latitude: number
   longitude: number
@@ -37,6 +46,7 @@ interface Props {
   /**
    * Cấu hình bản đồ. Nếu không truyền, component sẽ tự gọi api mapService.getMap()
    */
+  showServices?:boolean
   config?: MapConfigResponse | null
   /**
    * Tọa độ khởi tạo [kinh độ, vĩ độ] (nếu muốn ghi đè cấu hình mặc định)
@@ -58,19 +68,26 @@ interface Props {
    * Danh sách dịch vụ cần hiển thị ghim (markers) trên bản đồ
    */
   services?: NearbyServiceItem[]
+  serviceRevealKey?: string
   /**
    * ID của dịch vụ đang được chọn / xem chi tiết
    */
+  serviceRoute?: { movementPattern?: string; geometry: {type: string; coordinates: number[][]}; waypoints?: number[][]; stops?: unknown[] } | null
   selectedServiceId?: string | null
   /**
    * Danh sách người dùng khác / tài xế lân cận hiển thị trên bản đồ
    */
+  pointPicking?: boolean
+  routeActionsEnabled?: boolean
   otherUsers?: NearbyUserItem[]
-  /** Explicit booking projection or locally selected meeting points; never public discovery data. */
+  /** Authorized request projections, booking points and locally selected meeting points. */
+  deliveryRouteSummary?: {point:[number,number];text:string}|null
   connectionMarkers?: NearbyUserItem[]
   activeOwnServices?: { id: string; name: string }[]
-  ownedServices?: { id:string;name:string }[]
+  /** Owner management stays available for approved services while offline. */
+  approvedOwnServices?: { id: string; name: string }[]
   hideUserMarker?: boolean
+  userPositionNote?: string
   connectionNavigation?: any
   connectionExclusive?: boolean
   /**
@@ -81,6 +98,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  showServices:true,
   config: null,
   center: undefined,
   zoom: undefined,
@@ -96,6 +114,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   (e: 'load', map: any): void
   (e: 'click', event: { lng: number; lat: number; originalEvent: MouseEvent }): void
+  (e: 'delivery-point-drag', value:{field:'pickup'|'dropoff';point:{lat:number;lng:number}}):void
   (e: 'moveend', event: { center: [number, number]; zoom: number }): void
   (e: 'error', message: string): void
   (e: 'select-service', service: NearbyServiceItem): void
@@ -103,12 +122,17 @@ const emit = defineEmits<{
   (e: 'detail-service', service: NearbyServiceItem): void
   (e: 'navigate-loca', service: NearbyServiceItem): void
   (e: 'navigate-external', service: NearbyServiceItem): void
+  (e: 'route-request', value:{kind:'ride'|'delivery';start:[number,number];end:[number,number]}):void
   (e: 'select-user', user: NearbyUserItem): void
 }>()
 
 const themeStore = useThemeStore()
 
+const mapInstanceId=crypto.randomUUID()
 const mapContainer = ref<HTMLDivElement | null>(null)
+watch(()=>props.pointPicking,active=>{
+ mapContainer.value?.querySelectorAll<HTMLElement>('.mapboxgl-marker,.goongjs-marker').forEach(el=>{el.inert=!!active})
+})
 const mapInstance = shallowRef<any>(null)
 const isLoading = ref(true)
 const isMapLoaded = ref(false)
@@ -140,6 +164,42 @@ const COVERAGE_FILL_LAYER_ID = 'loca-coverage-fill'
 const COVERAGE_STROKE_LAYER_ID = 'loca-coverage-stroke'
 
 // Tuyến đường điều hướng (Navigation Route Layers)
+
+const SERVICE_ROUTE_SOURCE='loca-service-area-route'
+let servingStopMarkers: Array<{ remove(): void }> = []
+function renderServingStops(map: any) {
+  servingStopMarkers.forEach(marker => marker.remove())
+  servingStopMarkers = []
+  const route = props.serviceRoute
+  if (!route?.waypoints) return
+  for (const marker of routeMarkers(route, route.movementPattern)) {
+    const flag=document.createElement('span')
+    flag.className='loca-serving-stop'
+    flag.style.background=marker.color
+    flag.textContent=marker.number
+    flag.title=marker.label
+    flag.setAttribute('aria-label',marker.label)
+    flag.setAttribute('role','img')
+    servingStopMarkers.push(new goongjs.Marker({element:flag,anchor:'bottom',offset:marker.number==='B'?[16,0]:[0,0]}).setLngLat(marker.point).addTo(map))
+  }
+}
+function renderServiceRoute(){
+ const map=mapInstance.value;if(!map)return
+ renderServingStops(map)
+ const geometry=props.serviceRoute?.geometry
+ const coords=geometry?.type==='LineString'&&Array.isArray(geometry.coordinates)?geometry.coordinates:[]
+ const valid=coords.length>=2&&coords.every(p=>p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0]!)<=180&&Math.abs(p[1]!)<=90)
+ const data:any={type:'FeatureCollection',features:valid?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]:[]}
+ const source=map.getSource(SERVICE_ROUTE_SOURCE)
+ if(source)source.setData(data)
+ else if(map.isStyleLoaded()){
+  map.addSource(SERVICE_ROUTE_SOURCE,{type:'geojson',data})
+  map.addLayer({id:SERVICE_ROUTE_SOURCE+'-casing',type:'line',source:SERVICE_ROUTE_SOURCE,paint:{'line-color':'#ffffff','line-width':8,'line-opacity':.9}})
+  map.addLayer({id:SERVICE_ROUTE_SOURCE+'-line',type:'line',source:SERVICE_ROUTE_SOURCE,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0f766e','line-width':4}})
+ }
+}
+watch(()=>props.serviceRoute,()=>{renderServiceRoute();if(props.serviceRoute&&mapInstance.value){const bounds=new goongjs.LngLatBounds();for(const p of props.serviceRoute.geometry.coordinates)bounds.extend(p as [number,number]);if(!bounds.isEmpty())mapInstance.value.fitBounds(bounds,{padding:bookingMapPadding(window.innerWidth,window.innerHeight,mapInstance.value.getContainer()?.closest('.map-page')?.querySelector('.service-detail')?.getBoundingClientRect()),maxZoom:16,duration:500})}},{deep:true})
+
 const ROUTE_SOURCE_ID = 'loca-navigation-route-source'
 const ROUTE_CASING_LAYER_ID = 'loca-navigation-route-casing'
 const ROUTE_INNER_LAYER_ID = 'loca-navigation-route-inner'
@@ -287,6 +347,30 @@ function hideCoverageCircle() {
 /**
  * Khởi tạo hoặc tái tạo layers vẽ tuyến đường điều hướng
  */
+let routeActionPopup:any=null,routeSelectionLocked=false
+let selectedRouteCoordinates:[number,number][]=[]
+const SELECTED_ROUTE_SOURCE='loca-selected-route'
+function clearRouteSelection(force=false){if(routeSelectionLocked&&!force)return;const map=mapInstance.value;if(map?.getLayer(ROUTE_INNER_LAYER_ID))map.setPaintProperty(ROUTE_INNER_LAYER_ID,'line-opacity',1);if(map?.getLayer(ROUTE_CASING_LAYER_ID))map.setPaintProperty(ROUTE_CASING_LAYER_ID,'line-opacity',.95);routeSelectionLocked=false;selectedRouteCoordinates=[];routeActionPopup?.remove();routeActionPopup=null;mapInstance.value?.getSource(SELECTED_ROUTE_SOURCE)?.setData({type:'FeatureCollection',features:[]})}
+function selectRouteForRequest(e:any){
+ const map=mapInstance.value;if(!props.routeActionsEnabled||!map?.getLayer(ROUTE_INNER_LAYER_ID))return false
+ const hits=map.queryRenderedFeatures([[e.point.x-7,e.point.y-7],[e.point.x+7,e.point.y+7]],{layers:[ROUTE_INNER_LAYER_ID,...(map.getLayer('loca-selected-route-inner')?['loca-selected-route-inner']:[])]});if(!hits.length)return false
+ const index=Number(hits[0].properties?.legIndex||0),selectedColor=activeBookingRoutes.length?deliveryLegColor(activeBookingRoutes[index]?.role):'#087D78',coords=hits[0].layer.id==='loca-selected-route-inner'?selectedRouteCoordinates:activeBookingRoutes.length?activeBookingRoutes[index]?.coordinates:activeRouteCoords
+ if(!coords||coords.length<2)return false
+ clearRouteSelection(true)
+ selectedRouteCoordinates=coords.map((p:[number,number])=>[...p] as [number,number])
+ if(!map.getSource(SELECTED_ROUTE_SOURCE))map.addSource(SELECTED_ROUTE_SOURCE,{type:'geojson',data:{type:'FeatureCollection',features:[]}})
+ if(!map.getLayer('loca-selected-route-border'))map.addLayer({id:'loca-selected-route-border',type:'line',source:SELECTED_ROUTE_SOURCE,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#49e9cf','line-width':9,'line-opacity':.95}},ROUTE_INNER_LAYER_ID)
+ if(!map.getLayer('loca-selected-route-inner'))map.addLayer({id:'loca-selected-route-inner',type:'line',source:SELECTED_ROUTE_SOURCE,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0F6E56','line-width':5}})
+ map.setPaintProperty('loca-selected-route-border','line-color','#ffffff');map.setPaintProperty('loca-selected-route-inner','line-color',selectedColor);map.setPaintProperty(ROUTE_INNER_LAYER_ID,'line-opacity',.2);if(map.getLayer(ROUTE_CASING_LAYER_ID))map.setPaintProperty(ROUTE_CASING_LAYER_ID,'line-opacity',.25);
+ map.getSource(SELECTED_ROUTE_SOURCE).setData({type:'Feature',properties:{legIndex:index},geometry:{type:'LineString',coordinates:coords}})
+ const root=document.createElement('div');root.className='route-request-menu';root.addEventListener('click',event=>event.stopPropagation());root.addEventListener('mousedown',event=>event.stopPropagation());root.setAttribute('aria-label','Thao tác tuyến đường')
+ const parent=document.createElement('button');parent.type='button';parent.textContent='Yêu cầu dịch vụ';parent.setAttribute('aria-expanded','false');parent.setAttribute('aria-haspopup','menu')
+ const submenu=document.createElement('div');submenu.hidden=true;submenu.setAttribute('role','menu');submenu.setAttribute('aria-label','Loại yêu cầu dịch vụ')
+ for(const [kind,label] of [['ride','Yêu cầu di chuyển'],['delivery','Yêu cầu vận chuyển']] as const){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.onclick=()=>{routeSelectionLocked=true;routeActionPopup?.remove();routeActionPopup=null;emit('route-request',{kind,start:[...coords[0]!] as [number,number],end:[...coords[coords.length-1]!] as [number,number]})};submenu.append(button)}
+ parent.onclick=()=>{submenu.hidden=!submenu.hidden;parent.setAttribute('aria-expanded',String(!submenu.hidden));if(!submenu.hidden)(submenu.firstChild as HTMLElement)?.focus()};root.append(parent,submenu);root.onkeydown=ev=>{if(ev.key==='Escape'){clearRouteSelection(true);ev.stopPropagation()}}
+ routeActionPopup=new goongjs.Popup({closeButton:true,closeOnClick:false,offset:10,className:'loca-route-action-popup',maxWidth:'228px'}).setLngLat(e.lngLat).setDOMContent(root).addTo(map)
+ return true
+}
 function initRouteLayers() {
   const map = mapInstance.value
   if (!map) return
@@ -730,6 +814,7 @@ function updateUserRoadConnector() {
 function drawRoute(coordinates: [number, number][], fit = true) {
   const map = mapInstance.value
   if (!map || !coordinates || coordinates.length === 0) return
+  clearRouteSelection(true)
   activeBookingRoutes = []
   activeRouteCoords = [...coordinates]
 
@@ -765,6 +850,7 @@ function drawRoute(coordinates: [number, number][], fit = true) {
 let connectionArrow:any=null, connectionPeer:any=null, previousConnectionView:any=null;
 let lastConnectionScene:any=null;
 function clearConnectionNavigation(){
+  deliverySummaryMarker?.remove();
   connectionArrow?.remove();connectionPeer?.remove();connectionArrow=null;connectionPeer=null;
   const map=mapInstance.value;
   if(map && previousConnectionView){
@@ -780,7 +866,8 @@ function renderConnectionNavigation(){
   if(!previousConnectionView)previousConnectionView={center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};
   if(!scene){
     map.dragPan.disable();map.scrollZoom.disable();map.doubleClickZoom.disable();map.touchZoomRotate.disable();map.keyboard.disable();
-    connectionArrow?.remove();connectionPeer?.remove();connectionArrow=null;connectionPeer=null;clearRoute();return;
+    deliverySummaryMarker?.remove();
+  connectionArrow?.remove();connectionPeer?.remove();connectionArrow=null;connectionPeer=null;clearRoute();return;
   }
   if(!previousConnectionView)previousConnectionView={center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};
   hideCoverageCircle();
@@ -815,9 +902,11 @@ watch(()=>[props.connectionNavigation,props.connectionExclusive],renderConnectio
 function bookingPadding() {
   const container=mapInstance.value?.getContainer();
   const page=container?.closest('.map-page');
-  const panel=page?.querySelector('.connection-panel')?.getBoundingClientRect();
+  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.connection-panel') || [])
+    .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
-  return bookingMapPadding(window.innerWidth,window.innerHeight,panel,toolbar?.bottom);
+  const dock=page?.querySelector('.map-navigation-hud .navigation-panel')?.getBoundingClientRect();
+  return bookingMapPadding(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,dock?.top);
 }
 function fitBookingPoints(points: [number, number][]) {
   const map = mapInstance.value
@@ -831,16 +920,20 @@ function fitBookingPoints(points: [number, number][]) {
 }
 
 /** Independent preview legs: never join unrelated endpoints into a single line. */
+let deliverySummaryMarker:any=null
+function updateDeliverySummary(){deliverySummaryMarker?.remove();deliverySummaryMarker=null;const map=mapInstance.value,v=props.deliveryRouteSummary;if(!map||!v)return;const el=document.createElement('div');el.className='delivery-route-label';el.textContent=v.text;deliverySummaryMarker=new goongjs.Marker({element:el,anchor:'bottom'}).setLngLat(v.point).addTo(map)}
+watch(()=>props.deliveryRouteSummary,updateDeliverySummary,{deep:true})
 function drawBookingRoutes(routes: {coordinates: [number, number][]; role?: string}[], fit = true) {
   const map = mapInstance.value
   if (!map) return
   activeRouteCoords = []
   activeBookingRoutes = routes
+  updateDeliverySummary()
   clearRoadConnector()
   initRouteLayers()
   const legs = routes.filter(r => r.coordinates.length > 1)
-  map.getSource(ROUTE_SOURCE_ID)?.setData({type: 'FeatureCollection', features: legs.map(r => ({
-    type: 'Feature', properties: {color: getComputedStyle(map.getContainer()).getPropertyValue(r.role === 'customer' ? '--color-accent' : '--color-primary').trim()}, geometry: {type: 'LineString', coordinates: r.coordinates}
+  map.getSource(ROUTE_SOURCE_ID)?.setData({type: 'FeatureCollection', features: legs.map((r,legIndex) => ({
+    type: 'Feature', properties: {legIndex,color: deliveryLegColor(r.role)}, geometry: {type: 'LineString', coordinates: r.coordinates}
   }))})
   const points = legs.flatMap(r => r.coordinates)
   if (fit && points.length) {
@@ -856,6 +949,7 @@ function drawBookingRoutes(routes: {coordinates: [number, number][]; role?: stri
  * Xóa tuyến đường điều hướng khỏi bản đồ
  */
 function clearRoute() {
+  clearRouteSelection()
   activeBookingRoutes = []
   activeRouteCoords = []
   const map = mapInstance.value
@@ -908,6 +1002,8 @@ function updateRouteTail(newDestCoords: [number, number]) {
 function fitRouteBounds(coordinates: [number, number][]) {
   const map = mapInstance.value
   if (!map || !coordinates || coordinates.length === 0) return
+  // A viewport resize can reach this handler before the SDK updates its canvas.
+  map.resize()
 
   let minLng = coordinates[0][0]
   let maxLng = coordinates[0][0]
@@ -927,7 +1023,14 @@ function fitRouteBounds(coordinates: [number, number][]) {
       [maxLng, maxLat],
     ],
     {
-      padding: { top: 90, bottom: 90, left: 60, right: 60 },
+      padding: (()=>{
+        const page=map.getContainer()?.closest('.map-page');
+        const dock=page?.querySelector('.map-navigation-hud .navigation-panel')?.getBoundingClientRect();
+        if(!dock)return {top:90,bottom:90,left:60,right:60};
+        const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
+        const padding=bookingMapPadding(window.innerWidth,window.innerHeight,null,toolbar?.bottom,dock.top);
+        return {...padding,left:window.innerWidth<768?32:60,right:96};
+      })(),
       maxZoom: 16.5,
       duration: 1000,
     },
@@ -946,9 +1049,11 @@ function resetSelfMotion() {
   userMarkerDomElement = null
 }
 function representedServices() {
-  return representedOwnServices(props.services || [], (props.activeOwnServices || []).map(s => s.id), userLocation.value)
+  const active = props.activeOwnServices || []
+  return representedOwnServices(active, active.map(s => s.id), props.hideUserMarker ? null : userLocation.value)
 }
 function accessibleMarker(root: HTMLElement, label: string) {
+  root.inert = !!props.pointPicking
   root.title = label
   root.setAttribute('role', 'button')
   root.setAttribute('aria-label', label)
@@ -958,10 +1063,14 @@ function accessibleMarker(root: HTMLElement, label: string) {
 function refreshSelfAppearance() {
   if (!userMarkerDomElement) return
   const own = representedServices()
-  const atPickup = userLocation.value && props.connectionMarkers?.some(p=>p.markerKind==='pickup'&&distanceM(userLocation.value!,[p.longitude,p.latitude])<5)
+  const atPickup = userLocation.value && props.connectionMarkers?.find(p=>!p.draggable&&p.markerKind==='pickup'&&distanceM(userLocation.value!,[p.longitude,p.latitude])<5)
   const ownRequest = userLocation.value && props.connectionMarkers?.find(p=>p.markerKind==='request'&&p.requestOwner&&distanceM(userLocation.value!,[p.longitude,p.latitude])<5)
   const hasRequest = !!ownRequest
-  const label = hasRequest ? 'Bạn · Đang yêu cầu' : atPickup ? 'Bạn · Điểm đón' : own.length ? `Bạn · ${own.map(s => s.name).join(', ')}` : 'Bạn'
+  const label = props.userPositionNote ? `Bạn · ${props.userPositionNote.toLocaleLowerCase('vi')}`
+    : hasRequest ? 'Bạn · Đang yêu cầu'
+    : atPickup && atPickup.completedPickup ? 'Bạn · Đã lấy hàng'
+    : atPickup && atPickup.name === 'Vị trí yêu cầu' ? 'Bạn · Vị trí yêu cầu'
+    : atPickup ? 'Bạn · Điểm đón' : 'Bạn'
   const state = motionLabel(userMotion)
   userMarkerDomElement.classList.toggle('is-moving', state === 'Đang di chuyển')
   userMarkerDomElement.style.setProperty('--marker-heading', `${(userMotion?.bearing || 0) - (mapInstance.value?.getBearing() || 0)}deg`)
@@ -969,10 +1078,13 @@ function refreshSelfAppearance() {
   userMarkerDomElement.setAttribute('aria-label', `${label} · ${state}`)
   const badge = userMarkerDomElement.querySelector('.loca-user-badge')
   if (badge) badge.textContent = label
+  const count=userMarkerDomElement.querySelector<HTMLElement>('.loca-own-service-count')
+  if(count){count.hidden=!own.length;count.textContent=String(own.length);count.title=`${own.length} dịch vụ đang hoạt động`}
+  userMarkerDomElement.setAttribute('aria-label',`${label}${own.length ? ` · ${own.length} dịch vụ đang hoạt động` : ''} · ${state}`)
   let bubble=userMarkerDomElement.querySelector<HTMLElement>('.loca-request-bubble')
   if(ownRequest){
     if(!bubble){bubble=document.createElement('div');bubble.className='loca-request-bubble';userMarkerDomElement.appendChild(bubble);
-      bubble.addEventListener('click',event=>{event.stopPropagation();const current=props.connectionMarkers?.find(p=>p.markerKind==='request'&&p.requestOwner);if(current)emit('select-user',current)})}
+      bubble.addEventListener('click',event=>{event.stopPropagation();const current=props.connectionMarkers?.find(p=>p.markerKind==='request'&&p.requestOwner&&userLocation.value&&distanceM(userLocation.value,[p.longitude,p.latitude])<5);if(current)emit('select-user',current)})}
     const html=requestBubbleHtml(ownRequest.requestType || 'Yêu cầu dịch vụ',ownRequest.activityLabel || '');
     if(bubble.innerHTML!==html)bubble.innerHTML=html;
   }else bubble?.remove()
@@ -993,7 +1105,7 @@ function createUserMarkerElement(): HTMLDivElement {
   root.className = 'loca-map-marker-anchor loca-user-marker-root'
   accessibleMarker(root, 'Vị trí của bạn')
   root.addEventListener('click', updateUserPopup)
-  root.innerHTML = `<div class="loca-user-marker-inner"><span class="loca-marker-heading" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M10 1 18 14 10 11 2 14Z" fill="var(--marker-color,var(--color-primary))" stroke="var(--marker-outline)" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="loca-self-disc"><span class="loca-self-dot"></span></span><span class="loca-user-badge">Bạn</span></div>`
+  root.innerHTML = `<div class="loca-user-marker-inner"><span class="loca-marker-heading" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M10 1 18 14 10 11 2 14Z" fill="var(--marker-color,var(--color-primary))" stroke="var(--marker-outline)" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="loca-self-disc"><span class="loca-self-dot"></span></span><span class="loca-own-service-count" hidden></span><span class="loca-user-badge">Bạn</span></div>`
   userMarkerDomElement = root
   return root
 }
@@ -1004,19 +1116,27 @@ function createUserMarkerElement(): HTMLDivElement {
  */
 let userSignal = ''
 let userPopupAccuracy: number | undefined
+function manageableOwnServices(){return props.approvedOwnServices ?? props.activeOwnServices ?? []}
 function userPopupHtml() {
   const address = selfAddress.address.value || (selfAddress.loading.value ? 'Đang cập nhật địa chỉ…' : 'Chưa xác định được địa chỉ')
-  const accuracy = userSignal.includes('mô phỏng') ? 'Vị trí mô phỏng' : Number.isFinite(userPopupAccuracy) ? `Trong khoảng ${Math.round(userPopupAccuracy!)} m` : 'Chưa có thông tin'
-  const services = props.ownedServices || props.activeOwnServices || []
+  const accuracy = Number.isFinite(userPopupAccuracy) && !userSignal.includes('mô phỏng')
+    ? `Sai số khoảng ${Math.round(userPopupAccuracy!)} m` : ''
+  const positionInfo = [props.userPositionNote || (userSignal.includes('mô phỏng') ? 'Vị trí mô phỏng' : ''), accuracy].filter(Boolean).join(' · ')
+  const services = manageableOwnServices()
   const covered = userMarkerInstance.value ? entriesNearPosition(userMarkerInstance.value.getLngLat()).filter(e=>!services.some(s=>s.id===e.service.id)) : []
   const nearby = covered.length ? `<div class="loca-marker-stack"><p>Dịch vụ cùng vị trí</p>${covered.map(e=>`<button type="button" data-action="detail" data-service-id="${escapeHtml(e.service.id)}">${escapeHtml(e.service.name)}</button>`).join('')}</div>` : ''
-  return `<div class="loca-popup-card loca-self-popup">${nearby}<div class="loca-popup-header"><span class="loca-popup-title">Vị trí của bạn</span></div><div class="loca-popup-body"><p class="loca-self-value">${escapeHtml(address)}</p>${accuracy !== 'Chưa có thông tin' ? `<p class="loca-popup-label">${escapeHtml(accuracy)}</p>` : ''}${services.length ? `<div class="loca-self-services">${services.map(service => `<button type="button" data-action="detail" data-service-id="${escapeHtml(service.id)}"><strong>${escapeHtml(service.name)}</strong><span>Quản lý dịch vụ</span></button>`).join('')}</div>` : ''}</div></div>`
+  return `<div class="loca-popup-card loca-self-popup">${nearby}<div class="loca-popup-header"><span class="loca-popup-title">Vị trí của bạn</span></div><div class="loca-popup-body"><p class="loca-self-value">${escapeHtml(address)}</p>${positionInfo ? `<p class="loca-popup-label">${escapeHtml(positionInfo)}</p>` : ''}${services.length ? `<div class="loca-self-services">${services.map(service => `<button type="button" data-action="detail" data-service-id="${escapeHtml(service.id)}"><strong>${escapeHtml(service.name)}</strong><span>Quản lý dịch vụ</span></button>`).join('')}</div>` : ''}</div></div>`
 }
 const popupHtmlCache=new WeakMap<object,string>()
 function updatePopupHtml(popup:any,html:string){if(popup&&popupHtmlCache.get(popup)!==html){popup.setHTML(html);popupHtmlCache.set(popup,html)}}
 function updateUserPopup() {updatePopupHtml(userMarkerInstance.value?.getPopup(),userPopupHtml())}
 watch(()=>[selfAddress.address.value,selfAddress.loading.value],updateUserPopup)
-watch(() => [props.activeOwnServices,props.ownedServices], updateUserPopup, { deep: true })
+watch(() => [props.activeOwnServices,props.approvedOwnServices,props.hideUserMarker], () => {updateUserPopup();refreshSelfAppearance();syncServiceFocus()}, { deep: true })
+watch(() => props.userPositionNote, () => {
+  updateUserPopup()
+  refreshSelfAppearance()
+  updateOtherUserMarkers()
+})
 
 function createOrUpdateUserMarker(
   coords: [number, number],
@@ -1164,6 +1284,30 @@ interface ServiceMarkerEntry {
 const serviceMarkersMap = new Map<string, ServiceMarkerEntry>()
 let rebuildingServiceMarker = false
 const activeSelectedServiceId = ref<string | null>(props.selectedServiceId)
+const popupCloseTimers = new Map<any,ReturnType<typeof setTimeout>>()
+function closeServicePopup(popup:any) {
+  if(!popup?.isOpen() || popupCloseTimers.has(popup))return
+  popup.getElement()?.classList.add('is-closing')
+  popupCloseTimers.set(popup,setTimeout(()=>{popupCloseTimers.delete(popup);popup.remove()},130))
+}
+function cancelPopupClose(popup:any) {
+  const timer=popupCloseTimers.get(popup);if(timer)clearTimeout(timer)
+  popupCloseTimers.delete(popup);popup?.getElement()?.classList.remove('is-closing')
+}
+function syncServiceFocus() {
+ const selected=activeSelectedServiceId.value,ownIds=new Set(representedServices().map(s=>s.id))
+ for(const [id,entry] of serviceMarkersMap){
+  const hidden=!!selected&&id!==selected,self=ownIds.has(id)
+  entry.el.classList.toggle('is-focus-hidden',hidden)
+  entry.el.classList.toggle('is-self-represented',self)
+  entry.el.setAttribute('aria-hidden',String(hidden||self))
+  entry.el.tabIndex=hidden||self?-1:0
+  if(hidden)closeServicePopup(entry.popup)
+ }
+}
+watch(()=>props.serviceRevealKey,()=>{let index=0;for(const entry of serviceMarkersMap.values()){const inner=entry.el.querySelector<HTMLElement>('.loca-svc-marker-inner');if(!inner)continue;inner.classList.remove('is-entering');inner.style.setProperty('--marker-enter-delay',`${Math.min(index++,12)*45}ms`);void inner.offsetWidth;inner.classList.add('is-entering')}})
+onUnmounted(()=>{for(const timer of popupCloseTimers.values())clearTimeout(timer);popupCloseTimers.clear()})
+
 let markerLayoutTimer: ReturnType<typeof setTimeout> | undefined
 function scheduleMarkerLayout() {
   if (markerLayoutTimer) return
@@ -1173,7 +1317,7 @@ function entriesNearPosition(position: {lng:number;lat:number}) {
   const map = mapInstance.value
   if (!map) return []
   const p = map.project(position)
-  return nearbyVisualEntries([...serviceMarkersMap.values()].filter(other=>!other.el.classList.contains('is-self-represented')),p,other=>map.project(other.marker.getLngLat()))
+  return nearbyVisualEntries([...serviceMarkersMap.values()].filter(other=>!other.el.classList.contains('is-self-represented')&&!other.el.classList.contains('is-focus-hidden')),p,other=>map.project(other.marker.getLngLat()))
 }
 function nearbyMarkerEntries(id: string) {
   const entry = serviceMarkersMap.get(id)
@@ -1181,6 +1325,8 @@ function nearbyMarkerEntries(id: string) {
 }
 function positionRequestBubble(root:HTMLElement,coords:[number,number]) {
  const bubble=root.querySelector<HTMLElement>('.loca-request-bubble'),map=mapInstance.value;if(!bubble||!map)return;
+ const atPickup=props.connectionMarkers?.some(marker=>marker.markerKind==='pickup'&&distanceM(coords,[marker.longitude,marker.latitude])<5);
+ bubble.style.bottom=`calc(100% + ${atPickup?44:16}px)`;
  const point=map.project(coords),width=map.getContainer().clientWidth,height=map.getContainer().clientHeight;
  bubble.hidden=point.x<0||point.x>width||point.y<0||point.y>height;
  const half=bubble.getBoundingClientRect().width/2;
@@ -1198,7 +1344,7 @@ function layoutMarkerLabels() {
     if(userMarkerDomElement)positionRequestBubble(userMarkerDomElement,[userMarkerInstance.value.getLngLat().lng,userMarkerInstance.value.getLngLat().lat])
     boxes.push({id:'self',x:p.x,y:p.y+34,width:160,priority:100})
   }
-  const entries = [...serviceMarkersMap.values()].filter(e=>!e.el.classList.contains('is-self-represented'))
+  const entries = [...serviceMarkersMap.values()].filter(e=>!e.el.classList.contains('is-self-represented')&&!e.el.classList.contains('is-focus-hidden'))
   for (const entry of entries) {
     const p = map.project(entry.marker.getLngLat())
     boxes.push({id:entry.service.id,x:p.x,y:p.y+(activeSelectedServiceId.value===entry.service.id?-34:32),width:Math.min(160,entry.service.name.length*7+16),priority:activeSelectedServiceId.value===entry.service.id?90:0})
@@ -1220,7 +1366,7 @@ const markerMotionTimer = setInterval(() => {
   for (const entry of serviceMarkersMap.values()) {
     const state = motionLabel(entry.motion)
     entry.el.classList.toggle('is-moving', state === 'Đang di chuyển')
-    entry.el.title = `${entry.service.name} · ${entry.service.isLiveLocation || entry.service.locationType === 'mobile' ? state : 'Địa điểm cố định'}`
+    entry.el.title = `${entry.service.name} · ${serviceStatus(entry.service).label} · ${entry.service.isLiveLocation || entry.service.locationType === 'mobile' ? state : 'Địa điểm cố định'}`
     entry.el.setAttribute('aria-label', entry.el.title)
   }
   scheduleMarkerLayout()
@@ -1241,10 +1387,9 @@ function formatDistanceLabel(meters?: number): string {
 /** Dịch vụ cố định dùng pin; dịch vụ live/mobile dùng đĩa và hướng riêng. */
 function renderServicePinSvg(service: NearbyServiceItem, isSelected: boolean): string {
   const category = getCategoryConfig(service.categorySlug)
-  // Lucide Motorbike paths, matching the installed icon set (ISC).
-  const icon = service.serviceTypeSlug === 'xe-om' ? '<path d="m18 14-1-3"/><path d="m3 9 6 2a2 2 0 0 1 2-2h2a2 2 0 0 1 1.99 1.81"/><path d="M8 17h3a1 1 0 0 0 1-1 6 6 0 0 1 6-6 1 1 0 0 0 1-1v-.75A5 5 0 0 0 17 5"/><circle cx="19" cy="17" r="3"/><circle cx="5" cy="17" r="3"/>' : category.svgInnerPath
+  const icon = serviceMarkerIconPath(service) ?? category.svgInnerPath
   if (service.isLiveLocation || service.locationType === 'mobile') return `<span class="loca-mobile-disc" style="--marker-color:${category.color}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>`
-  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${category.color}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/><g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${category.svgInnerPath}</svg></g></svg>`
+  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${category.color}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/><g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></g></svg>`
 }
 
 /**
@@ -1252,10 +1397,26 @@ function renderServicePinSvg(service: NearbyServiceItem, isSelected: boolean): s
  * Toan bo gia tri dong tu server phai qua escapeHtml de ngan XSS luu tru.
  * Khong hien thi rating/reviews gia - chi hien khi co du lieu that tu backend.
  */
+const popupRatings = new Map<string, { count: number; average: number }>();
+async function refreshPopupRating(service: NearbyServiceItem, popup: any) {
+  try {
+    const { summary } = await api.get<{ summary: { count: number; average: number } }>(
+      `/feedback/services/${service.id}/reviews?limit=1`, { skipAuth: true },
+    );
+    if (!summary || !Number.isFinite(summary.average) || !Number.isInteger(summary.count)) return;
+    if (serviceMarkersMap.get(service.id)?.popup !== popup || !popup.isOpen()) return;
+    popupRatings.set(service.id, summary);
+    updatePopupHtml(popup, renderServicePopupHtml(serviceMarkersMap.get(service.id)!.service));
+  } catch { /* Rating is optional when feedback is unavailable. */ }
+}
 function renderServicePopupHtml(service: NearbyServiceItem): string {
   const category = getCategoryConfig(service.categorySlug)
   const own = props.activeOwnServices?.some(s=>s.id===service.id)
-  const available = service.isActive !== false && service.operatingStatus.toLowerCase() === 'available'
+  const state = serviceStatus(service)
+  const rating = popupRatings.get(service.id)
+  const ratingHtml = !rating ? '' : rating.count
+    ? `<p class="service-preview-rating"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3 1.2-6.9-5-4.9 6.9-1Z" fill="#f5b629" stroke="#996000" stroke-linejoin="round"/></svg><span>${rating.average.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} / 5 sao · ${rating.count} đánh giá</span></p>`
+    : '<p class="service-preview-rating">Chưa có đánh giá</p>'
   const id = escapeHtml(service.id)
   const distance = !own && service.distanceMeters != null ? ` · ${escapeHtml(formatDistanceLabel(service.distanceMeters))}` : ''
   const stack = nearbyMarkerEntries(service.id).map(entry => entry.service)
@@ -1263,7 +1424,8 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
   return `<div class="service-preview">${stackHtml}
     <p class="service-preview-category">${escapeHtml(category.shortName)}${distance}</p>
     <h4>${escapeHtml(service.name)}</h4>
-    <p class="service-preview-status">${own ? 'Dịch vụ của bạn' : available ? 'Đang hoạt động' : 'Hiện không sẵn sàng'}</p>
+    <p class="service-preview-status">${own ? 'Dịch vụ của bạn · ' : ''}${escapeHtml(state.label)}</p>
+    ${ratingHtml}
     <div class="service-preview-actions">
       <button type="button" data-action="detail" data-service-id="${id}">${own ? 'Quản lý dịch vụ' : 'Chi tiết'}</button>
 ${own ? '' : `<button type="button" class="primary" data-action="navigate-loca" data-service-id="${id}">Chỉ đường</button>`}
@@ -1289,7 +1451,7 @@ function createServiceMarkerElement(service: NearbyServiceItem, isSelected: bool
   inner.className = `loca-svc-marker-inner is-visible ${isSelected ? 'is-target-focus' : ''}`
 
   inner.innerHTML = `
-    <span class="loca-marker-heading" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M10 1 18 14 10 11 2 14Z" fill="var(--marker-color,var(--color-primary))" stroke="var(--marker-outline)" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="loca-marker-count" hidden></span>
+    <span class="loca-marker-heading" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M10 1 18 14 10 11 2 14Z" fill="var(--marker-color,var(--color-primary))" stroke="var(--marker-outline)" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="loca-marker-count" hidden></span><span class="loca-serving-badge" hidden aria-hidden="true"></span>
     <div class="loca-svc-pin-wrap ${isSelected ? 'is-target-pin' : ''}">
       ${renderServicePinSvg(service, isSelected)}
     </div>
@@ -1341,8 +1503,16 @@ interface OtherUserMarkerEntry {
 const otherUserMarkersMap = new Map<string, OtherUserMarkerEntry>()
 
 function renderOtherUserPinSvg(_user: NearbyUserItem): string {
+  if (_user.id.startsWith('delivery-')) {
+    const path = _user.markerKind==='provider'
+      ? '<path d="M3 6h12v11H3zM15 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'
+      : _user.markerKind==='destination'
+      ? '<path d="M5 21V3m0 1h14l-3 4 3 4H5"/>'
+      : '<path d="m3 7 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5M12 12v10"/>'
+    return `<span class="loca-mobile-disc delivery-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`
+  }
   if (_user.markerKind === 'request') return `<span class="loca-mobile-disc loca-person-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></span>`
-  if (_user.markerKind === 'vehicle') return renderServicePinSvg({id:_user.id,name:_user.name,serviceTypeSlug:_user.serviceTypeSlug,categorySlug:'di-chuyen-van-tai',isLiveLocation:true} as NearbyServiceItem,false)
+  if (_user.markerKind === 'vehicle' || _user.markerKind === 'provider') return renderServicePinSvg({id:_user.id,name:_user.name,serviceTypeSlug:_user.serviceTypeSlug,categorySlug:_user.categorySlug || 'di-chuyen',isLiveLocation:true} as NearbyServiceItem,false)
   if (_user.markerKind === 'pickup' || _user.markerKind === 'destination') return `<span class="loca-mobile-disc loca-person-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>`
   return `<span class="loca-mobile-disc loca-person-disc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>`
 }
@@ -1396,7 +1566,9 @@ function createOtherUserMarkerElement(user: NearbyUserItem): HTMLElement {
   root.className = 'loca-map-marker-anchor loca-other-user-marker-root'
   root.classList.add('is-mobile')
   root.classList.toggle('is-meeting-point',user.markerKind==='pickup'||user.markerKind==='destination')
+  root.classList.toggle('is-completed-pickup', user.completedPickup === true)
   root.setAttribute('data-user-id', user.id)
+  if(user.id.startsWith('delivery-')){root.classList.add('is-delivery-marker');root.style.setProperty('--delivery-marker-color',deliveryMarkerColor(user.markerKind))}
   accessibleMarker(root, `${user.name} (${user.activityLabel || 'Vị trí được chia sẻ'})`)
 
   const inner = document.createElement('div')
@@ -1432,7 +1604,7 @@ function updateOtherUserMarkers() {
   // Ordinary customer locations stay private. Consented public request points come only from the server-filtered request projection.
   const eligibleUsers = (props.otherUsers || []).filter(
     (u) => u.role === 'driver' && u.status === 'online'
-  ).concat((props.connectionMarkers || []).filter(p=>!((p.markerKind==='pickup'||(p.markerKind==='request'&&p.requestOwner))&&!props.hideUserMarker&&userLocation.value&&distanceM(userLocation.value,[p.longitude,p.latitude])<5)))
+  ).concat((props.connectionMarkers || []).filter(p=>p.draggable||!((p.markerKind==='pickup'||(p.markerKind==='request'&&p.requestOwner))&&!props.hideUserMarker&&!props.userPositionNote&&userLocation.value&&distanceM(userLocation.value,[p.longitude,p.latitude])<5)))
 
   const currentIds = new Set(eligibleUsers.map((u) => u.id))
 
@@ -1454,6 +1626,7 @@ function updateOtherUserMarkers() {
         const glyph=entry.el.querySelector('.loca-svc-pin-wrap');if(glyph)glyph.innerHTML=renderOtherUserPinSvg(user)
       }
       entry.user = user
+      if(user.id.startsWith('delivery-'))entry.el.style.setProperty('--delivery-marker-color',deliveryMarkerColor(user.markerKind))
       const bubble=entry.el.querySelector<HTMLElement>('.loca-request-bubble');
       if(bubble){const html=requestBubbleHtml(user.requestType || user.name,user.activityLabel || '');if(bubble.innerHTML!==html)bubble.innerHTML=html;}
       const label = entry.marker.getElement()?.querySelector('.loca-svc-label-text')
@@ -1461,6 +1634,8 @@ function updateOtherUserMarkers() {
       entry.marker.getElement().title = `${user.name} (${user.activityLabel || ''})`
       entry.el.setAttribute('aria-label',entry.el.title)
       entry.el.classList.toggle('is-meeting-point',user.markerKind==='pickup'||user.markerKind==='destination')
+      entry.el.classList.toggle('is-completed-pickup', user.completedPickup === true)
+      entry.marker.setDraggable?.(user.draggable===true)
       if (user.markerKind === 'vehicle') smoothGlideMarker(entry,coords)
       else entry.marker.setLngLat(coords)
       updatePopupHtml(entry.popup,renderOtherUserPopupHtml(user))
@@ -1469,7 +1644,7 @@ function updateOtherUserMarkers() {
       const marker = new goongjs.Marker({
         element: el,
         anchor: 'center',
-        draggable: false,
+        draggable: user.draggable === true,
       })
 
       const popup = new goongjs.Popup({
@@ -1478,6 +1653,7 @@ function updateOtherUserMarkers() {
         className: 'loca-other-user-popup',
       }).setHTML(renderOtherUserPopupHtml(user))
 
+      marker.on('dragend',()=>{const current=props.connectionMarkers?.find(p=>p.id===user.id);if(!current?.draggable)return;const p=marker.getLngLat();emit('delivery-point-drag',{field:user.id==='delivery-pickup'?'pickup':'dropoff',point:{lat:p.lat,lng:p.lng}})})
       if(user.markerKind!=='request')marker.setPopup(popup)
       marker.setLngLat(coords).addTo(map)
       otherUserMarkersMap.set(user.id, { marker, popup, el, user })
@@ -1500,6 +1676,8 @@ function updateServiceMarkers() {
   if (!map) return
 
   const currentIds = new Set((props.services || []).map((s) => s.id))
+  if(activeSelectedServiceId.value&&serviceMarkersMap.has(activeSelectedServiceId.value)&&!currentIds.has(activeSelectedServiceId.value)){clearSelectedService(false);emit('unselect-service')}
+  let entranceIndex=0
   const ownIds = new Set(representedServices().map(s => s.id))
 
   // 1. Xóa các marker không còn nằm trong props.services
@@ -1550,6 +1728,7 @@ function updateServiceMarkers() {
       updatePopupHtml(entry.popup,renderServicePopupHtml(service))
     } else {
       const el = createServiceMarkerElement(service, isSelected)
+      const entering=el.querySelector<HTMLElement>('.loca-svc-marker-inner');if(entering){entering.classList.add('is-entering');entering.style.setProperty('--marker-enter-delay',`${Math.min(entranceIndex++,12)*45}ms`)}
       const marker = new goongjs.Marker({
         element: el,
         anchor: service.isLiveLocation || service.locationType === 'mobile' ? 'center' : 'bottom',
@@ -1565,13 +1744,20 @@ function updateServiceMarkers() {
 
       // Lắng nghe đóng popup bằng nút 'X' để untarget và zoom out về góc nhìn cũ
       popup.on('close', () => {
+        popupRatings.delete(service.id);
+        const timer=popupCloseTimers.get(popup);if(timer){clearTimeout(timer);popupCloseTimers.delete(popup);return}
         if (activeSelectedServiceId.value === service.id && !rebuildingServiceMarker) {
           clearSelectedService(true)
           emit('unselect-service')
         }
       })
 
-      popup.on('open', () => updatePopupHtml(popup,renderServicePopupHtml(serviceMarkersMap.get(service.id)?.service || service)))
+      popup.on('open', () => {
+        const current = serviceMarkersMap.get(service.id)?.service || service;
+        popupRatings.delete(current.id);
+        updatePopupHtml(popup, renderServicePopupHtml(current));
+        void refreshPopupRating(current, popup);
+      })
       marker.setPopup(popup)
       marker.setLngLat(coords).addTo(map)
 
@@ -1594,11 +1780,15 @@ function updateServiceMarkers() {
   for (const [id, entry] of serviceMarkersMap) {
     const state = motionLabel(entry.motion)
     entry.el.classList.toggle('is-self-represented', ownIds.has(id))
+    const stateBadge=entry.el.querySelector<HTMLElement>('.loca-serving-badge'),serving=serviceStatus(entry.service);
+    if(stateBadge){stateBadge.hidden=!serving.badge;stateBadge.innerHTML=serving.badge?`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/>${serving.badge==='pause'?'<path d="M9 8v8M15 8v8"/>':'<path d="M12 7v5l3 2"/>'}</svg>`:'';}
+
     entry.el.classList.toggle('is-moving', state === 'Đang di chuyển')
     entry.el.style.setProperty('--marker-heading', `${(entry.motion?.bearing || 0) - (mapInstance.value?.getBearing() || 0)}deg`)
-    entry.el.title = `${entry.service.name} · ${entry.service.isLiveLocation || entry.service.locationType === 'mobile' ? state : 'Địa điểm cố định'}`
+    entry.el.title = `${entry.service.name} · ${serviceStatus(entry.service).label} · ${entry.service.isLiveLocation || entry.service.locationType === 'mobile' ? state : 'Địa điểm cố định'}`
     entry.el.setAttribute('aria-label', entry.el.title)
   }
+  syncServiceFocus()
   refreshSelfAppearance()
   scheduleMarkerLayout()
 
@@ -1641,6 +1831,7 @@ function selectService(serviceId: string, autoZoom = true) {
   }
 
   activeSelectedServiceId.value = serviceId
+  syncServiceFocus()
   scheduleMarkerLayout()
 
   serviceMarkersMap.forEach((entry, id) => {
@@ -1658,6 +1849,7 @@ function selectService(serviceId: string, autoZoom = true) {
         pinWrap.innerHTML = renderServicePinSvg(entry.service, true)
       }
       const popup = entry.marker.getPopup()
+      cancelPopupClose(popup)
       if (popup && !popup.isOpen()) {
         entry.marker.togglePopup()
       }
@@ -1702,7 +1894,8 @@ function focusDetailLocation(coords:[number,number],rememberViewport=true) {
   if(rememberViewport && !previousViewport){const center=map.getCenter();previousViewport={center:[center.lng,center.lat],zoom:map.getZoom()};}
   map.resize();
   const page=map.getContainer()?.closest('.map-page');
-  const panel=page?.querySelector('.service-detail,.connection-panel')?.getBoundingClientRect();
+  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel') || [])
+    .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
   map.easeTo({center:coords,offset:detailMapOffset(window.innerWidth,window.innerHeight,panel,toolbar?.bottom),duration:600});
 }
@@ -1721,8 +1914,11 @@ function flyToService(serviceId: string, zoom = 16) {
  * - Tự động zoom out về lại góc nhìn và độ phóng to cũ êm ái
  */
 function clearSelectedService(autoZoomOut = true) {
+  const hadSelection=!!activeSelectedServiceId.value
   const map = mapInstance.value
   activeSelectedServiceId.value = null
+  const servingSource=map?.getSource(SERVICE_ROUTE_SOURCE) as any
+  servingSource?.setData({type:'FeatureCollection',features:[]})
   scheduleMarkerLayout()
   serviceMarkersMap.forEach((entry) => {
     entry.el.classList.remove('is-selected', 'is-target', 'is-dimmed')
@@ -1735,17 +1931,16 @@ function clearSelectedService(autoZoomOut = true) {
       pinWrap.innerHTML = renderServicePinSvg(entry.service, false)
     }
     const popup = entry.marker.getPopup()
-    if (popup && popup.isOpen()) {
-      popup.remove()
-    }
+    if (popup && popup.isOpen()) closeServicePopup(popup)
   })
+  syncServiceFocus()
 
   if (userMarkerDomElement) {
     userMarkerDomElement.classList.remove('is-dimmed-subtle')
   }
 
   // Phục hồi lại góc nhìn trước đó với chuyển động êm dịu
-  if (autoZoomOut && previousViewport && map) {
+  if (hadSelection && autoZoomOut && previousViewport && map) {
     map.flyTo({
       center: previousViewport.center,
       zoom: previousViewport.zoom,
@@ -1766,9 +1961,9 @@ async function handlePopupActionClick(e: MouseEvent) {
     const svcId = target.getAttribute('data-service-id')
     if (svcId) {
       const entry = serviceMarkersMap.get(svcId)
-      if (!entry && action === 'detail' && props.ownedServices?.some(s=>s.id===svcId)) {
+      if (!entry && action === 'detail' && manageableOwnServices().some(s=>s.id===svcId)) {
         e.stopPropagation()
-        try {const service=await serviceApiService.getServiceById(svcId);if(props.ownedServices?.some(s=>s.id===svcId)){userMarkerInstance.value?.getPopup()?.remove();emit('detail-service',service)}} catch {emit('error','Không tải được dịch vụ của bạn. Vui lòng thử lại.')}
+        try {const service=await serviceApiService.getServiceById(svcId);if(manageableOwnServices().some(s=>s.id===svcId)&&service.approvalStatus?.toUpperCase()==='APPROVED'){userMarkerInstance.value?.getPopup()?.remove();emit('detail-service',service)}} catch {emit('error','Không tải được dịch vụ của bạn. Vui lòng thử lại.')}
         return
       }
       if (entry) {
@@ -1938,6 +2133,7 @@ async function initMap(cfg: MapConfigResponse) {
     }
 
     map.on('load', () => {
+      hideBasemapPois(map)
       isLoading.value = false
       isMapLoaded.value = true
       currentCenter.value = [map.getCenter().lng, map.getCenter().lat]
@@ -1966,10 +2162,13 @@ async function initMap(cfg: MapConfigResponse) {
       }
 
       emit('load', map)
+      renderServiceRoute()
       renderConnectionNavigation()
     })
 
     map.on('style.load', () => {
+      hideBasemapPois(map)
+      renderServiceRoute()
       if(props.connectionExclusive)renderConnectionNavigation()
       initCoverageLayers()
       initRoadConnectorLayers()
@@ -1993,7 +2192,10 @@ async function initMap(cfg: MapConfigResponse) {
     })
 
     map.on('click', (e: any) => {
+      if(props.pointPicking){emit('click',{lng:e.lngLat.lng,lat:e.lngLat.lat,originalEvent:e.originalEvent});return}
       if(props.connectionExclusive)return
+      if(selectRouteForRequest(e))return
+      clearRouteSelection(true)
       // Nếu đang có marker dịch vụ được target, click ra nền bản đồ sẽ tự động tắt popover và zoom out về vị trí cũ
       if (activeSelectedServiceId.value) {
         clearSelectedService(true)
@@ -2212,6 +2414,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  servingStopMarkers.forEach(marker => marker.remove())
+  servingStopMarkers = []
+  clearRouteSelection(true)
+  deliverySummaryMarker?.remove();
   connectionArrow?.remove();connectionPeer?.remove();
   document.removeEventListener('click', handlePopupActionClick)
   if (autoHideTimer) {
@@ -2271,6 +2477,7 @@ defineExpose({
   clearSelectedService,
   getServiceMarkersCount: () => serviceMarkersMap.size,
   updateLiveServiceMarker,
+  clearRouteSelection:()=>clearRouteSelection(true),
   drawRoute,
   drawBookingRoutes,
   fitBookingPoints,
@@ -2303,9 +2510,9 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative w-full h-full min-h-screen overflow-hidden select-none bg-(--bg-app) text-(--text-main)">
+  <div class="relative w-full h-full min-h-screen overflow-clip select-none bg-(--bg-app) text-(--text-main)">
     <!-- Khung canvas chứa bản đồ Goong -->
-    <div ref="mapContainer" :class="{'booking-waiting-map': hideUserMarker}" class="absolute inset-0 w-full h-full z-0" />
+    <div ref="mapContainer" :data-map-instance="mapInstanceId" :class="{'booking-waiting-map': hideUserMarker,'discovery-services-hidden': !showServices}" class="absolute inset-0 w-full h-full z-0" />
 
     <!-- Trạng thái đang tải (Chỉ gồm GIF và chữ 'Đang tải bản đồ', không khối bọc ngoài) -->
     <Transition name="loca-loading-fade">
@@ -2495,6 +2702,7 @@ defineExpose({
 .loca-self-disc { position:relative;display:grid;place-items:center;width:var(--marker-self);height:var(--marker-self);border-radius:var(--radius-full);background:var(--color-primary);border:3px solid var(--marker-outline);box-shadow:0 0 0 2px var(--color-primary),var(--shadow-card); }
 .loca-self-dot { width:12px;height:12px;border:3px solid var(--marker-on-color);border-radius:var(--radius-full); }
 .loca-user-badge,.loca-svc-label-pill { position:absolute;top:calc(100% + var(--marker-gap));left:50%;transform:translateX(-50%);max-width:200px;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;border-radius:var(--radius-sm);white-space:nowrap;font-size:var(--marker-label);font-weight:600;background:var(--bg-surface);color:var(--text-main);box-shadow:var(--shadow-card);pointer-events:none; }
+.loca-own-service-count{position:absolute;right:-6px;top:-7px;min-width:20px;height:20px;padding:0 4px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg-surface);border-radius:50%;background:var(--color-primary);color:var(--marker-on-color);font-size:11px;font-weight:700;line-height:1;pointer-events:none}.loca-own-service-count[hidden]{display:none}
 .loca-user-badge { color:var(--marker-on-color);background:var(--color-primary);font-weight:700; }
 .loca-mobile-disc { display:grid;place-items:center;width:var(--marker-disc);height:var(--marker-disc);border-radius:var(--radius-full);background:var(--marker-color,var(--bg-surface));color:var(--marker-on-color);border:2px solid var(--marker-outline);box-shadow:var(--shadow-card); }
 .loca-mobile-disc svg { width:var(--marker-icon);height:var(--marker-icon); }
@@ -2510,6 +2718,7 @@ defineExpose({
 .loca-other-user-marker-root.is-meeting-point .loca-svc-label-pill,.loca-svc-marker-root.is-target .loca-svc-label-pill { top:auto;bottom:calc(100% + var(--marker-gap)); }
 .loca-svc-marker-root.is-target .loca-mobile-disc { box-shadow:0 0 0 2px var(--text-main),var(--shadow-card); }
 .is-label-hidden .loca-svc-label-pill { visibility:hidden; }
+.loca-serving-badge{position:absolute;left:-5px;top:-7px;width:19px;height:19px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg-surface);border-radius:50%;background:var(--bg-surface);color:var(--text-main);pointer-events:none}.loca-serving-badge[hidden]{display:none}
 .is-self-represented { display:none!important; }
 .loca-marker-count { position:absolute;right:-4px;top:-4px;z-index:2;min-width:20px;height:20px;padding:0 4px;border-radius:var(--radius-full);background:var(--bg-surface);color:var(--text-main);font-size:var(--marker-label);font-weight:700;box-shadow:var(--shadow-card);text-align:center; }
 .loca-marker-count[hidden] { display:none; }
@@ -2528,7 +2737,15 @@ defineExpose({
 .service-preview{width:256px;max-width:calc(100vw - 48px);padding:16px;color:var(--text-main);font-family:inherit}
 .service-preview-category{padding-right:24px;font-size:12px;color:var(--text-muted)}
 .service-preview h4{margin:8px 24px 8px 0;font-size:15px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.loca-serving-stop {
+  display: grid; place-items: center; box-sizing: border-box;
+  width: 29px; height: 26px; padding: 0 4px 6px 0;
+  clip-path: polygon(0 0, 100% 0, 79% 36%, 100% 73%, 55% 73%, 55% 100%, 45% 100%, 45% 73%, 0 73%);
+  background: #075f55; color: white; font-size: 11px; font-weight: 700;
+}
 .service-preview-status{font-size:12px;color:var(--text-muted)}
+.service-preview-rating{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted)}
+.service-preview-rating svg{flex-shrink:0}
 .service-preview-actions{display:flex;gap:8px;margin-top:16px}
 .service-preview-actions button{flex:1;padding:8px;border-radius:var(--radius-sm);background:var(--bg-surface-subtle);font-size:14px;font-weight:600;cursor:pointer}
 .service-preview-actions button:hover{background:var(--border-subtle)}
@@ -2708,4 +2925,33 @@ defineExpose({
 .loca-self-popup .loca-popup-label{font-size:12px}
 .loca-self-value{font-size:14px;line-height:1.5;color:var(--text-main);margin-top:4px;overflow-wrap:anywhere}
 .loca-self-services{border-top:1px solid var(--border-subtle);padding-top:12px}
+</style>
+
+<style>
+.loca-svc-marker-root{transition:opacity 160ms ease,visibility 160ms ease}
+.loca-svc-marker-root.is-focus-hidden{opacity:0!important;visibility:hidden;pointer-events:none!important}
+.loca-svc-marker-root.is-target{z-index:var(--marker-z-selected)!important}
+.loca-service-popup{transition:opacity 130ms ease;z-index:81}
+.loca-service-popup.is-closing{opacity:0;pointer-events:none}
+.loca-svc-marker-inner.is-entering{animation:loca-service-arrive 280ms ease-out var(--marker-enter-delay,0ms) backwards}
+@keyframes loca-service-arrive{from{opacity:0;transform:translateY(8px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.loca-svc-marker-root,.loca-service-popup{transition:none}.loca-svc-marker-inner.is-entering{animation:none}}
+</style>
+
+<style scoped>
+.discovery-services-hidden :deep(.loca-svc-marker-root),.discovery-services-hidden :deep(.loca-service-popup){visibility:hidden!important;pointer-events:none!important}
+</style>
+
+<style> .delivery-route-label{white-space:nowrap;padding:9px 12px;border-radius:10px;background:var(--bg-surface,#fff);color:var(--text-main,#173b33);box-shadow:0 2px 12px #0002;font-size:12px;font-weight:650;pointer-events:none} </style>
+
+<style>
+.route-request-menu{min-width:205px;padding:4px;background:var(--bg-surface,#fff);color:var(--text-main,#183b34);font:13px/1.5 inherit}.route-request-menu button{display:block;width:100%;text-align:left;padding:11px 12px;cursor:pointer;border-radius:5px}.route-request-menu button:hover,.route-request-menu button:focus-visible{background:var(--bg-surface-subtle,#edf5f1);outline:2px solid var(--color-primary,#0f6e56)}.route-request-menu [role=menu]{border-top:1px solid var(--border-subtle,#d9e5df);margin-top:4px;padding-top:4px}
+</style>
+
+<style>
+.loca-route-action-popup .mapboxgl-popup-content,.loca-route-action-popup .goongjs-popup-content{padding:8px!important;border-radius:10px!important;background:var(--bg-surface,#fff);box-shadow:0 4px 18px #0002;min-width:0!important}.loca-route-action-popup .mapboxgl-popup-close-button{right:3px;top:3px;width:24px;height:24px;font-size:16px}.route-request-menu{min-width:180px;padding:0;font-family:inherit;font-size:13px}.route-request-menu>button{padding:10px 28px 10px 10px;font-weight:650}.route-request-menu [role=menu]{padding-top:4px}.route-request-menu [role=menu] button{padding:9px 10px}.is-delivery-marker .delivery-disc{background:var(--delivery-marker-color);color:white;border:3px solid white;box-shadow:0 2px 6px #0003}.is-delivery-marker .loca-svc-label-pill{border:1px solid var(--delivery-marker-color);color:var(--delivery-marker-color);font-weight:650}.is-delivery-marker .loca-svc-label-pill:after{border-top-color:var(--delivery-marker-color)}
+</style>
+<style>
+.dark .is-delivery-marker .loca-svc-label-pill{color:#f0f7f3;border-color:color-mix(in srgb,var(--delivery-marker-color) 65%,white)}
+.is-delivery-marker.is-completed-pickup { opacity: .48; filter: saturate(.35); }
 </style>

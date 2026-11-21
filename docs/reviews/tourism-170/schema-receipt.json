@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-31T11:33:05.567Z",
+  "database": "loca_db",
+  "migration": "apps/api/src/database/migrations/20261031_tourism.sql",
+  "sha256": "82ef7e22cdbd263d30e468a54155cc8144e361e5d93da785f6d28b85ae941d78",
+  "tablesCreated": [
+    "tourism_places",
+    "tourism_place_profiles",
+    "tourism_categories",
+    "tourism_place_categories",
+    "tourism_media",
+    "tourism_place_reports"
+  ],
+  "existingTableCount": 19,
+  "existingDataUnchanged": true
+}

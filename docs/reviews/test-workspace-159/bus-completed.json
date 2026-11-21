@@ -1,0 +1,12 @@
+{
+  "at": "2026-10-30T11:07:13.417Z",
+  "scope": "loca-task159-isolated",
+  "actorId": "actor-10",
+  "waypointCount": 22,
+  "routeGeometryPoints": 80,
+  "status": "completed",
+  "progress": 100,
+  "successfulPositionRequests": 177,
+  "declaredStopCount": 0,
+  "method": "Read-only observation of real control state; bus was independently started, not reset by acceptance script"
+}

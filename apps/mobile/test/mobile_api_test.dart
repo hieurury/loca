@@ -7,6 +7,44 @@ import 'package:latlong2/latlong.dart';
 import 'package:loca_mobile/core/services/mobile_api_service.dart';
 
 void main() {
+  test('itinerary exposes only start and finish markers while retaining the full path', () {
+    const service = NearbyService(
+      id: 'boat',
+      name: 'Du thuyền',
+      address: 'Bến',
+      latitude: 10,
+      longitude: 105,
+      categoryName: 'Di chuyển',
+      servingRoute: [LatLng(10, 105), LatLng(10.1, 105.1), LatLng(10.2, 105.2)],
+      connectionDetails: {
+        'movementPattern': 'itinerary',
+        'serviceAreaMode': 'route',
+        'serviceRoute': {
+          'waypoints': [
+            [105, 10],
+            [105.1, 10.1],
+            [105.2, 10.2],
+          ],
+          'stops': [],
+        },
+      },
+    );
+    expect(service.servingRoute, hasLength(3));
+    expect(service.servingEndpoints.map((p) => p.label), [
+      'Xuất phát',
+      'Kết thúc',
+    ]);
+    expect(service.servingEndpoints.first.start, isTrue);
+    expect(service.servingEndpoints.last.start, isFalse);
+    expect(service.servingStops, isEmpty);
+  });
+
+  test('Decreasing route coordinates decode without unsigned jumps', () {
+    final p = MobileApiService.decodePolyline("aff|@ixqdShc@r[");
+    expect(p.length, 2);
+    expect(p.last.latitude, closeTo(10.0254, 0.00001));
+    expect(p.last.longitude, closeTo(105.76843, 0.00001));
+  });
   test(
     'Empty nearby response stays empty instead of showing sample services',
     () async {

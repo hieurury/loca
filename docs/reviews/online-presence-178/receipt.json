@@ -1,0 +1,12 @@
+{
+  "serviceId": "e2334eef-f659-458a-ac4d-5ea4cf8c1ea8",
+  "beforeCount": 0,
+  "onlineCount": 1,
+  "afterLogoutCount": 0,
+  "unauthenticatedHeartbeatRejected": true,
+  "logoutImmediate": true,
+  "oldHeartbeatCannotReactivate": true,
+  "loginDoesNotEnableIntent": true,
+  "approvalUnchanged": true,
+  "checkedAt": "2026-11-01T15:17:18.573Z"
+}

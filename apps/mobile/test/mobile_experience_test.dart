@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:loca_mobile/core/widgets/service_icon.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:loca_mobile/features/map/presentation/widgets/map_search_bar.dart';
 import 'package:loca_mobile/features/map/presentation/widgets/floating_map_controls.dart';
-import 'package:loca_mobile/features/map/presentation/widgets/goong_map_view.dart';
 import 'package:loca_mobile/core/constants/app_env.dart';
+import 'package:loca_mobile/core/constants/service_catalog.dart';
 import 'package:loca_mobile/core/theme/app_theme.dart';
 import 'package:loca_mobile/core/services/mobile_api_service.dart';
 import 'package:loca_mobile/features/map/presentation/screens/map_screen.dart';
@@ -69,32 +70,32 @@ void main() {
     );
 
     expect(
-      LocaMarkerCategory.fromService(withSlug('di-chuyen')),
-      LocaMarkerCategory.transport,
+      ServiceIconKind.fromService(withSlug('di-chuyen')),
+      ServiceIconKind.transport,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('an-uong')),
-      LocaMarkerCategory.food,
+      ServiceIconKind.fromService(withSlug('an-uong')),
+      ServiceIconKind.food,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('thuc-pham')),
-      LocaMarkerCategory.grocery,
+      ServiceIconKind.fromService(withSlug('thuc-pham')),
+      ServiceIconKind.grocery,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('sua-chua-ky-thuat')),
-      LocaMarkerCategory.repair,
+      ServiceIconKind.fromService(withSlug('sua-chua-ky-thuat')),
+      ServiceIconKind.repair,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('luu-tru')),
-      LocaMarkerCategory.hotel,
+      ServiceIconKind.fromService(withSlug('luu-tru')),
+      ServiceIconKind.hotel,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('lam-dep-suc-khoe')),
-      LocaMarkerCategory.wellness,
+      ServiceIconKind.fromService(withSlug('lam-dep-suc-khoe')),
+      ServiceIconKind.wellness,
     );
     expect(
-      LocaMarkerCategory.fromService(withSlug('dich-vu-khac')),
-      LocaMarkerCategory.other,
+      ServiceIconKind.fromService(withSlug('dich-vu-khac')),
+      ServiceIconKind.other,
     );
   });
   for (final size in [
@@ -182,42 +183,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
   });
-  testWidgets(
-    'Category sheet keeps multiple choices and All resets them',
-    (tester) async {
-      Set<String> selected = {};
-      final controller = TextEditingController();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, update) => MapSearchBar(
-                controller: controller,
-                selectedCategories: selected,
-                onCategoriesChanged: (value) => update(() => selected = value),
-              ),
+  testWidgets('Category sheet keeps multiple choices and All resets them', (
+    tester,
+  ) async {
+    Set<String> selected = {};
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, update) => MapSearchBar(
+              controller: controller,
+              categories: ServiceCatalog.fromApi([
+                {'slug': 'an-uong', 'name': 'Ăn uống'},
+                {'slug': 'sua-chua-cuu-ho', 'name': 'Sửa chữa & Cứu hộ'},
+              ]),
+              selectedCategories: selected,
+              onCategoriesChanged: (value) => update(() => selected = value),
             ),
           ),
         ),
-      );
-      await tester.tap(find.byTooltip('Lọc danh mục'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ẩm thực & Đồ uống'));
-      await tester.pumpAndSettle();
-      expect(selected, {'an-uong'});
-      await tester.ensureVisible(find.text('Sửa chữa & Kỹ thuật'));
-      await tester.tap(find.text('Sửa chữa & Kỹ thuật'));
-      await tester.pumpAndSettle();
-      expect(selected.length, 2);
-      expect(find.text('2'), findsOneWidget);
-      await tester.ensureVisible(find.widgetWithText(FilterChip, 'Tất cả'));
-      await tester.tap(find.widgetWithText(FilterChip, 'Tất cả'));
-      await tester.pumpAndSettle();
-      expect(selected, isEmpty);
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    },
-  );
+      ),
+    );
+    await tester.tap(find.byTooltip('Lọc danh mục'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ăn uống'));
+    await tester.pumpAndSettle();
+    expect(selected, {'an-uong'});
+    await tester.ensureVisible(find.text('Sửa chữa & Cứu hộ'));
+    await tester.tap(find.text('Sửa chữa & Cứu hộ'));
+    await tester.pumpAndSettle();
+    expect(selected.length, 2);
+    expect(find.text('2'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Tất cả'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Tất cả'));
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
   testWidgets('Map toggles are direct and radar shows its current radius', (
     tester,
   ) async {

@@ -21,6 +21,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { isAllowedOrigin } from './common/cors-origin.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -43,20 +44,10 @@ async function bootstrap() {
     },
   });
 
-  // CORS: whitelist origin lay tu bien moi truong CORS_ORIGINS
-  // Dev: mac dinh cho phep localhost:5173 va localhost:5174
-  // Production: bat buoc thiet lap CORS_ORIGINS trong .env
-  const corsOriginRaw = process.env.CORS_ORIGINS;
-  const corsOrigins = corsOriginRaw
-    ? corsOriginRaw.split(',').map((o) => o.trim()).filter(Boolean)
-    : ['http://localhost:5173', 'http://localhost:5174'];
-
   app.enableCors({
     origin: (origin, callback) => {
-      // Cho phep curl/postman/health check khi khong co origin header
-      if (!origin) return callback(null, true);
-      if (corsOrigins.includes(origin)) return callback(null, true);
-      callback(new Error(`CORS: Origin '${origin}' khong duoc phep. Vui long them vao CORS_ORIGINS.`));
+      if (isAllowedOrigin(origin)) return callback(null, true);
+      callback(new Error(`CORS: Origin '${origin}' không được phép. Kiểm tra CORS_ORIGINS.`));
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,

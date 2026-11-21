@@ -40,20 +40,43 @@ class AppTheme {
             onSurface: AppColors.lightText,
             onSurfaceVariant: AppColors.lightTextMuted,
             outline: AppColors.lightBorder,
-            error: AppColors.danger,
+            error: AppColors.lightError,
           );
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       brightness: dark ? Brightness.dark : Brightness.light,
-      fontFamily: 'Roboto',
+      fontFamily: 'BeVietnamPro',
     );
     final fieldBorder = OutlineInputBorder(
       borderRadius: AppRadius.md,
-      borderSide: BorderSide(color: scheme.outline),
+      borderSide: BorderSide(
+        color: dark ? scheme.outline : AppColors.lightControlBorder,
+      ),
     );
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: scheme.surfaceContainerHighest,
+        iconTheme: WidgetStatePropertyAll(
+          IconThemeData(color: scheme.onSurface),
+        ),
+        labelTextStyle: WidgetStatePropertyAll(
+          TextStyle(color: scheme.onSurface, fontSize: 12),
+        ),
+        height: 72,
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        selectedColor: scheme.primaryContainer,
+        backgroundColor: scheme.surface,
+        side: BorderSide.none,
+        labelStyle: TextStyle(color: scheme.onSurface),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+        ),
+      ),
       textTheme: base.textTheme.copyWith(
         headlineMedium: AppTextStyles.title(color: scheme.onSurface),
         titleLarge: AppTextStyles.title(color: scheme.onSurface),
@@ -86,8 +109,8 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, AppLayout.control),
-          backgroundColor: scheme.onSurface,
-          foregroundColor: scheme.surface,
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
           textStyle: AppTextStyles.body(fontWeight: FontWeight.w600),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.md),
         ),

@@ -1,0 +1,18 @@
+{
+  "at": "2026-10-30T12:26:50.717Z",
+  "database": "loca_db",
+  "backup": "/home/hieurury/.local/share/loca-db-backups/task162-2026-10-30T12-26-38-537Z",
+  "restoreContainer": "loca-rollout162-restore",
+  "existingTablesUnchanged": 32,
+  "encryptedRestoreVerified": true,
+  "migrations": [
+    {
+      "file": "20261029_connection_workflows.sql",
+      "sha256": "ddff3badae38d969d200e1d1e9162e1286078812efc17304f4029969578b5c0b"
+    },
+    {
+      "file": "20261030_catalog_integrity.sql",
+      "sha256": "80207ebfa50956c48c3748ef5d294eea19a712ebc7c421333a83abeefebed933"
+    }
+  ]
+}

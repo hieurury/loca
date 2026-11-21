@@ -23,11 +23,7 @@ class ServiceAvatar extends StatelessWidget {
               width: AppLayout.serviceAvatar,
             )
           : ServiceIcon(
-              kind: ServiceIconKind.fromCategory(
-                service.categorySlug,
-                service.categoryName,
-                service.name,
-              ),
+              kind: ServiceIconKind.fromService(service),
               width: AppLayout.serviceAvatar,
               height: AppLayout.serviceAvatar,
             ),
@@ -85,8 +81,7 @@ class NearbyCards extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(AppLayout.cardRadius),
-              border: Border.all(color: theme.colorScheme.outline),
+              borderRadius: BorderRadius.zero,
             ),
             child: Material(
               color: Colors.transparent,
@@ -166,3 +161,6 @@ class NearbyCards extends StatelessWidget {
     );
   }
 }
+
+String formatServicePrice(num value) =>
+    "${value.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')} đ";

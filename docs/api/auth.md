@@ -31,6 +31,7 @@ Tài liệu này cung cấp chi tiết toàn diện về các điểm cuối (en
 | 08 | `POST` | `/auth/verify-email` | Xác thực kích hoạt email bằng mã số OTP | Public |
 | 09 | `POST` | `/auth/forgot-password` | Yêu cầu gửi mã khôi phục mật khẩu qua email | Public |
 | 10 | `POST` | `/auth/reset-password` | Xác nhận mã OTP và đặt lại mật khẩu mới | Public |
+| 11 | `POST` | `/auth/resend-verification` | Gửi lại mã xác thực email cho tài khoản đang chờ | Public |
 
 ---
 
@@ -49,6 +50,7 @@ Tài liệu này cung cấp chi tiết toàn diện về các điểm cuối (en
     2. Bảng `user_security`: Băm mật khẩu, bộ đếm lỗi đăng nhập.
     3. Bảng `user_profiles`: Họ tên, số điện thoại, avatar mặc định.
   - Tùy theo cấu hình `REQUIRE_EMAIL_VERIFICATION` (trong `.env`), tài khoản sẽ ở trạng thái `ACTIVE` ngay hoặc `PENDING_VERIFICATION` (sinh OTP 6 số).
+  - Nếu gửi mail thất bại sau khi tài khoản đã tạo, vẫn trả 201, user.status=PENDING_VERIFICATION và message hướng dẫn gửi lại mã. Thiếu cấu hình SMTP bắt buộc trả 503 trước khi tạo tài khoản. Xem [luồng email](email.md).
 
 #### Dữ liệu đầu vào (Request Body)
 
@@ -454,7 +456,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
   - Xác minh mật khẩu hiện tại trong bảng `user_security`.
   - Cập nhật mật khẩu mới đã băm Bcrypt, cập nhật thời gian `password_changed_at`.
   - Reset bộ đếm lỗi đăng nhập.
-  - Thu hồi toàn bộ Refresh Token cũ nhằm đảm bảo an toàn sau khi đổi mật khẩu.
+  - Thu hồi toàn bộ Refresh Token cũ và mã khôi phục chưa dùng trong cùng giao dịch. Access token cũ bị từ chối theo phiên bản thông tin đăng nhập.
 
 #### Header yêu cầu
 
@@ -585,11 +587,13 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 ```json
 {
   "success": true,
-  "message": "Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi",
+  "message": "Đã tiếp nhận yêu cầu. Nếu email đủ điều kiện khôi phục, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được mã, hãy thử gửi lại sau ít phút.",
   "code": "654321"
 }
 ```
 *(Lưu ý: Trường `code` chỉ hiển thị khi `NODE_ENV=development`)*.
+
+Phản hồi 200 xác nhận tiếp nhận yêu cầu; không xác nhận thư đã được giao. Nhánh gửi lại mã xác thực có cùng nguyên tắc phản hồi chung, chỉ cấp mã cho tài khoản PENDING_VERIFICATION và vô hiệu mã email cũ. Xem [cấu hình và xử lý lỗi SMTP](email.md).
 
 ---
 

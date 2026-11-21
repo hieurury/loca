@@ -1,0 +1,32 @@
+{
+  "at": "2026-10-30T11:00:22.912Z",
+  "scope": "loca-task159-isolated",
+  "actorId": "actor-02",
+  "checks": [
+    "nine configured simulation actors",
+    "bus retains all22 ordered waypoints",
+    "no invented stops",
+    "actor not already controlled by another test",
+    "real Directions produced route geometry",
+    "real position writes succeeded",
+    "speed changed to40",
+    "pause acknowledged",
+    "pause stops further position writes",
+    "pause keeps last sent position",
+    "resume publishes again",
+    "stop acknowledged",
+    "stop prevents later writes",
+    "stop keeps last sent position",
+    "PostgreSQL holds actual last published point",
+    "control did not change availability",
+    "control did not create or alter ride booking",
+    "test speed restored while stopped"
+  ],
+  "passed": 18,
+  "finalStatus": "stopped",
+  "otherActors": "not stopped or reset; may be controlled independently",
+  "limitations": [
+    "Software-generated positions on real Goong geometry, not physical GPS",
+    "No changes to current loca_db or module grants"
+  ]
+}

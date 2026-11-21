@@ -1,48 +1,16 @@
 <script setup lang="ts">
 import ConnectionFacts from '@/ui/components/ConnectionFacts.vue'
-/**
- * ServiceDetailPage.vue — Chi tiết dịch vụ chuẩn nghiệp vụ Admin LOCA
- * Thiết kế chuẩn Design System: Teal 600 (#0F6E56) / Coral 400 (#D85A30)
- * Bố cục 2 cột (Thông tin chính + Action Panel sticky), bo góc phẳng chuẩn radius.sm
- */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ArrowLeft,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  MapPin,
-  Phone,
-  User,
-  Tag,
-  FileText,
-  Trash2,
-  Power,
-  ImageIcon,
-  Calendar,
-  Globe,
-  Store,
-  ExternalLink,
-  Layers,
-  Check,
-  Sliders,
-  Clock,
-  Car,
-  AlertCircle,
-  History,
-  GitCompare,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpRight, CheckCircle2, AlertTriangle, MapPin, User, Trash2, Power, History, ChevronDown, ChevronUp, Layers } from 'lucide-vue-next'
 import { adminService, type ServiceDetail, type ServiceProfileItem } from '@/services/admin.service'
 import StatusBadge from '@/ui/components/StatusBadge.vue'
+import ServiceArtwork from '@/ui/components/ServiceArtwork.vue'
+import defaultServiceAvatar from '@/assets/default-service-avatar.png'
+import defaultServiceCover from '@/assets/default-service-cover.png'
 import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
-import {
-  findServiceTypeBySlug,
-  getCategoryBySlug,
-  CONFIG_MODULE_MAP,
-} from '@/constants/service-catalog'
+import { CONFIG_MODULE_MAP } from '@/constants/service-catalog'
+import { serviceReviewState } from '../../utils/service-review'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,10 +18,20 @@ const router = useRouter()
 const service = ref<ServiceDetail | null>(null)
 const profiles = ref<ServiceProfileItem[]>([])
 const expandedProfileId = ref<string | null>(null)
-const targetProfileIdForAction = ref<string | null>(null)
+const targetProfileForAction = ref<ServiceProfileItem | null>(null)
 const loading = ref(true)
 const actionLoading = ref(false)
 const error = ref<string | null>(null)
+const profilesError = ref(false)
+let loadEpoch = 0
+const isApproved = computed(() => service.value?.approvalStatus.toUpperCase() === 'APPROVED')
+const isSuspended = computed(() => service.value?.approvalStatus.toUpperCase() === 'SUSPENDED')
+const acceptsOperation = computed(() => service.value?.isActive ??
+  (['AVAILABLE', 'BUSY', 'PAUSED'].includes(service.value?.operatingStatus?.toUpperCase() ?? '')))
+const operatingLabel = computed(() => ({
+  AVAILABLE: 'Có thể tiếp nhận', BUSY: 'Đang bận', PAUSED: 'Tạm dừng', OFFLINE: 'Ngoại tuyến',
+}[service.value?.operatingStatus?.toUpperCase() ?? ''] ?? 'Chưa có dữ liệu'))
+const dateTime = (value?: string) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'
 const successToast = ref<string | null>(null)
 
 // Dialog states
@@ -103,98 +81,69 @@ function toggleExpandProfile(id: string) {
   expandedProfileId.value = expandedProfileId.value === id ? null : id
 }
 
-function promptApproveProfile(pid: string) {
-  targetProfileIdForAction.value = pid
+function promptApproveProfile(profile: ServiceProfileItem) {
+  targetProfileForAction.value = profile
   showApproveConfirm.value = true
 }
 
-function promptRejectProfile(pid: string) {
-  targetProfileIdForAction.value = pid
+function promptRejectProfile(profile: ServiceProfileItem) {
+  targetProfileForAction.value = profile
   showRejectConfirm.value = true
 }
 
-function hasFieldChanged(field: keyof ServiceProfileItem, p1?: ServiceProfileItem | null, p2?: ServiceProfileItem | null) {
-  if (!p1 || !p2) return false
-  return String(p1[field] ?? '').trim() !== String(p2[field] ?? '').trim()
-}
-
 async function loadData() {
+  const epoch = ++loadEpoch
+  const id = String(route.params.id)
   loading.value = true
   error.value = null
-  try {
-    service.value = await adminService.getService(route.params.id as string)
-    try {
-      profiles.value = await adminService.getServiceProfiles(route.params.id as string)
-      const pnd = profiles.value.find((p) => p.status === 'PENDING' || p.status === 'pending')
-      if (pnd) {
-        expandedProfileId.value = pnd.id
-      }
-    } catch {
-      profiles.value = []
-      throw new Error('Không thể tải lịch sử hồ sơ để kiểm duyệt. Vui lòng thử lại.')
-    }
-  } catch (err: any) {
-    error.value = err.message || 'Không thể tải thông tin dịch vụ'
-  } finally {
-    loading.value = false
+  profilesError.value = false
+  const [result, history] = await Promise.allSettled([adminService.getService(id), adminService.getServiceProfiles(id)])
+  if (epoch !== loadEpoch) return
+  if (result.status === 'fulfilled') {
+    service.value = result.value
+    profiles.value = history.status === 'fulfilled' ? history.value : []
+    profilesError.value = history.status === 'rejected'
+    expandedProfileId.value = profiles.value.find(profile => profile.status?.toUpperCase() === 'PENDING')?.id ?? result.value.pendingProfile?.id ?? null
+  } else {
+    service.value = null
+    error.value = result.reason instanceof Error ? result.reason.message : 'Không thể tải thông tin dịch vụ.'
   }
+  loading.value = false
 }
-
-onMounted(() => {
-  loadData()
-})
+watch(() => route.params.id, loadData, { immediate: true })
 
 const publishedProfile = computed(() =>
   profiles.value.find((p) => p.id === service.value?.publishedProfileId),
 )
-const pendingProfile = computed(() =>
-  profiles.value.find((p) => p.status === 'PENDING' || p.status === 'pending') || (service.value?.pendingProfile as ServiceProfileItem | undefined),
-)
-const isRevisionContext = computed(() =>
-  Boolean((service.value?.hasPendingRevision || pendingProfile.value) && service.value?.publishedProfileId),
-)
+const reviewState = computed(() => serviceReviewState(service.value, profiles.value, profilesError.value))
+const pendingProfile = computed(() => reviewState.value.pendingProfile)
+const isRevisionContext = computed(() => reviewState.value.isRevision)
 const approveLabel = computed(() => (isRevisionContext.value ? 'Duyệt bản sửa đổi' : 'Phê duyệt dịch vụ'))
 
-// Loại hình dịch vụ con chi tiết từ Catalog
-const serviceTypeInfo = computed(() => {
-  if (!service.value?.serviceTypeSlug) return null
-  return findServiceTypeBySlug(service.value.serviceTypeSlug)
+const profileRows = computed(() => {
+  const current = profiles.value.filter(profile => profile.id)
+  const pending = pendingProfile.value
+  return pending?.id && !current.some(profile => profile.id === pending.id) ? [pending, ...current] : current
 })
-
-// Danh mục chi tiết từ Catalog
-const categoryInfo = computed(() => {
-  if (!service.value?.categorySlug) return null
-  return getCategoryBySlug(service.value.categorySlug)
-})
-
-// Danh sách các module đã được bật trong cấu hình
-const activeConfigModules = computed(() => {
-  if (!service.value?.serviceConfig) return []
-  const cfg = service.value.serviceConfig
-  return Object.keys(cfg).map((modId) => {
-    const def = CONFIG_MODULE_MAP[modId]
-    return {
-      id: modId,
-      label: def?.label || modId,
-      description: def?.description || '',
-      values: cfg[modId],
-    }
-  })
-})
-
-// Google Maps link
+const canReview = computed(() => reviewState.value.canReview)
+const activeConfigModules = computed(() => (service.value?.modules ?? []).map(code => ({
+  code,
+  label: CONFIG_MODULE_MAP[code]?.label ?? code,
+  enabled: service.value?.enabledModules?.includes(code) ?? false,
+})))
+const facts = computed(() => publishedProfile.value?.connectionDetails ?? service.value?.connectionDetails)
 const mapUrl = computed(() => {
-  if (!service.value?.latitude || !service.value?.longitude) return null
-  return `https://www.google.com/maps/search/?api=1&query=${service.value.latitude},${service.value.longitude}`
+  if (!Number.isFinite(service.value?.latitude) || !Number.isFinite(service.value?.longitude)) return null
+  return `https://www.google.com/maps/search/?api=1&query=${service.value?.latitude},${service.value?.longitude}`
 })
 
 async function handleApprove() {
   if (!service.value) return
   actionLoading.value = true
   try {
-    const targetPid = targetProfileIdForAction.value || pendingProfile.value?.id
-    if (targetPid && targetPid !== service.value.id) {
-      await adminService.approveProfile(service.value.id, targetPid)
+    const target = targetProfileForAction.value ?? pendingProfile.value
+    if (target && Number.isInteger(target.versionNo)) {
+      await adminService.approveProfile(service.value.id, target.id)
     } else {
       await adminService.approveService(service.value.id)
     }
@@ -205,7 +154,7 @@ async function handleApprove() {
   } finally {
     actionLoading.value = false
     showApproveConfirm.value = false
-    targetProfileIdForAction.value = null
+    targetProfileForAction.value = null
   }
 }
 
@@ -213,9 +162,9 @@ async function handleReject() {
   if (!service.value || !rejectReason.value.trim()) return
   actionLoading.value = true
   try {
-    const targetPid = targetProfileIdForAction.value || pendingProfile.value?.id
-    if (targetPid && targetPid !== service.value.id) {
-      await adminService.rejectProfile(service.value.id, targetPid, rejectReason.value.trim())
+    const target = targetProfileForAction.value ?? pendingProfile.value
+    if (target && Number.isInteger(target.versionNo)) {
+      await adminService.rejectProfile(service.value.id, target.id, rejectReason.value.trim())
     } else {
       await adminService.rejectService(service.value.id, rejectReason.value.trim())
     }
@@ -226,7 +175,7 @@ async function handleReject() {
   } finally {
     actionLoading.value = false
     showRejectConfirm.value = false
-    targetProfileIdForAction.value = null
+    targetProfileForAction.value = null
   }
 }
 
@@ -246,11 +195,10 @@ async function handleDelete() {
 async function handleToggleStatus() {
   if (!service.value || (service.value.approvalStatus !== 'approved' && service.value.approvalStatus !== 'APPROVED')) return
   actionLoading.value = true
-  const current = (service.value.operatingStatus || '').toLowerCase()
-  const nextStatus = current === 'available' ? 'OFFLINE' : 'AVAILABLE'
+  const nextStatus = acceptsOperation.value ? 'OFFLINE' : 'AVAILABLE'
   try {
     await adminService.updateOperatingStatus(service.value.id, nextStatus as any)
-    showToast(`Đã chuyển trạng thái vận hành sang: ${nextStatus === 'AVAILABLE' ? 'Đang mở cửa' : 'Tạm nghỉ'}`)
+    showToast(`Đã chuyển trạng thái vận hành sang: ${nextStatus === 'AVAILABLE' ? 'Cho phép hoạt động' : 'Đã tắt hoạt động'}`)
     await loadData()
   } catch (err: any) {
     alert(`Lỗi cập nhật trạng thái: ${err.message}`)
@@ -299,554 +247,133 @@ async function handleUnsuspend() {
 </script>
 
 <template>
-  <div class="mb-4"><RouterLink :to="{path:'/booking',query:{serviceId:String(route.params.id)}}" class="text-primary font-semibold">Cấu hình tiếp nhận & giới hạn đặt xe</RouterLink></div>
-  <div class="space-y-4 w-full select-none pb-16">
-    <!-- TOAST THÔNG BÁO -->
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="transform -translate-y-2 opacity-0"
-      enter-to-class="transform translate-y-0 opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="transform translate-y-0 opacity-100"
-      leave-to-class="transform -translate-y-2 opacity-0"
-    >
-      <div
-        v-if="successToast"
-        class="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded bg-[#0F6E56] text-white shadow-xl text-xs font-semibold"
-      >
-        <CheckCircle2 class="w-4 h-4 shrink-0" />
-        <span>{{ successToast }}</span>
-      </div>
-    </Transition>
-
-    <!-- NÚT QUAY LẠI TRÊN CÙNG -->
-    <div>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[#0F6E56] transition-colors cursor-pointer"
-        @click="router.back()"
-      >
-        <ArrowLeft class="w-3.5 h-3.5" />
-        <span>Quay lại danh sách dịch vụ</span>
-      </button>
-    </div>
-
-    <!-- LOADING STATE -->
-    <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <div class="lg:col-span-2 space-y-4">
-        <div class="h-44 w-full bg-[var(--bg-surface-subtle)] rounded animate-pulse" />
-        <div class="h-64 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded animate-pulse" />
-      </div>
-      <div class="h-80 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded animate-pulse" />
-    </div>
-
-    <!-- ERROR STATE -->
-    <div
-      v-else-if="error"
-      class="flex items-center gap-2.5 p-3 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 text-xs border border-rose-200 dark:border-rose-900/50"
-    >
-      <AlertTriangle class="w-4 h-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
-
-    <!-- NỘI DUNG CHI TIẾT DỊCH VỤ (BỐ CỤC 2 CỘT) -->
+  <div class="admin-page service-detail">
+    <RouterLink class="service-back" to="/services"><ArrowLeft :size="16" /> Danh sách dịch vụ</RouterLink>
+    <p v-if="successToast" class="admin-notice service-success" role="status">{{ successToast }}</p>
+    <p v-if="loading" class="admin-empty" role="status">Đang tải hồ sơ dịch vụ…</p>
+    <div v-else-if="error" class="admin-notice admin-error" role="alert">{{ error }} <button class="admin-button" @click="loadData">Thử lại</button></div>
     <template v-else-if="service">
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <!-- CỘT TRÁI (2 CỘT): THÔNG TIN CƠ SỞ & LỊCH SỬ PHIÊN BẢN HỒ SƠ     -->
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <div class="lg:col-span-2 space-y-4">
-          <!-- CẢNH BÁO ĐÌNH CHỈ (NẾU CÓ) -->
-          <div
-            v-if="service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended'"
-            class="rounded border border-red-500/40 bg-red-50/70 dark:bg-red-950/30 p-4 space-y-2"
-          >
-            <div class="flex items-center gap-2 text-xs font-bold text-red-800 dark:text-red-300">
-              <AlertCircle class="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-              <span>CƠ SỞ ĐANG BỊ ĐÌNH CHỈ HOẠT ĐỘNG (SUSPENDED)</span>
-            </div>
-            <p class="text-xs text-red-700 dark:text-red-300/90 leading-relaxed">
-              <strong>Lý do:</strong> {{ service.suspensionReason || 'Không có lý do chi tiết' }}
-            </p>
-            <div class="flex flex-wrap items-center gap-3 text-[11px] text-red-600 dark:text-red-400">
-              <span class="flex items-center gap-1">
-                <Clock class="w-3 h-3" />
-                Thời hạn: <strong>{{ service.suspendedUntil ? new Date(service.suspendedUntil).toLocaleString('vi-VN') : 'Vô thời hạn' }}</strong>
-              </span>
-              <span v-if="service.suspendedAt" class="flex items-center gap-1">
-                <Calendar class="w-3 h-3" />
-                Đình chỉ lúc: {{ new Date(service.suspendedAt).toLocaleString('vi-VN') }}
-              </span>
-            </div>
-          </div>
-
-          <!-- CẢNH BÁO HỒ SƠ CHỜ DUYỆT (NẾU CÓ) -->
-          <div
-            v-if="service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending' || isRevisionContext"
-            class="rounded border border-amber-400/40 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-2"
-          >
-            <div class="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
-              <Clock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>
-                {{ isRevisionContext ? 'HỒ SƠ CÓ BẢN SỬA ĐỔI ĐANG CHỜ PHÊ DUYỆT' : 'HỒ SƠ ĐĂNG KÝ MỚI ĐANG CHỜ PHÊ DUYỆT' }}
-              </span>
-            </div>
-            <p class="text-xs text-amber-700 dark:text-amber-300/90 leading-relaxed">
-              Vui lòng rà soát kỹ thông tin cơ sở, địa chỉ kinh doanh và số điện thoại trước khi phê duyệt kích hoạt trên bản đồ LOCA.
-            </p>
-          </div>
-
-          <!-- THẺ BANNER COVER, AVATAR & TIÊU ĐỀ CƠ SỞ -->
-          <div class="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
-            <!-- ẢNH BÌA -->
-            <div class="h-36 sm:h-44 w-full relative bg-slate-800 overflow-hidden">
-              <img
-                v-if="service.coverImageUrl"
-                :src="service.coverImageUrl"
-                :alt="service.name"
-                class="w-full h-full object-cover"
-              />
-              <div v-else class="w-full h-full bg-slate-900 flex items-center justify-center">
-                <ImageIcon class="w-8 h-8 text-slate-600" />
-              </div>
-
-              <!-- AVATAR GỐI GÓC DƯỚI BÌA -->
-              <div class="absolute -bottom-2 left-5 transform translate-y-1/3">
-                <div class="w-16 h-16 sm:w-18 sm:h-18 rounded border-2 border-[var(--bg-surface)] bg-slate-700 overflow-hidden shadow-sm">
-                  <img
-                    v-if="service.avatarUrl"
-                    :src="service.avatarUrl"
-                    :alt="service.name"
-                    class="w-full h-full object-cover"
-                  />
-                  <div v-else class="w-full h-full flex items-center justify-center bg-slate-800 text-white font-bold text-xl">
-                    {{ service.name.charAt(0).toUpperCase() }}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- THÔNG TIN TIÊU ĐỀ -->
-            <div class="pt-10 p-5 space-y-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-lg sm:text-xl font-bold text-[var(--text-main)]">
-                  {{ service.name }}
-                </h1>
-                <span
-                  v-if="service.categoryName"
-                  class="px-2 py-0.5 rounded text-xs font-medium bg-[#0F6E56]/10 text-[#0F6E56] border border-[#0F6E56]/20"
-                >
-                  {{ service.categoryName }}
-                </span>
-                <span
-                  v-if="serviceTypeInfo"
-                  class="px-2 py-0.5 rounded text-xs font-medium bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
-                >
-                  {{ serviceTypeInfo.label }}
-                </span>
-                <span
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium"
-                  :class="service.locationType === 'mobile'
-                    ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                    : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'"
-                >
-                  <component :is="service.locationType === 'mobile' ? Car : Store" class="w-3 h-3" />
-                  <span>{{ service.locationType === 'mobile' ? 'Di động' : 'Cố định' }}</span>
-                </span>
-              </div>
-
-              <!-- LÝ DO TỪ CHỐI NẾU CÓ -->
-              <div
-                v-if="service.rejectionReason"
-                class="rounded border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 p-3 space-y-1 text-xs"
-              >
-                <span class="font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
-                  <AlertCircle class="w-3.5 h-3.5 text-rose-600" />
-                  Lý do bị từ chối trước đó:
-                </span>
-                <p class="text-rose-700 dark:text-rose-300 leading-relaxed font-mono">
-                  {{ service.rejectionReason }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- LƯỚI THÔNG TIN CHI TIẾT (2 CỘT) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <!-- ĐỊA CHỈ & TỌA ĐỘ -->
-            <div class="p-4 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
-              <div class="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
-                <div class="flex items-center gap-1.5">
-                  <MapPin class="w-3.5 h-3.5 text-[#0F6E56]" />
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Địa chỉ & Tọa độ
-                  </h3>
-                </div>
-                <a
-                  v-if="mapUrl"
-                  :href="mapUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F6E56] hover:underline"
-                >
-                  <span>Bản đồ</span>
-                  <ExternalLink class="w-2.5 h-2.5" />
-                </a>
-              </div>
-
-              <div class="space-y-2 text-xs">
-                <div>
-                  <span class="text-[var(--text-muted)] block text-[11px]">Địa chỉ:</span>
-                  <p class="font-medium text-[var(--text-main)] mt-0.5">
-                    {{ service.address || 'Chưa cung cấp địa chỉ' }}
-                  </p>
-                </div>
-                <div class="grid grid-cols-2 gap-2 font-mono text-[11px] pt-1">
-                  <div class="bg-[var(--bg-surface-subtle)] p-1.5 rounded border border-[var(--border-subtle)]">
-                    <span class="text-[var(--text-muted)] text-[10px] block">Lat:</span>
-                    <span class="font-medium text-[var(--text-main)]">{{ service.latitude ?? '—' }}</span>
-                  </div>
-                  <div class="bg-[var(--bg-surface-subtle)] p-1.5 rounded border border-[var(--border-subtle)]">
-                    <span class="text-[var(--text-muted)] text-[10px] block">Lng:</span>
-                    <span class="font-medium text-[var(--text-main)]">{{ service.longitude ?? '—' }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- CHỦ CƠ SỞ & LIÊN HỆ -->
-            <div class="p-4 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
-              <div class="flex items-center gap-1.5 pb-2 border-b border-[var(--border-subtle)]">
-                <User class="w-3.5 h-3.5 text-[#0F6E56]" />
-                <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Chủ cơ sở & Liên hệ
-                </h3>
-              </div>
-
-              <div class="space-y-2 text-xs">
-                <div class="flex items-center justify-between">
-                  <span class="text-[var(--text-muted)]">Chủ sở hữu:</span>
-                  <span class="font-medium text-[var(--text-main)]">{{ service.providerName || 'Chưa liên kết' }}</span>
-                </div>
-                <div class="flex items-center justify-between">
-                  <span class="text-[var(--text-muted)]">Email:</span>
-                  <span class="font-medium text-[var(--text-main)] truncate max-w-[150px]">{{ service.providerEmail || '—' }}</span>
-                </div>
-                <div class="flex items-center justify-between">
-                  <span class="text-[var(--text-muted)]">Số điện thoại:</span>
-                  <span class="font-mono font-medium text-[#0F6E56]">{{ service.phone || service.providerPhone || '—' }}</span>
-                </div>
-                <div class="flex items-center justify-between">
-                  <span class="text-[var(--text-muted)]">Website:</span>
-                  <a
-                    v-if="service.website"
-                    :href="service.website.startsWith('http') ? service.website : `https://${service.website}`"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-[#0F6E56] hover:underline truncate max-w-[150px]"
-                  >
-                    {{ service.website }}
-                  </a>
-                  <span v-else class="text-[var(--text-muted)]">—</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- MÔ TẢ GIỚI THIỆU -->
-          <div class="p-4 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2">
-            <div class="flex items-center gap-1.5 pb-1 border-b border-[var(--border-subtle)]">
-              <FileText class="w-3.5 h-3.5 text-[#0F6E56]" />
-              <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Mô tả giới thiệu dịch vụ
-              </h3>
-            </div>
-            <p class="text-xs text-[var(--text-main)] leading-relaxed whitespace-pre-wrap">
-              {{ service.description || 'Chưa có mô tả chi tiết cho cơ sở dịch vụ này.' }}
-            </p>
-          </div>
-
-          <!-- LỊCH SỬ CÁC PHIÊN BẢN HỒ SƠ (SERVICE PROFILES & VERSIONING) -->
-          <div class="p-4 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
-            <div class="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
-              <div class="flex items-center gap-2">
-                <History class="w-3.5 h-3.5 text-[#0F6E56]" />
-                <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Lịch sử các phiên bản hồ sơ
-                </h3>
-                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[#0F6E56]/10 text-[#0F6E56]">
-                  {{ profiles.length }} phiên bản
-                </span>
-              </div>
-              <span class="text-[11px] text-[var(--text-muted)]">
-                Hồ sơ đang phát sóng: <strong class="font-mono text-[#0F6E56]">{{ publishedProfile ? `v${publishedProfile.versionNo}` : 'Chưa kích hoạt' }}</strong>
-              </span>
-            </div>
-
-            <div v-if="profiles.length" class="space-y-2.5">
-              <div
-                v-for="prof in profiles"
-                :key="prof.id"
-                class="rounded border transition-colors overflow-hidden"
-                :class="{
-                  'border-emerald-500/50 bg-emerald-50/20 dark:bg-emerald-950/15': prof.id === service.publishedProfileId,
-                  'border-amber-500/50 bg-amber-50/20 dark:bg-amber-950/15': prof.status === 'PENDING' || prof.status === 'pending',
-                  'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]': prof.id !== service.publishedProfileId && prof.status !== 'PENDING' && prof.status !== 'pending'
-                }"
-              >
-                <!-- HEADER PHIÊN BẢN -->
-                <div
-                  class="p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                  @click="toggleExpandProfile(prof.id)"
-                >
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="px-2 py-0.5 rounded text-xs font-bold font-mono bg-white dark:bg-gray-800 border border-[var(--border-subtle)] text-[var(--text-main)]">
-                      v{{ prof.versionNo }}
-                    </span>
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2">
-                        <span class="font-bold text-xs text-[var(--text-main)] truncate">{{ prof.name }}</span>
-                        <span
-                          v-if="prof.id === service.publishedProfileId"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-600 text-white"
-                        >
-                          Đang phát sóng
-                        </span>
-                        <span
-                          v-else-if="prof.status === 'PENDING' || prof.status === 'pending'"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-500 text-white"
-                        >
-                          Chờ duyệt
-                        </span>
-                        <span
-                          v-else-if="prof.status === 'REJECTED' || prof.status === 'rejected'"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-medium bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400"
-                        >
-                          Bị từ chối
-                        </span>
-                      </div>
-                      <div class="text-[10px] text-[var(--text-muted)] mt-0.5">
-                        Tạo: {{ new Date(prof.createdAt).toLocaleString('vi-VN') }}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="flex items-center gap-2 shrink-0">
-                    <template v-if="prof.status === 'PENDING' || prof.status === 'pending'">
-                      <button
-                        type="button"
-                        class="px-2 py-1 rounded text-xs font-medium text-rose-600 bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-800 hover:bg-rose-50 transition cursor-pointer"
-                        @click.stop="promptRejectProfile(prof.id)"
-                      >
-                        Từ chối
-                      </button>
-                      <button
-                        type="button"
-                        class="px-2.5 py-1 rounded text-xs font-semibold text-white bg-[#0F6E56] hover:bg-[#08503E] transition cursor-pointer"
-                        @click.stop="promptApproveProfile(prof.id)"
-                      >
-                        Duyệt
-                      </button>
-                    </template>
-                    <component :is="expandedProfileId === prof.id ? ChevronUp : ChevronDown" class="w-4 h-4 text-[var(--text-muted)]" />
-                  </div>
-                </div>
-
-                <!-- CHI TIẾT EXPANDED & DIFF VIEW -->
-                <div v-if="expandedProfileId === prof.id" class="p-3 pt-2 border-t border-[var(--border-subtle)] space-y-3 text-xs bg-white/60 dark:bg-gray-900/40">
-                  <!-- DIFF VIEW SO SÁNH VỚI BẢN PUBLISHED -->
-                  <div v-if="(prof.status === 'PENDING' || prof.status === 'pending') && publishedProfile && prof.id !== publishedProfile.id" class="rounded border border-amber-300 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 p-2.5 space-y-2">
-                    <div class="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300 text-xs">
-                      <GitCompare class="w-3.5 h-3.5 text-amber-600" />
-                      <span>So sánh với phiên bản đang phát sóng (v{{ publishedProfile.versionNo }}):</span>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                      <div class="p-2 rounded bg-white dark:bg-gray-800 border border-emerald-200 dark:border-emerald-900/40 space-y-0.5">
-                        <span class="font-bold text-emerald-700 dark:text-emerald-400 block mb-1">Đang phát sóng:</span>
-                        <div>Tên: <strong class="text-[var(--text-main)]">{{ publishedProfile.name }}</strong></div>
-                        <div>Địa chỉ: <span class="text-[var(--text-muted)]">{{ publishedProfile.address || '—' }}</span></div>
-                        <div>SĐT: <span class="text-[var(--text-muted)] font-mono">{{ publishedProfile.phone || '—' }}</span></div>
-                      </div>
-
-                      <div class="p-2 rounded bg-white dark:bg-gray-800 border border-amber-300 dark:border-amber-800 space-y-0.5">
-                        <span class="font-bold text-amber-700 dark:text-amber-400 block mb-1">Đề xuất mới:</span>
-                        <div :class="{ 'text-amber-600 font-bold': hasFieldChanged('name', prof, publishedProfile) }">
-                          Tên: <strong>{{ prof.name }}</strong>
-                        </div>
-                        <div :class="{ 'text-amber-600 font-bold': hasFieldChanged('address', prof, publishedProfile) }">
-                          Địa chỉ: <span>{{ prof.address || '—' }}</span>
-                        </div>
-                        <div :class="{ 'text-amber-600 font-bold font-mono': hasFieldChanged('phone', prof, publishedProfile) }">
-                          SĐT: <span>{{ prof.phone || '—' }}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-if="Object.keys(prof.connectionDetails || {}).length || (publishedProfile && Object.keys(publishedProfile.connectionDetails || {}).length)" class="p-3 border border-[var(--border-subtle)] rounded-md">
-                    <p class="text-xs font-semibold">Thông tin kết nối của phiên bản v{{prof.versionNo}}</p>
-                    <ConnectionFacts :details="prof.connectionDetails" />
-                    <div v-if="publishedProfile && prof.id !== publishedProfile.id">
-                      <p class="text-xs font-semibold">Đối chiếu bản đang công khai</p>
-                      <ConnectionFacts :details="publishedProfile.connectionDetails" />
-                      <p v-if="!Object.keys(publishedProfile.connectionDetails || {}).length" class="text-xs">Bản công khai chưa có thông tin chuyên biệt.</p>
-                    </div>
-                  </div>
-                  <!-- CHI TIẾT TRƯỜNG THÔNG TIN -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
-                      <span class="text-[var(--text-muted)] block text-[11px]">Địa chỉ:</span>
-                      <span class="font-medium text-[var(--text-main)]">{{ prof.address || 'Chưa cung cấp' }}</span>
-                    </div>
-                    <div>
-                      <span class="text-[var(--text-muted)] block text-[11px]">Số điện thoại:</span>
-                      <span class="font-mono font-medium text-[var(--text-main)]">{{ prof.phone || 'Chưa cung cấp' }}</span>
-                    </div>
-                    <div v-if="prof.rejectionReason" class="sm:col-span-2">
-                      <span class="text-rose-600 font-bold block text-[11px]">Lý do từ chối:</span>
-                      <span class="text-rose-600">{{ prof.rejectionReason }}</span>
-                    </div>
-                  </div>
-
-                  <div v-if="prof.description" class="pt-1.5 border-t border-[var(--border-subtle)]">
-                    <span class="text-[var(--text-muted)] block text-[11px] mb-0.5">Mô tả:</span>
-                    <p class="text-[var(--text-main)] text-xs leading-relaxed">{{ prof.description }}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-else class="text-center py-4 text-xs text-[var(--text-muted)] italic">
-              Chưa có phiên bản hồ sơ nào được lưu trong service_profiles.
-            </div>
-          </div>
+      <header class="service-hero">
+        <ServiceArtwork :src="service.coverImageUrl" :fallback-src="defaultServiceCover" cover />
+        <div class="service-hero-main">
+          <ServiceArtwork :src="service.avatarUrl" :fallback-src="defaultServiceAvatar" />
+          <div><h1>{{ service.name }}</h1><p>{{ [service.categoryName, service.serviceTypeName, service.locationType?.toLowerCase() === 'mobile' ? 'Di động' : service.locationType ? 'Cố định' : ''].filter(Boolean).join(' · ') }}</p></div>
         </div>
+      </header>
 
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <!-- CỘT PHẢI (1 CỘT): ACTION PANEL KIỂM SOÁT NGHIỆP VỤ (STICKY)      -->
-        <!-- ════════════════════════════════════════════════════════════════ -->
-        <div class="lg:col-span-1 space-y-4 lg:sticky lg:top-4">
-          <!-- THẺ KIỂM SOÁT HÀNH ĐỘNG -->
-          <div class="p-4 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] pb-2 border-b border-[var(--border-subtle)]">
-              Quản trị & Hành động
-            </h3>
-
-            <!-- TRẠNG THÁI KIỂM DUYỆT -->
-            <div class="space-y-1.5">
-              <span class="text-xs text-[var(--text-muted)] block">Trạng thái phê duyệt:</span>
-              <div class="flex items-center gap-2">
-                <StatusBadge :status="service.approvalStatus" size="md" />
-                <span
-                  v-if="service.hasPendingRevision"
-                  class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50"
-                >
-                  Có bản sửa đổi
-                </span>
-              </div>
+      <div class="detail-layout">
+        <div class="detail-content">
+          <div v-if="isSuspended ? service.suspensionReason : service.rejectionReason" class="detail-card detail-attention">
+            <h2>{{ isSuspended ? 'Lý do đình chỉ' : 'Lý do từ chối' }}</h2>
+            <p>{{ isSuspended ? service.suspensionReason : service.rejectionReason }}</p>
+          </div>
+          <section v-if="canReview || profileRows.length || profilesError" class="detail-card" :class="canReview ? 'detail-attention' : 'detail-history'">
+            <div class="detail-heading">
+              <h2><History :size="18" /> {{ canReview ? 'Hồ sơ cần xét duyệt' : 'Phiên bản hồ sơ' }}</h2>
+              <StatusBadge v-if="publishedProfile" status="approved" :label="'Bản công khai v' + publishedProfile.versionNo" />
             </div>
-
-            <!-- VẬN HÀNH (TOGGLE NẾU ĐÃ APPROVED) -->
-            <div class="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
-              <span class="text-xs text-[var(--text-muted)] block">Trạng thái vận hành:</span>
-              <div v-if="service.approvalStatus === 'APPROVED' || service.approvalStatus === 'approved'" class="flex items-center justify-between bg-[var(--bg-surface-subtle)] p-2 rounded border border-[var(--border-subtle)]">
-                <div>
-                  <div class="text-xs font-semibold" :class="(service.operatingStatus || '').toLowerCase() === 'available' ? 'text-emerald-500' : 'text-slate-400'">
-                    {{ (service.operatingStatus || '').toLowerCase() === 'available' ? 'Đang mở cửa' : 'Tạm nghỉ nhận khách' }}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="p-1.5 rounded transition-colors cursor-pointer border"
-                  :class="(service.operatingStatus || '').toLowerCase() === 'available'
-                    ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/20' 
-                    : 'bg-slate-500/10 text-slate-400 border-slate-500/30 hover:bg-slate-500/20'"
-                  :title="(service.operatingStatus || '').toLowerCase() === 'available' ? 'Bấm để Tạm nghỉ' : 'Bấm để Mở lại'"
-                  @click="showToggleStatusConfirm = true"
-                >
-                  <Power class="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div v-else class="text-xs text-[var(--text-muted)] italic">
-                Cần được phê duyệt trước khi vận hành.
-              </div>
-            </div>
-
-            <!-- CỤM NÚT THAO TÁC PHÊ DUYỆT / TỪ CHỐI / ĐÌNH CHỈ -->
-            <div class="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
-              <!-- NẾU ĐANG CHỜ DUYỆT HOẶC CÓ REVISION -->
-              <template v-if="service.approvalStatus === 'PENDING' || service.approvalStatus === 'pending' || isRevisionContext">
-                <button
-                  type="button"
-                  class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#08503E] transition-colors cursor-pointer"
-                  @click="showApproveConfirm = true"
-                >
-                  <CheckCircle2 class="w-4 h-4" />
-                  <span>{{ approveLabel }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 hover:text-white border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
-                  @click="showRejectConfirm = true"
-                >
-                  <XCircle class="w-4 h-4" />
-                  <span>Từ chối hồ sơ</span>
-                </button>
-              </template>
-
-              <!-- NẾU ĐÃ APPROVED: NÚT ĐÌNH CHỈ -->
-              <template v-else-if="service.approvalStatus === 'APPROVED' || service.approvalStatus === 'approved'">
-                <button
-                  type="button"
-                  class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-200 dark:border-amber-900/50 transition-colors cursor-pointer"
-                  @click="showSuspendModal = true"
-                >
-                  <AlertTriangle class="w-4 h-4 text-amber-600" />
-                  <span>Đình chỉ dịch vụ</span>
-                </button>
-              </template>
-
-              <!-- NẾU ĐANG SUSPENDED: NÚT HỦY ĐÌNH CHỈ -->
-              <template v-else-if="service.approvalStatus === 'SUSPENDED' || service.approvalStatus === 'suspended'">
-                <button
-                  type="button"
-                  class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#08503E] transition-colors cursor-pointer"
-                  @click="showUnsuspendConfirm = true"
-                >
-                  <CheckCircle2 class="w-4 h-4" />
-                  <span>Hủy đình chỉ / Mở lại</span>
-                </button>
-              </template>
-
-              <!-- XÓA CƠ SỞ -->
-              <button
-                type="button"
-                class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                @click="showDeleteConfirm = true"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>Xóa cơ sở</span>
+            <p v-if="profilesError" class="detail-muted" role="status">Chưa tải được lịch sử phiên bản. <button class="admin-button" @click="loadData">Thử lại</button></p>
+            <div v-for="profile in profileRows" :key="profile.id" class="version">
+              <button type="button" class="version-toggle" :aria-expanded="expandedProfileId === profile.id" @click="toggleExpandProfile(profile.id)">
+                <strong>{{ Number.isInteger(profile.versionNo) ? 'v' + profile.versionNo + ' · ' : '' }}{{ profile.name }}</strong>
+                <StatusBadge :status="profile.status" />
+                <component :is="expandedProfileId === profile.id ? ChevronUp : ChevronDown" :size="16" />
               </button>
-            </div>
-
-            <!-- THÔNG TIN HỆ THỐNG PHỤ -->
-            <div class="pt-2 border-t border-[var(--border-subtle)] space-y-1 text-[11px] text-[var(--text-muted)]">
-              <div>Mã: <span class="font-mono text-[var(--text-main)]">{{ service.id }}</span></div>
-              <div>Tạo: <span class="text-[var(--text-main)]">{{ new Date(service.createdAt).toLocaleDateString('vi-VN') }}</span></div>
-              <div v-if="service.approverName">
-                Duyệt bởi: <span class="text-[var(--text-main)]">{{ service.approverName }}</span>
+              <div v-if="expandedProfileId === profile.id" class="version-body">
+                <p class="detail-muted">Gửi lúc {{ dateTime(profile.createdAt) }}</p>
+                <div v-if="profile.status?.toUpperCase() === 'PENDING' && publishedProfile && profile.id !== publishedProfile.id" class="detail-pair">
+                  <div v-for="item in [{ label: 'Đang công khai', data: publishedProfile }, { label: 'Đề xuất', data: profile }]" :key="item.label" class="detail-block">
+                    <h3>{{ item.label }}</h3>
+                    <ServiceArtwork :src="item.data.backgroundUrl" :fallback-src="defaultServiceCover" cover />
+                    <div class="profile-name"><ServiceArtwork :src="item.data.avatarUrl" :fallback-src="defaultServiceAvatar" /><strong>{{ item.data.name }}</strong></div>
+                    <p>{{ item.data.address || 'Chưa có địa chỉ' }}</p><p v-if="item.data.phone">{{ item.data.phone }}</p>
+                    <p v-if="item.data.description">{{ item.data.description }}</p>
+                    <p v-if="item.data.connectionDetails?.rideCapacity">{{service?.categorySlug==='sua-chua-cuu-ho'?'Khả năng hỗ trợ':'Sức chứa đặt xe'}} · {{ item.data.connectionDetails.rideCapacity }} {{service?.categorySlug==='sua-chua-cuu-ho'?'yêu cầu hỗ trợ':'chuyến'}} đồng thời</p>
+                    <ConnectionFacts :details="item.data.connectionDetails" />
+                  </div>
+                </div>
+                <template v-else>
+                  <ServiceArtwork :src="profile.backgroundUrl" :fallback-src="defaultServiceCover" cover />
+                  <div class="profile-name"><ServiceArtwork :src="profile.avatarUrl" :fallback-src="defaultServiceAvatar" /><span>{{ profile.address || 'Chưa có địa chỉ' }}</span></div>
+                  <p v-if="profile.phone">{{ profile.phone }}</p>
+                  <p v-if="profile.description">{{ profile.description }}</p>
+                  <p v-if="profile.connectionDetails?.rideCapacity">{{service?.categorySlug==='sua-chua-cuu-ho'?'Khả năng hỗ trợ':'Sức chứa đặt xe'}} · {{ profile.connectionDetails.rideCapacity }} {{service?.categorySlug==='sua-chua-cuu-ho'?'yêu cầu hỗ trợ':'chuyến'}} đồng thời</p>
+                  <ConnectionFacts :details="profile.connectionDetails" />
+                </template>
+                <p v-if="profile.rejectionReason" class="admin-error">{{ profile.rejectionReason }}</p>
+                <div v-if="profile.status?.toUpperCase() === 'PENDING'" class="detail-actions">
+                  <button type="button" class="admin-button detail-primary" @click="promptApproveProfile(profile)">Duyệt phiên bản</button>
+                  <button type="button" class="admin-button danger" @click="promptRejectProfile(profile)">Từ chối</button>
+                </div>
               </div>
             </div>
+          </section>
+
+          <section v-if="facts && Object.keys(facts).length" class="detail-card">
+            <h2>Hồ sơ phục vụ</h2>
+            <p v-if="facts.rideCapacity">Sức chứa đã duyệt · <strong>{{ facts.rideCapacity }} {{service?.categorySlug==='sua-chua-cuu-ho'?'yêu cầu hỗ trợ':'chuyến'}} đồng thời</strong></p>
+            <ConnectionFacts :details="facts" grouped />
+          </section>
+          <div class="detail-pair">
+            <section class="detail-card">
+              <h2><MapPin :size="18" /> Vị trí</h2>
+              <p>{{ service.address || 'Chưa có địa chỉ' }}</p>
+              <p v-if="service.locationUpdatedAt" class="detail-muted">Báo vị trí lúc {{ dateTime(service.locationUpdatedAt) }}</p>
+              <a v-if="mapUrl" :href="mapUrl" target="_blank" rel="noopener noreferrer" class="admin-button">Mở vị trí <ArrowUpRight :size="15" /></a>
+              <p v-else class="detail-muted">Chưa có tọa độ.</p>
+            </section>
+            <section class="detail-card">
+              <h2><User :size="18" /> Chủ sở hữu và liên hệ</h2>
+              <RouterLink v-if="service.providerId" :to="'/users/' + service.providerId">{{ service.providerName || 'Xem tài khoản' }} ↗</RouterLink>
+              <p v-else>{{ service.providerName || 'Chưa có thông tin chủ sở hữu' }}</p>
+              <p v-if="service.providerEmail">{{ service.providerEmail }}</p>
+              <p v-if="service.phone">Điện thoại dịch vụ · {{ service.phone }}</p>
+              <p v-if="service.providerPhone && service.providerPhone !== service.phone">Điện thoại chủ sở hữu · {{ service.providerPhone }}</p>
+              <p v-if="service.website">{{ service.website }}</p>
+            </section>
           </div>
+          <section v-if="service.description" class="detail-card"><h2>Giới thiệu</h2><p>{{ service.description }}</p></section>
+          <section v-if="service.moderationEvents?.length" class="detail-card">
+            <h2>Lịch sử kiểm duyệt</h2>
+            <div v-for="event in service.moderationEvents" :key="event.id" class="detail-block">
+              <strong>{{ ({ SUSPENDED: 'Đình chỉ', UNSUSPENDED: 'Gỡ đình chỉ', APPROVE: 'Phê duyệt', REJECT: 'Từ chối' })[event.action.toUpperCase()] || event.action }}</strong>
+              <p class="detail-muted">{{ dateTime(event.createdAt) }}</p><p v-if="event.reason">{{ event.reason }}</p>
+            </div>
+          </section>
         </div>
+
+        <aside class="detail-content" aria-label="Vận hành và kiểm duyệt">
+          <section class="detail-card">
+            <h2>Vận hành và kiểm duyệt</h2>
+            <dl class="detail-state">
+              <div><dt>Kiểm duyệt</dt><dd><StatusBadge :status="service.approvalStatus" size="md" /></dd></div>
+              <div><dt>Chế độ tiếp nhận</dt><dd><StatusBadge :status="service.operatingStatus || 'offline'" :label="operatingLabel" size="md" /></dd></div>
+              <div v-if="service.online !== undefined"><dt>Hiện diện</dt><dd><StatusBadge :status="service.online ? 'active' : 'offline'" :label="service.online ? 'Trực tuyến' : 'Ngoại tuyến'" /></dd></div>
+            </dl>
+            <p v-if="isSuspended && service.suspendedUntil" class="detail-muted">Đình chỉ đến {{ dateTime(service.suspendedUntil) }}</p>
+            <div v-if="canReview && !pendingProfile" class="detail-actions">
+              <button type="button" class="admin-button detail-primary" @click="showApproveConfirm = true">{{ approveLabel }}</button>
+              <button type="button" class="admin-button danger" @click="showRejectConfirm = true">Từ chối hồ sơ</button>
+            </div>
+            <button v-if="isApproved" type="button" class="admin-button" @click="showToggleStatusConfirm = true"><Power :size="16" />{{ acceptsOperation ? 'Tắt hoạt động' : 'Cho phép hoạt động' }}</button>
+            <button v-if="isApproved && !canReview" type="button" class="admin-button detail-warning" @click="showSuspendModal = true"><AlertTriangle :size="16" /> Đình chỉ dịch vụ</button>
+            <button v-if="isSuspended" type="button" class="admin-button detail-primary" @click="showUnsuspendConfirm = true">Gỡ đình chỉ</button>
+          </section>
+          <section class="detail-card">
+            <h2><Layers :size="18" /> Module dịch vụ</h2>
+            <div v-for="module in activeConfigModules" :key="module.code" class="detail-module"><strong>{{ module.label }}</strong><StatusBadge :status="module.enabled ? 'active' : 'inactive'" :label="module.enabled ? 'Đã bật' : 'Chưa bật'" /></div>
+            <p v-if="!activeConfigModules.length" class="detail-muted">{{ service.modules ? 'Loại hình chưa được cấp module.' : 'Chưa có dữ liệu module.' }}</p>
+          </section>
+          <section class="detail-card">
+            <h2>Thông tin hệ thống</h2>
+            <p class="detail-muted">Tạo lúc {{ dateTime(service.createdAt) }}</p>
+            <p class="detail-muted">Cập nhật {{ dateTime(service.updatedAt) }}</p>
+            <p class="detail-id">{{ service.id }}</p>
+            <button type="button" class="admin-button danger" @click="showDeleteConfirm = true"><Trash2 :size="15" /> Xóa dịch vụ</button>
+          </section>
+        </aside>
       </div>
     </template>
-
-    <!-- ════════════════════════════════════════════════════════════════ -->
-    <!-- DIALOGS & MODALS                                                 -->
-    <!-- ════════════════════════════════════════════════════════════════ -->
 
     <!-- CONFIRM DUYỆT HỒ SƠ -->
     <ConfirmDialog
@@ -854,13 +381,13 @@ async function handleUnsuspend() {
       :title="`Xác nhận ${approveLabel}`"
       :message="isRevisionContext
         ? `Bạn có chắc chắn muốn duyệt bản sửa đổi của dịch vụ '${service?.name}'? Thông tin mới sẽ cập nhật ngay lập tức.`
-        : `Bạn có chắc muốn phê duyệt cơ sở '${service?.name}'? Dịch vụ sẽ tự động chuyển sang trạng thái Hoạt động trên bản đồ.`"
+        : `Bạn có chắc muốn phê duyệt cơ sở '${service?.name}'? Hồ sơ được phê duyệt để dịch vụ có thể hoạt động.`"
       :confirm-label="approveLabel"
       variant="success"
       icon-type="approve"
       :loading="actionLoading"
       @confirm="handleApprove"
-      @cancel="showApproveConfirm = false"
+      @cancel="showApproveConfirm = false; targetProfileForAction = null"
     />
 
     <!-- MODAL TỪ CHỐI HỒ SƠ VỚI GỢI Ý LÝ DO NHANH -->
@@ -873,7 +400,7 @@ async function handleUnsuspend() {
       icon-type="reject"
       :loading="actionLoading"
       @confirm="handleReject"
-      @cancel="showRejectConfirm = false"
+      @cancel="showRejectConfirm = false; targetProfileForAction = null"
     >
       <div class="mt-4 space-y-3">
         <!-- Nút chọn nhanh lý do -->
@@ -920,12 +447,10 @@ async function handleUnsuspend() {
     <!-- CONFIRM TOGGLE VẬN HÀNH -->
     <ConfirmDialog
       :open="showToggleStatusConfirm"
-      :title="service?.operatingStatus === 'available' ? 'Tạm nghỉ dịch vụ' : 'Mở lại hoạt động dịch vụ'"
-      :message="service?.operatingStatus === 'available' 
-        ? `Bạn có chắc muốn tạm nghỉ dịch vụ '${service?.name}'? Khách hàng sẽ thấy cơ sở tạm đóng cửa trên bản đồ.`
-        : `Bạn có chắc muốn mở lại hoạt động cho dịch vụ '${service?.name}'?`"
-      :confirm-label="service?.operatingStatus === 'available' ? 'Tạm nghỉ' : 'Mở hoạt động'"
-      :variant="service?.operatingStatus === 'available' ? 'danger' : 'success'"
+      :title="acceptsOperation ? 'Tắt hoạt động dịch vụ' : 'Cho phép dịch vụ hoạt động'"
+      :message="acceptsOperation ? 'Dịch vụ sẽ chuyển sang ngoại tuyến.' : 'Chủ dịch vụ có thể tiếp tục bật trực tuyến để nhận yêu cầu.'"
+      :confirm-label="acceptsOperation ? 'Tắt hoạt động' : 'Cho phép hoạt động'"
+      :variant="acceptsOperation ? 'danger' : 'success'"
       icon-type="default"
       :loading="actionLoading"
       @confirm="handleToggleStatus"
@@ -1001,3 +526,45 @@ async function handleUnsuspend() {
     </ConfirmDialog>
   </div>
 </template>
+
+<style scoped>
+.service-detail { display: grid; gap: 14px; padding-bottom: 24px; }
+.service-back { display: inline-flex; width: fit-content; align-items: center; gap: 7px; color: var(--text-muted); }
+.service-hero, .detail-card { overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface); }
+.service-hero-main { display: flex; align-items: center; gap: 14px; padding: 18px; }
+.service-hero-main :deep(.service-artwork) { width: 64px; height: 64px; }
+.service-hero h1 { font-size: clamp(21px, 3vw, 28px); font-weight: 650; line-height: 1.2; }
+.service-hero p, .detail-muted, .detail-state dt, .detail-history { order: 1; }
+.detail-id { color: var(--text-muted); }
+.service-hero p { margin-top: 5px; font-size: 13px; }
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); gap: 14px; align-items: start; }
+.detail-content { display: grid; gap: 14px; min-width: 0; }
+.detail-card { display: grid; justify-items: start; gap: 10px; padding: 15px; min-width: 0; overflow-wrap: anywhere; }
+.detail-card h2, .detail-heading { display: flex; align-items: center; gap: 8px; }
+.detail-card h2 { font-size: 16px; font-weight: 650; }
+.detail-heading { justify-content: space-between; width: 100%; flex-wrap: wrap; }
+.detail-card > .connection-facts, .version, .detail-pair, .detail-state { width: 100%; }
+.detail-attention { border-inline-start: 3px solid #b78c38; }
+.detail-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.detail-block, .version-body, .detail-state > div { border-radius: 7px; background: var(--bg-surface-subtle); padding: 10px; min-width: 0; }
+.detail-block h3 { font-weight: 650; margin-bottom: 6px; }
+.detail-state { display: grid; gap: 6px; }
+.detail-state dt { order: -1; }
+.detail-state > div, .detail-module, .version-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.detail-module { width: 100%; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.detail-module strong { font-size: 13px; }
+.detail-history { order: 1; }
+.detail-id { font-size: 12px; overflow-wrap: anywhere; }
+.detail-primary { background: var(--color-primary); border-color: transparent; color: white; }
+.detail-primary:hover { background: var(--color-primary-hover); }
+.detail-warning { border-color: #a88647; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.version { border: 1px solid var(--border-subtle); border-radius: 8px; }
+.version-toggle { width: 100%; text-align: left; padding: 10px; min-height: 42px; }
+.version-toggle strong { flex: 1; font-weight: 600; }
+.version-body { display: grid; gap: 8px; }
+.profile-name { display: flex; align-items: center; gap: 8px; margin-block: 6px; }
+.service-success { color: var(--text-main); background: var(--color-primary-subtle); margin: 0; }
+@media (max-width: 1040px) { .detail-layout { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .detail-pair { grid-template-columns: 1fr; } }
+</style>

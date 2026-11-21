@@ -2,19 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
 import 'category_sheet.dart';
+import '../../../../core/constants/service_catalog.dart';
 import '../../../../core/theme/app_radius.dart';
-import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_layout.dart';
 
 class MapSearchBar extends StatelessWidget {
   final TextEditingController controller;
+  final String hintText;
   final ValueChanged<String>? onChanged;
+  final List<ServiceCategoryItem> categories;
+  final String? categoryError;
+  final VoidCallback? onRetryCategories;
   final Set<String> selectedCategories;
   final ValueChanged<Set<String>>? onCategoriesChanged;
   const MapSearchBar({
     super.key,
     required this.controller,
+    this.hintText = 'Tìm dịch vụ',
     this.onChanged,
+    this.categories = const [],
+    this.categoryError,
+    this.onRetryCategories,
     this.selectedCategories = const {},
     this.onCategoriesChanged,
   });
@@ -23,10 +31,7 @@ class MapSearchBar extends StatelessWidget {
     color: Theme.of(context).colorScheme.surface,
     borderRadius: AppRadius.md,
     child: Container(
-      decoration: const BoxDecoration(
-        borderRadius: AppRadius.md,
-        boxShadow: AppShadows.md,
-      ),
+      decoration: const BoxDecoration(borderRadius: AppRadius.md),
       child: Row(
         children: [
           const Padding(
@@ -40,7 +45,7 @@ class MapSearchBar extends StatelessWidget {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
-                hintText: 'Tìm dịch vụ',
+                hintText: hintText,
                 filled: false,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -77,6 +82,12 @@ class MapSearchBar extends StatelessWidget {
                 ),
                 builder: (_) => CategorySheet(
                   selected: selectedCategories,
+                  categories: categories,
+                  error: categoryError,
+                  onRetry: () {
+                    Navigator.pop(context);
+                    onRetryCategories?.call();
+                  },
                   onChanged: (value) => onCategoriesChanged?.call(value),
                 ),
               );

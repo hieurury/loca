@@ -1,0 +1,198 @@
+[
+  {
+    "name": "Xích lô chú tư",
+    "description": "Chú Tư nhận chở khách bằng xích lô dạo quanh khu trung tâm Cần Thơ. Bạn có thể hẹn trước giờ đón và trao đổi những nơi muốn ghé để chú sắp xếp chuyến đi thong thả.",
+    "address": "Khu vực Ninh Kiều, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xích lô dạo phố",
+    "notes": "Hẹn trước điểm đón, thời gian và giá chuyến; mỗi chuyến phục vụ tối đa 2 khách.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "07:00",
+      "closesAt": "21:00"
+    },
+    "languages": ["vi"],
+    "vehicleType": "cyclo",
+    "seats": 2
+  },
+  {
+    "name": "Xích lô anh Tài",
+    "description": "Anh Tài nhận các chuyến xích lô ngắn để khách ngắm phố và ghé những góc quen ở Cần Thơ. Bạn cứ nhắn thời gian rảnh cùng điểm muốn đến để anh trao đổi lịch đón phù hợp.",
+    "address": "Khu vực Ninh Kiều, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xích lô dạo phố",
+    "notes": "Trao đổi trước lộ trình, điểm đón và giá chuyến; báo trước nếu mang theo hành lý.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "08:00",
+      "closesAt": "22:00"
+    },
+    "languages": ["vi"],
+    "vehicleType": "cyclo",
+    "seats": 2
+  },
+  {
+    "name": "Tiệm bánh mì Ngọc Ngạn",
+    "description": "Tiệm bánh mì Ngọc Ngạn có những ổ bánh mì gọn gàng cho bữa sáng hoặc lúc cần ăn nhẹ. Bạn có thể đặt trước phần nhân mình thích và dặn riêng rau, ớt để tiệm chuẩn bị lúc đến lấy.",
+    "address": "Khu dân cư Hưng Lợi, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Tiệm bánh mì mang đi",
+    "notes": "Ghi rõ số ổ và giờ đến lấy; có thể dặn ít cay hoặc để riêng rau.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "06:00",
+      "closesAt": "19:00"
+    },
+    "languages": ["vi"],
+    "diningOptions": ["takeaway"],
+    "menu": [
+      {
+        "name": "Bánh mì thịt chả — 1 ổ",
+        "description": "Bánh mì kẹp thịt, chả, dưa leo và rau thơm.",
+        "price": 25000
+      },
+      {
+        "name": "Bánh mì trứng — 1 ổ",
+        "description": "Bánh mì kẹp trứng chiên cùng dưa leo và nước sốt.",
+        "price": 20000
+      },
+      {
+        "name": "Bánh mì xíu mại — 1 ổ",
+        "description": "Bánh mì kẹp xíu mại với nước sốt cà chua.",
+        "price": 25000
+      },
+      {
+        "name": "Bánh mì chả — 1 ổ",
+        "description": "Bánh mì kẹp chả, đồ chua và rau thơm.",
+        "price": 20000
+      }
+    ]
+  },
+  {
+    "name": "Tiệm trái cây tươi 68",
+    "description": "Tiệm trái cây tươi 68 chuẩn bị trái cây cắt sẵn theo phần, tiện mang về ăn nhẹ hoặc chia sẻ cùng bạn bè. Bạn có thể đặt trước và dặn để riêng muối chấm, tiệm sẽ trao đổi lại nếu loại trái cây bạn chọn đã hết trong ngày.",
+    "address": "Khu dân cư An Khánh, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Trái cây cắt sẵn mang đi",
+    "notes": "Món được chuẩn bị theo phần đặt trước; ghi rõ giờ lấy và nhu cầu để riêng muối chấm.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "08:00",
+      "closesAt": "21:00"
+    },
+    "languages": ["vi"],
+    "diningOptions": ["takeaway"],
+    "menu": [
+      {
+        "name": "Ổi cắt sẵn — 1 phần 250 g",
+        "description": "Ổi cắt miếng, kèm muối chấm để riêng.",
+        "price": 20000
+      },
+      {
+        "name": "Xoài cắt sẵn — 1 phần 250 g",
+        "description": "Xoài cắt miếng vừa ăn, kèm muối chấm để riêng.",
+        "price": 25000
+      },
+      {
+        "name": "Dưa hấu cắt sẵn — 1 ly 350 ml",
+        "description": "Dưa hấu bỏ vỏ, cắt miếng và đóng ly mang đi.",
+        "price": 18000
+      },
+      {
+        "name": "Thơm cắt sẵn — 1 phần 250 g",
+        "description": "Thơm gọt vỏ, bỏ mắt và cắt miếng.",
+        "price": 20000
+      },
+      {
+        "name": "Trái cây thập cẩm — 1 ly 500 ml",
+        "description": "Ly gồm dưa hấu, thơm và ổi cắt sẵn; tiệm trao đổi trước nếu cần đổi loại.",
+        "price": 30000
+      }
+    ]
+  },
+  {
+    "name": "Xe cà phê Lộc",
+    "description": "Xe cà phê Lộc pha cà phê và vài món nước quen thuộc để bạn mang theo trên đường đi học, đi làm. Bạn có thể nhắn trước món cần lấy và dặn độ ngọt, lượng đá cho vừa ý.",
+    "address": "Khu dân cư Xuân Khánh, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xe cà phê mang đi",
+    "notes": "Ghi rõ số ly, giờ lấy và yêu cầu ít đường hoặc ít đá khi đặt.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "06:00",
+      "closesAt": "11:00"
+    },
+    "languages": ["vi"],
+    "diningOptions": ["takeaway"],
+    "menu": [
+      {
+        "name": "Cà phê đen đá — 1 ly 350 ml",
+        "description": "Cà phê pha cùng đá, thêm đường theo yêu cầu.",
+        "price": 15000
+      },
+      {
+        "name": "Cà phê sữa đá — 1 ly 350 ml",
+        "description": "Cà phê kết hợp sữa đặc và đá.",
+        "price": 18000
+      },
+      {
+        "name": "Bạc xỉu đá — 1 ly 350 ml",
+        "description": "Sữa pha cùng một phần cà phê, dùng với đá.",
+        "price": 20000
+      },
+      {
+        "name": "Trà tắc — 1 ly 500 ml",
+        "description": "Trà pha tắc cùng đường và đá.",
+        "price": 15000
+      }
+    ]
+  },
+  {
+    "name": "Xe du lịch thành phố 1",
+    "description": "Xe du lịch thành phố 1 nhận chuyến cho nhóm nhỏ đi tham quan hoặc di chuyển giữa các điểm hẹn tại Cần Thơ. Bạn có thể gửi lịch trình dự kiến và số người để trao đổi giờ đón cùng chi phí chuyến đi.",
+    "address": "Khu vực Ninh Kiều, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xe du lịch theo chuyến",
+    "notes": "Hẹn trước điểm đón, điểm trả và thời gian chờ; báo số khách cùng lượng hành lý khi liên hệ.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "06:00",
+      "closesAt": "22:00"
+    },
+    "languages": ["vi"],
+    "vehicleType": "van",
+    "seats": 6
+  },
+  {
+    "name": "Xe du lịch thành phố 3",
+    "description": "Xe du lịch thành phố 3 phục vụ nhóm khách muốn chủ động thời gian khi đi chơi hoặc thăm người quen quanh Cần Thơ. Lịch đón và các điểm ghé được trao đổi trước để cả nhóm dễ sắp xếp chuyến đi.",
+    "address": "Khu vực Cái Răng, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xe du lịch theo chuyến",
+    "notes": "Gửi trước lịch trình và số khách; thống nhất giá, thời gian chờ và hành lý trước khi xác nhận chuyến.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "06:00",
+      "closesAt": "22:00"
+    },
+    "languages": ["vi"],
+    "vehicleType": "van",
+    "seats": 15
+  },
+  {
+    "name": "Xe buýt 14",
+    "description": "Xe buýt 14 phục vụ khách có nhu cầu di chuyển bằng xe buýt tại Cần Thơ. Bạn nên trao đổi trước điểm lên, điểm xuống và thời gian dự kiến để sắp xếp hành trình thuận tiện.",
+    "address": "Khu vực Bình Thủy, Cần Thơ",
+    "schemaVersion": 2,
+    "businessType": "Xe buýt chở khách",
+    "notes": "Liên hệ kiểm tra giờ xe chạy và vị trí đón phù hợp trước khi đi; báo trước nếu cần mang hành lý cồng kềnh.",
+    "schedule": {
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "opensAt": "05:30",
+      "closesAt": "19:00"
+    },
+    "languages": ["vi"],
+    "vehicleType": "bus",
+    "seats": 30
+  }
+]

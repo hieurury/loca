@@ -19,6 +19,8 @@ export interface DirectionsResult {
 }
 
 let directionsRetryAt = 0;
+// Share configuration across map consumers; feature/layer changes never refetch it.
+let mapConfigRequest: Promise<MapConfigResponse> | null = null;
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
 
 /**
@@ -65,11 +67,22 @@ export function decodePolyline(encoded: string): [number, number][] {
 
 export const mapService = {
   async getMap(): Promise<MapConfigResponse> {
-    const response = await fetch(`${API_BASE_URL}/map`);
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+    if (!mapConfigRequest) {
+      mapConfigRequest = (async () => {
+        const response = await fetch(`${API_BASE_URL}/map`);
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json() as Promise<MapConfigResponse>;
+      })().catch((error) => {
+        // Failed configuration must remain retryable, including JSON/network errors.
+        mapConfigRequest = null;
+        throw error;
+      });
     }
-    return response.json();
+    const config = await mapConfigRequest;
+    // Consumers may customize center/style without changing the shared cached value.
+    return { ...config, defaultCenter: [...config.defaultCenter] };
   },
 
   /**

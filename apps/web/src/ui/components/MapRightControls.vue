@@ -18,6 +18,7 @@ import { formatRadius } from '../../utils/geo'
 export type MapTypeMode = 'street' | 'satellite'
 
 interface Props {
+  showRadius?:boolean
   mapTilesKey?: string
   currentZoom?: number
   isLocating?: boolean
@@ -27,6 +28,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  showRadius:true,
   mapTilesKey: '',
   currentZoom: 12,
   isLocating: false,
@@ -137,7 +139,7 @@ const locateTooltip = computed(() => {
       <button type="button" :title="locateTooltip" :aria-label="locateTooltip" :aria-pressed="isAtUserLocation" :disabled="isLocating" @click="handleLocate"><Loader2 v-if="isLocating" :size="20" class="animate-spin" /><LocateFixed v-else :size="20" /></button>
     </div>
     <div class="map-control-group">
-      <button type="button" class="map-radar-button" :title="radiusTooltip" :aria-label="radiusTooltip" :aria-pressed="selectedRadius != null" @click="handleToggleRadius"><Radar :size="20" /><span v-if="currentRadiusBadge" class="map-radius-label">{{currentRadiusBadge}}</span></button>
+      <button v-if="showRadius" type="button" class="map-radar-button" :title="radiusTooltip" :aria-label="radiusTooltip" :aria-pressed="selectedRadius != null" @click="handleToggleRadius"><Radar :size="20" /><span v-if="currentRadiusBadge" class="map-radius-label">{{currentRadiusBadge}}</span></button>
       <button type="button" :title="mapType === 'satellite' ? 'Chuyển sang bản đồ Đường phố' : 'Chuyển sang ảnh Vệ tinh'" aria-label="Chuyển loại bản đồ" :aria-pressed="mapType === 'satellite'" @click="handleToggleMapType"><Satellite v-if="mapType === 'satellite'" :size="20" /><MapIcon v-else :size="20" /></button>
       <button type="button" :title="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" @click="handleToggleTheme"><Sun v-if="themeStore.isDark" :size="20" /><Moon v-else :size="20" /></button>
     </div>

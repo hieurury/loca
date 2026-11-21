@@ -1,20 +1,19 @@
 import { decodeNearbyGeoJSON } from './nearby-geojson'
+import type { CatalogCategory } from '../utils/registration-catalog'
 /**
  * service.service.ts — Service API Client cho Web
  */
 import { api } from './api.js'
 
-export interface ServiceCategory {
-  id: string
-  name: string
-  slug: string
+export interface ServiceCategory extends CatalogCategory {
   iconUrl?: string
-  isActive: boolean
 }
 
 export interface NearbyServiceItem {
   id: string
   name: string
+  modules?: string[]
+  enabledModules?: string[]
   ownerId?: string
   locationSharingEnabled?: boolean
   description?: string | null
@@ -30,6 +29,7 @@ export interface NearbyServiceItem {
   serviceTypeSlug?: string | null
   connectionDetails?: Record<string, any>
   serviceConfig?: Record<string, Record<string, unknown>> | null
+  online?: boolean
   isActive?: boolean
   operatingStatus: 'available' | 'busy' | 'inactive' | 'offline' | 'AVAILABLE' | 'BUSY' | 'PAUSED' | 'OFFLINE'
   approvalStatus: 'pending' | 'approved' | 'rejected' | 'PENDING' | 'APPROVED' | 'REJECTED'

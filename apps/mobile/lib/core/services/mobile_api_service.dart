@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../constants/app_env.dart';
+import 'mobile_error.dart';
 
 class NearbyService {
   final String id;
@@ -17,7 +19,81 @@ class NearbyService {
   final double latitude;
   final double longitude;
   final String categoryName;
-  final String? categorySlug;
+  final String? categorySlug, serviceTypeSlug;
+  final Map<String, dynamic> connectionDetails;
+  final List<LatLng> servingRoute;
+  List<({String label, LatLng point, bool start})> get servingEndpoints {
+    if (connectionDetails['movementPattern'] != 'itinerary' ||
+        servingRoute.length < 2) {
+      return [];
+    }
+    return [
+      (label: 'Xuất phát', point: servingRoute.first, start: true),
+      (label: 'Kết thúc', point: servingRoute.last, start: false),
+    ];
+  }
+
+  List<({int number, LatLng point})> get servingStops {
+    if (connectionDetails['movementPattern'] == 'itinerary') return [];
+    final route = connectionDetails['serviceRoute'];
+    if (connectionDetails['serviceAreaMode'] != 'route' || route is! Map) {
+      return [];
+    }
+    final waypoints = route['waypoints'];
+    final stops = route['stops'];
+    if (waypoints is! List || stops is! List) return [];
+    final indices =
+        stops
+            .whereType<Map>()
+            .map((stop) => stop['waypointIndex'])
+            .whereType<int>()
+            .where((index) => index >= 0 && index < waypoints.length)
+            .toSet()
+            .toList()
+          ..sort();
+    final result = <({int number, LatLng point})>[];
+    for (final index in indices) {
+      final p = waypoints[index];
+      if (p is! List || p.length != 2 || p[0] is! num || p[1] is! num) continue;
+      final lng = (p[0] as num).toDouble(), lat = (p[1] as num).toDouble();
+      if (!lng.isFinite || !lat.isFinite || lng.abs() > 180 || lat.abs() > 90) {
+        continue;
+      }
+      result.add((
+        number: result.length + 1,
+        point: _rightSideStop(waypoints, index, lat, lng),
+      ));
+    }
+    return result;
+  }
+
+  static LatLng _rightSideStop(
+    List waypoints,
+    int index,
+    double lat,
+    double lng,
+  ) {
+    final longitudeScale = math.cos(lat * math.pi / 180);
+    for (final step in [1, -1]) {
+      final adjacent = index + step;
+      if (adjacent < 0 || adjacent >= waypoints.length) continue;
+      final point = waypoints[adjacent];
+      if (point is! List ||
+          point.length != 2 ||
+          point[0] is! num ||
+          point[1] is! num) {
+        continue;
+      }
+      final east = (point[0] - lng) * longitudeScale * step;
+      final north = (point[1] - lat) * step;
+      final length = math.sqrt(east * east + north * north);
+      if (!length.isFinite || length == 0 || longitudeScale < 1e-6) continue;
+      final offset = 6 / 111320 / length;
+      return LatLng(lat - east * offset, lng + north * offset / longitudeScale);
+    }
+    return LatLng(lat, lng);
+  }
+
   final double? distanceMeters;
   final double? distanceKm;
   final String operatingStatus;
@@ -35,6 +111,9 @@ class NearbyService {
     required this.longitude,
     required this.categoryName,
     this.categorySlug,
+    this.serviceTypeSlug,
+    this.connectionDetails = const {},
+    this.servingRoute = const [],
     this.distanceMeters,
     this.distanceKm,
     this.operatingStatus = 'AVAILABLE',
@@ -48,6 +127,7 @@ class NearbyService {
       return double.tryParse(val.toString()) ?? fallback;
     }
 
+    final details = json['connectionDetails'];
     return NearbyService(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Dịch vụ',
@@ -62,6 +142,9 @@ class NearbyService {
       longitude: parseDouble(json['longitude'], 105.768795),
       categoryName: json['categoryName']?.toString() ?? 'Dịch vụ chung',
       categorySlug: json['categorySlug']?.toString(),
+      serviceTypeSlug: json['serviceTypeSlug']?.toString(),
+      connectionDetails: details is Map<String, dynamic> ? details : const {},
+      servingRoute: _publishedRoute(details),
       distanceMeters: json['distanceMeters'] != null
           ? parseDouble(json['distanceMeters'], 0)
           : null,
@@ -72,6 +155,32 @@ class NearbyService {
       isMobile:
           json['locationType'] == 'mobile' || json['isLiveLocation'] == true,
     );
+  }
+
+  static List<LatLng> _publishedRoute(dynamic details) {
+    if (details is! Map || details['serviceAreaMode'] != 'route') {
+      return const [];
+    }
+    final route = details['serviceRoute'];
+    final geometry = route is Map ? route['geometry'] : null;
+    if (geometry is! Map || geometry['type'] != 'LineString') return const [];
+    final coordinates = geometry['coordinates'];
+    if (coordinates is! List || coordinates.length < 2) return const [];
+    final points = <LatLng>[];
+    for (final point in coordinates) {
+      if (point is! List || point.length < 2) return const [];
+      final lng = point[0], lat = point[1];
+      if (lat is! num ||
+          lng is! num ||
+          !lat.isFinite ||
+          !lng.isFinite ||
+          lat.abs() > 90 ||
+          lng.abs() > 180) {
+        return const [];
+      }
+      points.add(LatLng(lat.toDouble(), lng.toDouble()));
+    }
+    return List.unmodifiable(points);
   }
 }
 
@@ -152,24 +261,9 @@ class MobileApiService {
         return list.map((item) => CategoryItem.fromJson(item)).toList();
       }
     } catch (e) {
-      debugPrint('Error fetching categories: $e');
+      debugPrint('Error fetching categories: ${e.runtimeType}');
     }
-    // Fallback danh mục mặc định
-    return const [
-      CategoryItem(id: 'all', name: 'Tất cả', slug: 'all'),
-      CategoryItem(id: 'an-uong', name: 'Ăn uống', slug: 'an-uong'),
-      CategoryItem(
-        id: 'sua-chua',
-        name: 'Sửa chữa & Cứu hộ',
-        slug: 'sua-chua-ky-thuat',
-      ),
-      CategoryItem(id: 'y-te', name: 'Y tế & Sức khỏe', slug: 'y-te-suc-khoe'),
-      CategoryItem(
-        id: 'du-lich',
-        name: 'Du lịch & Lưu trú',
-        slug: 'du-lich-luu-tru',
-      ),
-    ];
+    return const [];
   }
 
   /// Lấy danh sách dịch vụ lân cận từ server
@@ -207,10 +301,10 @@ class MobileApiService {
         return decodeNearbyGeoJSON(data);
       }
     } catch (e) {
-      debugPrint('Error fetching nearby services from API: $e');
+      debugPrint('Error fetching nearby services from API: ${e.runtimeType}');
     }
 
-    throw Exception('Không tải được dịch vụ. Kiểm tra kết nối và thử lại.');
+    throw const MobileError('Chưa tải được dịch vụ lân cận. Vui lòng thử lại.');
   }
 
   /// Lấy lộ trình chỉ đường từ API /directions
@@ -245,6 +339,13 @@ class MobileApiService {
           final decodedPoints = decodePolyline(polylineStr);
 
           if (decodedPoints.length >= 2 &&
+              decodedPoints.every(
+                (p) =>
+                    p.latitude.isFinite &&
+                    p.longitude.isFinite &&
+                    p.latitude.abs() <= 90 &&
+                    p.longitude.abs() <= 180,
+              ) &&
               leg?['distance']?['value'] is num &&
               leg?['duration']?['value'] is num) {
             return DirectionsRoute(
@@ -268,7 +369,7 @@ class MobileApiService {
         }
       }
     } catch (e) {
-      debugPrint('Error getting directions: $e');
+      debugPrint('Error getting directions: ${e.runtimeType}');
     }
 
     return null;
@@ -288,7 +389,8 @@ class MobileApiService {
         result |= (b & 0x1f) << shift;
         shift += 5;
       } while (b >= 0x20);
-      int dlat = ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
+      // Arithmetic sign decoding also preserves negative deltas in Dart2JS.
+      int dlat = ((result & 1) != 0 ? -(result >> 1) - 1 : (result >> 1));
       lat += dlat;
 
       shift = 0;
@@ -298,7 +400,7 @@ class MobileApiService {
         result |= (b & 0x1f) << shift;
         shift += 5;
       } while (b >= 0x20);
-      int dlng = ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
+      int dlng = ((result & 1) != 0 ? -(result >> 1) - 1 : (result >> 1));
       lng += dlng;
 
       poly.add(LatLng(lat / 1E5, lng / 1E5));

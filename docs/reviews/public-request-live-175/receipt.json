@@ -1,0 +1,13 @@
+{
+  "requestId": "69bd319f-fdb4-4948-a23e-706c6dba263e",
+  "status": "COMPLETED",
+  "requirement": "Cần 2 phần trái cây cắt sẵn",
+  "durationSeconds": 600,
+  "hasParentCategory": true,
+  "hasChildType": false,
+  "acceptedOffers": 1,
+  "customerConfirmed": true,
+  "providerConfirmed": true,
+  "positions": 0,
+  "servicePresence": "AVAILABLE"
+}

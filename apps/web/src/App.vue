@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ServiceOnlinePresence from '@/ui/components/ServiceOnlinePresence.vue'
+import LocalConnectionUpdates from '@/ui/components/LocalConnectionUpdates.vue'
 import { onMounted } from 'vue'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import { useThemeStore } from '@/store/theme'
@@ -12,6 +14,8 @@ onMounted(() => {
 
 <template>
   <DefaultLayout>
-    <router-view />
+    <router-view v-slot="{Component}"><KeepAlive include="MapWorkspace"><component :is="Component" /></KeepAlive></router-view>
+    <LocalConnectionUpdates />
+    <ServiceOnlinePresence />
   </DefaultLayout>
 </template>

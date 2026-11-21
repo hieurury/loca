@@ -1,0 +1,79 @@
+[
+  {
+    "id": "8b292586-0c35-46ce-b7d7-1eae95c61225",
+    "slug": "an-uong",
+    "name": "Ăn uống",
+    "isActive": true,
+    "sortOrder": 1
+  },
+  {
+    "id": "421f89e2-87c1-4581-8614-d5a49ba4006b",
+    "slug": "di-chuyen-van-tai",
+    "name": "Di chuyển & Vận tải",
+    "isActive": false,
+    "sortOrder": 2
+  },
+  {
+    "id": "7439540f-75a9-4d85-a71a-01f0732bca1a",
+    "slug": "di-chuyen",
+    "name": "Di chuyển",
+    "isActive": true,
+    "sortOrder": 2
+  },
+  {
+    "id": "4e16414d-bcd1-46aa-b924-6707a94ec40c",
+    "slug": "thuc-pham-nong-san",
+    "name": "Thực phẩm & Nông sản",
+    "isActive": false,
+    "sortOrder": 3
+  },
+  {
+    "id": "51a2890e-6005-44a7-92bb-c016e3b482a7",
+    "slug": "van-tai",
+    "name": "Vận chuyển",
+    "isActive": true,
+    "sortOrder": 3
+  },
+  {
+    "id": "04cb337e-ddc0-4e25-9c0d-a294c3ce0836",
+    "slug": "tap-hoa-tien-loi",
+    "name": "Tạp hóa & Tiện lợi",
+    "isActive": false,
+    "sortOrder": 4
+  },
+  {
+    "id": "a67b552e-0111-4d65-bc69-ecbf7d2c2273",
+    "slug": "sua-chua-ky-thuat",
+    "name": "Sửa chữa & Kỹ thuật",
+    "isActive": false,
+    "sortOrder": 5
+  },
+  {
+    "id": "c5ca80b9-ef4b-4d5b-bec6-11eeba13dcab",
+    "slug": "lam-dep-cham-soc",
+    "name": "Làm đẹp & Chăm sóc",
+    "isActive": false,
+    "sortOrder": 6
+  },
+  {
+    "id": "5a08a272-5905-477d-8f74-ce6cc57db85c",
+    "slug": "du-lich-luu-tru",
+    "name": "Du lịch & Lưu trú",
+    "isActive": false,
+    "sortOrder": 7
+  },
+  {
+    "id": "fac3c10b-b7cd-4471-a2ab-185674f44825",
+    "slug": "y-te-suc-khoe",
+    "name": "Y tế & Sức khỏe",
+    "isActive": false,
+    "sortOrder": 8
+  },
+  {
+    "id": "143e4fe1-530f-49b4-a98f-890b58e62eb5",
+    "slug": "giai-tri-the-thao",
+    "name": "Giải trí & Thể thao",
+    "isActive": false,
+    "sortOrder": 9
+  }
+]

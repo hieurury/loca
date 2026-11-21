@@ -1,3 +1,4 @@
+import { MapModule } from '../map/map.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -34,6 +35,7 @@ import { TrackingModule } from '../tracking/tracking.module.js';
     ]),
     AuthModule, // Import AuthModule để dùng JwtAuthGuard, RolesGuard, CurrentUser
     TrackingModule,
+    MapModule,
   ],
   controllers: [ServicesController],
   providers: [ServicesService],

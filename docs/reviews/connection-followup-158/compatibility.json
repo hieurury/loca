@@ -1,0 +1,43 @@
+{
+  "scope": "loca-task157-isolated",
+  "run": "f2e5d353-df6b-4049-a228-e36efb921709",
+  "at": "2026-10-30T05:39:03.498Z",
+  "checks": [
+    "normal authenticated logins",
+    "catalog exposes food schema metadata",
+    "catalog exposes transport schema metadata",
+    "registration stores pending v1",
+    "pending registration not publicly disclosed",
+    "approved v1 publicly readable",
+    "new profile does not auto-enable preorder",
+    "owner sees pending v2",
+    "public keeps approved v1 during review",
+    "review publishes v2 menu",
+    "ordinary edit inherits approved v2",
+    "rejection preserves approved v2",
+    "other actor cannot edit service",
+    "legacy empty profile stays empty",
+    "owner cannot self-grant ride capacity",
+    "legacy direct ride creates pending request",
+    "legacy ride acceptance preserved",
+    "capacity occupied independently",
+    "new workflow namespace excludes ride",
+    "single confirmation does not complete ride",
+    "legacy ride completes after both confirm",
+    "ride capacity retained until provider release",
+    "ride capacity released explicitly",
+    "new collection schema remains available"
+  ],
+  "passed": 24,
+  "fixtures": {
+    "foodService": "23c746cc-7f6c-47b1-b622-20a94868b8ad",
+    "emptyService": "0019b46a-fe92-4f1f-8ca8-675c4bae44a7",
+    "rideService": "4b06ff51-ac94-49ee-bd6e-3c6b40753cb5",
+    "rideRequest": "85fe8491-a5cb-48f7-9e4c-ec7cb4fb5239"
+  },
+  "limitations": [
+    "HTTP acceptance only; browser form/approval flow not exercised by this script",
+    "Synthetic fixtures and coordinates, no physical movement or real transaction",
+    "No mutations to existing development database"
+  ]
+}

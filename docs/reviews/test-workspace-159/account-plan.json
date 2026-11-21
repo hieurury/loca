@@ -1,0 +1,301 @@
+{
+  "task": 159,
+  "scope": "preparation; current database unchanged",
+  "accountCount": 10,
+  "serviceCount": 8,
+  "sourceCoordinatesPreserved": true,
+  "sourceWaypointOrderPreserved": true,
+  "stopPolicy": "No waypoint is assumed to be a verified stop; stops initially empty",
+  "accounts": [
+    {
+      "id": "actor-01",
+      "label": "Khách hàng",
+      "kind": "customer",
+      "mode": "stationary",
+      "waypoints": [
+        {
+          "lat": 10.030927,
+          "lng": 105.77139
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-02",
+      "label": "Xích lô chú tư",
+      "kind": "provider",
+      "mode": "motion",
+      "waypoints": [
+        {
+          "lat": 10.033482,
+          "lng": 105.788286
+        },
+        {
+          "lat": 10.035,
+          "lng": 105.788184
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": true
+    },
+    {
+      "id": "actor-03",
+      "label": "Xích lô anh Tài",
+      "kind": "provider",
+      "mode": "motion",
+      "waypoints": [
+        {
+          "lat": 10.031182,
+          "lng": 105.787912
+        },
+        {
+          "lat": 10.032389282224745,
+          "lng": 105.78586628426312
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": true
+    },
+    {
+      "id": "actor-04",
+      "label": "Tiệm bánh mì Ngọc Ngạn",
+      "kind": "provider",
+      "mode": "stationary",
+      "waypoints": [
+        {
+          "lat": 10.02702548149246,
+          "lng": 105.77033471535964
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-05",
+      "label": "Tiệm trái cây tươi 68",
+      "kind": "provider",
+      "mode": "stationary",
+      "waypoints": [
+        {
+          "lat": 10.027853927589597,
+          "lng": 105.770473002603
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-06",
+      "label": "Xe cà phê Lộc",
+      "kind": "provider",
+      "mode": "stationary",
+      "waypoints": [
+        {
+          "lat": 10.025694212127116,
+          "lng": 105.76711459700533
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-07",
+      "label": "Admin",
+      "kind": "admin",
+      "mode": "stationary",
+      "waypoints": [],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-08",
+      "label": "Xe du lịch thành phố 1",
+      "kind": "provider",
+      "mode": "route",
+      "waypoints": [
+        {
+          "lat": 10.034964080358021,
+          "lng": 105.78905747280689
+        },
+        {
+          "lat": 10.036719917095045,
+          "lng": 105.7874514521886
+        },
+        {
+          "lat": 10.034947224992647,
+          "lng": 105.78567539906813
+        },
+        {
+          "lat": 10.033271983570602,
+          "lng": 105.78378967068652
+        },
+        {
+          "lat": 10.027282853261248,
+          "lng": 105.77703014060273
+        },
+        {
+          "lat": 10.032646056996892,
+          "lng": 105.77461478168966
+        },
+        {
+          "lat": 10.021611606787975,
+          "lng": 105.76478360676047
+        },
+        {
+          "lat": 10.024786446951296,
+          "lng": 105.77449311485589
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-09",
+      "label": "Xe du lịch thành phố 3",
+      "kind": "provider",
+      "mode": "route",
+      "waypoints": [
+        {
+          "lat": 10.028334295188376,
+          "lng": 105.78025444852089
+        },
+        {
+          "lat": 10.031729483891121,
+          "lng": 105.78236501868284
+        },
+        {
+          "lat": 10.037889185001465,
+          "lng": 105.77647894737437
+        },
+        {
+          "lat": 10.043583944043647,
+          "lng": 105.76532820323648
+        },
+        {
+          "lat": 10.030775187451203,
+          "lng": 105.75218850468079
+        },
+        {
+          "lat": 10.021376286674153,
+          "lng": 105.76469874517838
+        },
+        {
+          "lat": 10.029051729974524,
+          "lng": 105.77120083236554
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    },
+    {
+      "id": "actor-10",
+      "label": "Xe buýt 14",
+      "kind": "provider",
+      "mode": "route",
+      "waypoints": [
+        {
+          "lat": 10.010795320410454,
+          "lng": 105.75186956672097
+        },
+        {
+          "lat": 10.011385605794977,
+          "lng": 105.75249175399976
+        },
+        {
+          "lat": 10.013120982189646,
+          "lng": 105.75680435918095
+        },
+        {
+          "lat": 10.014145411091443,
+          "lng": 105.75862838745282
+        },
+        {
+          "lat": 10.014997792873672,
+          "lng": 105.7593720249753
+        },
+        {
+          "lat": 10.015724168630605,
+          "lng": 105.76004190088767
+        },
+        {
+          "lat": 10.01692215213138,
+          "lng": 105.7610909724256
+        },
+        {
+          "lat": 10.017887188116914,
+          "lng": 105.7618827807986
+        },
+        {
+          "lat": 10.018526096700247,
+          "lng": 105.76243674559446
+        },
+        {
+          "lat": 10.019406632215524,
+          "lng": 105.76319995252726
+        },
+        {
+          "lat": 10.020275306325384,
+          "lng": 105.76396014878203
+        },
+        {
+          "lat": 10.020924586820382,
+          "lng": 105.76450809222098
+        },
+        {
+          "lat": 10.021699867536187,
+          "lng": 105.76518097880853
+        },
+        {
+          "lat": 10.022589288630016,
+          "lng": 105.76592612167155
+        },
+        {
+          "lat": 10.023460918940723,
+          "lng": 105.76669986597969
+        },
+        {
+          "lat": 10.02435922935585,
+          "lng": 105.76746156757439
+        },
+        {
+          "lat": 10.025385019722195,
+          "lng": 105.76834369629908
+        },
+        {
+          "lat": 10.026132125115755,
+          "lng": 105.76899701347556
+        },
+        {
+          "lat": 10.026553112320508,
+          "lng": 105.76935980020602
+        },
+        {
+          "lat": 10.02739656742436,
+          "lng": 105.77007935230439
+        },
+        {
+          "lat": 10.028332733292729,
+          "lng": 105.77087507058614
+        },
+        {
+          "lat": 10.0291322575781,
+          "lng": 105.77160581448794
+        }
+      ],
+      "stops": [],
+      "emailValid": true,
+      "emailNormalized": false
+    }
+  ],
+  "blockers": []
+}

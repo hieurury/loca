@@ -1,0 +1,8 @@
+{
+  "scope": "task192-isolated-service-test",
+  "database": "loca192_dd65b6570fea495fafd75bd05dd985e7",
+  "checks": 15,
+  "realPostgres": true,
+  "concurrency": "direct acceptance vs public selection across two profiles of same owner",
+  "cleanup": true
+}

@@ -1,0 +1,4 @@
+[
+ {"requestId":"30c46a2a-30e1-45ee-ab3a-448b90e36a01","status":"COMPLETED","progress":"READY","progressAt":1793526444224,"acceptedOffers":1,"customerConfirmed":true,"providerConfirmed":true,"positions":0},
+ {"requestId":"2004a71f-af97-4194-84ec-63fb3cbeab1b","status":"COMPLETED","progress":"ARRIVED","progressAt":1793526849586,"acceptedOffers":1,"customerConfirmed":true,"providerConfirmed":true,"positions":0}
+]

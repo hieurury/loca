@@ -23,18 +23,20 @@ export interface NavItem {
 }
 
 interface Props {
+  discoveryMode?: string
   activeTab?: string
   userLocation?: [number, number] | null
   searchKeyword?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  activeTab: 'explore',
+  activeTab: 'map',
   userLocation: null,
   searchKeyword: '',
 })
 
 const emit = defineEmits<{
+  (e: 'toggle-combined'): void
   (e: 'navigate', tabId: string): void
   (e: 'search', query: string): void
   (e: 'clear-search'): void
@@ -44,11 +46,12 @@ const emit = defineEmits<{
 
 // Danh mục các trang điều hướng
 const navItems: NavItem[] = [
-  { id: 'explore', label: 'Khám phá', icon: Compass },
-  { id: 'services', label: 'Dịch vụ', icon: Layers },
+  { id: 'map', label: 'Bản đồ', icon: Compass },
+  { id: 'catalog', label: 'Danh mục', icon: Layers },
 ]
 
 const currentActiveTab = ref(props.activeTab)
+const searchLabel=computed(()=>props.discoveryMode==='both'?'Tìm trên bản đồ':props.discoveryMode==='tourism'?'Tìm địa điểm du lịch':'Tìm dịch vụ quanh bạn')
 
 // Quản lý trạng thái tìm kiếm inline trên Navbar
 const isSearchExpanded = ref(Boolean(props.searchKeyword))
@@ -204,7 +207,7 @@ onUnmounted(() => {
 <template>
   <header class="map-navbar" :class="{ 'is-searching': isSearchExpanded }" role="banner">
     <div class="map-navigation-island">
-      <a href="/" class="map-brand" title="Trang chủ LOCA Maps"><span class="brand-symbol"><MapPin :size="24" :stroke-width="2.5" /></span><div><h1>LOCA<span class="brand-dot">.</span></h1><span class="map-brand-context">Kết nối quanh bạn</span></div></a>
+      <RouterLink to="/" class="map-brand" title="Trang chủ LOCA Maps"><span class="brand-symbol"><MapPin :size="24" :stroke-width="2.5" /></span><div><h1>LOCA<span class="brand-dot">.</span></h1><span class="map-brand-context">Kết nối quanh bạn</span></div></RouterLink>
       <nav class="map-desktop-nav" aria-label="Điều hướng chính">
         <button v-for="item in navItems" :key="item.id" :aria-label="item.label" :title="item.label" type="button" :class="{ 'is-active': currentActiveTab === item.id }" :aria-current="currentActiveTab === item.id ? 'page' : undefined" @click="handleTabClick(item)"><component :is="item.icon" :size="18" /><span>{{ item.label }}</span></button>
       </nav>
@@ -214,13 +217,13 @@ onUnmounted(() => {
       </div>
     </div>
     <div ref="searchContainerRef" class="map-search-island" :class="{ 'has-focus': isSearchExpanded }">
-      <button v-if="!isSearchExpanded" type="button" class="map-search-prompt" aria-label="Mở tìm kiếm" @click="openSearchInput"><Search :size="20" /><span>{{internalSearchQuery || 'Tìm dịch vụ quanh bạn'}}</span><kbd>⌘K</kbd></button>
-      <template v-else><Search :size="20" /><input ref="searchInputRef" :value="internalSearchQuery" type="search" aria-label="Tìm dịch vụ" placeholder="Tìm dịch vụ quanh bạn" @input="handleSearchInput" @keydown.esc="closeSearchInput" /><button v-if="internalSearchQuery" type="button" class="map-icon-button" aria-label="Xóa từ khóa tìm kiếm" @click="handleClearSearch"><X :size="18" /></button><button v-else type="button" class="map-icon-button" aria-label="Thu nhỏ tìm kiếm" @click="closeSearchInput"><X :size="18" /></button></template>
+      <button v-if="!isSearchExpanded" type="button" class="map-search-prompt" aria-label="Mở tìm kiếm" @click="openSearchInput"><Search :size="20" /><span>{{internalSearchQuery || searchLabel}}</span><kbd>⌘K</kbd></button>
+      <template v-else><Search :size="20" /><input ref="searchInputRef" :value="internalSearchQuery" type="search" :aria-label="searchLabel" :placeholder="searchLabel" @input="handleSearchInput" @keydown.esc="closeSearchInput" /><button v-if="internalSearchQuery" type="button" class="map-icon-button" aria-label="Xóa từ khóa tìm kiếm" @click="handleClearSearch"><X :size="18" /></button><button v-else type="button" class="map-icon-button" aria-label="Thu nhỏ tìm kiếm" @click="closeSearchInput"><X :size="18" /></button></template>
     </div>
     <div class="map-account-island">
       <div v-if="authStore.isAuthenticated" ref="userDropdownRef" class="map-menu-anchor">
         <button type="button" class="map-account-avatar" aria-label="Tài khoản người dùng" :title="`Tài khoản: ${userDisplayName}`" :aria-expanded="isUserMenuOpen" @click="toggleUserMenu">{{userInitial}}</button>
-        <div v-if="isUserMenuOpen" class="map-menu map-user-menu"><div class="map-account-summary"><strong>{{userDisplayName}}</strong><span v-if="userDisplayContact">{{userDisplayContact}}</span></div><RouterLink to="/?connections=1"><Layers :size="18" />Yêu cầu dịch vụ</RouterLink><button type="button" @click="handleUserAction('profile')"><User :size="18" />Hồ sơ cá nhân</button><button type="button" class="map-logout" @click="handleUserAction('logout')"><LogOut :size="18" />Đăng xuất</button></div>
+        <div v-if="isUserMenuOpen" class="map-menu map-user-menu"><div class="map-account-summary"><strong>{{userDisplayName}}</strong><span v-if="userDisplayContact">{{userDisplayContact}}</span></div><button type="button" @click="handleUserAction('profile')"><User :size="18" />Hồ sơ cá nhân</button><button type="button" class="map-logout" @click="handleUserAction('logout')"><LogOut :size="18" />Đăng xuất</button></div>
       </div>
       <RouterLink v-else to="/login" class="map-login"><LogIn :size="18" /><span>Đăng nhập</span></RouterLink>
     </div>

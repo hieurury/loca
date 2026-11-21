@@ -1,0 +1,23 @@
+{
+  "scope": "Task157 independent isolated API invariants",
+  "passed": 14,
+  "checks": [
+    "revoked service opt-in prevents offer selection",
+    "failed selection preserves status/version/assignment",
+    "failed selection adds no event",
+    "failed selection adds no idempotency receipt",
+    "failed command key can retry after eligibility is restored",
+    "customer cannot publish provider location",
+    "outsider cannot read private positions",
+    "cancel after pickup does not erase outstanding issue",
+    "needs-resolution revokes location",
+    "report cannot target a nonparticipant",
+    "rejected report is rolled back",
+    "outsider cannot submit report explanation",
+    "prototype command rejected as input error",
+    "actor spoofing field rejected"
+  ],
+  "at": "2026-10-30T05:41:40.562Z",
+  "sessionId": "f37f6163-d4bc-42a9-a8ad-0d6f32142239",
+  "currentDatabaseTouched": false
+}

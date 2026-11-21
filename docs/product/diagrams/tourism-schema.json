@@ -1,0 +1,772 @@
+{
+  "classes": {
+    "USER": [
+      [
+        "id",
+        "varchar",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "email",
+        "varchar",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "role",
+        "varchar",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "email_verified_at",
+        "Date",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "created_at",
+        "Date",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "updated_at",
+        "Date",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "deleted_at",
+        "Date",
+        "Bảng hiện có; giữ nguyên"
+      ],
+      [
+        "status",
+        "varchar",
+        "Bảng hiện có; giữ nguyên"
+      ]
+    ],
+    "TOURISM_PLACE": [
+      [
+        "id",
+        "String",
+        "PK; định danh ổn định"
+      ],
+      [
+        "published_revision_id",
+        "String?",
+        "FK phiên bản cùng địa điểm; duy nhất nếu có"
+      ],
+      [
+        "publication_status",
+        "String",
+        "DRAFT / PUBLISHED / HIDDEN"
+      ],
+      [
+        "created_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Thời điểm tạo"
+      ],
+      [
+        "updated_at",
+        "DateTime",
+        "Thời điểm cập nhật"
+      ],
+      [
+        "hidden_reason",
+        "String?",
+        "Bắt buộc khi HIDDEN"
+      ]
+    ],
+    "TOURISM_PLACE_REVISION": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "place_id",
+        "String",
+        "FK TOURISM_PLACE"
+      ],
+      [
+        "version_no",
+        "Integer",
+        "Duy nhất theo địa điểm; tăng dần"
+      ],
+      [
+        "name",
+        "String",
+        "Tên không rỗng"
+      ],
+      [
+        "alternative_names",
+        "String[]",
+        "Tên khác; có thể rỗng"
+      ],
+      [
+        "location",
+        "Point?",
+        "WGS84; bắt buộc khi công khai"
+      ],
+      [
+        "boundary",
+        "Geometry?",
+        "Polygon / MultiPolygon; WGS84"
+      ],
+      [
+        "entrance_location",
+        "Point?",
+        "Điểm vào đã xác minh"
+      ],
+      [
+        "address_original",
+        "String?",
+        "Địa chỉ nguyên bản"
+      ],
+      [
+        "address",
+        "String?",
+        "Địa chỉ chuẩn hóa"
+      ],
+      [
+        "administrative_area",
+        "AdministrativeArea?",
+        "Đơn vị hành chính có phiên bản"
+      ],
+      [
+        "summary",
+        "String?",
+        "Giới thiệu ngắn"
+      ],
+      [
+        "description",
+        "String?",
+        "Nội dung giới thiệu"
+      ],
+      [
+        "opening_hours",
+        "OpeningHours[]",
+        "Lịch tham quan; có thể rỗng"
+      ],
+      [
+        "admission",
+        "AdmissionInfo?",
+        "Thông tin vé"
+      ],
+      [
+        "phone",
+        "String?",
+        "Liên hệ công khai"
+      ],
+      [
+        "email",
+        "String?",
+        "Email công khai"
+      ],
+      [
+        "website",
+        "String?",
+        "URL hợp lệ"
+      ],
+      [
+        "visit_notes",
+        "String?",
+        "Lưu ý tham quan"
+      ],
+      [
+        "operation_status",
+        "String",
+        "UNKNOWN / OPEN / TEMPORARILY_CLOSED / CLOSED"
+      ],
+      [
+        "recognition",
+        "Recognition[]",
+        "Thông tin công nhận có bằng chứng"
+      ],
+      [
+        "verification",
+        "Verification[]",
+        "Xác minh theo trường"
+      ],
+      [
+        "created_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Thời điểm lập phiên bản"
+      ],
+      [
+        "change_reason",
+        "String",
+        "Lý do tạo hoặc sửa"
+      ]
+    ],
+    "TOURISM_CATEGORY": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "code",
+        "String",
+        "Mã duy nhất, ổn định"
+      ],
+      [
+        "name",
+        "String",
+        "Tên phân loại"
+      ],
+      [
+        "description",
+        "String?",
+        "Giải thích phạm vi"
+      ],
+      [
+        "is_active",
+        "Boolean",
+        "Cho phép chọn mới"
+      ],
+      [
+        "created_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "updated_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Thời điểm tạo"
+      ],
+      [
+        "updated_at",
+        "DateTime",
+        "Thời điểm sửa"
+      ]
+    ],
+    "TOURISM_REVISION_CATEGORY": [
+      [
+        "revision_id",
+        "String",
+        "PK, FK TOURISM_PLACE_REVISION"
+      ],
+      [
+        "category_id",
+        "String",
+        "PK, FK TOURISM_CATEGORY"
+      ]
+    ],
+    "TOURISM_MEDIA": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "revision_id",
+        "String",
+        "FK TOURISM_PLACE_REVISION"
+      ],
+      [
+        "url",
+        "String",
+        "Vị trí ảnh"
+      ],
+      [
+        "caption",
+        "String?",
+        "Chú thích"
+      ],
+      [
+        "credit",
+        "String?",
+        "Tác giả hoặc đơn vị sở hữu"
+      ],
+      [
+        "usage_rights",
+        "String",
+        "Căn cứ cho phép sử dụng"
+      ],
+      [
+        "source_url",
+        "String?",
+        "Nguồn ảnh"
+      ],
+      [
+        "sort_order",
+        "Integer",
+        "Thứ tự; không âm"
+      ],
+      [
+        "is_cover",
+        "Boolean",
+        "Tối đa một ảnh bìa mỗi phiên bản"
+      ],
+      [
+        "created_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Thời điểm thêm"
+      ]
+    ],
+    "TOURISM_SOURCE_RECORD": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "revision_id",
+        "String",
+        "FK TOURISM_PLACE_REVISION"
+      ],
+      [
+        "import_item_id",
+        "String?",
+        "FK TOURISM_IMPORT_ITEM"
+      ],
+      [
+        "source_name",
+        "String",
+        "Tên nguồn"
+      ],
+      [
+        "source_url",
+        "String?",
+        "URL tham khảo"
+      ],
+      [
+        "external_id",
+        "String?",
+        "Mã hồ sơ ngoài"
+      ],
+      [
+        "field_names",
+        "String[]",
+        "Các trường được nguồn hỗ trợ"
+      ],
+      [
+        "source_updated_at",
+        "DateTime?",
+        "Ngày nguồn cập nhật nếu biết"
+      ],
+      [
+        "retrieved_at",
+        "DateTime",
+        "Ngày tiếp nhận"
+      ],
+      [
+        "usage_terms",
+        "String?",
+        "Điều kiện sử dụng"
+      ],
+      [
+        "recorded_by",
+        "String",
+        "FK USER; ADMIN"
+      ]
+    ],
+    "TOURISM_IMPORT_BATCH": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "name",
+        "String",
+        "Tên lần nhập"
+      ],
+      [
+        "input_format",
+        "String",
+        "CSV / XLSX / GEOJSON / JSON"
+      ],
+      [
+        "source_name",
+        "String",
+        "Tên nguồn"
+      ],
+      [
+        "source_reference",
+        "String?",
+        "URL hoặc tham chiếu tài liệu"
+      ],
+      [
+        "file_reference",
+        "String",
+        "Tham chiếu tệp gốc có kiểm soát"
+      ],
+      [
+        "file_checksum",
+        "String",
+        "Nhận diện nội dung tệp"
+      ],
+      [
+        "mapping",
+        "FieldMapping[]",
+        "Ánh xạ và chuyển đổi trường"
+      ],
+      [
+        "source_crs",
+        "String?",
+        "Hệ tọa độ đầu vào; phải xác định nếu có tọa độ"
+      ],
+      [
+        "status",
+        "String",
+        "DRAFT / VALIDATED / APPLIED / CANCELLED"
+      ],
+      [
+        "created_by",
+        "String",
+        "FK USER; ADMIN"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Thời điểm nạp"
+      ],
+      [
+        "applied_by",
+        "String?",
+        "FK USER; ADMIN"
+      ],
+      [
+        "applied_at",
+        "DateTime?",
+        "Ngày áp dụng"
+      ]
+    ],
+    "TOURISM_IMPORT_ITEM": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "batch_id",
+        "String",
+        "FK TOURISM_IMPORT_BATCH"
+      ],
+      [
+        "row_key",
+        "String",
+        "Duy nhất trong lần nhập"
+      ],
+      [
+        "raw_record",
+        "Object",
+        "Bản ghi gốc; quyền ADMIN"
+      ],
+      [
+        "normalized_record",
+        "PlaceInput?",
+        "Nội dung chuẩn hóa"
+      ],
+      [
+        "validation_issues",
+        "ValidationIssue[]",
+        "Lỗi và cảnh báo"
+      ],
+      [
+        "candidate_place_ids",
+        "String[]",
+        "FK logic TOURISM_PLACE; ứng viên trùng"
+      ],
+      [
+        "action",
+        "String",
+        "CREATE / UPDATE / SKIP"
+      ],
+      [
+        "target_place_id",
+        "String?",
+        "FK TOURISM_PLACE; bắt buộc khi UPDATE"
+      ],
+      [
+        "expected_version_no",
+        "Integer?",
+        "Phiên bản đối chiếu khi UPDATE"
+      ],
+      [
+        "status",
+        "String",
+        "PENDING / INVALID / READY / APPLIED / SKIPPED"
+      ],
+      [
+        "result_revision_id",
+        "String?",
+        "FK TOURISM_PLACE_REVISION"
+      ],
+      [
+        "reviewed_by",
+        "String?",
+        "FK USER; ADMIN"
+      ],
+      [
+        "reviewed_at",
+        "DateTime?",
+        "Ngày duyệt dòng"
+      ],
+      [
+        "review_note",
+        "String?",
+        "Quyết định xử lý"
+      ]
+    ],
+    "TOURISM_PLACE_REPORT": [
+      [
+        "id",
+        "String",
+        "PK"
+      ],
+      [
+        "place_id",
+        "String",
+        "FK TOURISM_PLACE"
+      ],
+      [
+        "observed_revision_id",
+        "String",
+        "FK phiên bản công khai khi gửi; cùng địa điểm"
+      ],
+      [
+        "reporter_id",
+        "String",
+        "FK USER; người gửi"
+      ],
+      [
+        "reason",
+        "String",
+        "WRONG_LOCATION / WRONG_INFORMATION / CLOSED / DUPLICATE / INAPPROPRIATE_MEDIA / OTHER"
+      ],
+      [
+        "description",
+        "String",
+        "Mô tả vấn đề"
+      ],
+      [
+        "suggested_location",
+        "Point?",
+        "Ghim đề xuất; chỉ WRONG_LOCATION"
+      ],
+      [
+        "evidence",
+        "ReportEvidence[]",
+        "Ảnh hoặc URL; có thể rỗng"
+      ],
+      [
+        "status",
+        "String",
+        "PENDING / IN_REVIEW / RESOLVED / DISMISSED"
+      ],
+      [
+        "assigned_to",
+        "String?",
+        "FK USER; ADMIN xử lý"
+      ],
+      [
+        "resolution_note",
+        "String?",
+        "Bắt buộc khi kết thúc"
+      ],
+      [
+        "resolved_revision_id",
+        "String?",
+        "FK phiên bản sửa; cùng địa điểm"
+      ],
+      [
+        "created_at",
+        "DateTime",
+        "Ngày gửi"
+      ],
+      [
+        "updated_at",
+        "DateTime",
+        "Ngày cập nhật"
+      ],
+      [
+        "resolved_at",
+        "DateTime?",
+        "Ngày kết thúc"
+      ]
+    ]
+  },
+  "relations": [
+    [
+      "USER",
+      "TOURISM_PLACE",
+      "1",
+      "0..*",
+      "created_by"
+    ],
+    [
+      "USER",
+      "TOURISM_PLACE_REVISION",
+      "1",
+      "0..*",
+      "created_by"
+    ],
+    [
+      "USER",
+      "TOURISM_CATEGORY",
+      "1",
+      "0..*",
+      "created_by / updated_by"
+    ],
+    [
+      "USER",
+      "TOURISM_MEDIA",
+      "1",
+      "0..*",
+      "created_by"
+    ],
+    [
+      "USER",
+      "TOURISM_SOURCE_RECORD",
+      "1",
+      "0..*",
+      "recorded_by"
+    ],
+    [
+      "USER",
+      "TOURISM_IMPORT_BATCH",
+      "1",
+      "0..*",
+      "created_by"
+    ],
+    [
+      "USER",
+      "TOURISM_IMPORT_BATCH",
+      "0..1",
+      "0..*",
+      "applied_by"
+    ],
+    [
+      "USER",
+      "TOURISM_IMPORT_ITEM",
+      "0..1",
+      "0..*",
+      "reviewed_by"
+    ],
+    [
+      "USER",
+      "TOURISM_PLACE_REPORT",
+      "1",
+      "0..*",
+      "reporter_id"
+    ],
+    [
+      "USER",
+      "TOURISM_PLACE_REPORT",
+      "0..1",
+      "0..*",
+      "assigned_to"
+    ],
+    [
+      "TOURISM_PLACE",
+      "TOURISM_PLACE_REVISION",
+      "1",
+      "0..*",
+      "place_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_PLACE",
+      "0..1",
+      "0..1",
+      "published_revision_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_REVISION_CATEGORY",
+      "1",
+      "1..*",
+      "revision_id"
+    ],
+    [
+      "TOURISM_CATEGORY",
+      "TOURISM_REVISION_CATEGORY",
+      "1",
+      "0..*",
+      "category_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_MEDIA",
+      "1",
+      "0..*",
+      "revision_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_SOURCE_RECORD",
+      "1",
+      "0..*",
+      "revision_id"
+    ],
+    [
+      "TOURISM_IMPORT_BATCH",
+      "TOURISM_IMPORT_ITEM",
+      "1",
+      "0..*",
+      "batch_id"
+    ],
+    [
+      "TOURISM_IMPORT_ITEM",
+      "TOURISM_SOURCE_RECORD",
+      "0..1",
+      "0..*",
+      "import_item_id"
+    ],
+    [
+      "TOURISM_PLACE",
+      "TOURISM_IMPORT_ITEM",
+      "0..1",
+      "0..*",
+      "target_place_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_IMPORT_ITEM",
+      "0..1",
+      "0..*",
+      "result_revision_id"
+    ],
+    [
+      "TOURISM_PLACE",
+      "TOURISM_PLACE_REPORT",
+      "1",
+      "0..*",
+      "place_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_PLACE_REPORT",
+      "1",
+      "0..*",
+      "observed_revision_id"
+    ],
+    [
+      "TOURISM_PLACE_REVISION",
+      "TOURISM_PLACE_REPORT",
+      "0..1",
+      "0..*",
+      "resolved_revision_id"
+    ]
+  ]
+}

@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import RouteStopDetails from './connection/RouteStopDetails.vue'
+import ServiceRouteMap from './connection/ServiceRouteMap.vue'
 import { computed, ref } from 'vue'
 import { UtensilsCrossed } from 'lucide-vue-next'
 import { API_BASE_URL } from '../../services/api'
-const props = defineProps<{ details?: Record<string, any> | null }>()
+import { stopsForPoints } from '../../utils/service-route-stops'
+const props = defineProps<{ details?: Record<string, any> | null; hideSummary?: boolean; hideRouteMap?: boolean; hideMenu?: boolean }>()
 const failedImages = ref<Record<string,boolean>>({})
 const languageNames:Record<string,string>={vi:'Tiếng Việt',en:'English',zh:'中文',ko:'한국어',ja:'日本語',fr:'Français',ru:'Русский',th:'ไทย',de:'Deutsch',es:'Español'}
 const dayNames=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật']
-const vehicleNames:Record<string,string>={motorbike:'Xe máy',car:'Ô tô',taxi:'Taxi',van:'Xe nhiều chỗ',bicycle:'Xe đạp',other:'Khác'}
+const vehicleNames:Record<string,string>={motorbike:'Xe máy',car:'Ô tô',taxi:'Taxi',van:'Xe nhiều chỗ',bicycle:'Xe đạp',bus:'Xe buýt / Xe khách',electric:'Xe điện',cyclo:'Xích lô',boat:'Tàu / Thuyền',truck:'Xe tải',other:'Khác'}
 const menu = computed(()=>props.details?.group==='food' && props.details?.schemaVersion===2 && Array.isArray(props.details.menu)?props.details.menu:[])
 function imageUrl(value:unknown){
   if(typeof value!=='string'||!(/^https?:\/\//i.test(value)||/^\/uploads\//.test(value)))return null
@@ -17,27 +20,38 @@ const rows = computed(() => {
   if (!d || ![1,2].includes(d.schemaVersion) || !['food','transport'].includes(d.group)) return []
   const values: [string, unknown][] = [
     ['Cách kết nối', 'Liên hệ trực tiếp'],
+    ['Loại hình cụ thể', d.businessType],
     ['Ngôn ngữ', Array.isArray(d.languages) ? d.languages.map((v:string)=>languageNames[v]||v).join(', ') : ''],
     ['Ngày phục vụ', d.schedule?.days?.map((v:number)=>dayNames[v-1]).join(', ')],
     ['Giờ phục vụ', d.schedule ? `${d.schedule.opensAt}–${d.schedule.closesAt}${d.schedule.closesAt < d.schedule.opensAt ? ' (qua ngày hôm sau)' : ''}` : d.hours],
     ...(d.group === 'transport' ? [
-      ['Loại phương tiện', vehicleNames[d.vehicleType]], ['Phương tiện', d.vehicle], ['Số khách phục vụ', d.seats], ['Khu vực phục vụ', d.serviceArea],
+      ['Cách vận hành',({free:'Di động',itinerary:'Lộ trình',line:'Tuyến'} as Record<string,string>)[d.movementPattern]],
+      ['Loại phương tiện', vehicleNames[d.vehicleType]], ['Phương tiện', d.vehicle], ['Số khách phục vụ', d.seats], ['Khu vực phục vụ', d.serviceAreaMode==='route'?'':d.serviceArea],
+      ['Tuyến phục vụ', props.hideRouteMap && d.serviceAreaMode==='route' && Array.isArray(d.serviceRoute?.waypoints) ? d.movementPattern==='itinerary'?'Xuất phát → Kết thúc':`${d.serviceRoute.waypoints.length} điểm định hướng theo thứ tự` : ''],
+      ['Số trạm dừng', props.hideRouteMap && d.serviceAreaMode==='route' && d.movementPattern!=='itinerary'
+        ? stopsForPoints(d.serviceRoute?.stops, d.serviceRoute?.waypoints?.length ?? 0).length
+        : ''],
     ] as [string, unknown][] : [
       ['Món / thức uống nổi bật', d.highlights],
       ['Hình thức phục vụ', Array.isArray(d.diningOptions) ? d.diningOptions.map((v:string) => ({eat_in:'Dùng tại chỗ',takeaway:'Mang đi'})[v]).filter(Boolean).join(', ') : ''],
     ] as [string, unknown][]),
-    ['Giá tham khảo', d.priceFrom != null || d.priceTo != null
+    ['Giá cơ bản',d.deliveryBasePrice!=null?Number(d.deliveryBasePrice).toLocaleString('vi-VN')+' đ':''],
+    ['Số km tương ứng',d.deliveryBaseDistanceKm!=null?d.deliveryBaseDistanceKm+' km':''],
+    ['Giá vượt số km tương ứng',d.deliveryExtraPricePerKm!=null?Number(d.deliveryExtraPricePerKm).toLocaleString('vi-VN')+' đ/km':''],
+    ['Giá tham khảo', d.deliveryBasePrice==null && (d.priceFrom != null || d.priceTo != null)
       ? `${d.priceFrom != null ? Number(d.priceFrom).toLocaleString('vi-VN') : '—'}${d.priceTo != null ? ' – '+Number(d.priceTo).toLocaleString('vi-VN') : ''} đ / ${d.priceUnit || 'lượt'}` : ''],
     ['Lưu ý trước khi liên hệ', d.notes],
   ]
-  return values.filter(([, v]) => v !== undefined && v !== null && v !== '')
+  return values.filter(([label, v]) => v !== undefined && v !== null && v !== '' && !(props.hideSummary && ['Ngôn ngữ','Ngày phục vụ','Giờ phục vụ'].includes(label)))
 })
 </script>
 <template>
   <section v-if="rows.length" class="connection-facts" aria-label="Thông tin kết nối địa phương">
     <h3>Thông tin phục vụ</h3>
     <dl><div v-for="[label,value] in rows" :key="label"><dt>{{label}}</dt><dd>{{value}}</dd></div></dl>
-    <div v-if="menu.length" class="public-menu"><h4>Thực đơn tham khảo</h4><article v-for="(dish,index) in menu" :key="index" class="public-dish">
+    <div v-if="!hideRouteMap && details?.group==='transport' && details?.serviceAreaMode==='route' && details?.serviceRoute?.geometry" class="public-menu"><h4>{{details.movementPattern==='itinerary'?'Lộ trình':'Tuyến phục vụ'}}</h4><ServiceRouteMap :model-value="details.serviceRoute" :movement-pattern="details.movementPattern" readonly /></div>
+    <RouteStopDetails v-if="hideRouteMap && details?.movementPattern!=='itinerary'" :route="details?.serviceRoute"/>
+    <div v-if="!hideMenu && menu.length" class="public-menu"><h4>Thực đơn tham khảo</h4><article v-for="(dish,index) in menu" :key="index" class="public-dish">
       <img v-if="imageUrl(dish.imageUrl) && !failedImages[dish.imageUrl]" :src="imageUrl(dish.imageUrl)!" :alt="dish.name" @error="failedImages[dish.imageUrl]=true"/>
       <div v-else class="dish-fallback" role="img" aria-label="Biểu tượng món ăn mặc định"><UtensilsCrossed :size="24"/></div>
       <div class="dish-copy"><strong>{{dish.name}}</strong><p v-if="dish.description">{{dish.description}}</p></div><span class="dish-price">{{dish.price!=null ? Number(dish.price).toLocaleString('vi-VN')+' đ' : 'Liên hệ giá'}}</span>

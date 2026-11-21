@@ -1,0 +1,100 @@
+/** Isolated demo: real connection controllers/domain/ACL, fake accounts in disposable Postgres. */
+import {createRequire} from 'node:module';
+import {resolve,dirname} from 'node:path';
+import {readFile,writeFile} from 'node:fs/promises';
+import {randomBytes,randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+const folder=dirname(import.meta.filename),root=resolve(folder,'../../..'),require=createRequire(resolve(root,'apps/api/package.json'));
+throw Error('Demo Task195 đã ngừng sử dụng. Dùng tools/simulator/report/run.mjs.');
+require('reflect-metadata');
+const {DataSource}=require('typeorm'),{Module,Controller,Get,Post,Body,Req,Res,Header}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core'),{JwtService}=require('@nestjs/jwt');
+const {PassportModule}=require('@nestjs/passport');
+const {io}=createRequire(resolve(root,'apps/web/package.json'))('socket.io-client');
+const imp=path=>import(resolve(root,'apps/api/dist',path));
+const {ConnectionsService}=await imp('connections/connections.service.js'),{ConnectionsController}=await imp('connections/connections.controller.js'),{ConnectionUpdatesGateway}=await imp('connections/connection-updates.gateway.js'),{JwtStrategy}=await imp('auth/strategies/jwt.strategy.js'),{OnlinePresenceService}=await imp('tracking/online-presence.service.js');
+const ds=new DataSource({type:'postgres',host:'127.0.0.1',port:55495,username:'postgres',database:'loca195',entities:[],synchronize:false});
+await ds.initialize();assert.equal((await ds.query('SELECT current_database() AS db'))[0].db,'loca195');
+assert.equal((await ds.query("SELECT to_regclass('users') AS existing"))[0].existing,null,'Fresh disposable database required');
+await ds.query(await readFile(resolve(folder,'schema.sql'),'utf8'));
+const secret=randomBytes(48).toString('hex');process.env.JWT_ACCESS_SECRET=secret;process.env.CORS_ORIGINS='http://localhost:5183,http://localhost:5184,http://localhost:5185,http://127.0.0.1:3015';
+const jwt=new JwtService({secret}),controlToken=randomBytes(24).toString('hex');
+const ids=()=>randomUUID();
+const people=Object.fromEntries(['customer','provider','customer2','provider2','outsider','admin'].map((key)=>[key,{id:ids(),fullName:({customer:'Khách demo A',provider:'Shipper demo A',customer2:'Khách demo B',provider2:'Shipper demo B',outsider:'Người ngoài demo',admin:'Admin demo'})[key],email:`${key}@demo.invalid`,role:key==='admin'?'ADMIN':'USER',status:'ACTIVE',deletedAt:null}]));
+for(const p of Object.values(people)){await ds.query('INSERT INTO users(id,role,full_name) VALUES($1,$2,$3)',[p.id,p.role,p.fullName]);await ds.query('INSERT INTO user_security(user_id) VALUES($1)',[p.id]);}
+const category=ids(),type=ids(),moduleId=ids(),serviceA=ids(),serviceB=ids();
+await ds.query('INSERT INTO service_categories(id) VALUES($1)',[category]);await ds.query('INSERT INTO service_types(id,category_id) VALUES($1,$2)',[type,category]);await ds.query("INSERT INTO config_modules(id,code) VALUES($1,'delivery')",[moduleId]);await ds.query('INSERT INTO service_type_modules(service_type_id,config_module_id) VALUES($1,$2)',[type,moduleId]);
+for(const [sid,owner,name] of [[serviceA,people.provider.id,'Shipper demo A'],[serviceB,people.provider2.id,'Shipper demo B']]){const profile=ids();await ds.query('INSERT INTO services(id,owner_id,service_type_id,published_profile_id,name) VALUES($1,$2,$3,$4,$5)',[sid,owner,type,profile,name]);await ds.query('INSERT INTO service_profiles(id,service_id,name,connection_details) VALUES($1,$2,$3,$4)',[profile,sid,name,{deliveryBasePrice:15000,deliveryBaseDistanceKm:4,deliveryExtraPricePerKm:3000}]);await ds.query("INSERT INTO service_module_configs(service_id,module_code) VALUES($1,'delivery')",[sid]);await ds.query("INSERT INTO service_presence(service_id,status,updated_at) VALUES($1,'AVAILABLE',clock_timestamp())",[sid]);}
+const online={acceptingIds:async()=> (await ds.query("SELECT service_id AS id FROM service_presence WHERE status='AVAILABLE'")).map(r=>r.id),publishOperatingStatus:async()=>{}};
+const auth=new JwtStrategy({findOne:async({where})=>{const [p]=await ds.query('SELECT id,role,status,deleted_at AS "deletedAt",full_name AS "fullName" FROM users WHERE id=$1',[where.id]);return p}},{findOne:async({where})=>{const [s]=await ds.query('SELECT password_changed_at AS "passwordChangedAt" FROM user_security WHERE user_id=$1',[where.userId]);return s}});
+const token=key=>jwt.sign({sub:people[key].id,credentialVersion:null},{expiresIn:'4h'});
+const tokens=Object.fromEntries(Object.keys(people).map(k=>[k,token(k)]));
+const pickup={lat:10.030595,lng:105.768795},dropoff={lat:10.024970,lng:105.775196},start={lat:10.032575,lng:105.775038};
+const state={label:'MÔ PHỎNG · DB cách ly',phase:'Chưa chạy',running:false,paused:false,speed:6,elapsed:0,position:null,log:[],checks:[],sessionA:null,sessionB:null,route:null,error:null};
+const log=(text)=>{state.log.push({at:new Date().toISOString(),text});if(state.log.length>100)state.log.shift()};
+let app,svc,gateway,timer,route=[],distance=0,phase=0,segment=0,ticking=false,dwellUntil=0,clients=[];
+const base='http://127.0.0.1:3015';
+const request=async(role,path,body)=>{const r=await fetch(base+path,{method:body?'POST':'GET',headers:{Authorization:`Bearer ${tokens[role]}`,'Content-Type':'application/json','idempotency-key':ids()},...(body?{body:JSON.stringify(body)}:{})});return{status:r.status,body:await r.json()}};
+const command=async(role,id,type,extra={})=>{const d=await request(role,`/service-connections/${id}`);const r=await request(role,'/service-connections/commands',{type,sessionId:id,expectedVersion:d.body.session.version,...extra});if(r.status>=400)throw Error(`${type}: HTTP ${r.status}`);return r.body};
+const message=async(text)=>{await command('provider',state.sessionA,'message',{text:`[Mô phỏng] ${text}`});log(text)};
+function decode(encoded){let n=0,a=0,b=0,out=[];while(n<encoded.length){const next=()=>{let v=0,s=0,c;do{c=encoded.charCodeAt(n++)-63;v|=(c&31)<<s;s+=5}while(c>=32);return v&1?~(v>>1):v>>1};a+=next();b+=next();out.push({lat:a/1e5,lng:b/1e5})}return out}
+const meters=(a,b)=>{const rad=Math.PI/180,x=(b.lng-a.lng)*rad*Math.cos((a.lat+b.lat)/2*rad),y=(b.lat-a.lat)*rad;return Math.hypot(x,y)*6371000};
+async function directions(a,b){const q=new URLSearchParams({origin:`${a.lat},${a.lng}`,destination:`${b.lat},${b.lng}`,vehicle:'bike'});const r=await fetch(`http://127.0.0.1:3000/directions?${q}`);if(!r.ok)throw Error(`Directions HTTP ${r.status}; không tạo đường thay thế`);const data=await r.json(),encoded=data.routes?.[0]?.overview_polyline?.points;if(!encoded)throw Error('Không có tuyến hợp lệ');const points=decode(encoded);if(!points.length||meters(a,points[0])>250||meters(b,points.at(-1))>250)throw Error('Điểm snap cách quá xa');return[a,...points,b]}
+async function setup(){
+ const create=async(role,serviceId,label,a,b)=>{const r=await request(role,'/service-connections/commands',{type:'createCollection',serviceId,summary:label,pickup:a,dropoff:b,pickupAddress:role==='customer'?'Vị trí của tôi · điểm lấy demo A':'Điểm riêng của kênh B',dropoffAddress:role==='customer'?'Điểm giao demo A':'Điểm giao riêng B',terms:'Có phí gửi xe, xíu anh tip thêm · Mô phỏng'});if(r.status>=400)throw Error('Tạo demo thất bại');return r.body.id};
+ state.sessionA=await create('customer',serviceA,'Trái cây · Kênh demo A',pickup,dropoff);await command('provider',state.sessionA,'accept');
+ state.sessionB=await create('customer2',serviceB,'Tài liệu · Kênh demo B',{lat:10.04,lng:105.76},{lat:10.045,lng:105.765});await command('provider2',state.sessionB,'accept');await command('provider2',state.sessionB,'message',{text:'Nội dung riêng chỉ dành cho kênh B.'});
+ const seedPosition=await request('provider2',`/service-connections/${state.sessionB}/position`,{lat:10.041,lng:105.761});assert.equal(seedPosition.status,201,'Kênh B phải ghi được vị trí riêng');
+ state.phase='Đã nối hai kênh, chờ Chạy';log('Hai kênh A/B đã kết nối độc lập. Không có dữ liệu trong DB chính.');
+}
+const check=(name,ok,status)=>{state.checks.push({name,passed:!!ok,...(status?{status}:{})});if(!ok)throw Error('Kiểm tra không đạt: '+name)};
+async function privacy(){state.checks=[];
+ for(const role of ['outsider','customer2','provider2'])for(const [name,path,body] of [['detail',`/service-connections/${state.sessionA}`],['vị trí',`/service-connections/${state.sessionA}/positions`],['gửi vị trí',`/service-connections/${state.sessionA}/position`,pickup],['chat','/service-connections/commands',{type:'message',sessionId:state.sessionA,expectedVersion:(await request('customer',`/service-connections/${state.sessionA}`)).body.session.version,text:'Không được ghi'}],['kết thúc','/service-connections/commands',{type:'endConnection',sessionId:state.sessionA,expectedVersion:(await request('customer',`/service-connections/${state.sessionA}`)).body.session.version,reason:'Không được phép'}]]){const r=await request(role,path,body);check(`${role} → A: ${name} bị chặn`,r.status===403,r.status)}
+ for(const role of ['customer','provider']){const r=await request(role,`/service-connections/${state.sessionB}/positions`);check(`${role} → B: vị trí bị chặn`,r.status===403,r.status)}
+ const hidden=await request('outsider','/demo/state');check('Người ngoài không đọc được bảng điều phối',hidden.status===403,hidden.status);
+ const noToken=await fetch(base+`/service-connections/${state.sessionA}/positions`);check('Không JWT không đọc được vị trí',noToken.status===401,noToken.status);
+ const sockets=await Promise.all(['customer','provider','outsider','customer2'].map(key=>new Promise((resolve,reject)=>{const s=io(base+'/service-connections',{auth:{token:tokens[key]},transports:['websocket'],reconnection:false});clients.push(s);s.once('connect',()=>resolve({key,s}));s.once('connect_error',reject)})));
+ const ns=gateway.server;for(let i=0;i<100&&!sockets.every(x=>ns.adapter.rooms.has('actor:'+people[x.key].id));i++)await new Promise(r=>setTimeout(r,10));
+ const received=new Map();for(const {key,s} of sockets)s.on('service-connections:changed',body=>received.set(key,body));
+ await gateway.changed(state.sessionA);await new Promise(r=>setTimeout(r,100));
+ for(const key of ['customer','provider'])check(`${key} nhận invalidation A`,received.get(key)?.sessionId===state.sessionA&&Object.keys(received.get(key)).length===1);
+ for(const key of ['outsider','customer2'])check(`${key} không nhận sự kiện A`,!received.has(key));
+ for(const {s} of sockets)s.disconnect();clients=[];log('Kiểm tra HTTP/JWT/Socket.IO xuyên kênh đạt.');await receipt();
+}
+async function receipt(cleanup=false){await writeFile(resolve(root,'docs/reviews/connection-demo-195/acceptance.json'),JSON.stringify({scope:'isolated-nest-postgres-jwt-socket-demo195',sessionA:state.sessionA,sessionB:state.sessionB,pickup,dropoff,checks:state.checks,phase:state.phase,finalPosition:state.position,emittedPositions:state.elapsed,realControllerServiceJwtStrategy:true,demoLoginIssuer:true,noMainDatabaseWrites:true,cleanup},null,2))}
+async function tick(){if(!state.running||state.paused||ticking)return;ticking=true;try{
+ if(dwellUntil){if(Date.now()<dwellUntil)return;dwellUntil=0;await message('Đã lấy trái cây, đang tới điểm giao.');route=state.route.cargo;phase=1;segment=0;distance=0;state.phase='Đang giao hàng';return}
+ let left=25/3.6*state.speed;while(left>0&&segment<route.length-1){const gap=meters(route[segment],route[segment+1]);if(distance+left>=gap){left-=Math.max(0,gap-distance);segment++;distance=0}else{distance+=left;left=0}}
+ const a=route[segment],b=route[segment+1]||a,k=b===a?0:distance/Math.max(0.01,meters(a,b));const point={lat:a.lat+(b.lat-a.lat)*k,lng:a.lng+(b.lng-a.lng)*k};
+ const r=await request('provider',`/service-connections/${state.sessionA}/position`,point);if(r.status!==201)throw Error('Không gửi được vị trí riêng: '+r.status);state.position=point;state.elapsed++;
+ if(segment===route.length-1){if(phase===0){await message('Đã đến điểm lấy hàng.');state.phase='Đã tới điểm lấy';dwellUntil=Date.now()+4000}else{state.running=false;state.phase='Đã tới điểm giao';check('Shipper tới đúng tọa độ giao do user cấp',meters(point,dropoff)<1);await message('Đã giao hàng tại điểm nhận.');await receipt();log('Bấm Kết thúc để đóng chat, thu hồi vị trí và thử lại quyền sau đóng.')}}
+ }catch(e){fail(e)}finally{ticking=false}}
+function fail(e){state.running=false;state.error=String(e.message||e);log(state.error)}
+class DemoController{
+ login(body){const key=String(body?.email||'').split('@')[0];if(!people[key]||body.password!=='DemoOnly195!')return{message:'Dùng tài khoản demo được mô tả trong hướng dẫn'};return{accessToken:tokens[key],refreshToken:tokens[key],user:people[key]}}
+ async me(req,res){try{const payload=await jwt.verifyAsync(String(req.headers.authorization||'').replace('Bearer ',''));const p=await auth.validate(payload);return res.json(Object.values(people).find(x=>x.id===p.id))}catch{return res.status(401).json({message:'Không xác thực'})}}
+ async proxy(req,res){const path=req.path;if(!['/map','/directions','/geocode/reverse','/geocode/forward','/places/autocomplete','/places/detail'].includes(path))return res.status(404).json({});try{const r=await fetch('http://127.0.0.1:3000'+req.originalUrl);res.status(r.status).type(r.headers.get('content-type')||'application/json').send(await r.text())}catch{res.status(503).json({message:'API bản đồ local không chạy'})}}
+ categories(){return[]}
+ nearby(){return{type:'FeatureCollection',features:[]}}
+ async snapshot(req,res){if(!await this.admin(req))return res.status(403).json({message:'Chỉ điều phối viên demo'});return res.json({...state,controlToken,accounts:Object.keys(people).filter(k=>k!=='admin').map(key=>({email:people[key].email,label:people[key].fullName})),pickup,dropoff,start})}
+ async admin(req){try{const payload=await jwt.verifyAsync(String(req.headers.authorization||'').replace('Bearer ',''));return (await auth.validate(payload)).role==='ADMIN'}catch{return false}}
+ async control(body,req,res){if(!await this.admin(req)||req.headers['x-demo-token']!==controlToken)return res.status(403).json({message:'Token điều khiển không hợp lệ'});try{
+ if(body.action==='start'){if(state.running)throw Error('Đang chạy');if(phase===1&&state.phase==='Đã tới điểm giao')throw Error('Khởi động lại server để chạy một demo mới');state.error=null;if(!state.route){state.route={approach:await directions(start,pickup),cargo:await directions(pickup,dropoff)}}route=state.route.approach;phase=0;segment=0;distance=0;dwellUntil=0;await message('Shipper bắt đầu di chuyển tới điểm lấy.');state.running=true;state.paused=false;state.phase='Đang tới điểm lấy';}
+ else if(body.action==='new'){if(state.running)throw Error('Dừng mô phỏng trước');const old=await request('customer',`/service-connections/${state.sessionA}`);if(old.body.session.status!=='COMPLETED')throw Error('Kết thúc kênh A trước khi tạo demo mới');await writeFile(resolve(root,'docs/reviews/connection-demo-195/run-'+state.sessionA+'.json'),JSON.stringify({sessionA:state.sessionA,sessionB:state.sessionB,phase:state.phase,position:state.position,checks:state.checks,noMainDatabaseWrites:true},null,2));const r=await request('customer','/service-connections/commands',{type:'createCollection',serviceId:serviceA,summary:'Trái cây · Kênh demo A',pickup,dropoff,pickupAddress:'Vị trí của tôi · điểm lấy demo A',dropoffAddress:'Điểm giao demo A',terms:'Có phí gửi xe, xíu anh tip thêm · Mô phỏng'});if(r.status!==201)throw Error('Chưa tạo lại được demo');state.sessionA=r.body.id;await command('provider',state.sessionA,'accept');state.position=null;state.elapsed=0;state.error=null;state.phase='Demo mới, chờ Chạy';phase=0;segment=0;distance=0;dwellUntil=0;await privacy();log('Đã tạo kênh A mới. Mở lại liên kết Khách/Shipper phía trên.');}
+ else if(body.action==='pause')state.paused=true;
+ else if(body.action==='resume')state.paused=false;
+ else if(body.action==='speed'){const speed=Number(body.value);if(!Number.isFinite(speed)||speed<1||speed>20)throw Error('Tốc độ demo1–20');state.speed=speed}
+ else if(body.action==='privacy')await privacy();
+ else if(body.action==='end'){if(state.running)throw Error('Dừng di chuyển trước khi kết thúc');await command('provider',state.sessionA,'endConnection',{reason:'Demo đã hoàn tất'});state.phase='Kết nối A đã kết thúc';const p=await request('customer',`/service-connections/${state.sessionA}/positions`);check('Sau đóng vị trí trống',p.body.positions?.length===0);const d=await request('customer',`/service-connections/${state.sessionA}`);check('Sau đóng thành viên không đọc lịch sử chat',!d.body.events.some(e=>e.type==='message'));const admin=await request('admin',`/service-connections/${state.sessionA}`);check('Admin đọc lịch sử sau đóng',admin.body.events.some(e=>e.type==='message'));const late=await request('provider',`/service-connections/${state.sessionA}/position`,dropoff);check('Sau đóng không ghi vị trí tiếp',late.status===409,late.status);const lateChat=await command('provider',state.sessionA,'message',{text:'Sau đóng'}).then(()=>false,e=>String(e.message).includes('HTTP 409'));check('Sau đóng không gửi chat tiếp',lateChat);const other=await request('customer2',`/service-connections/${state.sessionB}`);check('Kênh B vẫn mở độc lập',other.body.session.status==='ACCEPTED');await receipt();log('Kênh A đã đóng; B vẫn mở; quyền chat/vị trí A đã thu hồi.');}
+ else if(body.action==='stop'){state.running=false;state.paused=false;state.phase='Đã dừng mô phỏng';await request('provider',`/service-connections/${state.sessionA}/stop-position`,{});}
+ else throw Error('Thao tác không hợp lệ');return res.json({ok:true})
+ }catch(e){return res.status(409).json({message:e.message})}}
+ async page(res){res.type('html').send(await readFile(resolve(folder,'public/index.html'),'utf8'))}
+}
+const routeMethod=(verb,path,name,args=[])=>{verb(path)(DemoController.prototype,name,Object.getOwnPropertyDescriptor(DemoController.prototype,name));for(const [decorator,index] of args)decorator()(DemoController.prototype,name,index)};
+Controller()(DemoController);routeMethod(Post,['auth/login','auth/refresh'],'login',[[Body,0]]);routeMethod(Get,'auth/me','me',[[Req,0],[Res,1]]);
+routeMethod(Get,['map','directions','geocode/reverse','geocode/forward','places/autocomplete','places/detail'],'proxy',[[Req,0],[Res,1]]);
+routeMethod(Get,['services/categories','services/my'],'categories');routeMethod(Get,'services/nearby','nearby');Header('Content-Type','application/geo+json')(DemoController.prototype,'nearby',Object.getOwnPropertyDescriptor(DemoController.prototype,'nearby'));routeMethod(Get,'demo/state','snapshot',[[Req,0],[Res,1]]);routeMethod(Post,'demo/control','control',[[Body,0],[Req,1],[Res,2]]);routeMethod(Get,'demo','page',[[Res,0]]);
+class Harness{}Module({imports:[PassportModule.register({defaultStrategy:'jwt'})],controllers:[ConnectionsController,DemoController],providers:[ConnectionsService,ConnectionUpdatesGateway,{provide:DataSource,useValue:ds},{provide:OnlinePresenceService,useValue:online},{provide:JwtStrategy,useValue:auth},{provide:JwtService,useValue:jwt}]})(Harness);
+try{app=await NestFactory.create(Harness,{logger:false,abortOnError:false});app.enableCors({origin:['http://localhost:5183','http://localhost:5184','http://localhost:5185',base],credentials:true});gateway=app.get(ConnectionUpdatesGateway);svc=app.get(ConnectionsService);await app.listen(3015,'127.0.0.1');await setup();await privacy();timer=setInterval(()=>void tick(),1000);console.log('Demo controller http://127.0.0.1:3015/demo · isolated DB loca195, ready.');}
+catch(e){console.error(e.message);await app?.close();await ds.destroy();process.exit(1)}
+let stopping=false;async function cleanup(){if(stopping)return;stopping=true;clearInterval(timer);state.running=false;clients.forEach(s=>s.disconnect());gateway?.server?.disconnectSockets(true);app?.getHttpServer()?.closeAllConnections?.();await app?.close();await ds.destroy();await receipt(false);process.exit(0)}process.on('SIGINT',cleanup);process.on('SIGTERM',cleanup);

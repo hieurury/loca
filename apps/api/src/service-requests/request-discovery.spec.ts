@@ -45,3 +45,10 @@ describe('Public request visibility',()=>{
  });
 
 });
+
+it('discovers parent category demand without requiring the ride-hailing module',()=>{
+ const demand={...request,serviceTypeId:undefined,categoryId:'food'};
+ expect(withinRequestRadar(demand,{...car,categoryId:'food',serviceTypeId:'bakery',enabled:false,publicEnabled:true},3)).toBe(true);
+ expect(withinRequestRadar(demand,{...car,categoryId:'travel'},3)).toBe(false);
+ expect(withinRequestRadar(demand,{...car,categoryId:'food',eligible:false},3)).toBe(false);
+});

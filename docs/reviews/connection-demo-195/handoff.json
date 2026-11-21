@@ -1,0 +1,18 @@
+{
+  "scope": "Task195 isolated demo",
+  "database": "loca195",
+  "container": "loca-task195-demo",
+  "sessionA": "f440cf0b-da62-4e5f-a289-8ad6a5decf15",
+  "sessionB": "e10bd0e1-554d-4da0-8b3f-7534a00c26b9",
+  "running": false,
+  "paused": false,
+  "phase": "Đang tới điểm lấy",
+  "position": {
+    "lat": 10.031065720542804,
+    "lng": 105.77311894128712
+  },
+  "emittedPositions": 8,
+  "cleanup": true,
+  "mainDatabaseTouched": false,
+  "retired": true
+}

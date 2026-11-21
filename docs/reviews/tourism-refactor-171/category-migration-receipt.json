@@ -1,0 +1,15 @@
+{
+  "rehearsal": "ROLLBACK passed",
+  "applied": true,
+  "before": {
+    "places": 3,
+    "media": 3,
+    "services": 21
+  },
+  "after": {
+    "places": 3,
+    "media": 3,
+    "services": 21
+  },
+  "place_kind_removed": true
+}

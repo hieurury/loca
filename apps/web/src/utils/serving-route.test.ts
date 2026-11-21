@@ -1,0 +1,22 @@
+import { expect, it } from 'vitest'
+import { servingRoute } from './serving-route'
+const details = () => ({ group: 'transport', serviceAreaMode: 'route', serviceRoute: { waypoints: [[105, 10], [106, 11]], geometry: { type: 'LineString', coordinates: [[105, 10], [105.5, 10.5], [106, 11]] }, stops: [{ waypointIndex: 1, label: 'Điểm tự khai báo', dwellSeconds: 15 }] } })
+it('keeps approved road geometry distinct from shaping points and copies display data', () => {
+  const source = details(), route = servingRoute(source)!
+  expect(route.geometry.coordinates).toHaveLength(3)
+  expect(route.waypoints).toHaveLength(2)
+  expect(route.stops).toEqual(source.serviceRoute.stops)
+  route.geometry.coordinates[0]![0] = 0
+  expect(source.serviceRoute.geometry.coordinates[0]![0]).toBe(105)
+})
+it('does not make a straight line when geometry is missing or malformed', () => {
+  for (const geometry of [undefined, { type: 'Polygon', coordinates: [[105, 10], [106, 11]] }, { type: 'LineString', coordinates: [[105, 10]] }, { type: 'LineString', coordinates: [[105, 91], [106, 11]] }, { type: 'LineString', coordinates: [['105', 10], [106, 11]] }]) {
+    expect(servingRoute({ ...details(), serviceRoute: { ...details().serviceRoute, geometry } })).toBeNull()
+  }
+})
+it('does not expose food or manual-area routes and drops invalid stop references', () => {
+  expect(servingRoute({ ...details(), group: 'food' })).toBeNull()
+  expect(servingRoute({ ...details(), serviceAreaMode: 'manual' })).toBeNull()
+  const source = details(); source.serviceRoute.stops.push({ waypointIndex: 8, label: 'Out of range', dwellSeconds: 0 })
+  expect(servingRoute(source)?.stops).toHaveLength(1)
+})

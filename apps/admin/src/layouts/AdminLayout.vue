@@ -1,10 +1,6 @@
 <script setup lang="ts">
-/**
- * AdminLayout.vue — Layout Admin tối giản, phẳng, chuẩn chỉ
- * Đồng bộ màu sắc thương hiệu Teal 600 / Coral 400
- */
-import { ref, computed, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   LayoutDashboard,
   Map,
@@ -13,252 +9,451 @@ import {
   LogOut,
   Sun,
   Moon,
-  ChevronLeft,
+  Menu,
+  X,
+  Flag,
+  SlidersHorizontal,
+  BookOpen,
+  History,
   ChevronRight,
-} from 'lucide-vue-next'
-import { useAdminAuthStore } from '@/store/auth'
-import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
-
-const authStore = useAdminAuthStore()
-const router = useRouter()
-const route = useRoute()
-
-const sidebarOpen = ref(true)
-const showLogoutConfirm = ref(false)
-const loggingOut = ref(false)
-const isDark = ref(false)
-
+} from "lucide-vue-next";
+import { useAdminAuthStore } from "@/store/auth";
+import AdminAnalytics from '@/ui/components/AdminAnalytics.vue';
+import ConfirmDialog from "@/ui/components/ConfirmDialog.vue";
+const auth = useAdminAuthStore(),
+  route = useRoute(),
+  router = useRouter();
+const menuOpen = ref(false),
+  dark = ref(false),
+  logoutOpen = ref(false),
+  loggingOut = ref(false);
 onMounted(() => {
-  const saved = localStorage.getItem('loca_admin_theme')
-  if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    isDark.value = true
-    document.documentElement.classList.add('dark')
-  } else {
-    isDark.value = false
-    document.documentElement.classList.remove('dark')
-  }
-})
-
+  dark.value =
+    localStorage.getItem("loca_admin_theme") === "dark" ||
+    (!localStorage.getItem("loca_admin_theme") &&
+      matchMedia("(prefers-color-scheme: dark)").matches);
+  applyTheme();
+});
+function applyTheme() {
+  document.documentElement.classList.toggle("dark", dark.value);
+}
 function toggleTheme() {
-  isDark.value = !isDark.value
-  if (isDark.value) {
-    document.documentElement.classList.add('dark')
-    localStorage.setItem('loca_admin_theme', 'dark')
-  } else {
-    document.documentElement.classList.remove('dark')
-    localStorage.setItem('loca_admin_theme', 'light')
-  }
+  dark.value = !dark.value;
+  localStorage.setItem("loca_admin_theme", dark.value ? "dark" : "light");
+  applyTheme();
 }
-
-const navSections = [
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false;
+  },
+);
+const groups = [
+  {name:'Hỗ trợ kiểm thử',items:[{label:'Giả lập thực tế',path:'/simulation',icon:SlidersHorizontal}]},
   {
-    title: 'Tổng quan',
+    name: "Vận hành",
     items: [
-      { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-      { name: 'Bản đồ hệ thống', path: '/map', icon: Map },
+      { label: "Tổng quan", path: "/dashboard", icon: LayoutDashboard },
+      { label: "Bản đồ hệ thống", path: "/map", icon: Map },
     ],
   },
   {
-    title: 'Quản trị nghiệp vụ',
+    name: "Quản lý",
     items: [
-      { name: 'Quản lý dịch vụ', path: '/services', icon: Layers },
-      { name: 'Điều phối đặt xe', path: '/booking', icon: Layers },
-      { name: 'Người dùng', path: '/users', icon: Users },
+      { label: "Dịch vụ", path: "/services", icon: Layers },
+      {label:"Hàng đợi xét duyệt",path:"/services?review=pending",icon:BookOpen},
+      { label: "Người dùng", path: "/users", icon: Users },
+      { label: "Địa điểm du lịch", path: "/tourism", icon: Map },
     ],
   },
-]
-
-function isActive(path: string): boolean {
-  if (path === '/dashboard') return route.path === '/dashboard'
-  return route.path === path || route.path.startsWith(path + '/')
+  {
+    name: "Báo cáo và xử lý",
+    items: [
+      { label: "Báo cáo & đánh giá", path: "/feedback", icon: Flag },
+      { label: "Báo cáo kết nối", path: "/connection-reports", icon: BookOpen },
+      { label: "Hủy & hạn chế đặt xe", path: "/booking-incidents", icon: SlidersHorizontal },
+    ],
+  },
+  {
+    name: "Hệ thống",
+    items: [
+      { label: "Danh mục & chức năng", path: "/catalog", icon: BookOpen },
+      {
+        label: "Chính sách dịch vụ",
+        path: "/booking",
+        icon: SlidersHorizontal,
+      },
+      { label: "Nhật ký quản trị", path: "/audit", icon: History },
+    ],
+  },
+];
+const analyticsScope = computed(() => {
+  const path = route.path;
+  if (path === '/catalog') return 'catalog';
+  if (path === '/booking' || path === '/booking-incidents') return 'requests';
+  if (path === '/audit') return 'audit';
+  if (path === '/feedback' || path === '/connection-reports') return 'feedback';
+  return null;
+});
+const title = computed(() => String(route.meta.title || "Quản trị LOCA"));
+const name = computed(() => auth.user?.fullName || "Quản trị viên");
+function active(path: string) {
+  if(path.includes('?'))return route.fullPath===path;
+  if(path==='/services' && route.query.review)return false;
+  return route.path === path || route.path.startsWith(path + '/');
 }
-
-function navigate(path: string) {
-  router.push(path)
-}
-
-async function handleLogout() {
-  loggingOut.value = true
+async function logout() {
+  loggingOut.value = true;
   try {
-    await authStore.logout()
-    router.push('/login')
+    await auth.logout();
+    await router.push("/login");
   } finally {
-    loggingOut.value = false
-    showLogoutConfirm.value = false
+    loggingOut.value = false;
+    logoutOpen.value = false;
   }
 }
-
-const pageTitle = computed(() => (route.meta?.title as string) || 'Bảng điều khiển')
-const userDisplayName = computed(() => authStore.user?.fullName || 'Quản trị viên')
-const userEmail = computed(() => authStore.user?.email || 'admin@loca.vn')
-const userInitial = computed(() => userDisplayName.value.trim().charAt(0).toUpperCase())
 </script>
-
 <template>
-  <div class="flex h-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-main)] font-sans antialiased">
-    <!-- ============================================================
-         1. SIDEBAR ADMIN (SLATE 900 TRUNG TÍNH, ACTIVE TEAL 600)
-         ============================================================ -->
-    <aside
-      :class="[
-        'flex flex-col h-full shrink-0 border-r border-slate-800 transition-all duration-150 select-none relative z-30',
-        sidebarOpen ? 'w-60' : 'w-16',
-      ]"
-      style="background: var(--bg-sidebar);"
-    >
-      <!-- HEADER SIDEBAR: LOGO VECTOR LOCA TEAL 600 -->
-      <div class="flex items-center justify-between h-14 px-3.5 border-b border-slate-800 shrink-0">
-        <div v-if="sidebarOpen" class="flex items-center gap-2">
-          <!-- Vector Icon Logo LOCA gọn gàng -->
-          <div class="relative w-6 h-6 flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
-              <path
-                d="M18 2C10.82 2 5 7.82 5 15C5 23.5 16.2 33.2 16.7 33.6C17.1 33.9 17.5 34.1 18 34.1C18.5 34.1 18.9 33.9 19.3 33.6C19.8 33.2 31 23.5 31 15C31 7.82 25.18 2 18 2Z"
-                fill="#0F6E56"
-              />
-              <circle cx="18" cy="14.5" r="5.5" fill="#FFFFFF" />
-              <polygon points="18,11 20.5,14.5 18,18 15.5,14.5" fill="#D85A30" />
-            </svg>
-          </div>
-
-          <!-- Thương hiệu -->
-          <div class="flex items-center tracking-tight">
-            <span class="text-sm font-black text-white tracking-wide">LOCA</span>
-            <span class="text-[#0F6E56] font-extrabold text-sm">.</span>
-            <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider text-teal-300 bg-teal-900/60 uppercase">
-              ADMIN
-            </span>
-          </div>
-        </div>
-
-        <!-- Nút thu gọn / mở rộng -->
-        <button
-          type="button"
-          class="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          :title="sidebarOpen ? 'Thu gọn sidebar' : 'Mở rộng sidebar'"
-          @click="sidebarOpen = !sidebarOpen"
-        >
-          <ChevronLeft v-if="sidebarOpen" class="w-4 h-4" />
-          <ChevronRight v-else class="w-4 h-4" />
-        </button>
-      </div>
-
-      <!-- DANH MỤC MENU -->
-      <nav class="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-        <div v-for="section in navSections" :key="section.title" class="space-y-1">
-          <p
-            v-if="sidebarOpen"
-            class="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 select-none"
-          >
-            {{ section.title }}
-          </p>
-
-          <button
-            v-for="item in section.items"
+  <div class="admin-shell" data-ui="admin">
+    <button
+      v-if="menuOpen"
+      class="admin-nav-backdrop"
+      aria-label="Đóng điều hướng"
+      @click="menuOpen = false"
+    />
+    <aside @keydown.esc="menuOpen=false" class="admin-sidebar" :class="{ 'is-open': menuOpen }">
+      <RouterLink to="/dashboard" class="admin-brand" @click="menuOpen = false"
+        ><svg viewBox="0 0 36 36" aria-hidden="true">
+          <path
+            d="M18 2C10.8 2 5 7.8 5 15c0 8.5 11.2 18.2 13 19.1C19.8 33.2 31 23.5 31 15 31 7.8 25.2 2 18 2Z"
+            fill="var(--color-primary)"
+          />
+          <circle cx="18" cy="14.5" r="5.5" fill="white" />
+          <path
+            d="m18 11 2.5 3.5L18 18l-2.5-3.5Z"
+            fill="var(--color-accent)"
+          /></svg
+        ><span
+          >LOCA<span class="admin-brand-scope">Quản trị hệ thống</span></span
+        ></RouterLink
+      >
+      <button
+        class="admin-mobile-close admin-icon-button"
+        aria-label="Đóng menu"
+        @click="menuOpen = false"
+      >
+        <X :size="20" />
+      </button>
+      <nav aria-label="Điều hướng quản trị">
+        <section v-for="group in groups" :key="group.name">
+          <p>{{ group.name }}</p>
+          <RouterLink
+            v-for="item in group.items"
             :key="item.path"
-            type="button"
-            :class="[
-              'w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-xs font-medium transition-colors cursor-pointer',
-              isActive(item.path)
-                ? 'bg-[#0F6E56] text-white font-semibold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800',
-            ]"
-            :title="!sidebarOpen ? item.name : ''"
-            @click="navigate(item.path)"
+            :to="item.path"
+            :class="{ active: active(item.path) }"
+            :aria-current="active(item.path) ? 'page' : undefined"
+            ><component :is="item.icon" :size="17" /><span>{{
+              item.label
+            }}</span></RouterLink
           >
-            <component :is="item.icon" class="w-4 h-4 shrink-0" />
-            <span v-if="sidebarOpen" class="truncate">{{ item.name }}</span>
-          </button>
-        </div>
+        </section>
       </nav>
-
-      <!-- FOOTER SIDEBAR -->
-      <div class="p-2 border-t border-slate-800 shrink-0">
-        <div
-          v-if="sidebarOpen"
-          class="flex items-center gap-2 p-1.5 rounded border border-slate-800 bg-slate-900/50 mb-1.5"
-        >
-          <div class="w-7 h-7 rounded-full bg-[#0F6E56] flex items-center justify-center text-white font-bold text-xs shrink-0">
-            {{ userInitial }}
-          </div>
-          <div class="flex-1 min-w-0">
-            <p class="text-xs font-medium text-white truncate">{{ userDisplayName }}</p>
-            <p class="text-[10px] text-slate-400 truncate">{{ userEmail }}</p>
+      <footer>
+        <div class="admin-account">
+          <span class="admin-avatar">{{ name.charAt(0).toUpperCase() }}</span>
+          <div>
+            <strong>{{ name }}</strong
+            ><small>{{ auth.user?.email || "Quản trị viên" }}</small>
           </div>
         </div>
-
-        <button
-          type="button"
-          :class="[
-            'w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors cursor-pointer',
-            !sidebarOpen && 'justify-center',
-          ]"
-          :title="!sidebarOpen ? 'Đăng xuất' : ''"
-          @click="showLogoutConfirm = true"
-        >
-          <LogOut class="w-4 h-4 shrink-0" />
-          <span v-if="sidebarOpen">Đăng xuất</span>
+        <button @click="logoutOpen = true">
+          <LogOut :size="16" />Đăng xuất
         </button>
-      </div>
+      </footer>
     </aside>
-
-    <!-- ============================================================
-         2. NỘI DUNG CHÍNH (TOPBAR + VIEW)
-         ============================================================ -->
-    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-      <!-- TOPBAR TỐI GIẢN PHẲNG -->
-      <header
-        class="h-14 px-6 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0 z-20 transition-colors"
-      >
-        <!-- Breadcrumb -->
-        <div class="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-          <span class="text-[var(--text-muted)]">Quản trị</span>
-          <ChevronRight class="w-3.5 h-3.5" />
-          <span class="font-semibold text-[var(--text-main)] truncate">{{ pageTitle }}</span>
-        </div>
-
-        <!-- Actions -->
-        <div class="flex items-center gap-2">
-          <!-- Toggle Theme -->
-          <button
-            type="button"
-            class="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
-            :title="isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'"
-            @click="toggleTheme"
-          >
-            <Sun v-if="isDark" class="w-4 h-4 text-amber-500" />
-            <Moon v-else class="w-4 h-4 text-[var(--text-muted)]" />
-          </button>
-
-          <!-- Avatar -->
-          <div class="w-7 h-7 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[#0F6E56] dark:text-teal-400 font-bold text-xs flex items-center justify-center select-none">
-            {{ userInitial }}
-          </div>
-        </div>
+    <div class="admin-shell-body">
+      <header class="admin-topbar">
+        <button
+          class="admin-menu-button admin-icon-button"
+          aria-label="Mở điều hướng"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = true"
+        >
+          <Menu :size="20" /></button
+        ><span class="admin-breadcrumb"
+          >Quản trị <ChevronRight :size="14" />
+          <strong>{{ title }}</strong></span
+        ><button
+          class="admin-icon-button"
+          :aria-label="
+            dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+          "
+          @click="toggleTheme"
+        >
+          <Sun v-if="dark" :size="18" /><Moon v-else :size="18" />
+        </button>
       </header>
-
-      <!-- VIEW -->
       <main
-        :class="[
-          'flex-1 bg-[var(--bg-app)] transition-colors min-h-0',
-          route.meta?.fullscreen ? 'overflow-hidden p-0 relative flex flex-col h-full' : 'overflow-y-auto p-4 sm:p-6',
-        ]"
+        class="admin-canvas"
+        :class="{ 'is-fullscreen': route.meta.fullscreen }"
       >
-        <router-view />
+        <AdminAnalytics v-if="analyticsScope" :scope="analyticsScope" />
+        <router-view v-slot="{ Component }">
+          <KeepAlive include="SystemMapPage">
+            <component :is="Component" />
+          </KeepAlive>
+        </router-view>
       </main>
     </div>
-
-    <!-- Confirm Đăng xuất -->
     <ConfirmDialog
-      :open="showLogoutConfirm"
-      title="Xác nhận đăng xuất"
-      message="Bạn có chắc chắn muốn đăng xuất khỏi Bảng điều khiển Quản trị không?"
+      :open="logoutOpen"
+      title="Đăng xuất quản trị"
+      message="Kết thúc phiên quản trị trên thiết bị này?"
       confirm-label="Đăng xuất"
-      cancel-label="Hủy"
-      variant="warning"
       :loading="loggingOut"
-      @confirm="handleLogout"
-      @cancel="showLogoutConfirm = false"
+      @confirm="logout"
+      @cancel="logoutOpen = false"
     />
   </div>
 </template>
+<style scoped>
+/* At 1440: 232px navigation + 8px sheet inset + 1200px workspace; 24px inner gutters. */
+.admin-shell {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-main);
+}
+.admin-sidebar {
+  width: 232px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 12px 12px;
+}
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 22px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.admin-brand svg {
+  width: 29px;
+  height: 32px;
+  flex: none;
+}
+.admin-brand-scope {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-top: 5px;
+}
+.admin-sidebar nav {
+  flex: 1;
+  overflow: auto;
+}
+.admin-sidebar nav section {
+  margin-bottom: 24px;
+}
+.admin-sidebar nav p {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 0 12px;
+  margin: 0 0 8px;
+}
+.admin-sidebar nav a {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.admin-sidebar nav a:hover,
+.admin-sidebar nav a.active {
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+}
+.admin-sidebar nav a.active {
+  font-weight: 600;
+}
+.admin-sidebar footer {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+}
+.admin-account {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 8px 12px;
+}
+.admin-avatar {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-surface-subtle);
+  flex: none;
+}
+.admin-account div {
+  min-width: 0;
+}
+.admin-account strong,
+.admin-account small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.admin-account small {
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.admin-sidebar footer button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 8px 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.admin-shell-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.admin-topbar {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+}
+.admin-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1;
+}
+.admin-breadcrumb strong {
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-main);
+}
+.admin-icon-button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+.admin-icon-button:hover {
+  background: var(--bg-surface-subtle);
+}
+.admin-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0 8px 8px 0;
+  padding: 24px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+}
+.admin-canvas.is-fullscreen {
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.admin-menu-button,
+.admin-mobile-close,
+.admin-nav-backdrop {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .admin-sidebar {
+    display: none;
+  }
+  .admin-sidebar.is-open {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(320px, 90vw);
+    background: var(--bg-app);
+  }
+  .admin-menu-button {
+    display: grid;
+  }
+  .admin-mobile-close {
+    display: grid;
+    position: absolute;
+    right: 12px;
+    top: 20px;
+  }
+  .admin-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0006;
+    z-index: 50;
+  }
+  .admin-canvas {
+    margin-left: 8px;
+  }
+  .admin-topbar {
+    padding: 0 12px;
+  }
+  .admin-sidebar nav a {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 640px) {
+  .admin-canvas {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 20px 16px;
+  }
+  .admin-topbar {
+    height: 52px;
+  }
+  .admin-sidebar.is-open {
+    width: 100%;
+    max-width: none;
+  }
+  .admin-sidebar nav section {
+    margin-bottom: 20px;
+  }
+  .admin-sidebar nav a {
+    font-size: 14px;
+  }
+  .admin-breadcrumb {
+    font-size: 12px;
+  }
+}
+</style>

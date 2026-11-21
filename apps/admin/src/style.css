@@ -1,26 +1,37 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Bundled Be Vietnam Pro: Vietnamese glyphs, no runtime font request. */
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:400; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-400.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:500; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-500.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:600; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-600.ttf") format("truetype"); }
+@font-face { font-family:"Be Vietnam Pro"; font-style:normal; font-weight:700; font-display:swap; src:url("/fonts/be-vietnam-pro/be-vietnam-pro-700.ttf") format("truetype"); }
+
+
+
 /* ============================================================
-   LOCA DESIGN TOKENS — ĐỒNG BỘ 100% VỚI APPS/WEB
-   Bảng màu nền tảng: Teal 600 (#0F6E56) & Coral 400 (#D85A30)
+   LOCA DESIGN TOKENS — DÙNG CÙNG THƯƠNG HIỆU VỚI APPS/WEB
+   Bảng màu nền tảng: Teal (#11695D) & Coral (#B84D43)
    ============================================================ */
 @theme {
-  --color-teal-600: #0F6E56;
-  --color-teal-700: #08503E;
-  --color-teal-50: #E6F4F1;
-  --color-coral-400: #D85A30;
-  --color-coral-500: #BF4B24;
-  --color-coral-50: #FBECE8;
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --color-teal-600: #11695D;
+  --color-teal-700: #0B5148;
+  --color-teal-50: #E7F3EE;
+  --color-coral-400: #B84D43;
+  --color-coral-500: #983D35;
+  --color-coral-50: #FAEBE8;
 
   /* Primary dùng chung nền tảng = Teal 600 */
-  --color-primary: #0F6E56;
-  --color-primary-hover: #08503E;
-  --color-primary-subtle: #E6F4F1;
+  --color-primary: #11695D;
+  --color-primary-hover: #0B5148;
+  --color-primary-subtle: #E7F3EE;
 
   /* Accent CTA = Coral 400 */
-  --color-accent: #D85A30;
-  --color-accent-hover: #BF4B24;
-  --color-accent-subtle: #FBECE8;
+  --color-accent: #B84D43;
+  --color-accent-hover: #983D35;
+  --color-accent-subtle: #FAEBE8;
 
   /* Bo góc chuẩn Design Tokens */
   --radius-sm: 6px;
@@ -32,60 +43,63 @@
    CSS CUSTOM PROPERTIES — Light Mode (Mặc định)
    ============================================================ */
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: var(--font-sans);
+  font-synthesis: none;
   color-scheme: light;
 
   /* Nền và bề mặt trung tính nhẹ nhàng */
-  --bg-app: #F8FAFC;
+  --bg-app: #F4F7F5;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F1F5F9;
-  --bg-surface-glass: rgba(255, 255, 255, 0.92);
+  --bg-surface-subtle: #EDF3EF;
+  --bg-surface-glass: #FFFFFF;
 
-  /* Sidebar Admin trung tính tối giản Slate 900 */
-  --bg-sidebar: #0F172A;
-  --bg-sidebar-surface: #1E293B;
-  --bg-sidebar-hover: #1E293B;
-  --bg-sidebar-active: #0F6E56;
-  --border-sidebar: #1E293B;
-  --text-sidebar: #94A3B8;
-  --text-sidebar-bright: #F8FAFC;
+  /* Legacy sidebar tokens retained for shared components. */
+  --bg-sidebar: #20352E;
+  --bg-sidebar-surface: #1B231F;
+  --bg-sidebar-hover: #1B231F;
+  --bg-sidebar-active: #11695D;
+  --border-sidebar: #1B231F;
+  --text-sidebar: #B2C4B9;
+  --text-sidebar-bright: #F4F7F5;
   --text-sidebar-active: #FFFFFF;
 
   /* Đường viền */
-  --border-subtle: #E2E8F0;
-  --border-hover: #CBD5E1;
+  --border-subtle: #DBE5DE;
+  --border-hover: #BACCC2;
 
   /* Màu chữ */
-  --text-main: #0F172A;
-  --text-muted: #64748B;
-  --text-disabled: #94A3B8;
+  --text-main: #20352E;
+  --text-muted: #485C52;
+  --text-disabled: #52665B;
+  --border-control: #768B7E;
 
   /* Màu thương hiệu & hành động chính */
-  --color-primary: #0F6E56;
-  --color-primary-hover: #08503E;
-  --color-primary-subtle: #E6F4F1;
+  --color-primary: #11695D;
+  --color-primary-ink: #11695D;
+  --color-primary-hover: #0B5148;
+  --color-primary-subtle: #E7F3EE;
 
-  --color-accent: #D85A30;
-  --color-accent-hover: #BF4B24;
-  --color-accent-subtle: #FBECE8;
+  --color-accent: #B84D43;
+  --color-accent-hover: #983D35;
+  --color-accent-subtle: #FAEBE8;
 
   /* Trạng thái nghiệp vụ */
-  --color-success: #10B981;
+  --color-success: #176047;
   --color-success-subtle: #ECFDF5;
-  --color-warning: #F59E0B;
+  --color-warning: #854B0B;
   --color-warning-subtle: #FFFBEB;
-  --color-danger: #EF4444;
+  --color-danger: #A33831;
   --color-danger-subtle: #FEF2F2;
-  --color-info: #0284C7;
+  --color-info: #075F83;
   --color-info-subtle: #F0F9FF;
 
   /* Bảng dữ liệu */
   --bg-table-header: #EFF2F7;
-  --bg-table-row-hover: #F8FAFC;
+  --bg-table-row-hover: #F4F7F5;
 
   /* Đổ bóng nhẹ nhàng phẳng */
-  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
-  --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-card: none;
+  --shadow-card-hover: none;
   --shadow-dropdown: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
 }
 
@@ -94,41 +108,43 @@
    ============================================================ */
 .dark {
   color-scheme: dark;
+  --border-control: var(--border-hover);
 
-  --bg-app: #0B1120;
-  --bg-surface: #1E293B;
-  --bg-surface-subtle: #0F172A;
-  --bg-surface-glass: rgba(30, 41, 59, 0.92);
+  --bg-app: #111714;
+  --bg-surface: #1B231F;
+  --bg-surface-subtle: #2A3530;
+  --bg-surface-glass: #1B231F;
 
-  --bg-sidebar: #080D1A;
-  --bg-sidebar-surface: #0F172A;
-  --bg-sidebar-hover: #1E293B;
-  --bg-sidebar-active: #0F6E56;
-  --border-sidebar: #1E293B;
-  --text-sidebar: #94A3B8;
-  --text-sidebar-bright: #F8FAFC;
+  --bg-sidebar: #111714;
+  --bg-sidebar-surface: #20352E;
+  --bg-sidebar-hover: #1B231F;
+  --bg-sidebar-active: #11695D;
+  --border-sidebar: #1B231F;
+  --text-sidebar: #65776E;
+  --text-sidebar-bright: #F4F7F5;
   --text-sidebar-active: #FFFFFF;
 
-  --border-subtle: #334155;
-  --border-hover: #475569;
+  --border-subtle: #2A3530;
+  --border-hover: #405249;
 
-  --text-main: #F8FAFC;
-  --text-muted: #94A3B8;
-  --text-disabled: #64748B;
+  --text-main: #F4F7F5;
+  --text-muted: #B2C4B9;
+  --text-disabled: #91A69A;
 
-  --color-primary: #0F6E56;
+  --color-primary: #11695D;
   --color-primary-hover: #148A6D;
-  --color-primary-subtle: #0A3F32;
+  --color-primary-ink: #8CDBBC;
+  --color-primary-subtle: #183F34;
 
-  --color-accent: #D85A30;
+  --color-accent: #B84D43;
   --color-accent-hover: #E46A42;
-  --color-accent-subtle: #4C1D0E;
+  --color-accent-subtle: #3E2522;
 
   --color-success: #10B981;
   --color-success-subtle: #064E3B;
   --color-warning: #F59E0B;
   --color-warning-subtle: #78350F;
-  --color-danger: #EF4444;
+  --color-danger: #FFB4AB;
   --color-danger-subtle: #7F1D1D;
   --color-info: #38BDF8;
   --color-info-subtle: #0C4A6E;
@@ -137,8 +153,8 @@
   --bg-table-header: #161F2E;
   --bg-table-row-hover: #1A2535;
 
-  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px -1px rgba(0, 0, 0, 0.3);
-  --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --shadow-card: none;
+  --shadow-card-hover: none;
   --shadow-dropdown: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
 }
 
@@ -157,8 +173,6 @@ body {
 /* Glass panel tinh tế tối giản */
 .glass-panel {
   background-color: var(--bg-surface-glass);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
 }
@@ -180,4 +194,43 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* Shared working controls: quiet chrome, readable data and visible keyboard focus. */
+:where(button,a,input,select,textarea):focus-visible{outline:2px solid var(--color-primary);outline-offset:3px}
+button,input,select,textarea{font:inherit}button{touch-action:manipulation}body{font-size:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere}td,th{font-variant-numeric:tabular-nums}
+.admin-page{width:100%;max-width:1280px;margin:auto}.admin-heading{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:24px}.admin-heading h1{font-size:24px;font-weight:600;line-height:1.4}.admin-heading p,.admin-muted{color:var(--text-muted);margin-top:6px}.admin-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 12px;border:1px solid var(--border-hover);border-radius:6px;background:var(--bg-surface);color:var(--text-main);cursor:pointer}.admin-button:hover{background:var(--bg-surface-subtle)}.admin-button.primary{background:var(--text-main);color:var(--bg-surface);border-color:var(--text-main)}.admin-button.danger{color:var(--color-danger)}.admin-button:disabled{opacity:.6;cursor:not-allowed}.admin-tabs{display:flex;gap:24px;overflow:auto;border-bottom:1px solid var(--border-subtle);margin-bottom:24px}.admin-tabs button{white-space:nowrap;min-height:44px;border-bottom:2px solid transparent;cursor:pointer}.admin-tabs button[aria-current]{border-color:var(--color-primary);font-weight:600}.admin-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.admin-toolbar input:not([type=checkbox]):not([type=radio]){width:300px;max-width:100%}.admin-input{min-height:40px;padding:8px 12px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-control);border-radius:6px;width:100%}.admin-table-wrap{overflow:auto}.admin-table{width:100%;border-collapse:collapse}.admin-table th{text-align:left;color:var(--text-muted);font-size:12px;font-weight:500;padding:10px 12px}.admin-table td{padding:16px 12px;border-bottom:1px solid var(--border-subtle);vertical-align:top}.admin-table td:first-child{width:35%}.admin-table small{display:block;color:var(--text-muted);font-size:12px;margin-top:5px}.admin-table .actions{text-align:right;white-space:nowrap}.admin-notice{padding:12px 16px;border:1px solid var(--border-subtle);border-radius:6px;margin:16px 0}.admin-error{color:var(--color-danger)}.admin-form{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:800px}.admin-form label{display:flex;flex-direction:column;gap:8px;font-weight:500}.admin-form .wide{grid-column:1/-1}.admin-form .check{flex-direction:row;align-items:center}.admin-form input[type=checkbox]{accent-color:var(--color-primary)}.admin-panel{padding:20px;background:var(--bg-surface-subtle);border-radius:8px;margin-bottom:24px}.admin-empty{padding:24px 12px;color:var(--text-muted);border-bottom:1px solid var(--border-subtle)}
+@media(max-width:640px){.admin-heading{flex-wrap:wrap}.admin-heading h1{font-size:22px}.admin-form{grid-template-columns:1fr}.admin-button{min-height:44px}.admin-toolbar input:not([type=checkbox]):not([type=radio]){width:100%}.admin-table{min-width:620px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:.01ms!important}}
+
+/* Shared list filters: text fields and boolean controls have separate sizing. */
+.admin-shell{color-scheme:light}.dark .admin-shell{color-scheme:dark}
+html .admin-shell[data-ui="admin"] input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:18px;max-width:18px;flex:0 0 18px;padding:0;margin:0;vertical-align:middle;accent-color:var(--color-primary);cursor:pointer}
+html .admin-shell[data-ui="admin"] input[type=checkbox]:disabled{cursor:not-allowed;opacity:.55}
+html .admin-shell[data-ui="admin"] select:not([multiple]){appearance:none;min-height:40px;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2377857d' stroke-width='1.7' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;cursor:pointer}
+.admin-filterbar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:16px 0}
+.admin-filterbar .admin-filter{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1 1 160px;min-width:0;max-width:260px;margin:0;font-size:12px;font-weight:500;color:var(--text-muted)}
+.admin-filterbar .admin-filter--search{flex-basis:260px;max-width:360px}
+.admin-filterbar .admin-filter input,.admin-filterbar .admin-filter select{width:100%;max-width:100%;margin:0;min-height:40px}
+.admin-filterbar .admin-filter-check{display:flex;align-items:center;gap:8px;min-height:40px;margin:0;font-size:13px;color:var(--text-muted);cursor:pointer}
+.admin-filterbar .admin-button{min-height:40px}.admin-list-summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0 18px}.admin-list-summary .admin-muted{margin:0}
+@media(max-width:640px){.admin-filterbar .admin-filter{flex-basis:calc(50% - 12px);max-width:none}.admin-filterbar .admin-filter--search{flex-basis:100%}.admin-filterbar .admin-filter-check{flex-basis:100%}.admin-filterbar .admin-button{min-height:44px}}
+
+.admin-filter-options{display:flex;flex:1 1 310px;min-width:0;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.admin-filter-options .admin-filter-check{flex-basis:auto}
+
+:root:not(.dark) .admin-shell :where(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+:root:not(.dark) .admin-shell :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary-ink);
+  outline-offset: 3px;
+}
+
+:root:not(.dark) .admin-shell :where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
+  textarea, select
+):not(:disabled) {
+  border-color: var(--border-control);
 }

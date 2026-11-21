@@ -12,12 +12,12 @@ class AppLayout {
   static const double serviceAvatar = 40,
       icon = 20,
       iconSmall = 16,
-      sheetRadius = 16,
-      cardRadius = 8;
+      sheetRadius = 28,
+      cardRadius = 20;
   static const double categoryArtHeight = 48, authArtHeight = 80;
   static const double sheetMaxFraction = .55, controlsTopFraction = .24;
-  static const double mapMarkerScale = .85,
-      selectedMapMarkerScale = 1.05,
+  static const double mapMarkerScale = 1.70,
+      selectedMapMarkerScale = 2.10,
       mapLabelScale = 1.75;
   // Native icon offsets are logical pixels; PNG dimensions are image pixels.
   static const double mobilePopoverOffset = -10, fixedPopoverOffset = -26;

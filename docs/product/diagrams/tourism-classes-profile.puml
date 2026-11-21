@@ -1,0 +1,102 @@
+@startuml
+left to right direction
+skinparam classAttributeIconSize 0
+hide methods
+class USER {
+  id : varchar {PK}
+  email : varchar
+  role : varchar
+  email_verified_at : Date
+  created_at : Date
+  updated_at : Date
+  deleted_at : Date
+  status : varchar
+}
+class TOURISM_PLACE {
+  id : String {PK}
+  publication_status : String
+  created_by : String {FK USER}
+  updated_by : String {FK USER}
+  created_at : DateTime
+  updated_at : DateTime
+  hidden_reason : String?
+}
+class TOURISM_PLACE_PROFILE {
+  place_id : String {PK, FK TOURISM_PLACE}
+  name : String
+  alternative_names : String[]
+  location : Point?
+  boundary : Geometry?
+  entrance_location : Point?
+  address_original : String?
+  address : String?
+  administrative_area : AdministrativeArea?
+  summary : String?
+  description : String?
+  opening_hours : OpeningHours[]
+  admission : AdmissionInfo?
+  phone : String?
+  email : String?
+  website : String?
+  visit_notes : String?
+  operation_status : String
+  recognition : Recognition[]
+  verification : Verification[]
+}
+class TOURISM_CATEGORY {
+  id : String {PK}
+  code : String {UNIQUE}
+  name : String
+  description : String?
+  is_active : Boolean
+  created_by : String {FK USER}
+  updated_by : String {FK USER}
+  created_at : DateTime
+  updated_at : DateTime
+}
+class TOURISM_PLACE_CATEGORY {
+  place_id : String {PK, FK TOURISM_PLACE}
+  category_id : String {PK, FK TOURISM_CATEGORY}
+}
+class TOURISM_MEDIA {
+  id : String {PK}
+  place_id : String {FK TOURISM_PLACE}
+  url : String
+  caption : String?
+  credit : String?
+  usage_rights : String
+  source_url : String?
+  sort_order : Integer
+  is_cover : Boolean
+  created_by : String {FK USER}
+  created_at : DateTime
+}
+class TOURISM_PLACE_REPORT {
+  id : String {PK}
+  place_id : String {FK TOURISM_PLACE}
+  reporter_id : String {FK USER}
+  reason : String
+  description : String
+  suggested_location : Point?
+  evidence : ReportEvidence[]
+  status : String
+  assigned_to : String? {FK USER}
+  resolution_note : String?
+  created_at : DateTime
+  updated_at : DateTime
+  resolved_at : DateTime?
+}
+TOURISM_PLACE "1" -- "1" TOURISM_PLACE_PROFILE : place_id
+TOURISM_PLACE "1" -- "0..*" TOURISM_PLACE_CATEGORY : place_id
+TOURISM_CATEGORY "1" -- "0..*" TOURISM_PLACE_CATEGORY : category_id
+TOURISM_PLACE "1" -- "0..*" TOURISM_MEDIA : place_id
+TOURISM_PLACE "1" -- "0..*" TOURISM_PLACE_REPORT : place_id
+USER "1" -- "0..*" TOURISM_PLACE : created_by, updated_by
+USER "1" -- "0..*" TOURISM_CATEGORY : created_by, updated_by
+USER "1" -- "0..*" TOURISM_MEDIA : created_by
+USER "1" -- "0..*" TOURISM_PLACE_REPORT : reporter_id
+USER "0..1" -- "0..*" TOURISM_PLACE_REPORT : assigned_to
+note bottom of TOURISM_PLACE_PROFILE
+  Sửa và lưu trực tiếp; không lưu phiên bản cũ.
+end note
+@enduml

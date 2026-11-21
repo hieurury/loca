@@ -1,323 +1,214 @@
 <script setup lang="ts">
-/**
- * DashboardPage.vue — Bảng điều khiển quản trị tổng quan tối giản
- * Màu sắc thương hiệu Teal 600 / Coral 400 chuẩn nền tảng LOCA
- */
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from "vue";
+import { RouterLink } from "vue-router";
+import { RefreshCw, ArrowRight, ClipboardCheck, Flag, Store, Users, Map, MapPin, Layers, SlidersHorizontal, History, ClipboardList } from "lucide-vue-next";
 import {
-  Layers,
-  Users,
-  Clock,
-  CheckCircle2,
-  TrendingUp,
-  ArrowRight,
-  ArrowUpRight,
-} from 'lucide-vue-next'
-import { adminService, type DashboardStats, type ServiceItem } from '@/services/admin.service'
-import StatusBadge from '@/ui/components/StatusBadge.vue'
-
-const router = useRouter()
-const stats = ref<DashboardStats | null>(null)
-const pendingServices = ref<ServiceItem[]>([])
-const loading = ref(true)
-const loadingPending = ref(true)
-
-onMounted(async () => {
-  try {
-    const [statsRes, pendingRes] = await Promise.all([
-      adminService.getDashboardStats().catch(() => null),
-      adminService.getServices({ approvalStatus: 'pending', limit: 5 }).catch(() => ({ data: [], total: 0, page: 1, limit: 5 })),
-    ])
-    if (statsRes) stats.value = statsRes
-    if (pendingRes) pendingServices.value = pendingRes.data
-  } finally {
-    loading.value = false
-    loadingPending.value = false
-  }
-})
-
-const statCards = computed(() => [
-  {
-    key: 'services',
-    label: 'Tổng dịch vụ',
-    value: stats.value?.services.total ?? 0,
-    subtext: '+12% so với tháng trước',
-    icon: Layers,
-    colorCls: 'text-[#0F6E56]',
-    iconBgCls: 'bg-teal-50 dark:bg-teal-950/40 text-[#0F6E56] dark:text-teal-400',
-    action: () => router.push('/services'),
-  },
-  {
-    key: 'pending',
-    label: 'Hồ sơ chờ phê duyệt',
-    value: stats.value?.services.pending ?? stats.value?.pendingRequests ?? 0,
-    subtext: 'Cần kiểm tra xét duyệt',
-    icon: Clock,
-    colorCls: 'text-[#D85A30]',
-    iconBgCls: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400',
-    action: () => router.push('/services?status=pending'),
-  },
-  {
-    key: 'users',
-    label: 'Tài khoản người dùng',
-    value: stats.value?.users.total ?? 0,
-    subtext: 'Khách hàng & nhà cung cấp',
-    icon: Users,
-    colorCls: 'text-slate-700 dark:text-slate-300',
-    iconBgCls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-    action: () => router.push('/users'),
-  },
-  {
-    key: 'approved',
-    label: 'Dịch vụ đang hoạt động',
-    value: stats.value?.services.approved ?? 0,
-    subtext: 'Đã sẵn sàng trên bản đồ',
-    icon: CheckCircle2,
-    colorCls: 'text-emerald-600 dark:text-emerald-400',
-    iconBgCls: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400',
-    action: () => router.push('/services?status=approved'),
-  },
-])
+  adminService,
+  type DashboardStats,
+  type ServiceItem,
+} from "@/services/admin.service";
+import AdminAnalytics from '@/ui/components/AdminAnalytics.vue';
+import AnalyticsHelp from "@/ui/components/AnalyticsHelp.vue";
+import StatusBadge from "@/ui/components/StatusBadge.vue";
+const analytics = ref<InstanceType<typeof AdminAnalytics> | null>(null);
+const stats = ref<DashboardStats | null>(null),
+  pending = ref<ServiceItem[]>([]),
+  loading = ref(false),
+  statsError = ref(""),
+  pendingError = ref(""),
+  updatedAt = ref("");
+async function load() {
+  loading.value = true;
+  statsError.value = "";
+  pendingError.value = "";
+  const results = await Promise.allSettled([
+    adminService.getDashboardStats(),
+    adminService.getServices({ review: "pending", limit: 5 }),
+  ]);
+  const [a, b] = results;
+  if (a.status === "fulfilled") {
+    stats.value = a.value;
+    updatedAt.value = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  } else
+    statsError.value =
+      a.reason instanceof Error ? a.reason.message : "Không thể tải số liệu.";
+  if (b.status === "fulfilled") pending.value = b.value.data;
+  else
+    pendingError.value =
+      b.reason instanceof Error ? b.reason.message : "Không thể tải hồ sơ.";
+  loading.value = false;
+}
+onMounted(load);
+function refresh() {
+  void load();
+  void analytics.value?.reload();
+}
+const metrics = computed(() => [
+  { label: "Hồ sơ chờ duyệt", value: stats.value?.pendingRequests, to: "/services?review=pending", icon: ClipboardCheck, tone: "review" },
+  { label: "Báo cáo chưa xử lý", value: stats.value?.unresolvedReports, to: "#admin-report-sources", icon: Flag, tone: "reports", help: "Gồm báo cáo dịch vụ và địa điểm. Dấu gạch ngang cho biết số liệu tổng hợp chưa đủ nguồn." },
+  { label: "Dịch vụ", value: stats.value?.services.total, to: "/services", icon: Store, tone: "services" },
+  { label: "Tài khoản", value: stats.value?.users.total, to: "/users", icon: Users, tone: "users" },
+]);
+const tools = [
+  { name: "Báo cáo yêu cầu", path: "/feedback", icon: Flag },
+  { name: "Báo cáo đặt món, giao hộ", path: "/connection-reports", icon: ClipboardList },
+  { name: "Bản đồ hệ thống", path: "/map", icon: Map },
+  { name: "Địa điểm du lịch", path: "/tourism", icon: MapPin },
+  { name: "Danh mục & chức năng", path: "/catalog", icon: Layers },
+  { name: "Chính sách dịch vụ", path: "/booking", icon: SlidersHorizontal },
+  { name: "Nhật ký quản trị", path: "/audit", icon: History },
+];
+function showReports() {
+  analytics.value?.choose("serviceReports");
+  document.getElementById("admin-report-sources")?.scrollIntoView({ block: "start" });
+}
 </script>
-
 <template>
-  <div class="space-y-6 select-none w-full">
-    <!-- TIÊU ĐỀ -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+  <div class="admin-page">
+    <header class="admin-heading">
       <div>
-        <h1 class="text-xl font-bold tracking-tight text-[var(--text-main)]">
-          Tổng quan vận hành
-        </h1>
-        <p class="text-xs text-[var(--text-muted)] mt-0.5">
-          Theo dõi số liệu dịch vụ và người dùng thời gian thực
-        </p>
+        <h1>Tổng quan vận hành</h1>
       </div>
-
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#0F6E56] hover:bg-[#08503E] active:scale-98 transition-colors cursor-pointer self-start sm:self-auto"
-        @click="router.push('/services?status=pending')"
-      >
-        <Clock class="w-3.5 h-3.5" />
-        <span>Duyệt hồ sơ ({{ stats?.pendingRequests ?? 0 }})</span>
-      </button>
-    </div>
-
-    <!-- HÀNG 4 STAT CARDS PHẲNG -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div
-        v-for="card in statCards"
-        :key="card.key"
-        class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 hover:border-[var(--border-hover)] transition-colors cursor-pointer"
-        @click="card.action()"
-      >
-        <div class="flex items-center justify-between mb-3">
-          <div :class="['w-8 h-8 rounded-lg flex items-center justify-center', card.iconBgCls]">
-            <component :is="card.icon" class="w-4 h-4" />
-          </div>
-          <ArrowUpRight class="w-3.5 h-3.5 text-[var(--text-muted)]" />
-        </div>
-
-        <div v-if="loading" class="h-7 w-20 bg-[var(--bg-surface-subtle)] rounded animate-pulse mb-1" />
-        <p v-else class="text-2xl font-bold tracking-tight text-[var(--text-main)]">
-          {{ card.value.toLocaleString() }}
-        </p>
-
-        <p class="text-xs font-medium text-[var(--text-main)] mt-1">{{ card.label }}</p>
-        <p class="text-[11px] text-[var(--text-muted)] mt-0.5">{{ card.subtext }}</p>
-      </div>
-    </div>
-
-    <!-- 2 KHỐI PHÂN LOẠI -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <!-- Phân loại Dịch vụ -->
-      <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Trạng thái phê duyệt dịch vụ
-          </h2>
-          <button
-            type="button"
-            class="text-xs text-[#0F6E56] hover:underline font-medium cursor-pointer"
-            @click="router.push('/services')"
-          >
-            Chi tiết
-          </button>
-        </div>
-
-        <div class="space-y-3">
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Đã duyệt (Hoạt động)</span>
-              <span class="font-semibold text-[var(--text-main)]">
-                {{ stats?.services.approved ?? 0 }}
-              </span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-[#0F6E56] rounded-full"
-                :style="{ width: stats && stats.services.total > 0 ? `${(stats.services.approved / stats.services.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Chờ duyệt & Bản sửa đổi</span>
-              <span class="font-semibold text-[var(--text-main)]">
-                {{ stats?.services.pending ?? 0 }}
-              </span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-[#D85A30] rounded-full"
-                :style="{ width: stats && stats.services.total > 0 ? `${(stats.services.pending / stats.services.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Bị từ chối</span>
-              <span class="font-semibold text-[var(--text-main)]">
-                {{ stats?.services.rejected ?? 0 }}
-              </span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-rose-500 rounded-full"
-                :style="{ width: stats && stats.services.total > 0 ? `${(stats.services.rejected / stats.services.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Phân loại Người dùng -->
-      <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Phân loại người dùng
-          </h2>
-          <button
-            type="button"
-            class="text-xs text-[#0F6E56] hover:underline font-medium cursor-pointer"
-            @click="router.push('/users')"
-          >
-            Chi tiết
-          </button>
-        </div>
-
-        <div class="space-y-3">
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Người dùng hệ thống</span>
-              <span class="font-semibold text-[var(--text-main)]">{{ (stats?.users.users ?? stats?.users.customers ?? 0) }}</span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-[#0F6E56] rounded-full"
-                :style="{ width: stats && stats.users.total > 0 ? `${(((stats.users.users ?? stats.users.customers ?? 0)) / stats.users.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[var(--text-main)]">Quản trị viên</span>
-              <span class="font-semibold text-[var(--text-main)]">{{ stats?.users.admins ?? 0 }}</span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
-              <div
-                class="h-full bg-slate-700 dark:bg-slate-300 rounded-full"
-                :style="{ width: stats && stats.users.total > 0 ? `${(stats.users.admins / stats.users.total) * 100}%` : '0%' }"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- DANH SÁCH DUYỆT NHANH -->
-    <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-sm font-semibold text-[var(--text-main)]">Hồ sơ chờ phê duyệt mới nhất</h2>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 text-xs text-[#0F6E56] hover:underline font-medium cursor-pointer"
-          @click="router.push('/services?status=pending')"
-        >
-          <span>Xem tất cả</span>
-          <ArrowRight class="w-3.5 h-3.5" />
+      <div class="overview-refresh">
+        <time v-if="updatedAt" :title="'Giờ Việt Nam'">{{ updatedAt }}</time>
+        <button class="admin-button overview-primary" :disabled="loading" @click="refresh">
+          <RefreshCw :size="16" />Làm mới
         </button>
       </div>
-
-      <!-- Loading skeleton -->
-      <div v-if="loadingPending" class="space-y-3 py-2">
-        <div v-for="i in 3" :key="i" class="flex items-center justify-between gap-3 py-2 animate-pulse">
-          <div class="flex items-center gap-3">
-            <div class="w-7 h-7 rounded-md bg-[var(--bg-surface-subtle)]" />
-            <div class="space-y-1.5">
-              <div class="h-3.5 w-36 bg-[var(--bg-surface-subtle)] rounded" />
-              <div class="h-2.5 w-52 bg-[var(--bg-surface-subtle)] rounded" />
-            </div>
-          </div>
-          <div class="h-6 w-16 bg-[var(--bg-surface-subtle)] rounded" />
-        </div>
-      </div>
-
-      <!-- Trạng thái trống (Không có hồ sơ chờ duyệt) -->
-      <div
-        v-else-if="pendingServices.length === 0"
-        class="py-8 text-center flex flex-col items-center justify-center gap-2"
-      >
-        <div class="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-          <CheckCircle2 class="w-5 h-5" />
-        </div>
-        <p class="text-xs font-medium text-[var(--text-main)]">
-          Tất cả hồ sơ đã được xử lý xong
-        </p>
-        <p class="text-[11px] text-[var(--text-muted)]">
-          Hiện tại không có cơ sở dịch vụ nào đang chờ phê duyệt.
-        </p>
-      </div>
-
-      <!-- Danh sách hồ sơ chờ duyệt thực tế -->
-      <div v-else class="divide-y divide-[var(--border-subtle)]">
-        <div
-          v-for="item in pendingServices"
-          :key="item.id"
-          class="py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-surface-subtle)] px-2 -mx-2 rounded-lg transition-colors cursor-pointer group"
-          @click="router.push(`/services/${item.id}`)"
+    </header>
+    <p v-if="statsError" class="admin-notice admin-error" role="alert">
+      {{ statsError }}
+    </p>
+    <section class="overview-counts" aria-label="Số liệu hệ thống">
+      <div v-for="metric in metrics" :key="metric.tone" class="overview-metric" :data-tone="metric.tone">
+        <component
+          :is="metric.to.startsWith('#') ? 'a' : RouterLink"
+          v-bind="metric.to.startsWith('#') ? { href: metric.to } : { to: metric.to }"
+          @click="metric.to.startsWith('#') && ($event.preventDefault(), showReports())"
         >
-          <div class="flex items-center gap-3">
-            <div class="w-7 h-7 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Clock class="w-3.5 h-3.5" />
+          <span><component :is="metric.icon" :size="18" aria-hidden="true" />{{ metric.label }}</span>
+          <strong>{{ metric.value?.toLocaleString("vi-VN") ?? "—" }}</strong>
+          <ArrowRight class="metric-arrow" :size="15" aria-hidden="true" />
+        </component>
+        <AnalyticsHelp v-if="metric.help" label="Cách tính báo cáo chưa xử lý" :text="metric.help" />
+      </div>
+    </section>
+    <div id="admin-report-sources"><AdminAnalytics ref="analytics" scope="overview" expanded /></div>
+    <div class="overview-grid">
+      <section>
+        <header class="overview-section-head">
+          <h2>Dịch vụ cần xét duyệt</h2>
+          <RouterLink to="/services?review=pending" class="admin-button overview-primary"
+            >Mở hàng đợi <ArrowRight :size="15"
+          /></RouterLink>
+        </header>
+        <p v-if="pendingError" class="admin-notice admin-error" role="alert">
+          {{ pendingError }}
+        </p>
+        <p
+          v-else-if="loading && !pending.length"
+          class="admin-empty"
+          role="status"
+        >
+          Đang tải hồ sơ…
+        </p>
+        <p v-else-if="!pending.length" class="admin-empty">
+          Không có dịch vụ hoặc hồ sơ chỉnh sửa đang chờ duyệt.
+        </p>
+        <RouterLink
+          v-for="s in pending"
+          :key="s.id"
+          :to="'/services/' + s.id"
+          class="pending-row"
+          ><div>
+            <strong>{{ s.name }}</strong
+            ><small
+              >{{ s.providerName || "Chưa có tên chủ dịch vụ" }} ·
+              {{ s.categoryName || "Chưa phân loại" }}</small
+            >
+          </div>
+          <StatusBadge :status="s.approvalStatus" /><ArrowRight :size="16"
+        /></RouterLink>
+        <div class="overview-status">
+          <h3>Trạng thái phê duyệt <AnalyticsHelp label="Ý nghĩa trạng thái phê duyệt" text="Trạng thái phê duyệt độc lập với trạng thái trực tuyến và khả năng tiếp nhận." /></h3>
+          <dl>
+            <div>
+              <dt>Đã duyệt</dt>
+              <dd>{{ stats?.services.approved ?? "—" }}</dd>
             </div>
             <div>
-              <div class="flex items-center gap-2">
-                <span class="text-xs sm:text-sm font-medium text-[var(--text-main)] group-hover:text-[#0F6E56] transition-colors">
-                  {{ item.name }}
-                </span>
-                <StatusBadge v-if="item.hasPendingRevision" status="has_revision" />
-                <StatusBadge v-else status="pending" />
-              </div>
-              <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-                Chủ cơ sở: <strong class="text-[var(--text-main)] font-normal">{{ item.providerName || 'Chưa cập nhật' }}</strong> • {{ item.categoryName || 'Chưa phân loại' }} • {{ new Date(item.createdAt).toLocaleDateString('vi-VN') }}
-              </p>
+              <dt>Đình chỉ</dt>
+              <dd>{{ stats?.services.suspended ?? "—" }}</dd>
             </div>
-          </div>
+            <div>
+              <dt>Từ chối</dt>
+              <dd>{{ stats?.services.rejected ?? "—" }}</dd>
+            </div>
+          </dl>
 
-          <button
-            type="button"
-            class="px-2.5 py-1 rounded text-xs font-semibold text-[#0F6E56] bg-teal-50 dark:bg-teal-950/40 hover:bg-[#0F6E56] hover:text-white transition-colors cursor-pointer shrink-0"
-            @click.stop="router.push(`/services/${item.id}`)"
-          >
-            Kiểm tra
-          </button>
         </div>
-      </div>
+      </section>
+      <section>
+        <header class="overview-section-head">
+          <h2>Công việc quản trị</h2>
+
+        </header>
+        <div class="overview-tools">
+          <RouterLink v-for="tool in tools" :key="tool.path" :to="tool.path"
+            ><component :is="tool.icon" :size="17" aria-hidden="true" /><strong>{{ tool.name }}</strong>
+            <ArrowRight :size="16"
+          /></RouterLink>
+        </div>
+      </section>
     </div>
   </div>
 </template>
+<style scoped>
+.overview-refresh { display: flex; align-items: center; gap: 12px; }
+.overview-refresh time { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.overview-primary { color: white; background: var(--color-primary); border-color: transparent; }
+.overview-primary:hover { background: var(--color-primary-hover); }
+.overview-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.overview-metric {
+  --metric: #567c72;
+  position: relative;
+  background: color-mix(in srgb, var(--metric) 14%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--metric) 36%, var(--border-subtle));
+  border-radius: 9px;
+}
+.overview-metric[data-tone="review"] { --metric: #b48b40; }
+.overview-metric[data-tone="reports"] { --metric: #b27377; }
+.overview-metric[data-tone="users"] { --metric: #668bb4; }
+.overview-metric a { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px; padding: 15px; border-radius: inherit; }
+.overview-metric a:hover { background: color-mix(in srgb, var(--metric) 10%, transparent); }
+.overview-metric a span { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.overview-metric[data-tone="reports"] a span { padding-inline-end: 26px; }
+.overview-metric a svg { flex-shrink: 0; }
+.overview-metric a strong { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric-arrow { color: var(--text-muted); }
+.overview-metric :deep(.analytics-help) { position: absolute; top: 8px; right: 8px; }
+.overview-metric :deep(.analytics-help-text) { inset-inline: auto 0; }
+.overview-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: start; }
+.overview-grid > section { padding: 16px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface-subtle); }
+.overview-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.overview-section-head h2 { font-size: 16px; font-weight: 600; }
+.pending-row, .overview-tools a { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 10px 2px; border-bottom: 1px solid var(--border-subtle); }
+.pending-row div, .overview-tools strong { flex: 1; min-width: 0; }
+.pending-row strong, .overview-tools strong { font-size: 14px; font-weight: 500; }
+.pending-row small { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.overview-tools a:hover, .pending-row:hover { color: var(--text-main); background: var(--bg-surface); }
+.overview-status { margin-top: 16px; }
+.overview-status h3 { font-size: 14px; font-weight: 500; }
+.overview-status dl { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.overview-status dl div { flex: 1; padding: 8px; background: var(--bg-surface); border-radius: 6px; }
+.overview-status dt { font-size: 12px; color: var(--text-muted); }
+.overview-status dd { font-size: 18px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1000px) { .overview-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .overview-grid { grid-template-columns: 1fr; } }
+@media (max-width: 440px) {
+  .overview-counts { gap: 8px; }
+  .overview-metric a { padding: 10px; }
+  .overview-refresh time { display: none; }
+  .pending-row { flex-wrap: wrap; }
+}
+</style>

@@ -17,7 +17,7 @@ try{
  check(own.status===200&&Array.isArray(entries)&&entries.some(s=>s.id===service.id&&s.approvalStatus==='PENDING'),'New service/profile registration is durable and pending');
  const config=await call('/connections/configuration',undefined,sessions.provider.accessToken);
  check(config.status===200&&!config.data.admin&&config.data.services.some(s=>s.id===service.id&&s.approvalStatus==='PENDING'&&!s.capacityCeiling),'Owner sees pending service and has no capacity grant');
- check((await call(`/api/v1/admin/services/${service.id}/approve`,{},sessions.provider.accessToken)).status===403,'Provider cannot approve own service');
+ check((await call(`/admin/services/${service.id}/approve`,{},sessions.provider.accessToken)).status===403,'Provider cannot approve own service');
  check((await call(`/connections/services/${service.id}/configuration`,{capacity:1,enabled:true},sessions.provider.accessToken)).status===403,'Provider cannot self-grant capacity');
  const created=await cmd('customer',{type:'create',serviceTypeId:receipt.request.serviceTypeId,pickup:{lat:10.0305,lng:105.77}});
  check(created.status===201&&created.data.status==='PENDING_OFFERS','Customer creates Public Request using real development DB');createdRequest=created.data.id;

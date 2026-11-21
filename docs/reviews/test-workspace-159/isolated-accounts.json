@@ -1,0 +1,84 @@
+{
+  "at": "2026-10-30T10:30:42.990Z",
+  "scope": "loca-task159-isolated",
+  "phase": "accounts only; services pending",
+  "accountCount": 10,
+  "checks": [
+    "actor-01: account and role prepared",
+    "actor-02: account and role prepared",
+    "actor-03: account and role prepared",
+    "actor-04: account and role prepared",
+    "actor-05: account and role prepared",
+    "actor-06: account and role prepared",
+    "actor-07: account and role prepared",
+    "actor-08: account and role prepared",
+    "actor-09: account and role prepared",
+    "actor-10: account and role prepared"
+  ],
+  "accounts": [
+    {
+      "id": "actor-01",
+      "label": "Khách hàng",
+      "userId": "ca25d214-5506-4e31-b5c8-9c7dac0b993f",
+      "kind": "customer"
+    },
+    {
+      "id": "actor-02",
+      "label": "Xích lô chú tư",
+      "userId": "714d651d-c79c-46bd-9797-e686b8549ef7",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-03",
+      "label": "Xích lô anh Tài",
+      "userId": "b86adcb2-251f-412e-b06d-efae8488497b",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-04",
+      "label": "Tiệm bánh mì Ngọc Ngạn",
+      "userId": "a58c355b-63ad-4a6f-b50c-d538f9b1e97c",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-05",
+      "label": "Tiệm trái cây tươi 68",
+      "userId": "dbca36d2-9465-4060-84b0-657acf36fc28",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-06",
+      "label": "Xe cà phê Lộc",
+      "userId": "0a8ccea9-efe0-4797-8c9b-8b5f0bbee469",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-07",
+      "label": "Admin",
+      "userId": "b776d373-e066-45f0-8c05-fe58a54fa364",
+      "kind": "admin"
+    },
+    {
+      "id": "actor-08",
+      "label": "Xe du lịch thành phố 1",
+      "userId": "28453639-111a-4204-b1fd-0a5465c4ac84",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-09",
+      "label": "Xe du lịch thành phố 3",
+      "userId": "6dd2b65d-d91f-470c-844a-533f8e1e6167",
+      "kind": "provider"
+    },
+    {
+      "id": "actor-10",
+      "label": "Xe buýt 14",
+      "userId": "a3832a09-1bbd-4763-a35c-329ecd08569e",
+      "kind": "provider"
+    }
+  ],
+  "limitations": [
+    "Isolated only; current database unchanged",
+    "No services created in this phase; Goong not required"
+  ]
+}

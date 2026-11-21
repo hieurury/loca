@@ -1,0 +1,19 @@
+{
+  "scope": "loca-task157-isolated",
+  "run": "bfcd5f11-3e1a-4259-b67a-6cae184394c9",
+  "at": "2026-10-30T05:38:37.788Z",
+  "checks": [
+    "merchant login",
+    "admin login",
+    "registration-first succeeds",
+    "queued reclassification rejects newly referenced type",
+    "classification preserved",
+    "admin-first deactivates type",
+    "queued registration rejects inactive type",
+    "no orphan service on rejected registration",
+    "type creation succeeds first",
+    "parent code change rejects concurrent child"
+  ],
+  "passed": 10,
+  "method": "HTTP requests with observed PostgreSQL lock waits; independent blocker transaction; no artificial API mocks"
+}

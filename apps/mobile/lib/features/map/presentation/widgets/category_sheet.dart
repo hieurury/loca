@@ -6,10 +6,16 @@ import '../../../../core/theme/app_layout.dart';
 import '../../../../core/widgets/service_icon.dart';
 
 class CategorySheet extends StatefulWidget {
+  final List<ServiceCategoryItem> categories;
+  final String? error;
+  final VoidCallback? onRetry;
   final Set<String> selected;
   final ValueChanged<Set<String>> onChanged;
   const CategorySheet({
     super.key,
+    this.categories = const [],
+    this.error,
+    this.onRetry,
     required this.selected,
     required this.onChanged,
   });
@@ -27,9 +33,7 @@ class _CategorySheetState extends State<CategorySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categories = ServiceCatalog.categories
-        .where((c) => c.slug != 'all')
-        .toList();
+    final categories = widget.categories;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -71,6 +75,17 @@ class _CategorySheetState extends State<CategorySheet> {
               ),
             ),
             const SizedBox(height: AppLayout.sm),
+            if (widget.error != null) ...[
+              Text(widget.error!, style: theme.textTheme.bodyMedium),
+              TextButton(
+                onPressed: widget.onRetry,
+                child: const Text('Thử tải lại danh mục'),
+              ),
+            ] else if (categories.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Chưa có danh mục dịch vụ.'),
+              ),
             Flexible(
               child: SingleChildScrollView(
                 child: Column(

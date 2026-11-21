@@ -1,3 +1,4 @@
+import { CredentialRateGuard } from './credential-rate.guard.js';
 import {
   Controller,
   Post,
@@ -30,6 +31,8 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
 import { UserEntity } from './entities/user.entity.js';
+import { AccountLocationDto, AccountLocationService } from './account-location.service.js';
+import type { AuthenticatedUser } from './strategies/jwt.strategy.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -37,11 +40,13 @@ export class AuthController {
   constructor(
     @Inject(AuthService)
     private readonly authService: AuthService,
+    @Inject(AccountLocationService) private readonly location: AccountLocationService,
   ) {}
 
   /**
    * Đăng ký tài khoản người dùng mới
    */
+  @UseGuards(CredentialRateGuard)
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -58,14 +63,15 @@ export class AuthController {
    * Đăng nhập người dùng bằng email
    */
   @Post('login')
+  @UseGuards(CredentialRateGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Đăng nhập tài khoản bằng email',
     description: 'Xác thực tài khoản bằng địa chỉ email kết hợp mật khẩu. Kiểm tra khóa tài khoản (failed_login_count, locked_until). Cấp cặp Access Token (JWT 15m) và Refresh Token (7 ngày).',
   })
   @ApiResponse({ status: 200, description: 'Đăng nhập thành công, trả về accessToken, refreshToken và user profile.' })
-  @ApiResponse({ status: 401, description: 'Email hoặc mật khẩu không chính xác.' })
-  @ApiResponse({ status: 403, description: 'Tài khoản chưa được kích hoạt hoặc đang bị khóa.' })
+  @ApiResponse({ status: 401, description: 'Không thể xác thực thông tin đăng nhập.' })
+  @ApiResponse({ status: 429, description: 'Đã vượt giới hạn số lần yêu cầu đăng nhập.' })
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     if (!dto.deviceInfo) {
       dto.deviceInfo = req.headers['user-agent'] || undefined;
@@ -120,6 +126,18 @@ export class AuthController {
     return this.authService.getProfile(user.id);
   }
 
+  @Get('me/location')
+  @UseGuards(JwtAuthGuard)
+  getLocation(@CurrentUser() user: AuthenticatedUser) {
+    return this.location.get(user);
+  }
+
+  @Patch('me/location')
+  @UseGuards(JwtAuthGuard)
+  saveLocation(@CurrentUser() user: AuthenticatedUser, @Body() sample: AccountLocationDto) {
+    return this.location.save(user, sample);
+  }
+
   /**
    * Cập nhật thông tin hồ sơ người dùng (USER_PROFILE)
    */
@@ -162,9 +180,18 @@ export class AuthController {
     return this.authService.changePassword(user.id, dto);
   }
 
+  @Post('resend-verification')
+  @UseGuards(CredentialRateGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Gửi lại mã xác thực cho tài khoản đang chờ kích hoạt' })
+  async resendVerification(@Body() dto: ForgotPasswordDto) {
+    return this.authService.resendVerification(dto);
+  }
+
   /**
    * Kích hoạt xác thực email
    */
+  @UseGuards(CredentialRateGuard)
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -180,14 +207,14 @@ export class AuthController {
   /**
    * Yêu cầu mã khôi phục mật khẩu
    */
+  @UseGuards(CredentialRateGuard)
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Yêu cầu đặt lại mật khẩu (Quên mật khẩu)',
     description: 'Tạo mã OTP hoặc token đặt lại mật khẩu và gửi qua email người dùng (hoặc lưu vào verification_tokens).',
   })
-  @ApiResponse({ status: 200, description: 'Đã gửi mã khôi phục mật khẩu qua email.' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy tài khoản với email này.' })
+  @ApiResponse({ status: 200, description: 'Đã tiếp nhận yêu cầu khôi phục mật khẩu.' })
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
@@ -195,6 +222,7 @@ export class AuthController {
   /**
    * Đặt lại mật khẩu mới
    */
+  @UseGuards(CredentialRateGuard)
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

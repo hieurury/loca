@@ -1,0 +1,58 @@
+{
+  "at": "2026-10-31",
+  "photos": [
+    {
+      "place_name": "Bến Ninh Kiều",
+      "local_path": "apps/api/uploads/tourism/ben-ninh-kieu.jpg",
+      "public_path": "/uploads/tourism/ben-ninh-kieu.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%BFn_Ninh_Ki%E1%BB%81u.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/2/24/B%E1%BA%BFn_Ninh_Ki%E1%BB%81u.jpg",
+      "author": "Bùi Thụy Đào Nguyên",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "modifications": "None; original file downloaded unchanged.",
+      "bytes": 1940401,
+      "sha256": "6f04ee50a0ccd10a9b0bbdb59d6b96d7fb60d47ce3ed59ed8e384d9135c27580"
+    },
+    {
+      "place_name": "Đình Bình Thủy",
+      "local_path": "apps/api/uploads/tourism/dinh-binh-thuy.jpg",
+      "public_path": "/uploads/tourism/dinh-binh-thuy.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%C3%ACnh_B%C3%ACnh_Th%E1%BB%A7y%2C_C%E1%BA%A7n_Th%C6%A1.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/2/24/%C4%90%C3%ACnh_B%C3%ACnh_Th%E1%BB%A7y%2C_C%E1%BA%A7n_Th%C6%A1.jpg",
+      "author": "Bùi Thụy Đào Nguyên",
+      "license": "Public domain (author release)",
+      "license_url": "",
+      "modifications": "None; original file downloaded unchanged.",
+      "bytes": 1853746,
+      "sha256": "fdb5932819bdfb7352aa1d29299d2918e1c8b3ac2b2a04eeb1421cca3b8f621c"
+    },
+    {
+      "place_name": "Chùa Nam Nhã",
+      "local_path": "apps/api/uploads/tourism/chua-nam-nha.jpg",
+      "public_path": "/uploads/tourism/chua-nam-nha.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Nam_Nh%C3%A3.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/2/27/Ch%C3%B9a_Nam_Nh%C3%A3.jpg",
+      "author": "Thuydaonguyen",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "modifications": "None; original file downloaded unchanged.",
+      "bytes": 1935856,
+      "sha256": "265dbffe1cb9de6a363aa6b7209c53c7d75007f3bba509cc6414e61a7f761b12"
+    },
+    {
+      "place_name": "Bến Ninh Kiều",
+      "local_path": "apps/api/uploads/tourism/ben-ninh-kieu-quay.jpg",
+      "public_path": "/uploads/tourism/ben-ninh-kieu-quay.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%BFn_Ninh_Ki%E1%BB%81u,_C%E1%BA%A7n_Th%C6%A1_02.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/B%E1%BA%BFn_Ninh_Ki%E1%BB%81u%2C_C%E1%BA%A7n_Th%C6%A1_02.jpg",
+      "author": "NDS at Vietnamese Wikipedia",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "modifications": "None; original file downloaded unchanged.",
+      "bytes": 237372,
+      "sha256": "d52e9d647c843ec32622a68379358da059399e3a18414c7f8c99fd12cf4c27c9"
+    }
+  ],
+  "note": "Real location photographs, original files. No database writes performed. CC licenses require author credit plus license link in a photo credits surface, not provenance paragraphs in destination detail."
+}

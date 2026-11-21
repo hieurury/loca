@@ -1,0 +1,164 @@
+@startuml
+hide methods
+skinparam classAttributeIconSize 0
+class USER {
+  id : varchar
+  email : varchar
+  role : varchar
+  email_verified_at : Date
+  created_at : Date
+  updated_at : Date
+  deleted_at : Date
+  status : varchar
+}
+class TOURISM_PLACE {
+  id : String
+  published_revision_id : String?
+  publication_status : String
+  created_by : String
+  created_at : DateTime
+  updated_at : DateTime
+  hidden_reason : String?
+}
+class TOURISM_PLACE_REVISION {
+  id : String
+  place_id : String
+  version_no : Integer
+  name : String
+  alternative_names : String[]
+  location : Point?
+  boundary : Geometry?
+  entrance_location : Point?
+  address_original : String?
+  address : String?
+  administrative_area : AdministrativeArea?
+  summary : String?
+  description : String?
+  opening_hours : OpeningHours[]
+  admission : AdmissionInfo?
+  phone : String?
+  email : String?
+  website : String?
+  visit_notes : String?
+  operation_status : String
+  recognition : Recognition[]
+  verification : Verification[]
+  created_by : String
+  created_at : DateTime
+  change_reason : String
+}
+class TOURISM_CATEGORY {
+  id : String
+  code : String
+  name : String
+  description : String?
+  is_active : Boolean
+  created_by : String
+  updated_by : String
+  created_at : DateTime
+  updated_at : DateTime
+}
+class TOURISM_REVISION_CATEGORY {
+  revision_id : String
+  category_id : String
+}
+class TOURISM_MEDIA {
+  id : String
+  revision_id : String
+  url : String
+  caption : String?
+  credit : String?
+  usage_rights : String
+  source_url : String?
+  sort_order : Integer
+  is_cover : Boolean
+  created_by : String
+  created_at : DateTime
+}
+class TOURISM_SOURCE_RECORD {
+  id : String
+  revision_id : String
+  import_item_id : String?
+  source_name : String
+  source_url : String?
+  external_id : String?
+  field_names : String[]
+  source_updated_at : DateTime?
+  retrieved_at : DateTime
+  usage_terms : String?
+  recorded_by : String
+}
+class TOURISM_IMPORT_BATCH {
+  id : String
+  name : String
+  input_format : String
+  source_name : String
+  source_reference : String?
+  file_reference : String
+  file_checksum : String
+  mapping : FieldMapping[]
+  source_crs : String?
+  status : String
+  created_by : String
+  created_at : DateTime
+  applied_by : String?
+  applied_at : DateTime?
+}
+class TOURISM_IMPORT_ITEM {
+  id : String
+  batch_id : String
+  row_key : String
+  raw_record : Object
+  normalized_record : PlaceInput?
+  validation_issues : ValidationIssue[]
+  candidate_place_ids : String[]
+  action : String
+  target_place_id : String?
+  expected_version_no : Integer?
+  status : String
+  result_revision_id : String?
+  reviewed_by : String?
+  reviewed_at : DateTime?
+  review_note : String?
+}
+class TOURISM_PLACE_REPORT {
+  id : String
+  place_id : String
+  observed_revision_id : String
+  reporter_id : String
+  reason : String
+  description : String
+  suggested_location : Point?
+  evidence : ReportEvidence[]
+  status : String
+  assigned_to : String?
+  resolution_note : String?
+  resolved_revision_id : String?
+  created_at : DateTime
+  updated_at : DateTime
+  resolved_at : DateTime?
+}
+USER "1" -- "0..*" TOURISM_PLACE : created_by
+USER "1" -- "0..*" TOURISM_PLACE_REVISION : created_by
+USER "1" -- "0..*" TOURISM_CATEGORY : created_by / updated_by
+USER "1" -- "0..*" TOURISM_MEDIA : created_by
+USER "1" -- "0..*" TOURISM_SOURCE_RECORD : recorded_by
+USER "1" -- "0..*" TOURISM_IMPORT_BATCH : created_by
+USER "0..1" -- "0..*" TOURISM_IMPORT_BATCH : applied_by
+USER "0..1" -- "0..*" TOURISM_IMPORT_ITEM : reviewed_by
+USER "1" -- "0..*" TOURISM_PLACE_REPORT : reporter_id
+USER "0..1" -- "0..*" TOURISM_PLACE_REPORT : assigned_to
+TOURISM_PLACE "1" -- "0..*" TOURISM_PLACE_REVISION : place_id
+TOURISM_PLACE_REVISION "0..1" -- "0..1" TOURISM_PLACE : published_revision_id
+TOURISM_PLACE_REVISION "1" -- "1..*" TOURISM_REVISION_CATEGORY : revision_id
+TOURISM_CATEGORY "1" -- "0..*" TOURISM_REVISION_CATEGORY : category_id
+TOURISM_PLACE_REVISION "1" -- "0..*" TOURISM_MEDIA : revision_id
+TOURISM_PLACE_REVISION "1" -- "0..*" TOURISM_SOURCE_RECORD : revision_id
+TOURISM_IMPORT_BATCH "1" -- "0..*" TOURISM_IMPORT_ITEM : batch_id
+TOURISM_IMPORT_ITEM "0..1" -- "0..*" TOURISM_SOURCE_RECORD : import_item_id
+TOURISM_PLACE "0..1" -- "0..*" TOURISM_IMPORT_ITEM : target_place_id
+TOURISM_PLACE_REVISION "0..1" -- "0..*" TOURISM_IMPORT_ITEM : result_revision_id
+TOURISM_PLACE "1" -- "0..*" TOURISM_PLACE_REPORT : place_id
+TOURISM_PLACE_REVISION "1" -- "0..*" TOURISM_PLACE_REPORT : observed_revision_id
+TOURISM_PLACE_REVISION "0..1" -- "0..*" TOURISM_PLACE_REPORT : resolved_revision_id
+@enduml

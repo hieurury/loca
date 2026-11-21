@@ -249,9 +249,9 @@ SERVICE đại diện dịch vụ thuộc một USER; SERVICE_PROFILE lưu phiê
 
 **Giá trị cho phép và ý nghĩa:**
 
-- `status`: AVAILABLE: sẵn sàng nhận khách; BUSY: đang bận; PAUSED: tạm dừng, có thể đặt paused_until; OFFLINE: chủ dịch vụ ngừng hoạt động.
+- `status`: AVAILABLE: sẵn sàng nhận yêu cầu trong sức chứa; BUSY: Ăn uống đông đúc vẫn nhận khi còn sức chứa và báo khách phải chờ, Di chuyển/vận tải đang bận không nhận mới; PAUSED: vẫn online nhưng tạm dừng nhận mới, có thể đặt paused_until; OFFLINE: không trực tuyến công khai, không đồng nghĩa bị khóa hoặc thu hồi duyệt. Dịch vụ mới và lần đầu duyệt mặc định OFFLINE.
 
-**Quy tắc:** AVAILABLE/BUSY/PAUSED/OFFLINE là trạng thái vận hành, độc lập với việc hồ sơ được phê duyệt hay dịch vụ bị đình chỉ.
+**Quy tắc:** AVAILABLE/BUSY/PAUSED/OFFLINE là trạng thái vận hành, độc lập với việc hồ sơ được phê duyệt hay dịch vụ bị đình chỉ. Marker công khai đòi hỏi tín hiệu online còn hiệu lực cùng với lựa chọn bật trực tuyến của chủ dịch vụ. Đăng xuất tắt online; chạy nền chỉ duy trì online khi còn tín hiệu. Hết hạn không thay đổi quyền duyệt, vị trí đã lưu hoặc hủy yêu cầu đang xử lý.
 
 **Quy tắc:** Dữ liệu GPS cần được đánh giá theo thời điểm và độ chính xác trước khi dùng để chỉ đường.
 
@@ -300,6 +300,8 @@ SERVICE_REQUEST giữ yêu cầu gốc, các lớp REQUEST_* bổ sung địa đ
 |9|`created_at`|`Date`|Thời điểm tạo dữ liệu.|
 |10|`updated_at`|`Date`|Thời điểm cập nhật gần nhất.|
 |11|`location_mode`|`varchar`|Thông tin location mode phục vụ yêu cầu kết nối giữa khách và nhà cung cấp, từ phát sinh đến khi kết thúc.|
+
+**Tiến độ thực hiện yêu cầu công khai:** `progress` (varchar, tùy chọn) ghi READY khi quán xác nhận chuẩn bị xong, ARRIVED khi tài xế xác nhận đến điểm đón; `progress_at` (Date, tùy chọn) ghi thời điểm xác nhận đầu tiên. Chỉ chủ dịch vụ đã được chọn cập nhật khi yêu cầu đang thực hiện. Tiến độ độc lập với trạng thái kết thúc và không giải phóng capacity. Yêu cầu công khai theo danh mục kết thúc sau hai xác nhận hoàn tất; quy tắc gặp nhau/giữ BUSY của Ride Hailing trực tiếp bên dưới giữ phạm vi riêng.
 
 **Liên kết và phối hợp:** requester_id → USER.id; service_id → SERVICE.id khi đã xác định dịch vụ. SERVICE_REQUEST.id → REQUEST_LOCATION.request_id; SERVICE_REQUEST.id → REQUEST_OFFER.request_id (nhiều đề nghị cho Public Request); SERVICE_REQUEST.id → REQUEST_BOOKING.request_id (tối đa một booking).
 
@@ -395,19 +397,19 @@ SERVICE_REQUEST giữ yêu cầu gốc, các lớp REQUEST_* bổ sung địa đ
 
 ### SERVICE_REVIEW
 
-**Mục đích:** Đánh giá của người sử dụng dành cho dịch vụ theo một phiên có liên quan.
+**Mục đích:** Đánh giá do người dùng gửi trực tiếp cho dịch vụ hoặc sau một phiên đã hoàn tất.
 
 |STT|Thuộc tính|Kiểu dữ liệu|Vai trò / ràng buộc|
 |---|---|---|---|
 |1|`id`|`varchar`|Mã định danh duy nhất của bản ghi.|
-|2|`request_id`|`varchar`|Tham chiếu SERVICE_REQUEST.id.|
+|2|Phiên liên quan|Tùy chọn|Có giá trị đối với đánh giá gửi từ phiên.|
 |3|`service_id`|`varchar`|Tham chiếu SERVICE.id.|
 |4|`reviewer_id`|`varchar`|Định danh tham chiếu đối tượng reviewer.|
 |5|`rating`|`int`|Điểm đánh giá của người dùng.|
 |6|`comment`|`varchar`|Nội dung đánh giá.|
 |7|`created_at`|`Date`|Thời điểm tạo dữ liệu.|
 
-**Liên kết và phối hợp:** request_id → SERVICE_REQUEST.id; service_id → SERVICE.id; reviewer_id → USER.id.
+**Liên kết và phối hợp:** service_id → SERVICE.id; reviewer_id → USER.id. Mỗi người dùng có một đánh giá cho mỗi dịch vụ của người khác và có thể sửa đánh giá đã gửi. Đánh giá từ phiên vẫn gắn với phiên tương ứng.
 
 ### NOTIFICATION
 
@@ -436,3 +438,198 @@ SERVICE_REQUEST giữ yêu cầu gốc, các lớp REQUEST_* bổ sung địa đ
 ### Bổ sung hồ sơ kết nối địa phương (Di chuyển/Ăn uống)
 
 SERVICE_PROFILE mang nhóm thông tin phục vụ độc lập theo loại: ngôn ngữ lựa chọn, lịch gồm ngày trong tuần và một khung giờ chung, lưu ý văn bản. Di chuyển có loại/mô tả phương tiện, số khách, khu vực và khoảng giá theo đơn vị. Ăn uống có danh sách món (tên, giá tùy chọn, ảnh tùy chọn, mô tả ngắn) và hình thức dùng tại chỗ/mang đi; món không ảnh dùng biểu tượng mặc định, chưa có giá hiển thị liên hệ giá. Danh sách món thuộc nội dung phiên bản hồ sơ, chưa có vòng đời quản lý món độc lập. Thông tin không bắt buộc nếu không có; thuộc chính phiên bản được kiểm duyệt, không là cấu hình quyền module hoặc capacity. SERVICE_TYPE tiếp tục thuộc một danh mục; không thay quan hệ sở hữu/kiểm duyệt.
+
+Thông tin Di chuyển trong SERVICE_PROFILE có thể mô tả khu vực bằng văn bản hoặc tuyến phục vụ: các điểm theo thứ tự, phương tiện tính tuyến, đường thực tế và chiều dài tham khảo. Tuyến thuộc chính phiên bản hồ sơ, chưa là đối tượng quản lý chuyến đi độc lập; không thêm lớp hoặc thay các quan hệ hiện hành.
+
+Thông tin Ăn uống trong SERVICE_PROFILE có thêm mô tả loại hình cụ thể do nhà cung cấp tự nhập; đây là nội dung hồ sơ được kiểm duyệt, không phải lớp danh mục mới hoặc quyền chức năng.
+
+Thông tin Di chuyển trong SERVICE_PROFILE cũng có mô tả loại hình cụ thể do nhà cung cấp tự nhập, theo cùng quy tắc kiểm duyệt và giới hạn như Ăn uống; không thêm lớp hoặc quan hệ.
+
+Di chuyển và Vận tải là hai bản ghi SERVICE_CATEGORY riêng, phân biệt hành khách và hàng hóa; mỗi nhóm có các SERVICE_TYPE riêng. Không thêm lớp hoặc quan hệ; SERVICE_PROFILE vẫn chứa cấu hình và loại hình tự mô tả theo phiên bản.
+
+## Bổ sung khái niệm kết nối địa phương
+
+Các khái niệm sau mở rộng kết nối đặt trước/lấy hộ; không thay SERVICE_REQUEST/REQUEST_BOOKING của Ride Hailing.
+
+| Khái niệm | Vai trò và quan hệ |
+|---|---|
+| Mẫu hồ sơ dịch vụ | Quy định nhóm thông tin và phiên bản cho nhiều loại hình tương thích; độc lập tên danh mục, không cấp quyền chức năng |
+| Phiên kết nối địa phương | Thuộc khách; có mục tiêu đặt trước hoặc lấy hộ, nội dung mong muốn, phiên bản và bên phục vụ khi xác lập |
+| Đề nghị nhận việc | Thuộc một phiên lấy hộ, do một dịch vụ đủ quyền gửi; giữ điều kiện đề nghị và kết quả lựa chọn |
+| Sự kiện kết nối | Thuộc một phiên, giữ người thực hiện, thời điểm và nội dung xác nhận; không phải bằng chứng thanh toán/giao hàng đã được xác minh |
+| Báo cáo kết nối | Tham chiếu phiên, bên báo và bên bị báo; giữ nội dung, bằng chứng, giải trình, quyết định và kháng cáo |
+
+Đặt trước sẵn sàng nhận chỉ kết thúc chờ chuẩn bị. Liên kết từ lấy hộ đến đặt trước là tùy chọn, chỉ dùng tham chiếu yêu cầu của chính khách; không kéo theo thành viên hoặc quyền vị trí của phiên kia. Báo cáo không tự sinh vi phạm hoặc chế tài. Không thêm khái niệm tồn kho, giỏ hàng, thanh toán hay đối soát.
+
+
+Tuyến phục vụ trong SERVICE_PROFILE phân biệt điểm định hướng với điểm dừng tự khai báo. Điểm dừng gắn với vị trí trong dãy điểm của tuyến, có thể có tên và thời gian dừng; không mang trạng thái đã được xác minh bởi hệ thống. Các điểm định hướng còn lại chỉ xác định hướng đi. Việc duyệt phiên bản hồ sơ không thay thế xác minh trạm thực tế.
+
+
+## Phân hệ Du lịch — địa điểm độc lập
+
+Du lịch có 6 bảng riêng, chỉ tham chiếu USER hiện có; không liên kết SERVICE. TOURISM_PLACE_PROFILE có quan hệ bắt buộc 1–1 với TOURISM_PLACE, dùng place_id làm PK đồng thời FK. Admin sửa và lưu trực tiếp, không lưu nội dung cũ, bảng phiên bản, bản ghi nguồn hoặc lịch sử nhập dữ liệu. Dấu ? biểu thị tùy chọn; dữ liệu cấu trúc bên trong thuộc tính không tạo thêm bảng.
+
+### TOURISM_PLACE
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `id` | `String` | PK; Thông tin của bản ghi |
+| `publication_status` | `String` | DRAFT / PUBLISHED / HIDDEN |
+| `created_by` | `String` | FK USER; USER có quyền ADMIN tại thời điểm tạo |
+| `updated_by` | `String` | FK USER; USER có quyền ADMIN tại thời điểm sửa |
+| `created_at` | `DateTime` | Thời điểm tạo |
+| `updated_at` | `DateTime` | Thời điểm sửa gần nhất |
+| `hidden_reason` | `String?` | Bắt buộc khi HIDDEN |
+
+### TOURISM_PLACE_PROFILE
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `place_id` | `String` | PK, FK TOURISM_PLACE; Thông tin hiện hành của địa điểm |
+| `name` | `String` | Tên không rỗng |
+| `alternative_names` | `String[]` | Thông tin hiện hành của địa điểm |
+| `location` | `Point?` | WGS84; bắt buộc khi công khai |
+| `boundary` | `Geometry?` | Thông tin hiện hành của địa điểm |
+| `entrance_location` | `Point?` | Thông tin hiện hành của địa điểm |
+| `address_original` | `String?` | Địa chỉ nguyên bản nếu có |
+| `address` | `String?` | Thông tin hiện hành của địa điểm |
+| `administrative_area` | `AdministrativeArea?` | Thông tin hiện hành của địa điểm |
+| `summary` | `String?` | Thông tin hiện hành của địa điểm |
+| `description` | `String?` | Thông tin hiện hành của địa điểm |
+| `opening_hours` | `OpeningHours[]` | Thông tin hiện hành của địa điểm |
+| `admission` | `AdmissionInfo?` | Thông tin hiện hành của địa điểm |
+| `phone` | `String?` | Thông tin hiện hành của địa điểm |
+| `email` | `String?` | Thông tin hiện hành của địa điểm |
+| `website` | `String?` | Thông tin hiện hành của địa điểm |
+| `visit_notes` | `String?` | Thông tin hiện hành của địa điểm |
+| `operation_status` | `String` | UNKNOWN / OPEN / TEMPORARILY_CLOSED / CLOSED |
+| `recognition` | `Recognition[]` | Thông tin hiện hành của địa điểm |
+| `verification` | `Verification[]` | Xác minh hiện tại theo trường; không lưu phiên bản |
+
+### TOURISM_CATEGORY
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `id` | `String` | PK; Thông tin của bản ghi |
+| `code` | `String` | UNIQUE; Thông tin của bản ghi |
+| `name` | `String` | Tên không rỗng |
+| `description` | `String?` | Thông tin của bản ghi |
+| `is_active` | `Boolean` | Thông tin của bản ghi |
+| `created_by` | `String` | FK USER; USER có quyền ADMIN tại thời điểm tạo |
+| `updated_by` | `String` | FK USER; USER có quyền ADMIN tại thời điểm sửa |
+| `created_at` | `DateTime` | Thời điểm tạo |
+| `updated_at` | `DateTime` | Thời điểm sửa gần nhất |
+
+### TOURISM_PLACE_CATEGORY
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `place_id` | `String` | PK, FK TOURISM_PLACE; Thông tin của bản ghi |
+| `category_id` | `String` | PK, FK TOURISM_CATEGORY; Thông tin của bản ghi |
+
+### TOURISM_MEDIA
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `id` | `String` | PK; Thông tin của bản ghi |
+| `place_id` | `String` | FK TOURISM_PLACE; Thông tin của bản ghi |
+| `url` | `String` | Thông tin của bản ghi |
+| `caption` | `String?` | Thông tin của bản ghi |
+| `credit` | `String?` | Thông tin của bản ghi |
+| `usage_rights` | `String` | Căn cứ sử dụng ảnh |
+| `source_url` | `String?` | Thông tin của bản ghi |
+| `sort_order` | `Integer` | Thứ tự không âm |
+| `is_cover` | `Boolean` | Tối đa một ảnh bìa mỗi địa điểm |
+| `created_by` | `String` | FK USER; USER có quyền ADMIN tại thời điểm tạo |
+| `created_at` | `DateTime` | Thời điểm tạo |
+
+### TOURISM_PLACE_REPORT
+
+| Thuộc tính | Kiểu | Vai trò / ràng buộc |
+|---|---|---|
+| `id` | `String` | PK; Thông tin của bản ghi |
+| `place_id` | `String` | FK TOURISM_PLACE; Thông tin của bản ghi |
+| `reporter_id` | `String` | FK USER; USER gửi báo cáo |
+| `reason` | `String` | WRONG_LOCATION / WRONG_INFORMATION / CLOSED / DUPLICATE / INAPPROPRIATE_MEDIA / OTHER |
+| `description` | `String` | Thông tin của bản ghi |
+| `suggested_location` | `Point?` | Thông tin của bản ghi |
+| `evidence` | `ReportEvidence[]` | Thông tin của bản ghi |
+| `status` | `String` | PENDING / IN_REVIEW / RESOLVED / DISMISSED |
+| `assigned_to` | `String?` | FK USER; ADMIN xử lý; bắt buộc khi kết thúc |
+| `resolution_note` | `String?` | Bắt buộc khi kết thúc báo cáo |
+| `created_at` | `DateTime` | Thời điểm tạo |
+| `updated_at` | `DateTime` | Thời điểm sửa gần nhất |
+| `resolved_at` | `DateTime?` | Thời điểm kết thúc báo cáo |
+
+### Kiểu giá trị cấu trúc du lịch
+
+Các kiểu dưới đây là giá trị nằm trong thuộc tính, không phải bảng hay lớp định danh độc lập. String là chuỗi Unicode; DateTime là thời điểm có múi giờ; Point và Geometry dùng WGS84 với thứ tự kinh độ, vĩ độ. Mảng rỗng biểu thị chưa có dữ liệu, không chứng minh miễn phí hoặc mở cả ngày.
+
+| Kiểu | Thành phần đầy đủ |
+|---|---|
+| AdministrativeArea | country_code:String; units:AdministrativeUnit[]; reference_version:String? |
+| AdministrativeUnit | level:String; code:String?; name:String |
+| OpeningHours | timezone:String (IANA); weekdays:Integer[] (1–7); opens_at:Time?; closes_at:Time?; is_closed:Boolean; valid_from:Date?; valid_to:Date?; note:String? |
+| AdmissionInfo | kind:UNKNOWN/FREE/PAID; minimum_amount:Decimal?; maximum_amount:Decimal?; currency:String?; note:String?; verified_at:DateTime? |
+| Recognition | title:String; authority:String; reference:String; issued_on:Date? |
+| Verification | field_name:String; verified_by:String (FK USER, ADMIN); verified_at:DateTime; evidence_reference:String; note:String? |
+| ReportEvidence | kind:IMAGE/URL; reference:String; caption:String? |
+
+### Quan hệ du lịch
+
+| Đầu A | Bội số A | Đầu B | Bội số B | Vai trò |
+|---|---|---|---|---|
+| TOURISM_PLACE | 1 | TOURISM_PLACE_PROFILE | 1 | place_id |
+| TOURISM_PLACE | 1 | TOURISM_PLACE_CATEGORY | 0..* | place_id |
+| TOURISM_CATEGORY | 1 | TOURISM_PLACE_CATEGORY | 0..* | category_id |
+| TOURISM_PLACE | 1 | TOURISM_MEDIA | 0..* | place_id |
+| TOURISM_PLACE | 1 | TOURISM_PLACE_REPORT | 0..* | place_id |
+| USER | 1 | TOURISM_PLACE | 0..* | created_by |
+| USER | 1 | TOURISM_PLACE | 0..* | updated_by |
+| USER | 1 | TOURISM_CATEGORY | 0..* | created_by |
+| USER | 1 | TOURISM_CATEGORY | 0..* | updated_by |
+| USER | 1 | TOURISM_MEDIA | 0..* | created_by |
+| USER | 1 | TOURISM_PLACE_REPORT | 0..* | reporter_id |
+| USER | 0..1 | TOURISM_PLACE_REPORT | 0..* | assigned_to |
+
+### Toàn vẹn và vòng đời
+
+- Tạo địa điểm và profile trong cùng hành động; không tồn tại địa điểm thiếu profile hoặc hai profile cùng địa điểm. Sửa trực tiếp không sinh bản sao nội dung cũ. created_by/created_at không đổi khi sửa; updated_by/updated_at ghi người và thời điểm sửa gần nhất.
+- DRAFT chưa công khai; PUBLISHED có tên, loại hợp lệ, tọa độ và ít nhất một phân loại; HIDDEN bị loại khỏi mọi truy vấn công khai và có lý do. Trạng thái vận hành độc lập trạng thái công khai. Nháp có thể thiếu tọa độ và phân loại.
+- Lưu profile, phân loại và ảnh nhất quán; sửa một điểm PUBLISHED phải giữ đủ điều kiện hoặc admin chủ động ẩn. Không có bản nháp song song cho địa điểm đang công khai. Dùng thời điểm cập nhật gần nhất để phát hiện sửa đồng thời, yêu cầu đối chiếu khi dữ liệu đã đổi.
+- TOURISM_PLACE_CATEGORY có khóa kết hợp (place_id, category_id). Phân loại ngừng hoạt động không xóa liên kết đang dùng; mã phân loại là duy nhất. Ảnh thuộc địa điểm, tối đa một ảnh bìa, có căn cứ sử dụng.
+- Nhập file kiểm tra, chuẩn hóa, hiển thị lỗi/trùng và quyết định tạo/sửa/bỏ qua trước lưu. Không có bảng lưu nguồn, lần nhập hoặc từng dòng. Dữ liệu xem trước chỉ tạm thời trong phiên thao tác; xác nhận dùng đúng nội dung đã kiểm tra. Thiếu trường không tự xóa dữ liệu hiện hành. Nhập lại phải kiểm tra trùng, không coi nguồn ngoài là chân lý.
+- Chỉ ADMIN tạo/sửa/công khai/ẩn và quản lý phân loại; USER chỉ báo cáo điểm hiện có. USER tham chiếu được bảo toàn định danh khi tài khoản ngừng hoạt động. Verification.verified_by tham chiếu USER có quyền ADMIN tại lúc xác minh, chỉ giữ xác minh hiện tại.
+- Báo cáo tham chiếu trực tiếp địa điểm; không lưu snapshot hoặc revision. Người xử lý đối chiếu nội dung hiện hành và mô tả/bằng chứng người gửi. PENDING → IN_REVIEW → RESOLVED hoặc DISMISSED; có thể kết thúc từ PENDING sau xác minh. Kết thúc cần assigned_to, resolution_note và resolved_at. RESOLVED không bắt buộc sửa nếu vấn đề đã được xử lý.
+- suggested_location chỉ dùng với WRONG_LOCATION; ảnh báo cáo không tự trở thành ảnh công khai. Chỉ người gửi và ADMIN xem báo cáo; người gửi không thấy danh tính nội bộ người xử lý. Báo cáo không tự sửa điểm hoặc sinh chế tài.
+- Điểm thiếu thông tin không được suy diễn miễn phí, mở cả ngày hoặc được công nhận. Nguồn ngoài lỗi/biến mất không tự ẩn điểm. Chỉ ẩn, không cung cấp chức năng xóa lịch sử hoặc xóa vật lý địa điểm trong phạm vi này.
+
+
+## Kết nối lấy–giao hộ — phạm vi hỗ trợ tiếp cận
+
+Kết nối lấy–giao hộ liên kết khách, dịch vụ vận chuyển, hai địa điểm và nội dung thỏa thuận được chấp nhận. Trao đổi riêng và lý do kết thúc thuộc ngữ cảnh kết nối; kết thúc không chứng minh giao thành công hoặc tự hủy thỏa thuận dịch vụ. Trạng thái khả dụng của tài xế độc lập với việc khách kết thúc: Bận ngừng tiếp nhận, tài xế chủ động khôi phục sẵn sàng sau kết thúc. Phản ánh liên kết đối tác và phiên, được xem xét riêng, không tự tạo vi phạm. Không bổ sung trách nhiệm quản lý hành trình hoặc chứng cứ giao bắt buộc.
+
+
+### Kênh trao đổi theo kết nối
+
+Chỉ hai thành viên đã kết nối được trao đổi trong kênh riêng của phiên. Kết thúc kết nối đóng quyền gửi và xem lịch sử chat của thành viên; chỉ ADMIN được xem lại lịch sử để quản trị và xử lý phản ánh. Không cho tiếp tục chat bằng cách giữ màn hình cũ; phản ánh vẫn là quy trình riêng. Nội dung thỏa thuận và lý do kết thúc vẫn được xem theo quyền của kết nối.
+
+Giao diện có khu vực chat/lưu ý riêng, thông báo tin chưa đọc và làm mới trạng thái. Khi phiên kết thúc, đóng kênh và cập nhật danh sách yêu cầu. Thông báo phân biệt tin nhắn, yêu cầu, đề nghị, kết nối, kết thúc, từ chối/hủy, sẵn sàng, cần xử lý và cập nhật khác bằng nhãn và định dạng phù hợp.
+
+
+## Bổ sung nghiệp vụ Sửa chữa & Cứu hộ
+
+- SERVICE_CATEGORY bổ sung Sửa chữa & Cứu hộ; sáu SERVICE_TYPE thuộc danh mục này, phân biệt gia dụng, điện lạnh/điều hòa, điện nước, sửa/bảo dưỡng xe, vá lốp lưu động và cứu hộ phương tiện.
+- CONFIG_MODULE có khả năng hỗ trợ kỹ thuật riêng; SERVICE_TYPE_MODULE quy định loại hình được dùng, SERVICE bật tiếp nhận trong quyền được cấp.
+- SERVICE_PROFILE lưu chuyên môn tự mô tả, lịch, ngôn ngữ, lưu ý và khả năng tiếp nhận đồng thời được duyệt. Không bắt buộc thông tin phương tiện đối với sửa chữa gia dụng.
+- SERVICE_REQUEST vẫn dùng chung Direct/Public. Nội dung sự cố bắt buộc. REQUEST_LOCATION biểu diễn một điểm gặp có ý nghĩa Điểm đến hỗ trợ — chỗ khách cần phục vụ; dùng chung cấu trúc vị trí không làm thay đổi ý nghĩa nghiệp vụ thành điểm đón. Người hỗ trợ xác nhận ARRIVED khi đã đến chỗ khách.
+- REQUEST_BOOKING giữ quy tắc ghép nối duy nhất, hai xác nhận gặp nhau và khả năng phục vụ như luồng kết nối tương ứng. Kết thúc kết nối không đại diện nghiệm thu sửa chữa hoặc bảo hành.
+
+Không thêm lớp hoặc quan hệ sở hữu/kiểm duyệt; sơ đồ lớp hiện hành giữ nguyên cấu trúc.
+
+
+### Thông tin vận hành trong hồ sơ dịch vụ
+
+Hồ sơ dịch vụ giữ loại vị trí Cố định/Di động và, với dịch vụ Di động, cách vận hành Di động/Lộ trình/Tuyến. Địa điểm liên hệ, điểm đầu/cuối và vị trí phương tiện hiện tại có ý nghĩa khác nhau. Các điểm định hướng xác định đường đi, không mặc nhiên là điểm dừng.
+
+Một điểm dừng thuộc một lần ghé trên tuyến, có định danh ổn định, liên kết điểm định hướng, tên, mô tả, ảnh nhận diện, hoạt động phục vụ và thời gian dừng tùy chọn. Tuyến có thể ghé lại cùng địa điểm ở các thứ tự khác nhau. Các thông tin này thuộc phiên bản hồ sơ được kiểm duyệt, chưa là danh mục trạm được xác minh dùng chung. Lộ trình giữ các điểm định hướng nhưng chỉ công khai dấu đầu/cuối và đường đi; đường thủy nối điểm theo khai báo của đơn vị cung cấp.

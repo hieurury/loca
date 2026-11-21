@@ -51,6 +51,11 @@ export class ServicesController {
    * GET /services/categories
    * Lấy danh sách danh mục dịch vụ hoạt động kèm types & modules (Public)
    */
+  @Post('presence/heartbeat')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  heartbeat(@CurrentUser() user:UserEntity){return this.servicesService.heartbeat(user.id)}
+
   @Get('categories')
   @HttpCode(HttpStatus.OK)
   async getCategories() {

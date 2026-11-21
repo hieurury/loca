@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import FieldHelp from '../FieldHelp.vue'
+import PriceInput from './PriceInput.vue'
 import { ref, onBeforeUnmount } from 'vue'
 import { Plus, Trash2, UtensilsCrossed, ImagePlus } from 'lucide-vue-next'
 import { api, API_BASE_URL } from '../../../services/api'
 import ScheduleLanguages from './ScheduleLanguages.vue'
-const props=defineProps<{modelValue:Record<string,any>}>()
+const props=defineProps<{modelValue:Record<string,any>,showErrors?:boolean}>()
 const emit=defineEmits<{'update:modelValue':[Record<string,any>],busy:[boolean]}>()
 const error=ref(''),uploading=ref<number|null>(null)
 const failedImages=ref<Record<string,boolean>>({})
@@ -24,23 +26,24 @@ async function upload(e:Event,index:number){
 </script>
 <template>
  <section class="category-config" aria-label="Cấu hình Ăn uống">
-  <header><h3>Thông tin ăn uống</h3><p>Giới thiệu món và cách phục vụ để khách dễ lựa chọn trước khi liên hệ.</p></header>
-  <fieldset class="config-section"><legend>Thực đơn tham khảo</legend><p>Thêm từng món với giá và ảnh tùy chọn. Không có ảnh sẽ dùng biểu tượng món ăn mặc định.</p>
-   <div v-if="!modelValue.menu?.length" class="menu-empty"><UtensilsCrossed :size="24"/><span>Chưa thêm món nào. Bạn có thể bổ sung sau.</span></div>
-   <article v-for="(dish,index) in modelValue.menu||[]" :key="index" class="menu-editor" :aria-label="`Món ${Number(index)+1}`">
+  <header><h3>Cấu hình ăn uống</h3></header>
+  <fieldset class="config-section"><legend>Thực đơn <FieldHelp label="Thực đơn" text="Thêm tối đa 50 món. Giá, ảnh và mô tả không bắt buộc; món chưa có giá sẽ hiển thị Liên hệ giá. Không chọn ảnh sẽ dùng biểu tượng mặc định." /></legend>
+   <div v-if="!modelValue.menu?.length" class="menu-empty"><UtensilsCrossed :size="24"/><span>Chưa có món</span></div>
+   <article v-for="(dish,index) in modelValue.menu||[]" :key="index" class="menu-editor" :class="{'menu-invalid':showErrors && !dish.name?.trim()}" :aria-label="`Món ${Number(index)+1}`">
     <div class="menu-photo"><img v-if="dish.imageUrl && !failedImages[dish.imageUrl]" :src="dish.imageUrl" alt="Ảnh món" @error="failedImages[dish.imageUrl]=true"/><UtensilsCrossed v-else :size="26" aria-label="Biểu tượng món ăn mặc định"/>
-     <label class="upload-label"><ImagePlus :size="16"/>{{uploading===index?'Đang tải…':'Chọn ảnh'}}<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading!==null" :aria-label="`Ảnh món ${Number(index)+1}`" @change="upload($event,Number(index))"/></label>
+     <FieldHelp label="Ảnh món" text="Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB. Không có ảnh sẽ dùng biểu tượng món ăn."/><label class="upload-label"><ImagePlus :size="16"/>{{uploading===index?'Đang tải…':'Chọn ảnh'}}<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading!==null" :aria-label="`Ảnh món ${Number(index)+1}`" @change="upload($event,Number(index))"/></label>
      <button v-if="dish.imageUrl" type="button" class="text-action" :disabled="uploading!==null" @click="item(Number(index),'imageUrl',undefined)">Bỏ ảnh</button>
     </div>
-    <div class="menu-fields"><div class="config-grid"><label>Tên món *<input :value="dish.name" maxlength="120" placeholder="Ví dụ: Cơm tấm sườn" @input="item(Number(index),'name',($event.target as HTMLInputElement).value)"/></label><label>Giá (đ)<input type="number" min="0" max="1000000000" :value="dish.price" placeholder="Chưa niêm yết" @input="item(Number(index),'price',($event.target as HTMLInputElement).value===''?undefined:Number(($event.target as HTMLInputElement).value))"/></label></div>
+    <div class="menu-fields"><div class="config-grid"><label>Tên món *<input :aria-invalid="showErrors && !dish.name?.trim()" :value="dish.name" maxlength="120" placeholder="Ví dụ: Cơm tấm sườn" @input="item(Number(index),'name',($event.target as HTMLInputElement).value)"/></label><label>Giá (đ)<PriceInput :model-value="dish.price" @update:model-value="item(Number(index),'price',$event)"/></label></div>
+    <p v-if="showErrors && !dish.name?.trim()" class="config-error" role="alert">Món {{Number(index)+1}}: vui lòng nhập tên món hoặc xóa món này.</p>
     <label>Mô tả ngắn<textarea rows="2" maxlength="500" :value="dish.description||''" placeholder="Thành phần, khẩu phần hoặc điểm đặc biệt" @input="item(Number(index),'description',($event.target as HTMLTextAreaElement).value)"/></label>
     <button type="button" class="text-action remove-dish" :disabled="uploading!==null" @click="remove(Number(index))"><Trash2 :size="16"/>Xóa món {{Number(index)+1}}</button></div>
    </article>
    <p v-if="error" role="alert" class="config-error">{{error}}</p>
    <button type="button" class="add-dish" :disabled="(modelValue.menu?.length||0)>=50 || uploading!==null" @click="add"><Plus :size="18"/>Thêm món</button>
   </fieldset>
-  <fieldset class="config-section"><legend>Hình thức phục vụ</legend><div class="choice-buttons"><button v-for="option in [{value:'eat_in',label:'Dùng tại chỗ'},{value:'takeaway',label:'Mang đi'}]" :key="option.value" type="button" :aria-pressed="(modelValue.diningOptions||[]).includes(option.value)" @click="toggle(option.value)">{{option.label}}</button></div></fieldset>
+  <fieldset class="config-section"><legend>Hình thức phục vụ <FieldHelp label="Hình thức phục vụ" text="Chọn một hoặc cả hai hình thức mà cơ sở có thể phục vụ." /></legend><div class="choice-buttons"><button v-for="option in [{value:'eat_in',label:'Dùng tại chỗ'},{value:'takeaway',label:'Mang đi'}]" :key="option.value" type="button" :aria-pressed="(modelValue.diningOptions||[]).includes(option.value)" @click="toggle(option.value)">{{option.label}}</button></div></fieldset>
   <ScheduleLanguages :model-value="modelValue" @update:model-value="emit('update:modelValue',$event)"/>
-  <p>Giá gắn với từng món để tham khảo. Khách liên hệ trực tiếp để xác nhận giá và khả năng phục vụ.</p>
+
  </section>
 </template>

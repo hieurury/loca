@@ -149,8 +149,8 @@ export class ServiceEntity {
    * true = Đang mở cửa / Sẵn sàng phục vụ
    * false = Tạm đóng cửa / Tắt hoạt động
    */
-  @Column({ name: 'is_active', type: 'boolean', default: true })
-  isActive: boolean;
+  @Column({ name: 'is_active', type: 'boolean', default: false })
+  isActive: boolean = false;
 
   /** @deprecated Chuyển sang SERVICE_PROFILE.rejection_reason */
   @Column({ name: 'rejection_reason', type: 'text', nullable: true })

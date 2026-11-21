@@ -6,10 +6,29 @@
  * - Nút "Tất cả" + 7 danh mục chuẩn hóa (icon Lucide & màu nhận diện riêng)
  * - Tương thích mượt mà Dual Theme (Sáng/Tối)
  */
+import MapCategorySelect from './MapCategorySelect.vue'
 import { LayoutGrid } from 'lucide-vue-next'
-import { ORDERED_CATEGORIES } from '../../constants/categories'
+import { onMounted, shallowRef } from 'vue'
+import { getCategoryConfig, type CategoryDefinition } from '../../constants/categories'
+import { serviceApiService } from '../../services/service.service'
+
+const activeCategories = shallowRef<CategoryDefinition[]>([])
+onMounted(async () => {
+  try {
+    const categories = await serviceApiService.getCategories()
+    activeCategories.value = categories.filter(category => category.isActive !== false).map(category => ({
+      ...getCategoryConfig(category.slug),
+      name: category.name,
+      shortName: category.name,
+    }))
+  } catch {
+    // Keep All available; never restore inactive categories from display presets.
+    activeCategories.value = []
+  }
+})
 
 interface Props {
+  compact?: boolean
   activeCategory?: string
   totalCount?: number
   countsByCategory?: Record<string, number>
@@ -31,7 +50,8 @@ function handleSelect(slug: string) {
 </script>
 
 <template>
-  <nav
+  <MapCategorySelect v-if="compact" label="Danh mục dịch vụ" :model-value="activeCategory" :options="[{value:'all',label:'Tất cả',icon:LayoutGrid},...activeCategories.map(c=>({value:c.slug,label:c.shortName,icon:c.iconComponent}))]" @update:model-value="handleSelect" />
+  <nav v-else
     class="map-categories flex items-center gap-1 p-1 max-w-[calc(100vw-32px)] overflow-x-auto no-scrollbar rounded-md bg-(--bg-surface)  border border-(--border-subtle) shadow-sm  select-none transition-all duration-300 pointer-events-auto"
     aria-label="Bộ lọc danh mục dịch vụ"
   >
@@ -62,7 +82,7 @@ function handleSelect(slug: string) {
 
     <!-- 7 Nút Danh mục Chuẩn hóa -->
     <button
-      v-for="cat in ORDERED_CATEGORIES"
+      v-for="cat in activeCategories"
       :key="cat.slug"
       :style="{ '--category-color': cat.color }"
       type="button"

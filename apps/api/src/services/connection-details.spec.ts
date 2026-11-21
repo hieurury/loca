@@ -9,8 +9,15 @@ describe('Reviewed local connection facts', () => {
     expect(result).not.toHaveProperty('bookingEnabled');
   });
   it('validates transport independently of food', () => {
-    expect(validate({schemaVersion:1,group:'transport',vehicle:'Xe máy',seats:1},'di-chuyen-van-tai').seats).toBe(1);
-    expect(()=>validate(food,'di-chuyen-van-tai')).toThrow();
+    expect(validate({schemaVersion:1,group:'transport',vehicle:'Xe máy',seats:1},'di-chuyen').seats).toBe(1);
+    expect(()=>validate(food,'di-chuyen')).toThrow();
+  });
+  it('validates the capacity filed with the service profile', () => {
+    const profile = { schemaVersion: 2, group: 'transport', rideCapacity: 3 };
+    expect(validate(profile, 'di-chuyen').rideCapacity).toBe(3);
+    for (const rideCapacity of [0, 101, 1.5, '2']) {
+      expect(() => validate({ ...profile, rideCapacity }, 'di-chuyen')).toThrow();
+    }
   });
   it('keeps legacy clients/profile data compatible', () => {
     expect(validate(undefined,'an-uong')).toEqual({});
@@ -123,9 +130,31 @@ describe('Independent category configuration v2',()=>{
   const v:any=validate(foodV2,'an-uong');expect(v.menu[0].name).toBe('Cơm tấm');expect(v.menu[1].price).toBe(0);expect(v.schedule.days).toEqual([1,7]);
  });
  it('allows menu without price or image',()=>expect(validate({schemaVersion:2,group:'food',menu:[{name:'Món theo ngày'}]},'an-uong')).toMatchObject({menu:[{name:'Món theo ngày'}]}));
- it('accepts independent transport pricing and selected vehicle',()=>expect(validate({schemaVersion:2,group:'transport',vehicleType:'motorbike',seats:1,priceFrom:10000,priceUnit:'km'},'di-chuyen-van-tai')).toMatchObject({vehicleType:'motorbike',priceUnit:'km'}));
+ it('accepts independent transport pricing and selected vehicle',()=>expect(validate({schemaVersion:2,group:'transport',vehicleType:'motorbike',seats:1,priceFrom:10000,priceUnit:'km'},'di-chuyen')).toMatchObject({vehicleType:'motorbike',priceUnit:'km'}));
  for(const changes of [{menu:[{name:''}]},{menu:[{name:'Món',price:-1}]},{menu:[{name:'Món',imageUrl:'javascript:alert(1)'}]},{menu:[{name:'Món',admin:true}]},{menu:Array.from({length:51},()=>({name:'Món'}))},{schedule:{days:[],opensAt:'08:00',closesAt:'09:00'}},{schedule:{days:[1,1],opensAt:'08:00',closesAt:'09:00'}},{schedule:{days:[1],opensAt:'25:00',closesAt:'09:00'}},{schedule:{days:[1],opensAt:'08:00',closesAt:'08:00'}},{languages:['not-a-language']},{priceFrom:10000},{vehicleType:'car'}]){
   it('rejects malformed or cross-category fields '+JSON.stringify(changes).slice(0,70),()=>expect(()=>validate({...foodV2,...changes},'an-uong')).toThrow());
  }
- it('rejects menu in transport config',()=>expect(()=>validate({...foodV2,group:'transport'},'di-chuyen-van-tai')).toThrow());
+ it('rejects menu in transport config',()=>expect(()=>validate({...foodV2,group:'transport'},'di-chuyen')).toThrow());
+});
+
+it('validates free-text food business type in the reviewed snapshot',()=>{
+ expect(validate({schemaVersion:2,group:'food',businessType:' Hủ tiếu Nam Vang '},'an-uong')).toMatchObject({businessType:'Hủ tiếu Nam Vang'})
+ expect(()=>validate({schemaVersion:2,group:'food',businessType:'x'.repeat(201)},'an-uong')).toThrow()
+ expect(validate({schemaVersion:2,group:'transport',businessType:' Đưa đón sân bay '},'di-chuyen')).toMatchObject({businessType:'Đưa đón sân bay'})
+ expect(()=>validate({schemaVersion:2,group:'transport',businessType:'x'.repeat(201)},'di-chuyen')).toThrow()
+})
+
+for(const category of ['di-chuyen','van-tai']){
+ it('accepts independently classified transport snapshot '+category,()=>expect(validate({schemaVersion:2,group:'transport',businessType:'Dịch vụ địa phương',vehicleType:category==='di-chuyen'?'bus':'truck'},category)).toMatchObject({group:'transport',businessType:'Dịch vụ địa phương'}));
+ it('rejects food config in '+category,()=>expect(()=>validate({schemaVersion:2,group:'food',menu:[]},category)).toThrow());
+}
+it('supports water transport without fabricating road routing',()=>{
+ expect(validate({schemaVersion:2,group:'transport',vehicleType:'boat',serviceAreaMode:'manual',serviceArea:'Bến Ninh Kiều – Cồn Sơn'},'di-chuyen')).toMatchObject({vehicleType:'boat'});
+ expect(()=>validate({schemaVersion:2,group:'transport',vehicleType:'boat',serviceAreaMode:'route'},'di-chuyen')).toThrow();
+});
+
+describe('delivery base tariff',()=>{
+ const tariff={schemaVersion:2,group:'transport',deliveryBasePrice:10000,deliveryBaseDistanceKm:3,deliveryExtraPricePerKm:5000};
+ it('keeps all three related values in reviewed transport data',()=>expect(validate(tariff,'van-tai')).toMatchObject(tariff));
+ it('rejects incomplete, zero-distance and negative tariffs',()=>{for(const bad of [{...tariff,deliveryExtraPricePerKm:undefined},{...tariff,deliveryBaseDistanceKm:0},{...tariff,deliveryBasePrice:-1}])expect(()=>validate(bad,'van-tai')).toThrow()});
 });

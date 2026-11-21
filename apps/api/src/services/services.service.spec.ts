@@ -387,4 +387,28 @@ describe('ServicesService (Unit Tests)', () => {
     );
     expect(mockModerationRepo.save).toHaveBeenCalled();
   });
+  it('rejecting an unpublished initial profile updates the service to REJECTED in the same transaction', async () => {
+    const service=makeMockService({publishedProfileId:null,isActive:false});
+    const profile={id:'profile-pending',serviceId:service.id,status:ServiceProfileStatus.PENDING};
+    mockServiceRepo.findOne.mockResolvedValue(service);mockProfileRepo.findOne.mockResolvedValue(profile);
+    await servicesService.rejectRevision(service.id,profile.id,'reviewing-admin',{rejectionReason:'Thông tin chưa đầy đủ'});
+    expect(service.approvalStatus).toBe(ApprovalStatus.REJECTED);expect(service.rejectionReason).toBe('Thông tin chưa đầy đủ');
+    expect(profile.status).toBe(ServiceProfileStatus.REJECTED);expect(service.isActive).toBe(false);
+    const runner=mockDataSource.createQueryRunner();expect(runner.commitTransaction).toHaveBeenCalledOnce();expect(runner.rollbackTransaction).not.toHaveBeenCalled();
+  });
+  it('rejecting a revision keeps the published service approved and available', async () => {
+    const service=makeMockService({publishedProfileId:'published-profile',approvalStatus:ApprovalStatus.APPROVED,isActive:true});
+    const profile={id:'pending-edit',serviceId:service.id,status:ServiceProfileStatus.PENDING};
+    mockServiceRepo.findOne.mockResolvedValue(service);mockProfileRepo.findOne.mockResolvedValue(profile);
+    await servicesService.rejectRevision(service.id,profile.id,'reviewing-admin',{rejectionReason:'Bản sửa chưa phù hợp'});
+    expect(service.approvalStatus).toBe(ApprovalStatus.APPROVED);expect(service.publishedProfileId).toBe('published-profile');expect(service.isActive).toBe(true);
+    expect(profile.status).toBe(ServiceProfileStatus.REJECTED);expect(service.rejectionReason).toContain('[Bản chỉnh sửa bị từ chối]');
+  });
+  it('does not approve a stale PENDING service when its latest profile has already been rejected', async () => {
+    mockServiceRepo.findOne.mockResolvedValue(makeMockService());
+    mockProfileRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({id:'rejected-profile',status:ServiceProfileStatus.REJECTED});
+    await expect(servicesService.approveService('svc-uuid-001','reviewing-admin')).rejects.toThrow('Không có hồ sơ đang chờ duyệt');
+    expect(mockServiceRepo.save).not.toHaveBeenCalled();expect(mockProfileRepo.save).not.toHaveBeenCalled();
+  });
+
 });

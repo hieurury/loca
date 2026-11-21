@@ -1,0 +1,91 @@
+@font-face {
+  font-family: 'Be Vietnam Pro';
+  src: url('/fonts/be-vietnam-pro-400.ttf');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro';
+  src: url('/fonts/be-vietnam-pro-700.ttf');
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  color: #16332c;
+  background: #eef4ef;
+  --surface: #fff;
+  --line: #cfdfd6;
+  --green: #075b4e;
+  --muted: #465f56;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+a { color: var(--green); }
+.masthead {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px max(24px, calc((100vw - 1040px) / 2));
+  background: #14392f;
+  color: white;
+}
+.brand { color: white; text-decoration: none; white-space: nowrap; font-size: 1.12rem; font-weight: 700; }
+.brand span { color: #c4e3d5; font-weight: 400; }
+.environment { color: #d0e8de; font-size: .82rem; }
+main { max-width: 1088px; margin: auto; padding: 40px 24px; }
+.intro { margin-bottom: 26px; }
+h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.65rem); line-height: 1.16; letter-spacing: -.045em; }
+h2 { font-size: 1.2rem; margin: 0; }
+h3 { font-size: 1rem; margin: 0; }
+p { color: var(--muted); line-height: 1.6; margin: 10px 0 0; }
+.delivery { padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 32px; }
+.section-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.badge { background: #e2efe9; color: #134f41; border-radius: 7px; padding: 7px 10px; font-weight: 700; font-size: .78rem; }
+.badge[data-status="running"] { background: #d8f1ea; }
+.badge[data-status="pending"], .badge[data-status="paused"] { background: #f9ebd2; color: #744606; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0; }
+.metrics > div { background: #f3f7f4; border: 1px solid #e2ebe5; border-radius: 9px; padding: 12px; }
+dt { color: var(--muted); font-size: .8rem; margin-bottom: 6px; }
+dd { margin: 0; font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.roles, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.roles { margin-bottom: 14px; }
+.roles a, button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--green);
+  font: 700 .82rem/1.3 'Be Vietnam Pro', system-ui, sans-serif;
+  text-decoration: none;
+}
+button { cursor: pointer; }
+button.primary:not(:disabled) { background: var(--green); border-color: var(--green); color: white; }
+button.danger:not(:disabled) { background: #fceae7; border-color: #f2bcb5; color: #92261d; }
+button:disabled { color: #667870; background: #f0f4f1; cursor: default; }
+a:hover, button:not(:disabled):hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #248974; outline-offset: 3px; }
+#error { color: #92261d; }
+details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+summary { color: var(--green); font-weight: 700; cursor: pointer; }
+ul { list-style: none; padding: 0; margin-bottom: 0; }
+li { padding: 7px 0; font-size: .85rem; }
+li[data-pass="false"] { color: #92261d; }
+.scenarios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+article { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; align-content: start; gap: 8px; }
+article p { margin: 0; font-size: .88rem; }
+article a { font-size: .86rem; font-weight: 700; margin-top: 4px; }
+@media (max-width: 640px) {
+  main { padding: 26px 14px; }
+  .masthead, .delivery { padding-inline: 14px; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .scenarios { grid-template-columns: 1fr; }
+}

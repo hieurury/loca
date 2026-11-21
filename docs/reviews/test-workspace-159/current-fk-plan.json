@@ -1,0 +1,322 @@
+[
+  {
+    "schema_name": "booking",
+    "table_name": "audit",
+    "fk_name": "audit_actor_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (actor_id) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "bookings",
+    "fk_name": "bookings_request_id_fkey",
+    "target_schema": "booking",
+    "target": "requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES booking.requests(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "cancellations",
+    "fk_name": "cancellations_request_id_fkey",
+    "target_schema": "booking",
+    "target": "requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES booking.requests(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "capacity",
+    "fk_name": "capacity_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "capacity_grants",
+    "fk_name": "capacity_grants_granted_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (granted_by) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "capacity_grants",
+    "fk_name": "capacity_grants_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "offers",
+    "fk_name": "offers_request_id_fkey",
+    "target_schema": "booking",
+    "target": "requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES booking.requests(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "positions",
+    "fk_name": "positions_request_id_fkey",
+    "target_schema": "booking",
+    "target": "requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES booking.requests(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "restrictions",
+    "fk_name": "restrictions_approved_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (approved_by) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "restrictions",
+    "fk_name": "restrictions_revoked_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (revoked_by) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "restrictions",
+    "fk_name": "restrictions_source_request_id_fkey",
+    "target_schema": "booking",
+    "target": "cancellations",
+    "definition": "FOREIGN KEY (source_request_id) REFERENCES booking.cancellations(request_id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "restrictions",
+    "fk_name": "restrictions_user_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (user_id) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "violations",
+    "fk_name": "violations_request_id_fkey",
+    "target_schema": "booking",
+    "target": "cancellations",
+    "definition": "FOREIGN KEY (request_id) REFERENCES booking.cancellations(request_id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "violations",
+    "fk_name": "violations_responsible_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (responsible_id) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "booking",
+    "table_name": "violations",
+    "fk_name": "violations_reviewer_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (reviewer_id) REFERENCES users(id)"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "admin_audit_logs",
+    "fk_name": "admin_audit_logs_admin_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE RESTRICT"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "refresh_tokens",
+    "fk_name": "refresh_tokens_user_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "request_locations",
+    "fk_name": "request_locations_request_id_fkey",
+    "target_schema": "public",
+    "target": "service_requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "request_offers",
+    "fk_name": "request_offers_request_id_fkey",
+    "target_schema": "public",
+    "target": "service_requests",
+    "definition": "FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "request_offers",
+    "fk_name": "request_offers_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_moderation_events",
+    "fk_name": "service_moderation_events_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_module_configs",
+    "fk_name": "service_module_configs_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_presence",
+    "fk_name": "service_presence_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_profiles",
+    "fk_name": "service_profiles_reviewed_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE RESTRICT"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_profiles",
+    "fk_name": "service_profiles_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_requests",
+    "fk_name": "service_requests_requester_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_requests",
+    "fk_name": "service_requests_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE SET NULL"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_requests",
+    "fk_name": "service_requests_service_type_id_fkey",
+    "target_schema": "public",
+    "target": "service_types",
+    "definition": "FOREIGN KEY (service_type_id) REFERENCES service_types(id) ON DELETE SET NULL"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_revisions",
+    "fk_name": "service_revisions_reviewed_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_revisions",
+    "fk_name": "service_revisions_service_id_fkey",
+    "target_schema": "public",
+    "target": "services",
+    "definition": "FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_type_modules",
+    "fk_name": "service_type_modules_config_module_id_fkey",
+    "target_schema": "public",
+    "target": "config_modules",
+    "definition": "FOREIGN KEY (config_module_id) REFERENCES config_modules(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_type_modules",
+    "fk_name": "service_type_modules_service_type_id_fkey",
+    "target_schema": "public",
+    "target": "service_types",
+    "definition": "FOREIGN KEY (service_type_id) REFERENCES service_types(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "service_types",
+    "fk_name": "service_types_category_id_fkey",
+    "target_schema": "public",
+    "target": "service_categories",
+    "definition": "FOREIGN KEY (category_id) REFERENCES service_categories(id) ON DELETE RESTRICT"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "services",
+    "fk_name": "services_owner_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "services",
+    "fk_name": "services_published_profile_id_fkey",
+    "target_schema": "public",
+    "target": "service_profiles",
+    "definition": "FOREIGN KEY (published_profile_id) REFERENCES service_profiles(id) ON DELETE SET NULL"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "services",
+    "fk_name": "services_service_type_id_fkey",
+    "target_schema": "public",
+    "target": "service_types",
+    "definition": "FOREIGN KEY (service_type_id) REFERENCES service_types(id) ON DELETE RESTRICT"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "user_profiles",
+    "fk_name": "user_profiles_user_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "user_security",
+    "fk_name": "user_security_locked_by_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (locked_by) REFERENCES users(id) ON DELETE SET NULL"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "user_security",
+    "fk_name": "user_security_user_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+  },
+  {
+    "schema_name": "public",
+    "table_name": "verification_tokens",
+    "fk_name": "verification_tokens_user_id_fkey",
+    "target_schema": "public",
+    "target": "users",
+    "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+  }
+]

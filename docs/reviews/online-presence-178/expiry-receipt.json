@@ -1,0 +1,8 @@
+{
+  "serviceId": "e4ca9fbb-41a1-41ec-b688-993e8481c6d8",
+  "expiredAfterSeconds": 95,
+  "hiddenWithoutHeartbeat": true,
+  "permissionUnchanged": true,
+  "intentPreservedUntilLogout": true,
+  "checkedAt": "2026-11-01T15:13:43.128Z"
+}
