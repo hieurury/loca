@@ -64,11 +64,17 @@ it('shows the provider-specific food type safely in reviewed facts',async()=>{
 
 
 it('can omit the embedded route map while preserving transport facts',async()=>{
- const details={schemaVersion:2,group:'transport',vehicleType:'bus',seats:30,serviceAreaMode:'route',serviceRoute:{waypoints:[[105,10],[106,11]],stops:[{waypointIndex:0,label:'Bến đầu tuyến'},{waypointIndex:1,label:'Bến cuối tuyến'}],geometry:{type:'LineString',coordinates:[[105,10],[106,11]]}}}
+ const details={schemaVersion:2,group:'transport',vehicleType:'bus',seats:30,serviceAreaMode:'route',serviceRoute:{waypoints:[[105,10],[106,11]],stops:[{waypointIndex:0,label:'Bến đầu tuyến',description:'Mô tả dài chỉ hiện trên bản đồ',dwellSeconds:60,activities:['pickup']},{waypointIndex:1,label:'Bến cuối tuyến'}],geometry:{type:'LineString',coordinates:[[105,10],[106,11]]}}}
  const html=await render(ConnectionFacts,{details,hideRouteMap:true})
  expect(html).toContain('Xe buýt / Xe khách');expect(html).toContain('30');expect(html).not.toContain('service-route-map');expect(html).toContain('2 điểm định hướng theo thứ tự')
  expect(html).toMatch(/Số trạm dừng<\/dt><dd[^>]*>2<\/dd>/)
+ expect(html).toContain('aria-expanded="false"')
+ expect(html).toContain('2 trạm')
+ expect(html).toContain('Xem danh sách')
  expect(html).toContain('Bến đầu tuyến')
+ expect(html).toContain('display:none')
+ expect(html).not.toContain('Mô tả dài chỉ hiện trên bản đồ')
+ expect(html).not.toContain('Dừng dự kiến 60 giây')
 })
 
 it('can separate food facts from menu without duplicating dishes in the service tabs',async()=>{

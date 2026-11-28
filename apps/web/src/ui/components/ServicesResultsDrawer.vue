@@ -23,6 +23,7 @@ interface Props {
   isOpen: boolean
   services: NearbyServiceItem[]
   isLoading?: boolean
+  errorMessage?: string | null
   selectedServiceId?: string | null
   activeCategory?: string
   currentRadius?: number | null
@@ -32,6 +33,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   isLoading: false,
+  errorMessage: null,
   selectedServiceId: null,
   activeCategory: 'all',
   currentRadius: 1.0,
@@ -41,6 +43,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'retry'): void
   (e: 'select-service', service: NearbyServiceItem): void
   (e: 'clear-search'): void
   (e: 'change-radius', radiusKm: number): void
@@ -121,6 +124,25 @@ const radiusLabel = computed(() => {
         <div v-if="isLoading" class="py-12 flex flex-col items-center justify-center text-center gap-2">
           <Loader2 class="w-7 h-7 text-(--color-primary) animate-spin" />
           <span class="text-xs text-(--text-muted)">Đang quét dịch vụ xung quanh...</span>
+        </div>
+
+        <!-- Lỗi tải danh sách dịch vụ -->
+        <div
+          v-else-if="errorMessage"
+          role="alert"
+          class="py-10 px-4 flex flex-col items-center justify-center text-center gap-2.5"
+        >
+          <h4 class="font-bold text-sm text-(--text-main)">Chưa tải được danh sách dịch vụ</h4>
+          <p class="text-xs text-(--text-muted) max-w-xs leading-relaxed">
+            {{ errorMessage }}
+          </p>
+          <button
+            type="button"
+            class="mt-1 px-3.5 py-2 rounded-lg text-xs font-semibold bg-(--color-primary) hover:bg-(--color-primary-hover) text-white cursor-pointer transition-colors"
+            @click="emit('retry')"
+          >
+            Thử lại
+          </button>
         </div>
 
         <!-- Không có kết quả nào -->

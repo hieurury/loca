@@ -424,12 +424,15 @@ export class ServicesService {
         ) AS pending`, [serviceId]);
       if (waiting?.pending) throw new ConflictException('Hãy phản hồi yêu cầu hoặc rút đề nghị đang chờ trước khi đổi trạng thái tiếp nhận.');
     }
-    if(targetStatus===ServicePresenceStatus.AVAILABLE){
-      const rows=await manager.query(`SELECT sc.slug AS "categorySlug",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,GREATEST(COALESCE((SELECT jsonb_array_length(mc.config_data->'occupied') FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='technical_assistance'),jsonb_array_length(c.occupied),0),(SELECT count(*)::int FROM booking.requests r WHERE r.data->>'serviceId'=s.id::text AND r.data->>'status'='ACCEPTED') ) AS occupied,EXISTS(SELECT 1 FROM connection_workflows.sessions x WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id AND x.status IN ('ACCEPTED','PICKED_UP','DELIVERED') AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)) AS "deliveryBusy" FROM services s JOIN service_types t ON t.id=s.service_type_id JOIN service_categories sc ON sc.id=t.category_id LEFT JOIN booking.capacity c ON c.service_id=s.id LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED' WHERE s.id=$1`,[serviceId]);
+    if(targetActive){
+      const rows=await manager.query(`SELECT sc.slug AS "categorySlug",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,(SELECT count(*)::int FROM booking.requests r WHERE r.data->>'serviceId'=s.id::text AND r.data->>'status'='ACCEPTED') AS occupied,(COALESCE(jsonb_array_length(c.occupied),0)>0 OR COALESCE((SELECT jsonb_array_length(mc.config_data->'occupied') FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='technical_assistance'),0)>0) AS "hasStoredOccupied",EXISTS(SELECT 1 FROM connection_workflows.sessions x WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id AND x.status IN ('ACCEPTED','PICKED_UP','DELIVERED') AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)) AS "deliveryBusy" FROM services s JOIN service_types t ON t.id=s.service_type_id JOIN service_categories sc ON sc.id=t.category_id LEFT JOIN booking.capacity c ON c.service_id=s.id LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED' WHERE s.id=$1`,[serviceId]);
       const row=rows?.[0];
       if(row && (row.deliveryBusy===true||Number(row.occupied)>=Number(row.capacity))){
-        if(dto.status===ServicePresenceStatus.AVAILABLE)throw new BadRequestException('Đang phục vụ hết khả năng tiếp nhận; không thể chuyển sang sẵn sàng');
+        if(dto.status===ServicePresenceStatus.AVAILABLE || (row.categorySlug!=='an-uong' && dto.status && dto.status!==ServicePresenceStatus.BUSY))throw new BadRequestException('Đang phục vụ hết khả năng tiếp nhận; không thể chuyển sang sẵn sàng');
         targetStatus=ServicePresenceStatus.BUSY;
+      } else if(row?.hasStoredOccupied && Number(row.occupied)===0){
+        await manager.query(`UPDATE booking.capacity SET occupied='[]'::jsonb WHERE service_id=$1`,[serviceId]);
+        await manager.query(`UPDATE public.service_module_configs SET config_data=jsonb_set(COALESCE(config_data,'{}'::jsonb),'{occupied}','[]'::jsonb),updated_at=clock_timestamp() WHERE service_id=$1 AND module_code='technical_assistance' AND config_data ? 'occupied'`,[serviceId]);
       }
     }
 
@@ -770,13 +773,16 @@ export class ServicesService {
 
     const saved = await this.serviceRepo.save(service);
 
-    // Tắt trạng thái vận hành (SERVICE_PRESENCE) khi bị đình chỉ
+    // Tắt tiếp nhận trực tuyến khi bị đình chỉ, nhưng bảo toàn quyết định tạm dừng PAUSED của chủ dịch vụ
     const presence = await this.presenceRepo.findOne({ where: { serviceId } });
     if (presence) {
-      presence.status = ServicePresenceStatus.OFFLINE;
+      if (presence.status !== ServicePresenceStatus.PAUSED) {
+        presence.status = ServicePresenceStatus.OFFLINE;
+      }
       presence.pausedUntil = null;
       await this.presenceRepo.save(presence);
     }
+    await this.onlinePresence?.stop([serviceId]);
 
     // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
     const event = this.moderationRepo.create({
@@ -829,13 +835,21 @@ export class ServicesService {
 
     const saved = await this.serviceRepo.save(service);
 
-    // Khôi phục trạng thái vận hành về OFFLINE (Provider tự quyết định bật lại)
+    // Bảo toàn trạng thái PAUSED/OFFLINE hiện có; không tự mở nhận khách hay ghi đè quyết định tạm dừng của chủ
     let presence = await this.presenceRepo.findOne({ where: { serviceId } });
     if (!presence) {
-      presence = this.presenceRepo.create({ serviceId });
+      presence = this.presenceRepo.create({
+        serviceId,
+        status: ServicePresenceStatus.OFFLINE,
+      });
+      await this.presenceRepo.save(presence);
+    } else if (
+      presence.status !== ServicePresenceStatus.PAUSED &&
+      presence.status !== ServicePresenceStatus.OFFLINE
+    ) {
+      presence.status = ServicePresenceStatus.OFFLINE;
+      await this.presenceRepo.save(presence);
     }
-    presence.status = ServicePresenceStatus.OFFLINE;
-    await this.presenceRepo.save(presence);
 
     // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
     const event = this.moderationRepo.create({

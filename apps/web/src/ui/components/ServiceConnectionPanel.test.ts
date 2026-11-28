@@ -58,6 +58,7 @@ const node = (type: string, text = ""): Host => ({
   type,
   text,
   props: {},
+  style: {},
   children: [],
   addEventListener() {},
   removeEventListener() {},
@@ -355,6 +356,20 @@ describe("Product map booking safety", () => {
     expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:expect.objectContaining({type:'create',categoryId:'travel',requirement:'Cần xe đón tại cổng',durationSeconds:600,pickup:{lat:10.03,lng:105.77}})},expect.anything());
     expect(mocks.post.mock.calls[0][1].command.serviceId).toBeUndefined();
     expect(mocks.directions).not.toHaveBeenCalled();app.unmount();
+  });
+  it("creates a public request for the food category (an-uong) without forcing destination",async()=>{
+    const state:any={...snapshot(),requests:[],bookings:[],positions:{},requestCategories:[{id:'food',name:'Ăn uống',slug:'an-uong'},{id:'travel',name:'Di chuyển',slug:'di-chuyen'}],serviceTypes:[]};
+    mocks.get.mockResolvedValue(state);const {root,app,panel}=mount({embedded:true,currentLocation:{lat:10.03,lng:105.77}});await flush();
+    panel.value.openHub('new');await flush();
+    expect(text(root)).toContain('Ăn uống');
+    await button(root,'Ăn uống').props.onClick();await flush();
+    expect(text(root)).toContain('Vị trí yêu cầu');
+    expect(text(root)).not.toContain('Điểm đến');
+    all(root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Cần tìm quán cơm còn nhận khách');
+    await button(root,'5 phút').props.onClick();await flush();
+    await button(root,'Công khai yêu cầu').props.onClick();await flush();
+    expect(mocks.post).toHaveBeenCalledWith('/connections/commands',{command:expect.objectContaining({type:'create',categoryId:'food',requirement:'Cần tìm quán cơm còn nhận khách',durationSeconds:300,pickup:{lat:10.03,lng:105.77}})},expect.anything());
+    app.unmount();
   });
   it("does not reopen a hidden pending sidebar on polling and exposes its public marker",async()=>{
     const state:any=snapshot('PENDING_OFFERS');state.requests[0].serviceId=null;state.requests[0].requirement='Cần xe';state.serviceTypes=[{id:'taxi',name:'Taxi',categoryId:'travel',categoryName:'Di chuyển'}];
@@ -1136,6 +1151,50 @@ it('keeps a route to the customer visible after a public assistance request is a
  expect(events.filter(([name,value])=>name==='preview'&&value.length).at(-1)?.[1][0].coordinates).toEqual(detailDirections.coordinates);
  expect(events.filter(([name,value])=>name==='session'&&value).at(-1)?.[1].routePreview.durationText).toBe('4 phút');app.unmount();
 });
+it('keeps direct accepted assistance in the shared non-locking session with category, route and focus action',async()=>{
+ vi.setSystemTime(Date.now()+70_000);
+ const state=assistanceDetailState();
+ state.requests[0]={...state.requests[0],categoryId:null,serviceId:'service',serviceTypeId:'rescue-type',status:'ACCEPTED',requestKind:'ASSISTANCE',pickup:{lat:10.0312,lng:105.7812}};
+ state.serviceTypes=[{id:'rescue-type',name:'Vá lốp lưu động',categoryId:'repair',categoryName:'Sửa chữa & Cứu hộ',categorySlug:'sua-chua-cuu-ho'}];
+ state.services[0]={...state.services[0],serviceTypeId:'rescue-type',categoryId:'repair',categorySlug:'sua-chua-cuu-ho',name:'Cứu hộ 24h'};
+ mocks.get.mockImplementation(async(path:string)=>path.startsWith('/geocode/reverse')?{address:'Đường 30/4, Ninh Kiều'}:state);
+ mocks.directions.mockResolvedValue(detailDirections);
+ const {app,panel,events}=mount({embedded:true,serviceLocations:[{id:'service',name:'Cứu hộ 24h',latitude:10.01,longitude:105.01}]},false);
+ await flush();
+ await panel.value.openHubRequest('request');
+ await flush();await flush();
+ const sessionPayload=events.filter(([name,value])=>name==='session'&&value).at(-1)?.[1];
+ expect(sessionPayload?.category?.slug).toBe('sua-chua-cuu-ho');
+ expect(sessionPayload?.address).toBe('Đường 30/4, Ninh Kiều');
+ expect(sessionPayload?.routePreview?.durationText).toBe('4 phút');
+
+ const sessionRoot=node('root'),focus=vi.fn();
+ const sessionApp=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session:{...sessionPayload,actorId:'service-owner',online:true,busy:false,request:{...sessionPayload.request,customerId:'other'},booking:{}},onFocus:focus})});
+ sessionApp.mount(sessionRoot);
+ await flush();
+ expect(text(sessionRoot)).toContain('Đường 30/4, Ninh Kiều');
+ expect(text(sessionRoot)).toContain('Đã đến chỗ khách');
+ await button(sessionRoot,'Xem vị trí trên bản đồ').props.onClick();
+ expect(focus).toHaveBeenCalledWith(state.requests[0].pickup);
+ sessionApp.unmount();
+ app.unmount();
+});
+it('locks owner status select during an active two-sided connection but keeps food status editable',async()=>{
+ const twoSided={id:'rescue-1',ownerId:'customer',name:'Cứu hộ 24h',categorySlug:'sua-chua-cuu-ho',approvalStatus:'APPROVED',operatingStatus:'BUSY',isActive:true};
+ mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?twoSided:{services:[{id:twoSided.id,ownerId:'customer',enabled:true,capacity:1,capacityCeiling:1,occupied:['req-1'],activeBookings:1}]}));
+ const root=node('root');const app=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:twoSided as any})});
+ app.mount(root);await flush();
+ expect(all(root).find(n=>n.type==='select'&&n.props['aria-label']==='Trạng thái phục vụ')?.props.disabled).toBe(true);
+ expect(text(root)).toContain('Đang bận do có kết nối hoạt động');
+ app.unmount();
+
+ const food={id:'food-1',ownerId:'customer',name:'Quán cơm',categorySlug:'an-uong',approvalStatus:'APPROVED',operatingStatus:'BUSY',isActive:true};
+ mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?food:{services:[]}));
+ const foodRoot=node('root');const foodApp=renderer.createApp({setup:()=>()=>h(OwnerServiceControls,{service:food as any})});
+ foodApp.mount(foodRoot);await flush();
+ expect(all(foodRoot).find(n=>n.type==='select'&&n.props['aria-label']==='Trạng thái phục vụ')?.props.disabled).toBe(false);
+ foodApp.unmount();
+});
 
 function mountNavigationHud219(overrides:Record<string,any>={}){
  const root=node('root'),events:any[]=[];
@@ -1164,4 +1223,188 @@ it('near-arrival navigation does not claim an outdated route distance is below 1
 });
 it('inactive navigation renders no dock',async()=>{
  const m=mountNavigationHud219({isActive:false});await flush();expect(all(m.root).some(n=>n.props['aria-label']==='Bảng điều hướng hành trình')).toBe(false);m.app.unmount();
+});
+it('shows cancellation actor, stage and fallback/explicit reasons clearly in request history cards',async()=>{
+ const base:any=snapshot('CANCELLED');
+ const state={
+  ...base,
+  requests:[
+   {
+    ...base.requests[0],
+    id:'req-before',
+    serviceId:null,
+    status:'CANCELLED',
+    cancelledBy:'customer',
+    cancelledAfterMatching:false,
+    cancellationReason:'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)',
+    updatedAt:Date.now()-5000,
+   },
+   {
+    ...base.requests[0],
+    id:'req-after',
+    serviceId:'service',
+    status:'CANCELLED',
+    cancelledBy:'driver',
+    cancelledAfterMatching:true,
+    cancellationReason:'Xe gặp sự cố lốp',
+    updatedAt:Date.now()-2000,
+   },
+  ],
+  cancellations:[
+   {requestId:'req-before',actorId:'customer',afterMatching:false,reason:'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)',at:Date.now()-5000},
+   {requestId:'req-after',actorId:'provider',afterMatching:true,reason:'Xe gặp sự cố lốp',at:Date.now()-2000},
+  ],
+ };
+ mocks.get.mockResolvedValue(state);
+ const {root,app,panel}=mount();
+ await flush();
+ panel.value.openHub('history');
+ await flush();
+ const output=text(root);
+ expect(output).toContain('Bạn (Khách hàng)');
+ expect(output).toContain('Hủy trước khi kết nối');
+ expect(output).toContain('Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)');
+ expect(output).toContain('Hủy sau khi đã kết nối');
+ expect(output).toContain('Xe gặp sự cố lốp');
+ app.unmount();
+});
+it('expands compact route stops on toggle and emits select-stop with waypointIndex',async()=>{
+ const {default:RouteStopDetails}=await import('./connection/RouteStopDetails.vue');
+ const selected:number[]=[];
+ const root=node('root');
+ const app=renderer.createApp({
+  setup:()=>()=>h(RouteStopDetails,{
+   route:{waypoints:[[105.78,10.03],[105.79,10.04]],stops:[{waypointIndex:0,label:'Trạm A'},{waypointIndex:1,label:'Trạm B'}]},
+   onSelectStop:(idx:number)=>selected.push(idx),
+  }),
+ });
+ app.mount(root);
+ await flush();
+ const toggle=all(root).find(n=>n.type==='button'&&n.props.class==='stop-toggle')!;
+ expect(toggle.props['aria-expanded']).toBe(false);
+ expect(text(toggle)).toContain('Xem danh sách');
+ toggle.props.onClick();
+ await flush();
+ expect(toggle.props['aria-expanded']).toBe(true);
+ expect(text(toggle)).toContain('Thu gọn');
+ const itemBtns=all(root).filter(n=>n.type==='button'&&n.props.class==='stop-item-btn');
+ expect(itemBtns).toHaveLength(2);
+ itemBtns[1]!.props.onClick();
+ expect(selected).toEqual([1]);
+ app.unmount();
+});
+it('creates independent converging legs for stop navigation and keeps destination fixed when bus moves',async()=>{
+ const {navigationService}=await import('@/services/navigation.service');
+ mocks.directions.mockReset();
+ mocks.directions
+  .mockResolvedValueOnce({coordinates:[[105.77,10.03],[105.78,10.035]],distanceMeters:2400,durationSeconds:420,distanceText:'2,4 km',durationText:'7 phút',vehicle:'bike'})
+  .mockResolvedValueOnce({coordinates:[[105.79,10.04],[105.78,10.035]],distanceMeters:1800,durationSeconds:300,distanceText:'1,8 km',durationText:'5 phút',vehicle:'car'})
+  .mockResolvedValueOnce({coordinates:[[105.795,10.042],[105.78,10.035]],distanceMeters:2100,durationSeconds:360,distanceText:'2,1 km',durationText:'6 phút',vehicle:'car'});
+ const stopSvc:any={
+  id:'bus-14',name:'Xe buýt 14 - Trạm 5',address:'Đường 3/2',latitude:10.035,longitude:105.78,
+  operatingStatus:'available',approvalStatus:'approved',categoryId:'transport',categorySlug:'transport',
+  navigationStop:{waypointIndex:4,label:'Trạm 5',number:'5',color:'#0f766e',latitude:10.035,longitude:105.78,vehicleId:'bus-14',vehicleName:'Xe buýt 14',vehicleLatitude:10.04,vehicleLongitude:105.79,vehicleType:'car'},
+ };
+ const ok=await navigationService.startNavigation(stopSvc,[105.77,10.03],'bike');
+ expect(ok).toBe(true);
+ expect(mocks.directions).toHaveBeenNthCalledWith(1,[105.77,10.03],[105.78,10.035],'bike');
+ expect(mocks.directions).toHaveBeenNthCalledWith(2,[105.79,10.04],[105.78,10.035],'car');
+ expect(navigationService.session.value.legs?.map(l=>l.label)).toEqual(['Bạn → Trạm 5','Xe buýt 14 → Trạm 5']);
+ expect(navigationService.session.value.vehicleLeg).toMatchObject({distanceText:'1,8 km',durationText:'5 phút'});
+ await vi.advanceTimersByTimeAsync(6500);
+ await navigationService.handleServiceMoved('bus-14',[105.795,10.042]);
+ expect(navigationService.session.value.destinationCoords).toEqual([105.78,10.035]);
+ expect(navigationService.session.value.vehicleLeg?.originCoords).toEqual([105.795,10.042]);
+ navigationService.stopNavigation();
+});
+it('navigation dock renders distance and ETA for both user and vehicle legs when present',async()=>{
+ const m=mountNavigationHud219({
+  legs:[
+   {id:'user-to-dest',role:'customer',label:'Bạn → Trạm 5',originLabel:'Bạn',destinationLabel:'Trạm 5',originCoords:[105.77,10.03],destinationCoords:[105.78,10.035],vehicle:'bike',coordinates:[[105.77,10.03],[105.78,10.035]],distanceMeters:38400,durationSeconds:4320,distanceText:'38,4 km',durationText:'1 giờ 12 phút'},
+   {id:'vehicle-to-stop',role:'driver',label:'Xe buýt 14 → Trạm 5',originLabel:'Xe buýt 14',destinationLabel:'Trạm 5',originCoords:[105.79,10.04],destinationCoords:[105.78,10.035],vehicle:'car',coordinates:[[105.79,10.04],[105.78,10.035]],distanceMeters:1800,durationSeconds:300,distanceText:'1,8 km',durationText:'5 phút'},
+  ],
+  vehicleLeg:{id:'vehicle-to-stop',role:'driver',label:'Xe buýt 14 → Trạm 5',originLabel:'Xe buýt 14',destinationLabel:'Trạm 5',originCoords:[105.79,10.04],destinationCoords:[105.78,10.035],vehicle:'car',coordinates:[[105.79,10.04],[105.78,10.035]],distanceMeters:1800,durationSeconds:300,distanceText:'1,8 km',durationText:'5 phút'},
+ });
+ await flush();
+ const output=text(m.root);
+ expect(output).toContain('Bạn → Trạm 5');
+ expect(output).toContain('Xe buýt 14 → Trạm 5');
+ expect(output).toContain('1 giờ 12 phút');
+ expect(output).toContain('38,4 km');
+ expect(output).toContain('5 phút');
+ expect(output).toContain('1,8 km');
+ m.app.unmount();
+});
+it('emits all converging and trip legs for a pending direct request when pickup differs from user location',async()=>{
+ const state:any=snapshot('PENDING_ACCEPTANCE');
+ state.requests[0]={
+  ...state.requests[0],
+  pickup:{lat:10.04,lng:105.76},
+  destination:{lat:10.05,lng:105.77},
+ };
+ state.services[0]={...state.services[0],latitude:10.035,longitude:105.755};
+ mocks.get.mockImplementation((path:string)=>Promise.resolve(path.startsWith('/services/')?state.services[0]:state));
+ mocks.directions.mockImplementation((from:any,to:any)=>{
+  if(Math.abs(from[0]-105.755)<0.001)return Promise.resolve({coordinates:[from,to],distanceMeters:3950,durationSeconds:420,distanceText:'3,95 km',durationText:'7 phút'});
+  if(Math.abs(from[0]-105.768795)<0.001)return Promise.resolve({coordinates:[from,to],distanceMeters:1600,durationSeconds:240,distanceText:'1,6 km',durationText:'4 phút'});
+  return Promise.resolve({coordinates:[from,to],distanceMeters:2200,durationSeconds:300,distanceText:'2,2 km',durationText:'5 phút'});
+ });
+ const {app,events}=mount({embedded:true,currentLocation:{lat:10.030595,lng:105.768795},serviceLocations:[state.services[0]]});
+ await flush();await flush();await flush();
+ const emitted=events.filter(([name])=>name==='preview').at(-1)?.[1] || [];
+ expect(emitted.map((leg:any)=>leg.role).sort()).toEqual(['customer','driver','trip']);
+ expect(emitted.find((leg:any)=>leg.role==='customer')).toMatchObject({label:'Bạn đến điểm đón',distanceText:'1,6 km',durationText:'4 phút'});
+ expect(emitted.find((leg:any)=>leg.role==='driver')).toMatchObject({label:'Tài xế đến điểm đón',distanceText:'3,95 km',durationText:'7 phút'});
+ expect(emitted.find((leg:any)=>leg.role==='trip')).toMatchObject({label:'Chuyến đi dự kiến',distanceText:'2,2 km',durationText:'5 phút'});
+ app.unmount();
+});
+it('coalesces overlapping refresh calls so initial categories populate and rejects stale responses after connections:changed',async()=>{
+ let resolveFirst!:(value:any)=>void;
+ const base=snapshot();
+ const cats=[{id:'travel',name:'Di chuyển',slug:'di-chuyen'}];
+ mocks.get.mockImplementationOnce(()=>new Promise(r=>{resolveFirst=r;}));
+ const {root,app,panel}=mount({embedded:true});
+ panel.value.openHub('new');
+ await flush();
+ expect(mocks.get).toHaveBeenCalledTimes(1);
+ resolveFirst({...base,requestCategories:cats,requests:[]});
+ await flush();
+ expect(text(root)).toContain('Di chuyển');
+ let resolvePre!:(value:any)=>void;
+ mocks.get.mockImplementationOnce(()=>new Promise(r=>{resolvePre=r;}))
+  .mockImplementationOnce(()=>Promise.resolve({...base,requestCategories:cats,serverTime:base.serverTime+200,requests:[{...base.requests[0],requirement:'Yêu cầu mới sau socket'}]}));
+ panel.value.openHub('new');
+ await flush();
+ await mocks.handlers['connections:changed']();
+ await flush();
+ resolvePre({...base,requestCategories:cats,serverTime:base.serverTime+100,requests:[]});
+ await flush();
+ panel.value.openHub('current');
+ await flush();
+ expect(text(root)).toContain('Yêu cầu mới sau socket');
+ app.unmount();
+});
+it('keeps PublicRequestSession confirmation dialog and cancel draft open across session snapshot refreshes',async()=>{
+ const root=node('root'),confirm=vi.fn();
+ const session=ref<any>({request:{id:'req-1',status:'ACCEPTED',customerId:'cust-1',categoryId:'ride'},actorId:'cust-1',category:{slug:'di-chuyen'},booking:{},service:{name:'Xe thử'},serverTime:1000,online:true,busy:false});
+ const app=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session:session.value,onConfirm:confirm})});
+ app.mount(root);await flush();
+ await button(root,'Xác nhận hoàn tất').props.onClick();await flush();
+ const accept=()=>all(root).find(n=>n.type==='button'&&text(n).trim()==='Xác nhận');
+ expect(accept()).toBeDefined();
+ session.value={...session.value,serverTime:4000,address:'Đường 30 Tháng 4',routePreview:{durationText:'3 phút',distanceText:'1.13 km'}};
+ await flush();
+ expect(accept()).toBeDefined();
+ await accept()!.props.onClick();await flush();
+ expect(confirm).toHaveBeenCalledTimes(1);
+ await button(root,'Hủy kết nối').props.onClick();await flush();
+ const ta=all(root).find(n=>n.type==='textarea')!;
+ ta.props['onUpdate:modelValue']('Khách bận đột xuất');await flush();
+ session.value={...session.value,serverTime:7000};
+ await flush();
+ expect(all(root).find(n=>n.type==='textarea')?.value).toBe('Khách bận đột xuất');
+ session.value={...session.value,request:{...session.value.request,status:'COMPLETED'}};
+ await flush();
+ expect(all(root).find(n=>n.type==='textarea')).toBeUndefined();
+ app.unmount();
 });

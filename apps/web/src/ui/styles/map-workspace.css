@@ -174,8 +174,13 @@
 .map-page[data-map-workspace] .service-preview-actions button { min-height:44px; border-radius:var(--map-control-radius); }
 .map-page[data-map-workspace] .loca-popup-title { font-size:16px; }
 .map-page[data-map-workspace] .loca-self-popup .loca-self-value { line-height:1.5; }
-.map-page[data-map-workspace] .loca-self-services { border-top:1px solid var(--border-subtle); padding-top:12px; }
-.map-page[data-map-workspace] .loca-self-services button { width:100%; min-height:44px; margin-top:8px; border-radius:var(--map-control-radius); }
+.map-page[data-map-workspace] .loca-self-services { border-top:1px solid var(--border-subtle); padding-top:12px; display:grid; gap:8px; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-service-row { display:flex; align-items:stretch; gap:6px; margin-top:4px; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-manage-btn { flex:1; width:auto; min-height:44px; margin-top:0; border-radius:var(--map-control-radius); display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-toggle-btn { flex:none; width:auto; min-width:52px; min-height:44px; margin-top:0; padding:0 12px; border-radius:var(--map-control-radius); font-size:12px; font-weight:700; text-align:center; justify-content:center; border:1px solid var(--border-subtle); background:var(--bg-surface-subtle); color:var(--text-main); }
+.map-page[data-map-workspace] .loca-self-services .loca-self-toggle-btn.is-on { border-color:var(--color-primary); color:var(--map-primary-text); background:var(--color-primary-subtle); }
+.map-page[data-map-workspace] .loca-self-footer { border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:4px; }
+.map-page[data-map-workspace] .loca-self-profile-btn { width:100%; min-height:40px; border-radius:var(--map-control-radius); font-size:13px; font-weight:600; color:var(--map-primary-text); background:var(--bg-surface-subtle); border:1px solid var(--border-subtle); text-align:center; cursor:pointer; }
 .map-page[data-map-workspace] .map-external-dialog { border-radius:var(--map-panel-radius); box-shadow:var(--map-elevation); border:0; }
 @media (max-width:1279px) {
   .map-page[data-map-workspace] .map-desktop-nav button { padding:12px; }
@@ -291,9 +296,8 @@
 .map-page[data-map-workspace] .loca-self-popup .loca-popup-header { margin-bottom:8px; padding:0; border:0; }
 .map-page[data-map-workspace] .loca-self-popup .loca-popup-body { gap:8px; padding-top:0; }
 .map-page[data-map-workspace] .loca-self-popup .loca-self-value { font-size:14px; }
-.map-page[data-map-workspace] .loca-self-services button { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; }
-.map-page[data-map-workspace] .loca-self-services button strong { font-size:14px; }
-.map-page[data-map-workspace] .loca-self-services button span { font-size:12px; color:var(--text-muted); }
+.map-page[data-map-workspace] .loca-self-services .loca-self-manage-btn strong { font-size:14px; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-manage-btn span { font-size:12px; color:var(--text-muted); }
 
 .map-page[data-map-workspace] .booking-identity .availability { margin-top:8px; }
 .map-page[data-map-workspace] .route-preview { padding:16px; margin:16px 0; }
@@ -316,8 +320,8 @@
 .map-page[data-map-workspace] .loca-user-popup :is(.mapboxgl-popup-content,.goongjs-popup-content) { padding:16px; min-width:0; width:min(288px,calc(100vw - 48px)); box-sizing:border-box; }
 .map-page[data-map-workspace] .loca-self-popup { min-width:0; width:100%; max-width:100%; box-sizing:border-box; }
 .map-page[data-map-workspace] .loca-self-popup :is(.loca-popup-body,.loca-self-services,.loca-self-value) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
-.map-page[data-map-workspace] .loca-self-services button { min-width:0; max-width:100%; width:100%; box-sizing:border-box; flex-wrap:wrap; text-align:left; }
-.map-page[data-map-workspace] .loca-self-services button :is(strong,span) { min-width:0; overflow-wrap:anywhere; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-manage-btn { min-width:0; max-width:100%; box-sizing:border-box; flex-wrap:wrap; text-align:left; }
+.map-page[data-map-workspace] .loca-self-services .loca-self-manage-btn :is(strong,span) { min-width:0; overflow-wrap:anywhere; }
 @media(max-width:767px) {
  .map-page[data-map-workspace] .map-top-stack { padding:4px 8px 8px; }
  .map-page[data-map-workspace] .map-navbar { gap:4px 8px; }
@@ -456,3 +460,8 @@
 @media(max-width:767px){
  .request-hub:has(.connection-panel),.request-hub:has(.public-request-session){top:auto;max-height:64dvh}
 }
+
+.map-page[data-map-workspace] .map-top-feedback{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px;pointer-events:none}
+.map-page[data-map-workspace] .map-location-notice{display:flex;align-items:center;gap:10px;max-width:min(560px,100%);padding:10px 14px;border-radius:var(--map-card-radius);background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-subtle);border-left:4px solid var(--color-accent);box-shadow:var(--map-elevation);font-size:13px;line-height:1.45;pointer-events:auto}
+.map-page[data-map-workspace] .map-location-notice button{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--map-control-radius);color:var(--text-muted);cursor:pointer}
+.map-page[data-map-workspace] .map-location-notice button:hover{background:var(--bg-surface-subtle);color:var(--text-main)}

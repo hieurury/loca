@@ -53,3 +53,15 @@ export async function readTourismFile(file:File):Promise<Record<string,any>[]> {
  if(Array.isArray(data))return data.map(r=>{if(!r || typeof r!=='object' || Array.isArray(r))throw new Error('Mỗi dòng JSON cần là một đối tượng.');return r.profile?{...r.profile,id:r.id,longitude:r.profile.location?.coordinates?.[0],latitude:r.profile.location?.coordinates?.[1]}:r})
  throw new Error('Tệp cần là CSV, XLSX, danh sách JSON hoặc GeoJSON FeatureCollection.')
 }
+
+/** Coerce Vue `<input type="number">` numeric or string coordinate inputs into a valid WGS84 `[lng, lat]` pair. */
+export function parseTourismCoordinate(lng: unknown, lat: unknown): [number, number] | null {
+  const rawLng = String(lng ?? '').trim();
+  const rawLat = String(lat ?? '').trim();
+  if (!rawLng || !rawLat) return null;
+  const a = Number(rawLng);
+  const b = Number(rawLat);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (a < -180 || a > 180 || b < -90 || b > 90) return null;
+  return [a, b];
+}

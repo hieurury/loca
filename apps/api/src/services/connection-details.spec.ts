@@ -158,3 +158,20 @@ describe('delivery base tariff',()=>{
  it('keeps all three related values in reviewed transport data',()=>expect(validate(tariff,'van-tai')).toMatchObject(tariff));
  it('rejects incomplete, zero-distance and negative tariffs',()=>{for(const bad of [{...tariff,deliveryExtraPricePerKm:undefined},{...tariff,deliveryBaseDistanceKm:0},{...tariff,deliveryBasePrice:-1}])expect(()=>validate(bad,'van-tai')).toThrow()});
 });
+
+describe('all-day schedule normalization', () => {
+  it('normalizes empty schedule hours on selected days to all-day 24h while rejecting partial times', () => {
+    expect(validate({ schemaVersion: 2, group: 'generic', businessType: 'Sửa xe máy', schedule: { days: [1, 2], opensAt: '', closesAt: '' } }, 'sua-chua-cuu-ho')).toMatchObject({
+      group: 'generic',
+      businessType: 'Sửa xe máy',
+      schedule: { days: [1, 2], opensAt: '00:00', closesAt: '23:59' },
+    });
+    expect(validate({ schemaVersion: 2, group: 'food', schedule: { days: [3, 5] } }, 'an-uong')).toMatchObject({
+      schedule: { days: [3, 5], opensAt: '00:00', closesAt: '23:59' },
+    });
+    expect(validate({ schemaVersion: 2, group: 'generic', schedule: { days: [], opensAt: '', closesAt: '' } }, 'sua-chua-cuu-ho')).toEqual({
+      schemaVersion: 2, profileKind: 'generic', group: 'generic',
+    });
+    expect(() => validate({ schemaVersion: 2, group: 'food', schedule: { days: [1], opensAt: '08:00', closesAt: '' } }, 'an-uong')).toThrow();
+  });
+});

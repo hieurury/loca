@@ -15,10 +15,10 @@ afterEach(() => {
   app?.unmount();
   vi.unstubAllGlobals();
 });
-async function mount() {
+async function mount(scope = "users") {
   const root = node("root");
   app = renderer.createApp({
-    render: () => h(Analytics, { scope: "users", expanded: true }),
+    render: () => h(Analytics, { scope, expanded: true }),
   });
   app.component("RouterLink", {
     setup:
@@ -154,4 +154,90 @@ it("submits independent state and role filters for the selected source and reset
   const reset = new URLSearchParams(api.get.mock.calls.at(-1)[0].split("?")[1]);
   expect(reset.has("state")).toBe(false);
   expect(reset.has("criteria")).toBe(false);
+});
+it("defaults dimension select filters to empty 'Tất cả' on overview load, card switch and reset without duplicate API calls", async () => {
+  api.get.mockResolvedValue({
+    scope: "overview",
+    days: 30,
+    through: "2026-11-25",
+    generatedAt: "2026-11-25T14:00:00Z",
+    cards: [
+      {
+        key: "services",
+        label: "Dịch vụ",
+        path: "/services",
+        available: true,
+        total: 3,
+        states: [{ key: "APPROVED", label: "Đã duyệt" }],
+        dimensions: [
+          {
+            key: "category",
+            label: "Danh mục",
+            options: [{ key: "cat-1", label: "Di chuyển" }],
+          },
+          {
+            key: "type",
+            label: "Loại hình",
+            options: [{ key: "type-1", label: "Xe buýt" }],
+          },
+        ],
+        distribution: [{ key: "APPROVED", label: "Đã duyệt", count: 3 }],
+        daily: [{ date: "2026-11-25", count: 1 }],
+      },
+      {
+        key: "users",
+        label: "Tài khoản",
+        path: "/users",
+        available: true,
+        total: 2,
+        states: [{ key: "ACTIVE", label: "Hoạt động" }],
+        dimensions: [
+          {
+            key: "role",
+            label: "Vai trò",
+            options: [{ key: "ADMIN", label: "Quản trị viên" }],
+          },
+        ],
+        distribution: [{ key: "ACTIVE", label: "Hoạt động", count: 2 }],
+        daily: [{ date: "2026-11-25", count: 0 }],
+      },
+    ],
+  });
+  const root = await mount("overview");
+  expect(api.get).toHaveBeenCalledTimes(1);
+  const categorySelect = all(root).find(
+    (n) => n.type === "select" && n.props["aria-label"] === "Danh mục",
+  )!;
+  const typeSelect = all(root).find(
+    (n) => n.type === "select" && n.props["aria-label"] === "Loại hình",
+  )!;
+  expect(categorySelect._modelValue).toBe("");
+  expect(typeSelect._modelValue).toBe("");
+
+  all(root)
+    .find((n) => n.type === "button" && n.props["data-metric"] === "users")!
+    .props.onClick();
+  await flush();
+  const roleSelectAfterSwitch = all(root).find(
+    (n) => n.type === "select" && n.props["aria-label"] === "Vai trò",
+  )!;
+  expect(roleSelectAfterSwitch._modelValue).toBe("");
+
+  roleSelectAfterSwitch.props["onUpdate:modelValue"]("ADMIN");
+  await flush();
+  expect(
+    all(root).find(
+      (n) => n.type === "select" && n.props["aria-label"] === "Vai trò",
+    )!._modelValue,
+  ).toBe("ADMIN");
+
+  all(root)
+    .find((n) => n.type === "button" && text(n).trim() === "Đặt lại")!
+    .props.onClick();
+  await flush();
+  expect(
+    all(root).find(
+      (n) => n.type === "select" && n.props["aria-label"] === "Vai trò",
+    )!._modelValue,
+  ).toBe("");
 });

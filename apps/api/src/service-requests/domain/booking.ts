@@ -8,6 +8,7 @@ export interface BookingRequest {
   status: RequestStatus; pickup: Point; destination: Point | null;
   requestKind?: 'ASSISTANCE';
   rejectionReason?: string; rejectedAt?: number;
+  cancelledBy?: string; cancelledAfterMatching?: boolean; cancellationReason?: string;
   progress?: 'ARRIVED' | 'READY'; progressAt?: number;
   requirement?: string;
   createdAt: number; expiresAt: number; cancelledAt: number | null;
@@ -81,7 +82,7 @@ export function executeBooking(state: BookingState, actorId: string, key: string
   };
   const eligible = (s: ServiceCapacity, categoryRequest=false) => {
     if (!s.eligible || !(categoryRequest ? s.publicEnabled : s.enabled && s.operatingStatus !== 'BUSY') || !s.available) fail('CONFLICT', 'Dịch vụ không nhận yêu cầu');
-    if (!Number.isInteger(s.limit) || s.limit < 1 || s.occupied.length >= s.limit) fail('CONFLICT', 'Dịch vụ đã hết khả năng tiếp nhận');
+    if (s.categorySlug !== 'an-uong' && (!Number.isInteger(s.limit) || s.limit < 1 || s.occupied.length >= s.limit)) fail('CONFLICT', 'Dịch vụ đã hết khả năng tiếp nhận');
   };
   const invalidate = (r: BookingRequest, winner?: string) => {
     for (const o of Object.values(state.offers)) if (o.requestId === r.id && o.id !== winner && o.status === 'PENDING') o.status = now >= Math.min(o.expiresAt, r.expiresAt) ? 'EXPIRED' : 'INVALIDATED';
@@ -92,11 +93,19 @@ export function executeBooking(state: BookingState, actorId: string, key: string
     if (r.categoryId ? r.categoryId!==s.categoryId : r.serviceTypeId !== s.serviceTypeId) fail('CONFLICT', 'Dịch vụ không đúng loại yêu cầu');
     if (state.bookings[r.id]) fail('CONFLICT', 'Yêu cầu đã có kết quả ghép nối');
     r.serviceId = s.id; r.status = 'ACCEPTED'; s.occupied.push(r.id);
+    if (s.categorySlug !== 'an-uong' && s.occupied.length >= s.limit && s.operatingStatus === 'AVAILABLE') s.operatingStatus = 'BUSY';
     if (o) o.status = 'ACCEPTED';
     invalidate(r, o?.id);
     const b: Booking = { requestId: r.id, offerId: o?.id ?? null, acceptedAt: now, customerConfirmedAt: null, providerConfirmedAt: null, completedAt: null };
     state.bookings[r.id] = b;
     return b;
+  };
+  const releaseSlot = (s: ServiceCapacity, requestId: string, restoreAvailable = true) => {
+    s.occupied = s.occupied.filter(id => id !== requestId);
+    if (restoreAvailable && s.categorySlug !== 'an-uong' && s.occupied.length < s.limit && (!s.operatingStatus || ['AVAILABLE', 'BUSY'].includes(s.operatingStatus))) {
+      s.available = true;
+      if (s.operatingStatus === 'BUSY') s.operatingStatus = 'AVAILABLE';
+    }
   };
   let result: unknown;
   switch (cmd.type) {
@@ -164,8 +173,11 @@ export function executeBooking(state: BookingState, actorId: string, key: string
       if (r.status==='ACCEPTED' && (typeof cmd.reason!=='string'||!cmd.reason.trim()||cmd.reason.length>1000)) fail('INVALID', 'Cần lý do hủy tối đa 1000 ký tự');
       if(cmd.reason!==undefined && (typeof cmd.reason!=='string'||cmd.reason.length>1000))fail('INVALID','Lý do hủy không hợp lệ');
       if (pending(r)) { customer(r); live(r); } else if (r.status !== 'ACCEPTED') fail('CONFLICT', 'Phiên đã kết thúc');
-      const afterMatching = r.status === 'ACCEPTED'; r.status = 'CANCELLED'; r.cancelledAt = now; invalidate(r); delete state.positions[r.id];
-      if (r.serviceId) { const s = service(r.serviceId); s.occupied = s.occupied.filter(id => id !== r.id); }
+      const afterMatching = r.status === 'ACCEPTED';
+      const defaultPreMatchReason = 'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)';
+      r.status = 'CANCELLED'; r.cancelledAt = now; r.cancelledBy = actorId; r.cancelledAfterMatching = afterMatching; r.cancellationReason = cmd.reason?.trim() || (afterMatching ? '' : defaultPreMatchReason);
+      invalidate(r); delete state.positions[r.id];
+      if (r.serviceId) releaseSlot(service(r.serviceId), r.id, afterMatching);
       const c: Cancellation = { requestId: r.id, actorId, at: now, reason: cmd.reason?.trim() || '', afterMatching };
       state.cancellations[r.id] = c; result = c; break;
     }
@@ -187,12 +199,7 @@ export function executeBooking(state: BookingState, actorId: string, key: string
         b.completedAt ??= now;
         r.status = 'COMPLETED';
         delete state.positions[r.id];
-        // Direct bookings keep their occupied slot until the provider releases it.
-        if (r.categoryId && r.serviceId) {
-          const s = service(r.serviceId);
-          s.occupied = s.occupied.filter(id => id !== r.id);
-          if (s.occupied.length < s.limit) s.available = true;
-        }
+        if (r.serviceId) releaseSlot(service(r.serviceId), r.id, true);
       }
       result = b; break;
     }
@@ -212,7 +219,7 @@ export function executeBooking(state: BookingState, actorId: string, key: string
       if (!s.eligible || !s.enabled) fail('CONFLICT', 'Dịch vụ chưa đủ điều kiện tiếp nhận');
       const active = s.occupied.filter(id => state.requests[id]?.status === 'ACCEPTED');
       if (active.length >= s.limit) fail('CONFLICT', 'Vẫn còn phiên chưa xác nhận gặp nhau');
-      s.occupied = active; s.available = true; result = { ready: true }; break;
+      s.occupied = active; s.available = true; if (s.categorySlug !== 'an-uong' && s.operatingStatus === 'BUSY') s.operatingStatus = 'AVAILABLE'; result = { ready: true }; break;
     }
   }
   state.commands[identity] = { payload, result: structuredClone(result) };

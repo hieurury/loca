@@ -7,7 +7,6 @@ import { useRouter, useRoute } from 'vue-router'
 import FeedbackHistory from '../ui/components/FeedbackHistory.vue'
 import ActionModal from '../ui/components/ActionModal.vue'
 import PublicRequestSession from '../ui/components/PublicRequestSession.vue'
-import ConnectionNavigation from '../ui/components/ConnectionNavigation.vue'
 import ServiceConnectionPanel from '../ui/components/ServiceConnectionPanel.vue'
 import MapPreorderPanel from '../ui/components/MapPreorderPanel.vue'
 import RequestCountdown from '../ui/components/RequestCountdown.vue'
@@ -28,6 +27,7 @@ import { serviceApiService, type NearbyServiceItem } from '../services/service.s
 import { trackingSocketService } from '../services/tracking.socket'
 import { navigationService, type VehicleType } from '../services/navigation.service'
 import { useAuthStore } from '../store/auth'
+import { toastSuccess, toastError } from '../utils/toast'
 import { resolveDevelopmentLocation } from '../utils/development-location'
 import { accountLocation, type AccountLocation, type GpsSample } from '../services/account-location.service'
 import { activeOwnedMapServices, approvedOwnedMapServices } from '../utils/map-markers'
@@ -35,6 +35,11 @@ import { servingRoute } from '../utils/serving-route'
 import { useThemeStore } from '../store/theme'
 import { defaultGpsStabilizer } from '../utils/gps-filter'
 import { simulatedBookingLocation } from '../utils/booking-location'
+import {
+  createLatestRequestGuard,
+  geolocationErrorFeedback,
+  resolveServiceSearchCenter,
+} from '../utils/map-discovery'
 import { Store, Bell, X, ArrowLeft, Car, UtensilsCrossed, Plus, Clock, ClipboardList } from 'lucide-vue-next'
 
 defineOptions({name:'MapWorkspace'})
@@ -45,7 +50,7 @@ const tourismFilterHost=ref<HTMLElement|null>(null)
 const themeStore = useThemeStore()
 const authStore = useAuthStore()
 const activeOwnServices = computed(() => activeOwnedMapServices(authStore.user?.services || []).map(s => ({id:s.id,name:s.name})))
-const approvedOwnServices = computed(() => approvedOwnedMapServices(authStore.user?.services || []).map(s => ({id:s.id,name:s.name})))
+const approvedOwnServices = computed(() => approvedOwnedMapServices(authStore.user?.services || []).map(s => ({id:s.id,name:s.name,isActive:s.isActive!==false,status:s.status})))
 const route=useRoute()
 const feedbackHistory = ref<InstanceType<typeof FeedbackHistory>>()
 watch(() => [route.query.feedback, authStore.isAuthenticated, feedbackHistory.value], async ([open, authenticated]) => {
@@ -62,7 +67,7 @@ const connectionPanel=ref<InstanceType<typeof ServiceConnectionPanel>|null>(null
 const pickingConnectionPoint=ref<'pickup'|'destination'|null>(null)
 const privateSession=ref<any>(null)
 const connectionScene=ref<any>(null)
-const rideSessionFocused=computed(()=>!!privateSession.value && !privateSession.value.request.categoryId)
+const rideSessionFocused=computed(()=>false)
 const requestHubOpen=ref(false)
 type HubSection = 'current'|'processing'|'new'|'history'
 const requestHubSection=ref<HubSection>('current')
@@ -109,6 +114,7 @@ function requestFromRoute(value:{kind:'ride'|'delivery';start:[number,number];en
  if(value.kind==='delivery'){connectionPanel.value?.closePanel();deliveryPanel.value?.startFromRoute(a,b)}else{deliveryPanel.value?.close();void connectionPanel.value?.startFromRoute(a,b)}
 }
 function startDelivery(service?:{id:string;name?:string}){routeRequestKind.value=null;directTarget.value=service?{id:service.id,name:service.name||'Giao hàng'}:null;connectionPanel.value?.closePanel();preorderPanel.value?.close();handleCloseDetailBottomPanel();isDrawerOpen.value=false;requestHubOpen.value=!directTarget.value&&!routeRequestKind.value;requestHubContent.value=true;requestHubSection.value='processing';deliveryPanel.value?.start(service?.id||'')}
+function startDeliveryFromPreorder(prefill: Parameters<NonNullable<typeof deliveryPanel.value>['startFromPreorder']>[0]){routeRequestKind.value=null;directTarget.value=null;connectionPanel.value?.closePanel();preorderPanel.value?.close();handleCloseDetailBottomPanel();isDrawerOpen.value=false;requestHubOpen.value=true;requestHubContent.value=true;requestHubSection.value='processing';deliveryPanel.value?.startFromPreorder(prefill)}
 function startPublicFreight(){startDelivery();requestHubSection.value='new'}
 function deliveryState(open:boolean){deliveryOpen.value=open;if(open){requestHubOpen.value=!directTarget.value&&!routeRequestKind.value;requestHubContent.value=true;connectionPanel.value?.closePanel();preorderPanel.value?.close()}else requestHubContent.value=false}
 watch(()=>[route.query.delivery,route.query.channel],async ([value],previous)=>{if(value&&value===previous?.[0]){deliveryPanel.value?.setChatOpen(route.query.channel==='chat');return}if(!value)return;if(route.query.direct==='1')directTarget.value={id:String(route.query.serviceId||''),name:String(route.query.serviceName||'Giao hàng')};else directTarget.value=null;await nextTick();if(typeof value==='string'&&value!=='1'){requestHubOpen.value=!directTarget.value&&!routeRequestKind.value;requestHubContent.value=true;void deliveryPanel.value?.openHubRequest(value,route.query.channel==='chat'?'chat':'agreement')}else startDelivery(typeof route.query.serviceId==='string'?{id:route.query.serviceId,name:String(route.query.serviceName||'Giao hàng')}:undefined)},{immediate:true})
@@ -173,10 +179,11 @@ function closeRequestHub(){requestListOrigin=null;mapRef.value?.clearRouteSelect
 const showTourism=computed(()=>workspaceActive.value&&!requestHubOpen.value&&discoveryMode.value!=='services'&&!connectionPanelOpen.value&&!preorderPanelOpen.value&&!deliveryOpen.value&&!selectedServiceId.value&&!isDetailBottomPanelOpen.value&&!navigationSession.value.isActive&&!privateSession.value&&!waitingMap.value&&!isPickingPoint.value)
 const showServices=computed(()=>discoveryMode.value!=='tourism')
 const tourismSearch=ref('')
+const tourismUiState=ref({count:0,hasSelection:false,listOpen:false})
 const workspaceSearch=computed(()=>discoveryMode.value==='services'?searchKeyword.value:tourismSearch.value)
-function searchWorkspace(value:string){if(discoveryMode.value==='services'){if(value)handleSearch(value);else handleClearSearch()}else{tourismSearch.value=value;if(discoveryMode.value==='both')handleSearch(value)}}
+function searchWorkspace(value:string){tourismSearch.value=value;if(value)handleSearch(value);else handleClearSearch()}
 function selectTourism(){handleCloseDetailBottomPanel();isDrawerOpen.value=false;mapRef.value?.clearSelectedService(false)}
-function changeDiscoveryMode(mode:'tourism'|'services'|'both'){closeRequestHub();discoveryMode.value=mode;router.replace({path:'/',query:{...route.query,layers:mode}});connectionPanel.value?.closePanel();preorderPanel.value?.close();preorderPanelOpen.value=false;handleCloseDetailBottomPanel();handleStopNavigation();isDrawerOpen.value=false;tourismExplorer.value?.clearSelection();mapRef.value?.clearSelectedService(false);if(mode==='tourism')mapRef.value?.hideCoverageCircle();else fetchNearbyServices(true)}
+function changeDiscoveryMode(mode:'tourism'|'services'|'both'){clearSearchDebounce();closeRequestHub();discoveryMode.value=mode;router.replace({path:'/',query:{...route.query,layers:mode}});connectionPanel.value?.closePanel();preorderPanel.value?.close();preorderPanelOpen.value=false;handleCloseDetailBottomPanel();handleStopNavigation();isDrawerOpen.value=false;tourismExplorer.value?.clearSelection();mapRef.value?.clearSelectedService(false);if(mode==='tourism'){mapRef.value?.hideCoverageCircle();tourismSearch.value=searchKeyword.value;if(tourismSearch.value.trim())nextTick(()=>tourismExplorer.value?.openList())}else{searchKeyword.value=tourismSearch.value;if(searchKeyword.value.trim())isDrawerOpen.value=true;fetchNearbyServices(true)}}
 watch(()=>route.query.layers,mode=>{if(mode!==undefined)discoveryMode.value=validDiscoveryMode(mode)},{immediate:true})
 onActivated(()=>{workspaceActive.value=true;nextTick(()=>workspaceMap.value?.resize())})
 onDeactivated(()=>{workspaceActive.value=false})
@@ -213,47 +220,100 @@ function selectMapRequest(user:{id:string}){
   void deliveryPanel.value?.openHubRequest(user.id.slice(16))
  }
 }
+const DUPLICATE_CONNECTION_SERVICE_IDS = new Set([
+ 'preview-driver',
+ 'request-detail-origin',
+ 'delivery-service',
+ 'waiting-service',
+ 'waiting-customer',
+])
 const waitingMarkers=computed(()=>{
  const session=waitingMap.value
- if(!session)return []
- const point = session.customer || session.request.pickup
- const markers = [{
-   id: 'waiting-customer',
-   name: session.customer ? 'Bạn' : session.requestKind==='ASSISTANCE'?'Điểm đến hỗ trợ':'Điểm đón',
-   activityLabel: session.customer ? 'Vị trí của bạn' : session.requestKind==='ASSISTANCE'?'Chỗ khách yêu cầu hỗ trợ':'Điểm đón đã chọn',
-   latitude: point.lat,
-   longitude: point.lng,
+ if(!session?.request?.pickup)return []
+ const isAssistance=session.requestKind==='ASSISTANCE'
+ const markers:any[]=[{
+   id: 'waiting-pickup',
+   name: isAssistance ? 'Điểm đến hỗ trợ' : 'Điểm đón',
+   activityLabel: isAssistance ? 'Chỗ khách yêu cầu hỗ trợ' : 'Điểm đón đã chọn',
+   latitude: session.request.pickup.lat,
+   longitude: session.request.pickup.lng,
    role: 'customer',
+   markerKind: isAssistance ? 'destination' : 'pickup',
  }]
- const service=session.service
- if(Number.isFinite(service?.latitude)&&Number.isFinite(service?.longitude))markers.push({id:'waiting-service',name:'Phương tiện',activityLabel:service.name,latitude:service.latitude,longitude:service.longitude,role:'provider'})
+ const dest=session.request.destination
+ if(Number.isFinite(dest?.lat)&&Number.isFinite(dest?.lng)){
+   markers.push({
+     id: 'waiting-destination',
+     name: 'Điểm đến',
+     activityLabel: 'Điểm đến đã chọn',
+     latitude: dest.lat,
+     longitude: dest.lng,
+     role: 'customer',
+     markerKind: 'destination',
+   })
+ }
  return markers
 })
 function refitWaitingMap(){
  focusedWaitingKey="";
  if(waitingMap.value)focusWaitingMap();
- else if(navigationSession.value.isActive && navigationSession.value.routeCoordinates.length)mapRef.value?.drawRoute(navigationSession.value.routeCoordinates,true);
+ else if(navigationSession.value.isActive && navigationSession.value.routeCoordinates.length)renderActiveNavigationRoutes(true);
  else if(bookingPreviewRoutes.value.length)mapRef.value?.drawBookingRoutes(bookingPreviewRoutes.value,true);
  else if(isDetailBottomPanelOpen.value && selectedServiceForDetail.value)mapRef.value?.focusDetailLocation([selectedServiceForDetail.value.longitude,selectedServiceForDetail.value.latitude]);
  else if(connectionPanelOpen.value && draftConnectionMarkers.value.length===1){const pickup=draftConnectionMarkers.value[0];mapRef.value?.focusDetailLocation([pickup.longitude,pickup.latitude],false);}
 }
 function focusWaitingMap(){
  if(!connectionMapReady.value||!waitingMap.value)return
- const key=JSON.stringify([waitingMap.value.request.id,waitingMarkers.value.map(m=>[m.latitude,m.longitude])])
+ const session=waitingMap.value
+ const pts:[number,number][]=[]
+ if(Number.isFinite(session.request?.pickup?.lng)&&Number.isFinite(session.request?.pickup?.lat)){
+   pts.push([session.request.pickup.lng,session.request.pickup.lat])
+ }
+ if(Number.isFinite(session.request?.destination?.lng)&&Number.isFinite(session.request?.destination?.lat)){
+   pts.push([session.request.destination.lng,session.request.destination.lat])
+ }
+ if(Number.isFinite(session.customer?.lng)&&Number.isFinite(session.customer?.lat)){
+   pts.push([session.customer.lng,session.customer.lat])
+ }
+ if(Number.isFinite(session.service?.longitude)&&Number.isFinite(session.service?.latitude)){
+   pts.push([session.service.longitude,session.service.latitude])
+ }
+ const key=JSON.stringify([session.request?.id,pts])
  if(key===focusedWaitingKey)return
  focusedWaitingKey=key
  mapRef.value?.hideCoverageCircle()
- mapRef.value?.fitBookingPoints(waitingMarkers.value.map(m=>[m.longitude,m.latitude] as [number,number]))
+ if(pts.length)mapRef.value?.fitBookingPoints(pts)
  if(bookingPreviewRoutes.value.length)mapRef.value?.drawBookingRoutes(bookingPreviewRoutes.value,false)
 }
 watch(waitingMarkers,()=>{if(!waitingMap.value){focusedWaitingKey="";return} focusWaitingMap()})
 const privateMarkers=computed(()=>{
  if(waitingMap.value)return waitingMarkers.value
 
- if(deliveryOpen.value)return [...deliveryMarkers.value,...publicFreightMarkers.value]
- if(!privateSession.value)return [...draftConnectionMarkers.value,...publicRequestMarkers.value,...publicFreightMarkers.value]
- const {request,positions,actorId}=privateSession.value
- return [{id:'pickup-'+request.id,name:request.categoryId?'Vị trí yêu cầu':'Điểm hẹn',activityLabel:request.categoryId?'Vị trí đã công khai':'Điểm đón đã chọn',latitude:request.pickup.lat,longitude:request.pickup.lng,role:'customer'},...Object.entries(positions).map(([id,p]:any)=>({id,name:id===actorId?'Bạn trong phiên':'Bên đã kết nối',activityLabel:'Vị trí riêng trong kết nối',latitude:p.point.lat,longitude:p.point.lng,role:'provider'}))]
+ if(deliveryOpen.value)return [...deliveryMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
+ if(!privateSession.value)return [...draftConnectionMarkers.value,...publicRequestMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
+ if(draftConnectionMarkers.value.length)return [...draftConnectionMarkers.value,...publicRequestMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
+ const {request}=privateSession.value
+ const markers:any[]=[{
+   id:'pickup-'+request.id,
+   name:request.requestKind==='ASSISTANCE'?'Điểm đến hỗ trợ':request.categoryId?'Vị trí yêu cầu':'Điểm hẹn',
+   activityLabel:request.categoryId?'Vị trí đã công khai':'Điểm đón đã chọn',
+   latitude:request.pickup.lat,
+   longitude:request.pickup.lng,
+   role:'customer',
+   markerKind:request.requestKind==='ASSISTANCE'?'destination':'pickup',
+ }]
+ if(Number.isFinite(request.destination?.lat)&&Number.isFinite(request.destination?.lng)){
+   markers.push({
+     id:'destination-'+request.id,
+     name:'Điểm đến',
+     activityLabel:'Điểm đến đã chọn',
+     latitude:request.destination.lat,
+     longitude:request.destination.lng,
+     role:'customer',
+     markerKind:'destination',
+   })
+ }
+ return markers
 })
 const bookingPreviewRoutes=ref<any[]>([])
 let previewViewportKey = ''
@@ -265,7 +325,7 @@ function previewConnectionRoutes(routes:any[]) {
    mapRef.value?.drawBookingRoutes(routes,key!==previewViewportKey)
    previewViewportKey=key
  }
- else if(!routes.length && (!privateSession.value || privateSession.value.request.categoryId) && !navigationSession.value.isActive)mapRef.value?.clearRoute()
+ else if(!routes.length && !navigationSession.value.isActive)mapRef.value?.clearRoute()
 }
 function connectionRoute(coordinates:any){if(privateSession.value)return;if(coordinates)mapRef.value?.drawRoute(coordinates,true);else if(!navigationSession.value.isActive)mapRef.value?.clearRoute()}
 function startBooking(service: NearbyServiceItem) {
@@ -281,6 +341,10 @@ function startBooking(service: NearbyServiceItem) {
 function focusPrivateConnection(){ /* The navigation scene controls camera after ACCEPTED. */ }
 watch(()=>privateSession.value?.request.id,id=>{
  if(!id){connectionScene.value=null;if(!navigationSession.value.isActive)mapRef.value?.clearRoute();return}
+ directTarget.value=null
+ routeRequestKind.value=null
+ requestHubOpen.value=true
+ requestHubContent.value=true
  requestHubSection.value='processing'
  handleStopNavigation()
  isExternalModalOpen.value=false
@@ -304,7 +368,15 @@ const currentMapType = ref<MapTypeMode>('street')
 // Khu vực khám phá mặc định; không phải vị trí GPS của người dùng.
 const FIXED_USER_COORDS: [number, number] = [105.768795, 10.030595]
 const userCoords = ref<[number, number] | null>(null)
+const locationNotice = ref<string>('')
 const currentUserPoint = computed(() => userCoords.value ? { lng: userCoords.value[0], lat: userCoords.value[1] } : null)
+const activeSearchOrigin = computed<[number, number]>(() =>
+  resolveServiceSearchCenter({
+    userCoords: userCoords.value,
+    defaultCenter: FIXED_USER_COORDS,
+  }),
+)
+const nearbyFetchGuard = createLatestRequestGuard()
 const userAccuracy = ref<number | null>(null)
 const gpsQualityLabel = ref<string>(simulatedBookingLocation?.label || 'Chưa bật định vị')
 let watchPositionId: number | null = null
@@ -325,7 +397,28 @@ const deliveryPositionNote = computed(() => {
 let liveServicesTimer: ReturnType<typeof setInterval> | null = null
 const activeCategory = ref<string>('all')
 const nearbyServices = ref<NearbyServiceItem[]>([])
+const displayedMapServices = computed(() => {
+  const list = [...nearbyServices.value]
+  const extra = waitingMap.value?.service
+  if (
+    extra?.id &&
+    Number.isFinite(extra.latitude) &&
+    Number.isFinite(extra.longitude) &&
+    !list.some((s) => s.id === extra.id)
+  ) {
+    list.push(extra)
+  }
+  return list
+})
 const isLoadingServices = ref<boolean>(false)
+const nearbyError = ref<string | null>(null)
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+function clearSearchDebounce() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+}
 const selectedServiceId = ref<string | null>(null)
 const selectedServiceForDetail = ref<NearbyServiceItem | null>(null)
 const isDetailBottomPanelOpen = ref<boolean>(false)
@@ -387,8 +480,18 @@ watch(deliveryGps, (gps, previous) => {
 })
 
 /** GPS chỉ được yêu cầu sau hành động định vị rõ ràng của người dùng. */
-function startGeolocationTracking(flyOnFirstFix = true, onLocated?: () => void) {
-  if (!navigator.geolocation) return
+function startGeolocationTracking(
+  flyOnFirstFix = true,
+  onLocated?: () => void,
+  reason: 'locate' | 'navigate' = 'locate',
+) {
+  if (!navigator.geolocation) {
+    const hasFallback = Boolean(displayedUserCoords.value)
+    const feedback = geolocationErrorFeedback(undefined, reason, hasFallback)
+    if (!hasFallback) gpsQualityLabel.value = feedback.qualityLabel
+    locationNotice.value = feedback.notice
+    return
+  }
   const generation = ++developmentLocationGeneration
   const actor = authStore.user?.id
   isLocating.value = true
@@ -399,6 +502,7 @@ function startGeolocationTracking(flyOnFirstFix = true, onLocated?: () => void) 
       const point = actor ? await accountLocation.save(sample) : { ...sample, source: 'gps' as const }
       if (generation !== developmentLocationGeneration || actor !== authStore.user?.id) return
       if (point) {
+        locationNotice.value = ''
         applyAccountLocation(point, flyOnFirstFix && !privateSession.value)
         isAtUserLocation.value = true
         onLocated?.()
@@ -408,11 +512,42 @@ function startGeolocationTracking(flyOnFirstFix = true, onLocated?: () => void) 
     } finally {
       if (generation === developmentLocationGeneration) isLocating.value = false
     }
-  }, () => {
+  }, err => {
     if (generation !== developmentLocationGeneration) return
     isLocating.value = false
+    const current = displayedUserCoords.value
+    if (current) {
+      // Bảo toàn marker và vị trí hiện đang dùng (mô phỏng hoặc GPS trước đó), không xóa marker!
+      if (flyOnFirstFix && !privateSession.value && mapRef.value) {
+        mapRef.value.flyTo(current, 16)
+        isAtUserLocation.value = true
+        mapRef.value.playUserMarkerAnimation()
+        if (currentRadius.value !== null && showServices.value && !deliveryGps.value) {
+          mapRef.value.showCoverageCircle(current, currentRadius.value)
+        }
+      }
+      const feedback = geolocationErrorFeedback(err?.code, reason, true)
+      locationNotice.value = feedback.notice
+      return
+    }
+    if (reason === 'locate' && !userCoords.value) {
+      // Ngay cả khi chưa có vị trí trước đó và thiết bị từ chối/lỗi GPS, neo về tọa độ khám phá mặc định để người dùng luôn có marker 'Bạn' và quay về vị trí trung tâm được
+      userCoords.value = [...FIXED_USER_COORDS]
+      userAccuracy.value = null
+      gpsQualityLabel.value = 'Vị trí mặc định (chưa cấp quyền GPS)'
+      syncMapUserPosition(flyOnFirstFix && !privateSession.value, flyOnFirstFix)
+      if (flyOnFirstFix && currentRadius.value !== null && showServices.value && !deliveryGps.value) {
+        mapRef.value?.showCoverageCircle(userCoords.value, currentRadius.value)
+      }
+      isAtUserLocation.value = true
+      const feedback = geolocationErrorFeedback(err?.code, reason, false)
+      locationNotice.value = feedback.notice
+      return
+    }
     isAtUserLocation.value = false
-    if (!userCoords.value) gpsQualityLabel.value = 'Chưa lấy được GPS; bạn vẫn có thể chọn điểm trên bản đồ'
+    const feedback = geolocationErrorFeedback(err?.code, reason, false)
+    if (!userCoords.value) gpsQualityLabel.value = feedback.qualityLabel
+    locationNotice.value = feedback.notice
   }, {enableHighAccuracy:true,timeout:15000,maximumAge:5000})
 }
 
@@ -423,32 +558,40 @@ function applyAccountLocation(point: AccountLocation, fly = false) {
   userAccuracy.value = point.source === 'gps' ? point.accuracy : null
   accountGpsExpiresAt = point.source === 'gps' && authStore.user?.id ? point.capturedAt + 60_000 : 0
   gpsQualityLabel.value = point.source === 'gps' ? 'GPS của bạn' : 'Vị trí dịch vụ của bạn · mô phỏng'
+  if (point.source === 'gps') locationNotice.value = ''
   if (!deliveryGps.value?.fix) syncMapUserPosition(fly && !deliveryGps.value, fly)
   if (fly && currentRadius.value !== null) mapRef.value?.showCoverageCircle(userCoords.value, currentRadius.value)
   fetchNearbyServices(true)
 }
 
+let lastLocationUserId: string | null | undefined = undefined
 watch(() => JSON.stringify([authStore.user?.id, authStore.user?.services?.map(s => [s.id, s.approvalStatus, s.isActive])]), async () => {
+  const currentUserId = authStore.user?.id ?? null
+  const actorChanged = lastLocationUserId !== currentUserId
+  lastLocationUserId = currentUserId
   const generation = ++developmentLocationGeneration
   isLocating.value = false
-  userCoords.value = null
-  userAccuracy.value = null
-  accountGpsExpiresAt = 0
-  if (!deliveryGps.value?.fix) mapRef.value?.clearUserLocation()
+  if (actorChanged) {
+    userCoords.value = null
+    locationNotice.value = ''
+    userAccuracy.value = null
+    accountGpsExpiresAt = 0
+    if (!deliveryGps.value?.fix) mapRef.value?.clearUserLocation()
+  }
   try {
     const resolved = authStore.user?.id ? await accountLocation.read() : null
     if (generation !== developmentLocationGeneration) return
-    if (resolved) { applyAccountLocation(resolved, showServices.value); return }
+    if (resolved) { applyAccountLocation(resolved, actorChanged && showServices.value); return }
     const point = await resolveDevelopmentLocation(authStore.user, serviceApiService.getServiceById)
     if (generation !== developmentLocationGeneration) return
-    if (!point) { gpsQualityLabel.value = 'Chưa bật định vị'; return }
+    if (!point) { if (actorChanged) gpsQualityLabel.value = 'Chưa bật định vị'; return }
     userCoords.value = [point.lng, point.lat]
     gpsQualityLabel.value = point.label
     userAccuracy.value = null
-    if (!deliveryGps.value?.fix) syncMapUserPosition(showServices.value && !deliveryGps.value)
+    if (!deliveryGps.value?.fix) syncMapUserPosition(actorChanged && showServices.value && !deliveryGps.value)
     fetchNearbyServices(true)
   } catch {
-    if (generation === developmentLocationGeneration) gpsQualityLabel.value = 'Chưa tải được vị trí'
+    if (actorChanged && generation === developmentLocationGeneration) gpsQualityLabel.value = 'Chưa tải được vị trí'
   }
 }, { immediate: true })
 
@@ -540,8 +683,8 @@ onMounted(async () => {
       navigationSession.value.service?.id === evt.serviceId
     ) {
       const rerouted = await navigationService.handleServiceMoved(evt.serviceId, [evt.lng, evt.lat])
-      if (rerouted && navigationSession.value.routeCoordinates.length > 0) {
-        mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, false)
+      if (navigationSession.value.service?.navigationStop || rerouted) {
+        renderActiveNavigationRoutes(false)
       } else {
         // Cập nhật điểm chốt cuối bám sát xe đang lăn bánh (Elastic Tail)
         mapRef.value?.updateRouteTail([evt.lng, evt.lat])
@@ -597,6 +740,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearInterval(accountPositionTimer)
+  clearSearchDebounce()
   workspaceMap.value=null
   developmentLocationGeneration++
   window.removeEventListener("resize", refitWaitingMap)
@@ -648,9 +792,9 @@ function handleChangeMapType(type: MapTypeMode) {
 
 function handleMoveEnd(evt: { center: [number, number]; zoom: number }) {
   currentZoom.value = evt.zoom
-  // Kiểm tra xem góc nhìn hiện tại của bản đồ có đang ở gần vị trí GPS người dùng không
-  if (userCoords.value) {
-    const dist = calculateDistanceKm(evt.center, userCoords.value)
+  // Kiểm tra xem góc nhìn hiện tại của bản đồ có đang ở gần vị trí người dùng không
+  if (displayedUserCoords.value) {
+    const dist = calculateDistanceKm(evt.center, displayedUserCoords.value)
     isAtUserLocation.value = dist < 0.3 // Trong bán kính 300m coi như đang ở vị trí người dùng
   } else {
     isAtUserLocation.value = false
@@ -664,8 +808,8 @@ function handleMapLoad(map: any) {
     currentZoom.value = map.getZoom()
     // Nếu đã nhận được tọa độ GPS trước khi map hoàn tất tải, cắm marker ngay
     syncMapUserPosition(showServices.value && !deliveryGps.value, !deliveryGps.value)
-    if (!deliveryGps.value && showServices.value && userCoords.value && currentRadius.value !== null) {
-      mapRef.value?.showCoverageCircle(userCoords.value, currentRadius.value)
+    if (!deliveryGps.value && showServices.value && displayedUserCoords.value && currentRadius.value !== null) {
+      mapRef.value?.showCoverageCircle(displayedUserCoords.value, currentRadius.value)
     }
     focusPrivateConnection()
     focusWaitingMap()
@@ -677,23 +821,23 @@ function handleMapLoad(map: any) {
 
 /**
  * Xử lý khi người dùng nhấn nút "Vị trí của tôi" trên thanh điều khiển:
- * Nếu đã có tọa độ GPS: Bay ngay về vị trí đó tức thì và kích hoạt animation nảy marker
- * Nếu chưa có: Khởi động luồng định vị GPS từ đầu
+ * Nếu đã có tọa độ người dùng (GPS thực hoặc vị trí mô phỏng/tài khoản đang dùng): Bay ngay về vị trí đó tức thì, giữ nguyên marker và vòng radar theo marker người dùng.
+ * Đồng thời gọi định vị GPS ngầm để cập nhật vị trí thực tế nếu trình duyệt được cấp quyền.
  */
 function handleLocateMe() {
   const coords = displayedUserCoords.value
   if (deliveryGps.value && !deliveryGps.value.fix) deliveryPanel.value?.enableCourierGps()
   if (coords && mapRef.value) {
+    locationNotice.value = ''
     mapRef.value.flyTo(coords, 16)
     isAtUserLocation.value = true
     mapRef.value.playUserMarkerAnimation()
-    if (currentRadius.value !== null) {
+    if (currentRadius.value !== null && showServices.value && !deliveryGps.value) {
       mapRef.value.showCoverageCircle(coords, currentRadius.value)
     }
-    // Không gọi lại startGeolocationTracking để tránh tạo watcher mới gây giật marker
   }
   if (!deliveryGps.value) {
-    startGeolocationTracking(true)
+    startGeolocationTracking(!coords, undefined, 'locate')
   }
 }
 
@@ -701,10 +845,11 @@ function handleChangeRadius(radiusKm: number | null) {
   currentRadius.value = radiusKm
   if (!mapRef.value) return
 
+  const circleCenter = displayedUserCoords.value
   if (radiusKm === null) {
     mapRef.value.hideCoverageCircle()
-  } else if (displayedUserCoords.value) {
-    mapRef.value.showCoverageCircle(displayedUserCoords.value, radiusKm)
+  } else if (circleCenter) {
+    mapRef.value.showCoverageCircle(circleCenter, radiusKm)
   }
   fetchNearbyServices()
 }
@@ -715,37 +860,48 @@ function handleChangeRadius(radiusKm: number | null) {
  */
 async function fetchNearbyServices(silent = false) {
   if(!workspaceActive.value || (!showServices.value && !connectionPanelOpen.value))return
-  // Mặc định tọa độ người dùng LOCA: 10.030595, 105.768795
-  const coords = userCoords.value || [105.768795, 10.030595]
+  const coords = activeSearchOrigin.value
+  const requestToken = nearbyFetchGuard.next()
   if (!silent) {
     isLoadingServices.value = true
+    nearbyError.value = null
   }
   try {
     const res = await serviceApiService.getNearbyServices({
       lat: coords[1],
       lng: coords[0],
-      radius: currentRadius.value !== null ? currentRadius.value : 5.0,
+      radius: currentRadius.value !== null ? currentRadius.value : 50,
       category: activeCategory.value === 'all' ? undefined : activeCategory.value,
       keyword: searchKeyword.value.trim() || undefined,
       limit: 60,
     })
+    if (!nearbyFetchGuard.isLatest(requestToken)) return
+    nearbyError.value = null
     nearbyServices.value = (res.items || []).filter((service) => service.isActive !== false)
     if (!silent) {
       console.log(`[LOCA Map] Đã nạp thành công ${nearbyServices.value.length} dịch vụ lân cận quanh tọa độ [${coords[1]}, ${coords[0]}]:`, nearbyServices.value.map(s => `${s.name} (${s.latitude}, ${s.longitude})`))
     }
   } catch (err) {
-    console.error('[LOCA Map] Lỗi kết nối khi tải danh sách dịch vụ lân cận:', err)
+    if (nearbyFetchGuard.isLatest(requestToken)) {
+      console.error('[LOCA Map] Lỗi kết nối khi tải danh sách dịch vụ lân cận:', err)
+      if (!silent) {
+        nearbyServices.value = []
+        nearbyError.value = err instanceof Error ? err.message : 'Chưa kết nối được tới máy chủ. Vui lòng thử lại.'
+      }
+    }
   } finally {
-    if (!silent) {
+    if (!silent && nearbyFetchGuard.isLatest(requestToken)) {
       isLoadingServices.value = false
     }
   }
 }
 
 function handleSelectCategory(catSlug: string) {
+  clearSearchDebounce()
   activeCategory.value = catSlug
   // Sidebar bên trái chỉ tự động hiện khi dùng bộ lọc (khác 'all')
   if (catSlug !== 'all') {
+    tourismExplorer.value?.closeList()
     isDrawerOpen.value = true
   } else if (!searchKeyword.value.trim()) {
     isDrawerOpen.value = false
@@ -755,17 +911,25 @@ function handleSelectCategory(catSlug: string) {
 
 function handleSearch(query: string) {
   searchKeyword.value = query
-  // Sidebar bên trái chỉ tự động hiện khi đang tìm kiếm
-  if (query.trim()) {
+  clearSearchDebounce()
+  // Sidebar bên trái chỉ tự động hiện khi đang tìm kiếm ở lớp Dịch vụ/Cả hai
+  if (showServices.value && query.trim()) {
+    tourismExplorer.value?.closeList()
     isDrawerOpen.value = true
   } else if (activeCategory.value === 'all') {
     isDrawerOpen.value = false
   }
-  fetchNearbyServices()
+  if (!showServices.value) return
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null
+    void fetchNearbyServices()
+  }, 300)
 }
 
 function handleClearSearch() {
+  clearSearchDebounce()
   searchKeyword.value = ''
+  tourismSearch.value = ''
   if (activeCategory.value === 'all') {
     isDrawerOpen.value = false
   }
@@ -813,6 +977,15 @@ async function handleDetailServiceFromMap(svc: NearbyServiceItem) {
   mapRef.value?.focusDetailLocation([svc.longitude,svc.latitude])
 }
 
+async function handleSelectServiceRouteStop(waypointIndex: number) {
+  if (!showSelectedServiceRoute.value) {
+    showSelectedServiceRoute.value = true
+    await nextTick()
+  }
+  await nextTick()
+  mapRef.value?.focusServingStop(waypointIndex)
+}
+
 function handleCloseDetailBottomPanel() {
   showSelectedServiceRoute.value=false
   isDetailBottomPanelOpen.value = false
@@ -843,28 +1016,87 @@ function handleUserAction(action: 'profile' | 'bookmarks' | 'settings' | 'logout
   }
 }
 
+function renderActiveNavigationRoutes(fit = true) {
+  if (!navigationSession.value.isActive) return
+  const stop = navigationSession.value.service?.navigationStop
+  if (stop) {
+    mapRef.value?.setNavigationDestinationMarker({
+      point: [stop.longitude, stop.latitude],
+      label: stop.label,
+      number: stop.number,
+      color: stop.color,
+      forceMarker: true,
+    })
+  } else if (navigationSession.value.destinationCoords) {
+    mapRef.value?.setNavigationDestinationMarker({
+      point: navigationSession.value.destinationCoords,
+      label: navigationSession.value.service?.name || 'Điểm đến',
+    })
+  }
+  const legs = navigationSession.value.legs || []
+  if (legs.length > 1) {
+    mapRef.value?.drawBookingRoutes(legs, fit)
+  } else if (navigationSession.value.routeCoordinates.length > 0) {
+    mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, fit)
+  }
+}
+
 /**
  * Bắt đầu điều hướng In-App LOCA
  */
-async function handleStartNavigateLoca(service: NearbyServiceItem) {
-  const origin = displayedUserCoords.value
+async function handleStartNavigateLoca(service: NearbyServiceItem, customOrigin?: [number, number]) {
+  const origin = customOrigin ?? displayedUserCoords.value
   if (!origin) {
-    startGeolocationTracking(false, () => void handleStartNavigateLoca(service))
+    startGeolocationTracking(false, () => void handleStartNavigateLoca(service), 'navigate')
     return
   }
-   // Đóng Bottom Sheet chi tiết để giải phóng không gian quan sát
+  locationNotice.value = ''
+  // Đóng Bottom Sheet chi tiết & xóa tuyến cũ để tránh giữ lại lộ trình cũ nếu lần tải mới lỗi
   isDetailBottomPanelOpen.value = false
-  // Đóng Drawer danh sách dịch vụ nếu đang mở
   isDrawerOpen.value = false
+  tourismExplorer.value?.clearSelection()
+  mapRef.value?.clearRoute()
 
   try {
     const success = await navigationService.startNavigation(service, origin, 'bike')
     if (success && navigationSession.value.routeCoordinates.length > 0) {
       await nextTick()
-      mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, true)
+      renderActiveNavigationRoutes(true)
     }
   } catch (err) {
     console.error('[LOCA Navigation] Lỗi khởi tạo tuyến đường:', err)
+  }
+}
+
+function handleStartNavigateTourism(payload: { feature: any; origin?: [number, number] }) {
+  const f = payload?.feature
+  if (!f) return
+  const dest: [number, number] = f.properties?.entrance_location?.coordinates ?? f.geometry?.coordinates
+  if (!Array.isArray(dest) || dest.length < 2) return
+  const cats = (f.properties?.categories || []).map((c: any) => c.name).filter(Boolean).join(' · ')
+  const target: NearbyServiceItem = {
+    id: `tourism:${f.id}`,
+    name: f.properties?.name || 'Địa điểm du lịch',
+    address: f.properties?.address || '',
+    latitude: dest[1],
+    longitude: dest[0],
+    locationType: 'fixed',
+    isLiveLocation: false,
+    categoryId: 'tourism',
+    categorySlug: 'tourism',
+    categoryName: cats || 'Địa điểm du lịch',
+    operatingStatus: 'available',
+    approvalStatus: 'approved',
+    isActive: true,
+  }
+  void handleStartNavigateLoca(target, payload.origin)
+}
+
+async function handleRetryNavigation() {
+  const success = await navigationService.retryNavigation()
+  if (success && navigationSession.value.routeCoordinates.length > 0) {
+    await nextTick()
+    renderActiveNavigationRoutes(true)
   }
 }
 
@@ -882,7 +1114,30 @@ function handleStopNavigation() {
 async function handleSwitchVehicle(vehicle: VehicleType) {
   const success = await navigationService.switchVehicle(vehicle)
   if (success && navigationSession.value.routeCoordinates.length > 0) {
-    mapRef.value?.drawRoute(navigationSession.value.routeCoordinates, false)
+    renderActiveNavigationRoutes(false)
+  } else if (!success && navigationSession.value.errorMessage) {
+    toastError(navigationSession.value.errorMessage, 'Chưa đổi được phương tiện')
+  }
+}
+
+async function handleQuickToggleOwnService(serviceId: string) {
+  const owned = authStore.user?.services?.find(s => s.id === serviceId)
+  if (!owned) return
+  const currentlyActive = owned.isActive !== false
+  const nextActive = !currentlyActive
+  const nextStatus = nextActive ? 'AVAILABLE' : 'OFFLINE'
+  try {
+    await serviceApiService.updateOperatingStatus(serviceId, { isActive: nextActive })
+    owned.isActive = nextActive
+    owned.status = nextStatus
+    owned.online = nextActive
+    if (selectedServiceForDetail.value?.id === serviceId) {
+      Object.assign(selectedServiceForDetail.value, { isActive: nextActive, operatingStatus: nextStatus, online: nextActive })
+    }
+    toastSuccess(nextActive ? `Đã bật nhận khách cho ${owned.name}` : `Đã tạm tắt ${owned.name}`)
+    void fetchNearbyServices(true)
+  } catch (err: any) {
+    toastError(err?.message || 'Chưa cập nhật được trạng thái dịch vụ lúc này.', 'Không thể đổi trạng thái')
   }
 }
 
@@ -890,12 +1145,12 @@ async function handleSwitchVehicle(vehicle: VehicleType) {
  * Xử lý yêu cầu điều hướng bằng bản đồ ngoài (Google Maps)
  */
 function handleRequestExternalNav(service: NearbyServiceItem) {
-  if (service.locationType === 'mobile') {
+  if (service.locationType === 'mobile' && !service.navigationStop) {
     // Dịch vụ lưu động: Hiển thị cảnh báo rủi ro mất dấu do xe di chuyển
     pendingExternalService.value = service
     isExternalModalOpen.value = true
   } else {
-    // Dịch vụ cố định: Mở trực tiếp
+    // Dịch vụ cố định hoặc trạm dừng cố định: Mở trực tiếp
     openExternalGoogleMaps(service)
   }
 }
@@ -904,7 +1159,9 @@ function handleRequestExternalNav(service: NearbyServiceItem) {
  * Mở Google Maps điều hướng tọa độ
  */
 function openExternalGoogleMaps(service: NearbyServiceItem) {
-  const url = `https://www.google.com/maps/dir/?api=1&destination=${service.latitude},${service.longitude}`
+  const destLat = service.navigationStop?.latitude ?? service.latitude
+  const destLng = service.navigationStop?.longitude ?? service.longitude
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}`
   window.open(url, '_blank')
   isExternalModalOpen.value = false
   pendingExternalService.value = null
@@ -924,14 +1181,17 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       :show-services="showServices"
       :active-own-services="activeOwnServices"
       :approved-own-services="approvedOwnServices"
+      :is-authenticated="authStore.isAuthenticated"
       :service-reveal-key="`${activeCategory}:${searchKeyword}`"
-      :services="waitingMap || deliveryGps || bookingPreviewRoutes.length ? [] : nearbyServices"
-      :hide-user-marker="!!waitingMap || rideSessionFocused"
+      :services="displayedMapServices"
+      :hide-user-marker="rideSessionFocused"
       :user-position-note="deliveryPositionNote"
       :connection-navigation="connectionScene"
       :connection-exclusive="rideSessionFocused"
       :connection-markers="privateMarkers" :delivery-route-summary="deliveryRouteSummary" @delivery-point-drag="deliveryPanel?.movePoint($event)"
       @select-user="selectMapRequest"
+      @toggle-own-service="handleQuickToggleOwnService"
+      @open-profile="router.push('/profile')"
       :selected-service-id="selectedServiceId"
       :service-route="selectedServingRoute"
       :point-picking="isPickingPoint"
@@ -976,26 +1236,64 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
             </div>
           </div>
         </div>
+        <div
+          v-if="!isPickingPoint && locationNotice"
+          class="map-top-feedback"
+        >
+          <div
+            role="alert"
+            class="map-location-notice"
+          >
+            <span>{{ locationNotice }}</span>
+            <button
+              type="button"
+              aria-label="Đóng thông báo vị trí"
+              @click="locationNotice = ''"
+            >
+              <X :size="15" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </template>
 
-      <!-- NÚT MỞ DRAWER DANH SÁCH CƠ SỞ (Chỉ hiện khi đang tìm kiếm hoặc dùng bộ lọc và không mở Bottom Panel) -->
+      <!-- NÚT MỞ DRAWER DANH SÁCH CƠ SỞ & ĐỊA ĐIỂM -->
       <template #bottom-left>
-        <button
-          v-if="!isPickingPoint && showServices && !showTourism && !privateSession && !connectionPanelOpen && !preorderPanelOpen && (Boolean(searchKeyword.trim()) || activeCategory !== 'all') && !isDetailBottomPanelOpen"
-          type="button"
-          class="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-(--bg-surface) border border-(--border-subtle) text-xs font-bold text-(--text-main) shadow-sm hover:bg-(--bg-surface) transition-all cursor-pointer pointer-events-auto group"
-          title="Mở danh sách các cơ sở dịch vụ trong khu vực"
-          @click="isDrawerOpen = !isDrawerOpen"
+        <div
+          v-if="!isPickingPoint && !privateSession && !connectionPanelOpen && !preorderPanelOpen && !deliveryOpen && !isDetailBottomPanelOpen && !navigationSession.isActive && !tourismUiState.hasSelection"
+          class="flex items-center gap-2 pointer-events-none"
         >
-          <Store class="w-4 h-4 text-[#0F6E56] group-hover:scale-110 transition-transform" />
-          <span>Danh sách</span>
-          <span
-            v-if="nearbyServices.length > 0"
-            class="px-1.5 py-0.2 rounded-full text-[10.5px] bg-[#0F6E56] text-white font-black"
+          <button
+            v-if="showServices && !tourismUiState.listOpen && (nearbyServices.length > 0 || Boolean(searchKeyword.trim()) || activeCategory !== 'all' || Boolean(nearbyError) || discoveryMode === 'both')"
+            type="button"
+            class="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-(--bg-surface) border border-(--border-subtle) text-xs font-bold text-(--text-main) shadow-sm hover:bg-(--bg-surface) transition-all cursor-pointer pointer-events-auto group"
+            title="Mở danh sách các cơ sở dịch vụ trong khu vực"
+            @click="tourismExplorer?.closeList(); isDrawerOpen = !isDrawerOpen"
           >
-            {{ nearbyServices.length }}
-          </span>
-        </button>
+            <Store class="w-4 h-4 text-[#0F6E56] group-hover:scale-110 transition-transform" />
+            <span>Danh sách</span>
+            <span
+              v-if="nearbyServices.length > 0"
+              class="px-1.5 py-0.2 rounded-full text-[10.5px] bg-[#0F6E56] text-white font-black"
+            >
+              {{ nearbyServices.length }}
+            </span>
+          </button>
+          <button
+            v-if="discoveryMode !== 'services' && showTourism && !tourismUiState.listOpen && (discoveryMode === 'tourism' || !isDrawerOpen)"
+            type="button"
+            class="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-(--bg-surface) border border-(--border-subtle) text-xs font-bold text-(--text-main) shadow-sm hover:bg-(--bg-surface) transition-all cursor-pointer pointer-events-auto group"
+            title="Mở danh sách địa điểm du lịch"
+            @click="isDrawerOpen = false; tourismExplorer?.openList()"
+          >
+            <span>{{ discoveryMode === 'tourism' ? 'Danh sách' : 'Địa điểm' }}</span>
+            <span
+              v-if="tourismUiState.count > 0"
+              class="px-1.5 py-0.2 rounded-full text-[10.5px] bg-[#0F6E56] text-white font-black"
+            >
+              {{ tourismUiState.count }}
+            </span>
+          </button>
+        </div>
       </template>
 
       <!-- BỘ ĐIỀU KHIỂN BÊN PHẢI MÀN HÌNH (Zoom, Định vị, Toggle Độ bao phủ, Toggle Loại bản đồ, Theme) -->
@@ -1023,20 +1321,18 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
     </GoongMap>
 
     <div class="map-secondary-ui" :class="{'point-pick-hidden':isPickingPoint}" :inert="isPickingPoint" :aria-hidden="isPickingPoint || undefined">
-    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" @select="selectTourism"/>
-    <button v-show="!navigationSession.isActive" class="request-hub-launch" type="button" :aria-expanded="requestHubOpen" :aria-label="activeHubCount?`Yêu cầu dịch vụ · ${activeHubCount} yêu cầu đang hoạt động`:'Yêu cầu dịch vụ'" @click="requestHubOpen?closeRequestHub():hubSection('current')"><Bell :size="18"/>Yêu cầu dịch vụ<span v-if="activeHubCount" :key="activeHubCount" class="request-hub-count" aria-hidden="true">{{activeHubCount}}</span></button>
+    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" @select="selectTourism" @navigate-place="handleStartNavigateTourism" @state-change="tourismUiState = $event; if ($event.listOpen) isDrawerOpen = false"/>
+    <button v-show="!navigationSession.isActive" class="request-hub-launch" type="button" :aria-expanded="requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen" :aria-label="activeHubCount?`Yêu cầu dịch vụ · ${activeHubCount} yêu cầu đang hoạt động`:'Yêu cầu dịch vụ'" @click="(requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen)?closeRequestHub():hubSection(activeHubCount && !hubCounts.current?'processing':'current')"><Bell :size="18"/>Yêu cầu dịch vụ<span v-if="activeHubCount" :key="activeHubCount" class="request-hub-count" aria-hidden="true">{{activeHubCount}}</span></button>
     <aside v-show="requestHubOpen && !deliveryPicking" class="request-hub" aria-label="Yêu cầu dịch vụ">
-      <header v-if="!deliveryChatOpen && !preorderPanelOpen && (!connectionPanelOpen || showsRequestList || privateSession?.request?.categoryId)" class="request-hub-header">
+      <header v-if="!deliveryChatOpen && !preorderPanelOpen && (!connectionPanelOpen || showsRequestList || privateSession)" class="request-hub-header">
         <div v-if="!showsRequestList" class="request-hub-screen-heading">
           <button type="button" aria-label="Quay lại danh sách yêu cầu" @click="backToHubList">
             <ArrowLeft :size="20" aria-hidden="true"/>
           </button>
-          <h2>{{privateSession?.category?.name || (requestHubSection==='new'?'Tạo yêu cầu dịch vụ':'Chi tiết yêu cầu')}}</h2>
+          <h2>{{privateSession?.category?.name || privateSession?.service?.name || (requestHubSection==='new'?'Tạo yêu cầu dịch vụ':'Chi tiết yêu cầu')}}</h2>
         </div>
-        <template v-else>
-          <h2>Yêu cầu dịch vụ</h2>
-          <button type="button" aria-label="Đóng yêu cầu dịch vụ" @click="closeRequestHub"><X :size="20"/></button>
-        </template>
+        <h2 v-else>Yêu cầu dịch vụ</h2>
+        <button type="button" aria-label="Đóng yêu cầu dịch vụ" @click="closeRequestHub"><X :size="20"/></button>
       </header>
       <nav v-if="showsRequestList" ref="requestHubTabs" class="request-hub-tabs" aria-label="Quản lý yêu cầu"><button type="button"  :aria-pressed="requestHubSection==='current'" @click="hubSection('current')"><ClipboardList :size="15"/>Của tôi <b class="hub-count">{{hubCounts.current}}</b></button><button type="button"  :aria-pressed="requestHubSection==='processing'" @click="hubSection('processing')"><Car :size="15"/>Đang xử lý <b class="hub-count">{{hubCounts.processing}}</b></button><button type="button"  :aria-pressed="requestHubSection==='history'" @click="hubSection('history')"><Clock :size="15"/>Lịch sử <b class="hub-count">{{hubCounts.history}}</b></button></nav>
       <div v-if="showsRequestList" class="request-hub-choices">
@@ -1105,22 +1401,23 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       <div id="direct-service-body" class="request-hub-body"></div>
     </aside>
     <Teleport defer :to="(directTarget||routeRequestKind)?'#direct-service-body':'#request-hub-body'"><div v-show="!deliveryOpen && connectionPanelOpen" class="request-hub-panel-slot"><ServiceConnectionPanel embedded @back="backToHubList" @ended="hubSection('history')" @freight-request="startPublicFreight" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['ACCEPTED','PENDING_ACCEPTANCE'].includes($event)?'processing':'history'" @hub-requests="hubConnectionRequests=$event" ref="connectionPanel" :radar-km="currentRadius" @public-requests="publicRequestMarkers=$event" @booking-services="bookingServices=$event" @waiting-map="waitingMap=$event" :current-location="currentUserPoint" :service-locations="nearbyServices" @preview-routes="previewConnectionRoutes" @panel-state="connectionPanelOpen=$event" @pick-point="pickingConnectionPoint=$event" @focus-meeting="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @draft-points="handleDraftPoints" @map-session="privateSession=$event" @route="connectionRoute" /></div>
-    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession?.request?.categoryId" :session="privateSession" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" /></Teleport>
+    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" /></Teleport>
     <ActionModal :is-open="!!deliveryUnavailable" type="info" title="Dịch vụ đã ngoại tuyến" :message="deliveryUnavailable" confirm-text="Đã hiểu" @confirm="deliveryUnavailable=''" @close="deliveryUnavailable=''"/>
     <ActionModal :is-open="newRequestWarning" type="confirm" title="Tạo thêm yêu cầu?" message="Bạn còn yêu cầu đang xử lý. Tạo yêu cầu mới sẽ không hủy hoặc thay thế kết nối hiện tại; hãy kiểm tra để tránh yêu cầu trùng." confirm-text="Tiếp tục tạo" cancel-text="Quay lại" @confirm="hubSection('new',true)" @cancel="newRequestWarning=false" @close="newRequestWarning=false"/>
-    <ConnectionNavigation v-if="privateSession && !privateSession.request.categoryId" :session="privateSession" @scene="connectionScene=$event" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @share-location="connectionPanel?.shareActive()" @stop-sharing="connectionPanel?.stopSharingActive()" />
 
     <!-- DRAWER KẾT QUẢ TÌM KIẾM & DANH SÁCH DỊCH VỤ (Chỉ hiện khi tìm kiếm hoặc dùng bộ lọc; không đè Bottom Panel) -->
     <ServicesResultsDrawer
       :is-open="showServices && !requestHubOpen && !connectionPanelOpen && !preorderPanelOpen && !privateSession && !isDetailBottomPanelOpen && isDrawerOpen"
       :services="nearbyServices"
       :is-loading="isLoadingServices"
+      :error-message="nearbyError"
       :selected-service-id="selectedServiceId"
       :active-category="activeCategory"
       :current-radius="currentRadius"
       :search-keyword="searchKeyword"
       :is-bottom-panel-open="isDetailBottomPanelOpen"
       @close="isDrawerOpen = false"
+      @retry="fetchNearbyServices(false)"
       @select-service="handleSelectServiceFromDrawer"
       @clear-search="searchWorkspace('')"
       @change-radius="handleChangeRadius"
@@ -1141,12 +1438,14 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       @request-delivery="startDelivery"
       @navigate-loca="handleStartNavigateLoca"
       @navigate-external="handleRequestExternalNav"
+      @select-route-stop="handleSelectServiceRouteStop"
     />
 
     <!-- THANH HUD ĐIỀU HƯỚNG NỔI PHÍA DƯỚI BẢN ĐỒ (THAY THẾ BOTTOM DETAIL PANEL) -->
-    <NavigationHudBar v-if="showServices"
+    <NavigationHudBar
       :session="navigationSession"
       @stop="handleStopNavigation"
+      @retry="handleRetryNavigation"
       @switch-vehicle="handleSwitchVehicle"
       @navigate-external="handleRequestExternalNav"
     />

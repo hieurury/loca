@@ -7,90 +7,49 @@ import {
   ref,
   watch,
 } from "vue";
+import { storeToRefs } from "pinia";
 import { MapPin, Pause, Play, RefreshCw, Square, Users } from "lucide-vue-next";
-import { adminApi, ApiError } from "../services/api";
 import { simulationPointFromFields } from "../services/simulation-point";
 import { useAdminAuthStore } from "../store/auth";
+import {
+  useAdminSimulationStore,
+  type SimulationPoint as Point,
+} from "../store/simulation";
+import { adminApi } from "../services/api";
 import { hideBasemapPois } from "../../../../packages/map-ui/src/basemap";
 import "@goongmaps/goong-js/dist/goong-js.css";
 
-type Point = { lat: number; lng: number };
-type ConfiguredRoute = { waypoints: Point[]; vehicle: "bike" | "car" | "boat" };
-type Person = {
-  id: string;
-  name: string;
-  role: string;
-  status: string;
-  lat?: number;
-  lng?: number;
-  locationSource?: string;
-};
-type Service = Point & {
-  id: string;
-  ownerId: string;
-  name: string;
-  isMobile: boolean;
-  approvalStatus: string;
-  status: string;
-  online: boolean;
-  locationSource?: string;
-  configuredRoute?: ConfiguredRoute | null;
-  routeGeometry?: { coordinates: number[][] };
-  motion?: {
-    mode?: "configured" | "manual" | "published";
-    status: string;
-    speedKmh: number;
-    progress: number;
-    route: Point[];
-    error?: string;
-  };
-};
-type State = {
-  available: boolean;
-  active: boolean;
-  adminId: string | null;
-  expiresAt: number | null;
-  users: Person[];
-  services: Service[];
-  accountPoints: Record<string, Point>;
-  servicePoints: Record<string, Point>;
-  configuredRoutesError?: string | null;
-  positionRetryAfterMs?: number;
-};
-const auth = useAdminAuthStore(),
-  state = ref<State>(),
-  loading = ref(true),
-  busy = ref(false),
-  error = ref(""),
-  notice = ref(""),
-  search = ref(""),
-  pickerOpen = ref(true),
-  selected = ref("");
-const lat = ref(""),
-  lng = ref(""),
-  speed = ref(12),
-  vehicle = ref("bike"),
-  movementMode = ref<"configured" | "manual">("configured"),
-  container = ref<HTMLElement>(),
+const auth = useAdminAuthStore();
+const sim = useAdminSimulationStore();
+const {
+  state,
+  loading,
+  busy,
+  error,
+  notice,
+  search,
+  pickerOpen,
+  selected,
+  lat,
+  lng,
+  speed,
+  vehicle,
+  movementMode,
+  positionAvailableAt,
+  pendingPosition,
+  control,
+} = storeToRefs(sim);
+const container = ref<HTMLElement>(),
   mapError = ref("");
-const positionAvailableAt = ref(0),
-  now = ref(Date.now()),
-  pendingPosition = ref<{ key: string; point: Point }>();
+const now = ref(Date.now());
 let map: any,
   sdk: any,
   marker: any,
   destinationMarker: any,
   timer: ReturnType<typeof setInterval> | undefined,
-  heart: ReturnType<typeof setInterval> | undefined,
   positionClock: ReturnType<typeof setInterval> | undefined,
-  alive = true,
-  polling = false;
-let lastLoadError = "";
-let stateVersion = 0,
-  focusedSelection = "";
-const control = computed(
-  () => state.value?.active === true && state.value.adminId === auth.user?.id,
-);
+  alive = true;
+let focusedSelection = "";
 const kind = computed(() =>
   selected.value.startsWith("service:") ? "services" : "users",
 );
@@ -171,70 +130,20 @@ const pointValid = (p: any): p is Point =>
   Math.abs(p.lat) <= 90 &&
   Math.abs(p.lng) <= 180;
 const draft = computed(() => simulationPointFromFields(lat.value, lng.value));
-function adoptState(data: State) {
-  state.value = data;
-  now.value = Date.now();
-  positionAvailableAt.value = data.active
-    ? Math.max(
-        positionAvailableAt.value,
-        now.value + (data.positionRetryAfterMs ?? 0),
-      )
-    : 0;
-  syncMap();
-}
 async function load() {
-  if (polling || busy.value) return;
-  polling = true;
-  const version = stateVersion;
-  try {
-    const data = await adminApi.get<State>("/simulation");
-    if (alive && version === stateVersion && !busy.value) {
-      if (error.value === lastLoadError) error.value = "";
-      lastLoadError = "";
-      if (state.value?.active && !data.active)
-        notice.value = "Phiên giả lập đã dừng; đang dùng nguồn vị trí thật";
-      adoptState(data);
-    }
-  } catch (e) {
-    if (alive && version === stateVersion && !busy.value)
-      error.value = e instanceof Error ? e.message : "Chưa tải được bộ giả lập";
-    lastLoadError = error.value;
-  } finally {
-    loading.value = false;
-    polling = false;
+  await sim.load();
+  if (alive) {
+    now.value = Date.now();
+    syncMap();
   }
 }
 async function command(path: string, body?: unknown, message = "Đã cập nhật") {
-  if (busy.value) return false;
-  busy.value = true;
-  stateVersion++;
-  error.value = "";
-  notice.value = "";
-  try {
-    const result = await adminApi.post<State>("/simulation/" + path, body);
-    if (alive) {
-      adoptState(result);
-      notice.value = message;
-      syncMap();
-    }
-    return true;
-  } catch (e) {
-    if (
-      e instanceof ApiError &&
-      e.statusCode === 429 &&
-      typeof e.raw === "object" &&
-      e.raw !== null
-    ) {
-      const retry = Number((e.raw as { retryAfterMs?: unknown }).retryAfterMs);
-      if (Number.isFinite(retry))
-        positionAvailableAt.value = Date.now() + Math.max(0, retry);
-    }
-    if (alive)
-      error.value = e instanceof Error ? e.message : "Thao tác chưa hoàn tất";
-    return false;
-  } finally {
-    busy.value = false;
+  const ok = await sim.command(path, body, message);
+  if (alive) {
+    now.value = Date.now();
+    syncMap();
   }
+  return ok;
 }
 function select(key: string) {
   selected.value = key;
@@ -419,11 +328,20 @@ function syncMap() {
 }
 watch([control, busy, positionWaitSeconds], () => syncMap());
 watch([lat, lng], () => syncMap());
+watch(state, () => {
+  now.value = Date.now();
+  syncMap();
+});
 onMounted(async () => {
   positionClock = setInterval(() => {
     now.value = Date.now();
   }, 250);
   await load();
+  if (!alive) return;
+  if (selected.value && !lat.value && !lng.value && pointValid(displayPoint.value)) {
+    lat.value = displayPoint.value.lat.toFixed(6);
+    lng.value = displayPoint.value.lng.toFixed(6);
+  }
   try {
     const [lib, config] = await Promise.all([
       import("@goongmaps/goong-js"),
@@ -470,23 +388,14 @@ onMounted(async () => {
     mapError.value = "Chưa mở được bản đồ. Có thể nhập tọa độ bên dưới.";
   }
   timer = setInterval(() => void load(), 3000);
-  heart = setInterval(() => {
-    if (control.value)
-      void adminApi.post("/simulation/heartbeat", {}).catch(() => {
-        error.value = "Phiên điều khiển đã gián đoạn";
-        void load();
-      });
-  }, 15000);
 });
 onBeforeUnmount(() => {
   alive = false;
   clearInterval(timer);
-  clearInterval(heart);
   clearInterval(positionClock);
   marker?.remove();
   destinationMarker?.remove();
   map?.remove();
-  if (control.value) void adminApi.post("/simulation/stop", {}).catch(() => {});
 });
 </script>
 <template>

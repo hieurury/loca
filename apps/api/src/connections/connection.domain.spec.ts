@@ -535,3 +535,70 @@ it('records configured food and delivery deadlines independently and preserves d
   const delivered = transition(picked, command(picked,'delivered'), { ...ctx(owner), policies });
   expect(delivered.details.confirmBy).toBe('2026-10-30T09:00:00.000Z');
 });
+
+describe('cancellation and rejection history metadata', () => {
+  it('records default reason and actor for pre-connection cancel and explicit actor/stage for post-connection cancel and reject', () => {
+    const pendingOrder = createSession(
+      {
+        type: 'createPreorder',
+        serviceId,
+        items: [{ name: 'Bánh mì', quantity: 1 }],
+        readyAt: '2026-10-29T09:30:00Z',
+      },
+      ctx(),
+    );
+    const cancelledBefore = transition(
+      pendingOrder,
+      command(pendingOrder, 'cancel'),
+      ctx(),
+    );
+    expect(cancelledBefore.status).toBe('CANCELLED');
+    expect(cancelledBefore.cancellationReason).toBe(
+      'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)',
+    );
+    expect(cancelledBefore.details.cancelledBy).toBe(ctx().actor.id);
+    expect(cancelledBefore.details.cancelledAfterConnection).toBe(false);
+
+    const orderForAfter = createSession(
+      {
+        type: 'createPreorder',
+        serviceId,
+        items: [{ name: 'Cà phê', quantity: 1 }],
+        readyAt: '2026-10-29T09:30:00Z',
+      },
+      ctx(),
+    );
+    const acceptedOrder = transition(
+      orderForAfter,
+      command(orderForAfter, 'accept'),
+      ctx(owner),
+    );
+    const cancelledAfter = transition(
+      acceptedOrder,
+      command(acceptedOrder, 'cancel', { reason: 'Quán hết nguyên liệu' }),
+      ctx(owner),
+    );
+    expect(cancelledAfter.cancellationReason).toBe('Quán hết nguyên liệu');
+    expect(cancelledAfter.details.cancelledBy).toBe(ctx(owner).actor.id);
+    expect(cancelledAfter.details.cancelledAfterConnection).toBe(true);
+
+    const freshOrder = createSession(
+      {
+        type: 'createPreorder',
+        serviceId,
+        items: [{ name: 'Trà đá', quantity: 1 }],
+        readyAt: '2026-10-29T09:30:00Z',
+      },
+      ctx(),
+    );
+    const rejected = transition(
+      freshOrder,
+      command(freshOrder, 'reject', { reason: 'Quán tạm nghỉ trưa' }),
+      ctx(owner),
+    );
+    expect(rejected.status).toBe('REJECTED');
+    expect(rejected.cancellationReason).toBe('Quán tạm nghỉ trưa');
+    expect(rejected.details.rejectedBy).toBe(ctx(owner).actor.id);
+    expect(rejected.details.rejectionReason).toBe('Quán tạm nghỉ trưa');
+  });
+});

@@ -41,6 +41,7 @@ async function toggleModule(code: (typeof serviceModules)[number]['code']) {
  }
 }
 function occupied(){return Math.max(config.value?.occupied?.length||0,config.value?.activeBookings||0)}
+const activeConnectionLocked=computed(()=>detail.value?.categorySlug!=='an-uong'&&occupied()>=Number(config.value?.capacity||1))
 const pendingConnections=computed(()=>Number(config.value?.pendingRequests||0)+Number(config.value?.pendingOffers||0))
 function approved(){return detail.value?.approvalStatus?.toUpperCase()==='APPROVED'}
 function canConfigure(){return approved()&&Number(config.value?.capacity)>0}
@@ -52,6 +53,7 @@ async function save(kind:'active'|'booking'|'ready'|'status',state?:string){
   const current=detail.value
   if(!current||current.ownerId!==auth.user?.id||!approved())throw Error('Dịch vụ chưa được duyệt hoặc không có quyền quản lý')
   if(pendingConnections.value && (kind==='active'||kind==='booking'||(kind==='status'&&state!=='AVAILABLE')))throw Error('Hãy phản hồi yêu cầu hoặc rút đề nghị đang chờ trước khi đổi trạng thái tiếp nhận.')
+  if(kind==='status'&&activeConnectionLocked.value)throw Error('Đang có kết nối 2 phía hoạt động; trạng thái sẽ tự mở lại khi kết thúc.')
   const chosen=Number(config.value?.capacity)
   if(['booking','ready'].includes(kind)&&!canConfigure())throw Error('Sức chứa chưa được duyệt')
   if(kind==='ready'){
@@ -77,7 +79,7 @@ onUnmounted(()=>{closed=true;generation++;mutation++;clearInterval(poll)})
   <button v-if="error&&!saving" type="button" @click="load()">Thử tải lại</button>
   <template v-if="detail&&!loading">
    <div class="control-row"><div><strong class="owner-control-label"><Power :size="18" />Trực tuyến</strong><p>{{detail.isActive?(detail.online===false?'Đang chờ kết nối lại':'Đang trực tuyến trên bản đồ'):'Đang ngoại tuyến'}}</p></div><button type="button" role="switch" aria-label="Hoạt động dịch vụ" :aria-checked="detail.isActive===true" :disabled="saving||!!error||!approved()||pendingConnections>0" class="owner-switch" @click="save('active')"><span/></button></div>
-   <div class="control-row serving-state-row"><div><strong>Trạng thái phục vụ</strong><p>{{detail.operatingStatus?.toUpperCase()==='PAUSED'?'Tạm dừng nhận mới, vẫn hiện trên bản đồ':detail.categorySlug==='an-uong'&&detail.operatingStatus?.toUpperCase()==='BUSY'?'Quán đông, khách được báo cần chờ':'Áp dụng cho yêu cầu mới; giữ các yêu cầu đang xử lý'}}</p></div><select aria-label="Trạng thái phục vụ" :value="detail.operatingStatus?.toUpperCase() || 'OFFLINE'" :disabled="saving||!!error||!approved()||!detail.isActive||pendingConnections>0" @change="save('status',($event.target as HTMLSelectElement).value)"><option value="AVAILABLE">{{detail.categorySlug==='an-uong'?'Có thể phục vụ ngay':'Có thể tiếp nhận'}}</option><option value="BUSY">{{detail.categorySlug==='an-uong'?'Đông đúc · cần chờ':'Đang bận'}}</option><option value="PAUSED">Tạm dừng nhận yêu cầu</option><option value="OFFLINE" disabled>Offline</option></select></div>
+   <div class="control-row serving-state-row"><div><strong>Trạng thái phục vụ</strong><p>{{activeConnectionLocked?'Đang bận do có kết nối hoạt động; tự động mở lại khi kết thúc':detail.operatingStatus?.toUpperCase()==='PAUSED'?'Tạm dừng nhận mới, vẫn hiện trên bản đồ':detail.categorySlug==='an-uong'&&detail.operatingStatus?.toUpperCase()==='BUSY'?'Quán đông, khách được báo cần chờ':'Áp dụng cho yêu cầu mới; giữ các yêu cầu đang xử lý'}}</p></div><select aria-label="Trạng thái phục vụ" :value="detail.operatingStatus?.toUpperCase() || 'OFFLINE'" :disabled="saving||!!error||!approved()||!detail.isActive||pendingConnections>0||activeConnectionLocked" @change="save('status',($event.target as HTMLSelectElement).value)"><option value="AVAILABLE">{{detail.categorySlug==='an-uong'?'Có thể phục vụ ngay':'Có thể tiếp nhận'}}</option><option value="BUSY">{{detail.categorySlug==='an-uong'?'Đông đúc · cần chờ':'Đang bận'}}</option><option value="PAUSED">Tạm dừng nhận yêu cầu</option><option value="OFFLINE" disabled>Offline</option></select></div>
    <p v-if="!approved()" class="control-help">{{detail.approvalStatus?.toUpperCase()==='SUSPENDED'?'Dịch vụ đang bị đình chỉ':'Cần được phê duyệt trước khi bật hoạt động'}}</p>
    <p v-if="pendingConnections>0" class="control-help" role="status">Có {{pendingConnections}} yêu cầu hoặc đề nghị đang chờ. Hãy phản hồi yêu cầu hoặc rút đề nghị trước khi đổi trạng thái tiếp nhận.</p>
    <p v-if="occupied()>0" class="control-help">Đang phục vụ {{occupied()}} {{assistance?'yêu cầu hỗ trợ':'chuyến'}}. Tắt trực tuyến sẽ ngừng hiện trên bản đồ; yêu cầu đang xử lý vẫn được giữ.</p>

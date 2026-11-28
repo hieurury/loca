@@ -54,6 +54,7 @@ const contactWebsite = computed(() => {
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "update:showServiceRoute", value: boolean): void;
+  (e: "select-route-stop", waypointIndex: number): void;
   (e: "updated", service: NearbyServiceItem): void;
   (e: "request-service", service: NearbyServiceItem): void;
   (e: "request-preorder", service: NearbyServiceItem): void;
@@ -401,6 +402,7 @@ function requestVehicle() {
             :details="service.connectionDetails"
             hide-route-map
             hide-menu
+            @select-stop="emit('select-route-stop', $event)"
           />
         </div>
         <section

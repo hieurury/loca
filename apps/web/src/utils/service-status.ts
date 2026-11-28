@@ -52,3 +52,12 @@ export function serviceStatus(service: ServiceState | null | undefined) {
     badge: "",
   };
 }
+
+/** Surface rejection feedback on an approved service card once any newer pending revision is resolved. */
+export function approvedServiceRejectionNotice(
+  service: { hasPendingRevision?: boolean; rejectionReason?: string | null } | null | undefined,
+): string | null {
+  if (!service || service.hasPendingRevision) return null;
+  const reason = service.rejectionReason?.trim();
+  return reason ? reason : null;
+}

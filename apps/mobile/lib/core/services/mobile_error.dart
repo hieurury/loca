@@ -14,8 +14,9 @@ class MobileError implements Exception {
 
 class MobileHttpError extends MobileError {
   final int status;
+  final Object? code;
 
-  MobileHttpError(this.status, {String? path, Object? code})
+  MobileHttpError(this.status, {String? path, this.code})
     : super(_message(status, path, code));
 
   static String _message(int status, String? path, Object? code) {
@@ -29,7 +30,10 @@ class MobileHttpError extends MobileError {
 
     switch (path) {
       case '/auth/login':
-        return 'Không thể đăng nhập. Hãy kiểm tra email và mật khẩu. Nếu cần, dùng Quên mật khẩu hoặc Xác thực email.';
+        if (status == 403 && code == 'EMAIL_NOT_VERIFIED') {
+          return 'Tài khoản chưa xác thực email. Hãy yêu cầu gửi mã xác thực để kích hoạt tài khoản.';
+        }
+        return 'Không thể đăng nhập. Hãy kiểm tra email và mật khẩu. Nếu cần, dùng Quên mật khẩu.';
       case '/auth/verify-email':
       case '/auth/reset-password':
         return 'Kiểm tra lại thông tin đã nhập hoặc yêu cầu mã mới.';

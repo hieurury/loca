@@ -3,12 +3,12 @@ import {computed,ref,watch} from 'vue'
 import ActionModal from './ActionModal.vue'
 import {CheckCircle2,MapPin,Store,Clock,X} from 'lucide-vue-next'
 const props=defineProps<{session:any}>()
-const emit=defineEmits<{(e:'confirm'):void;(e:'cancel',reason:string):void;(e:'progress',progress:string):void}>()
+const emit=defineEmits<{(e:'confirm'):void;(e:'cancel',reason:string):void;(e:'progress',progress:string):void;(e:'focus',point:{lat:number;lng:number}):void}>()
 const isCustomer=computed(()=>props.session.request.customerId===props.session.actorId)
 const ownConfirmed=computed(()=>!!(isCustomer.value?props.session.booking?.customerConfirmedAt:props.session.booking?.providerConfirmedAt))
 const otherConfirmed=computed(()=>!!(isCustomer.value?props.session.booking?.providerConfirmedAt:props.session.booking?.customerConfirmedAt))
 const cancelOpen=ref(false),reason=ref(''),confirmation=ref<'confirm'|'cancel'|'progress'|null>(null)
-watch(()=>[props.session.request.id,props.session.actorId,props.session.request.status],()=>{confirmation.value=null;cancelOpen.value=false;reason.value=''},{flush:'sync'})
+watch([()=>props.session.request.id,()=>props.session.actorId,()=>props.session.request.status],()=>{confirmation.value=null;cancelOpen.value=false;reason.value=''},{flush:'sync'})
 const stage=computed(()=>props.session.category?.slug==='an-uong'?'READY':['di-chuyen','van-tai','di-chuyen-van-tai','sua-chua-cuu-ho'].includes(props.session.category?.slug)?'ARRIVED':null)
 const progressText=computed(()=>props.session.request.progress==='READY'?'Quán đã xác nhận chuẩn bị xong món.':props.session.request.progress==='ARRIVED'?(props.session.request.requestKind==='ASSISTANCE'?'Người hỗ trợ đã xác nhận đến chỗ khách.':'Tài xế đã xác nhận đến điểm đón.'):'')
 const blocked=computed(()=>props.session.busy || !props.session.online)
@@ -25,9 +25,13 @@ function submit(){
  <section class="public-request-session" aria-label="Yêu cầu dịch vụ đang thực hiện">
   <div class="public-session-body">
   <div class="public-session-state"><CheckCircle2 :size="18"/>Đã kết nối dịch vụ</div>
-  <h3>{{session.request.requirement || 'Yêu cầu dịch vụ'}}</h3>
+  <h3>{{session.request.requirement || (session.request.requestKind==='ASSISTANCE'?'Yêu cầu hỗ trợ trực tiếp':'Kết nối di chuyển trực tiếp')}}</h3>
   <p class="public-session-provider"><Store :size="16"/>{{session.service?.name || 'Dịch vụ đã được chọn'}}</p>
-  <div class="public-session-details"><p><Clock :size="16"/>{{ownConfirmed?(session.request.requestKind==='ASSISTANCE'?'Bạn đã xác nhận gặp nhau':'Bạn đã xác nhận hoàn tất'):'Hai bên đang thực hiện yêu cầu'}}</p><p><MapPin :size="16"/>Thực hiện tại vị trí khách đã công khai</p></div>
+  <div class="public-session-details">
+   <p><Clock :size="16"/>{{ownConfirmed?(session.request.requestKind==='ASSISTANCE'?'Bạn đã xác nhận gặp nhau':'Bạn đã xác nhận hoàn tất'):'Hai bên đang thực hiện yêu cầu'}}</p>
+   <p><MapPin :size="16"/>{{session.address || (session.request.categoryId ? 'Thực hiện tại vị trí khách đã công khai' : (session.request.requestKind==='ASSISTANCE' ? 'Điểm đến hỗ trợ đã chọn' : 'Điểm đón đã chọn'))}}</p>
+   <button v-if="session.request?.pickup" type="button" class="public-session-focus" @click="emit('focus', session.request.pickup)"><MapPin :size="15"/>Xem vị trí trên bản đồ</button>
+  </div>
   <p>{{session.request.requestKind==='ASSISTANCE'?'Hai bên xác nhận đã gặp nhau khi người hỗ trợ đến chỗ khách.':isCustomer?'Dịch vụ đã nhận thực hiện nhu cầu của bạn. Xác nhận khi dịch vụ đã hoàn tất.':'Khách đã chọn đề nghị của bạn. Thực hiện đúng nội dung và xác nhận khi hoàn tất.'}}</p>
   <p v-if="otherConfirmed" role="status" class="public-session-notice">{{isCustomer?'Dịch vụ':'Khách hàng'}} đã xác nhận {{session.request.requestKind==='ASSISTANCE'?'gặp nhau':'hoàn tất'}}.</p>
   <p class="public-session-notice">Bạn có thể đóng bảng và dùng bản đồ. Yêu cầu vẫn tiếp tục trong Đang xử lý.</p>
@@ -54,4 +58,4 @@ function submit(){
 .public-request-session{padding:0;overflow:hidden;display:flex;flex-direction:column;min-height:0}.public-session-body{padding:20px;overflow-y:auto;min-height:0;flex:1;overscroll-behavior:contain}.public-session-body h3{padding:18px;background:var(--bg-surface-subtle);border-radius:12px;font-size:19px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.public-session-footer{padding:16px 20px;border-top:1px solid var(--border-subtle);flex:none;max-height:45%;overflow-y:auto}.public-session-footer .public-session-confirm{margin-top:0;min-height:48px}.public-session-footer .public-session-confirm+.public-session-confirm{margin-top:10px}.public-session-footer .public-session-cancel{min-height:44px;margin:8px auto 0}.public-session-footer button:focus-visible{outline:2px solid var(--color-primary);outline-offset:3px}
 </style>
 
-<style scoped>.public-session-route{padding:16px;background:var(--bg-surface-subtle);border-radius:12px;margin:20px 0}.public-session-route h4{font-size:14px}.public-session-route strong{font-size:24px;color:var(--text-main)}</style>
+<style scoped>.public-session-route{padding:16px;background:var(--bg-surface-subtle);border-radius:12px;margin:20px 0}.public-session-route h4{font-size:14px}.public-session-route strong{font-size:24px;color:var(--text-main)}.public-session-focus{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 0;font-size:13px;font-weight:600;color:var(--map-primary-text);cursor:pointer}</style>

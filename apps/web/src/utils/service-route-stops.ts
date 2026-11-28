@@ -112,21 +112,32 @@ export function routeMarkers(route: Record<string, any>, pattern?: string) {
       : [
           {
             point: points[0],
+            waypointIndex: 0,
             label: "Xuất phát",
             color: "#047857",
             number: "A",
           },
           {
             point: points[points.length - 1],
+            waypointIndex: points.length - 1,
             label: "Kết thúc",
             color: "#b91c1c",
             number: "B",
           },
         ];
-  return stopsForPoints(route.stops, points.length).map((s, i) => ({
-    point: points[s.waypointIndex],
-    label: s.label || `Trạm ${i + 1}`,
-    color: "#0f766e",
-    number: String(i + 1),
-  }));
+  return stopsForPoints(route.stops, points.length).map((s, i) => {
+    const id = (s as { id?: string }).id;
+    return {
+      point: points[s.waypointIndex],
+      waypointIndex: s.waypointIndex,
+      label: s.label || `Trạm ${i + 1}`,
+      color: "#0f766e",
+      number: String(i + 1),
+      ...(id !== undefined ? { id } : {}),
+      ...(s.description !== undefined ? { description: s.description } : {}),
+      ...(s.imageUrls !== undefined ? { imageUrls: s.imageUrls } : {}),
+      ...(s.activities !== undefined ? { activities: s.activities } : {}),
+      ...(s.dwellSeconds !== undefined ? { dwellSeconds: s.dwellSeconds } : {}),
+    };
+  });
 }

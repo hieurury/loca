@@ -58,14 +58,14 @@ describe('Technical assistance uses one customer site with ride-style matching',
   await h.service.command(ids.customer,'assistance_edit',{type:'edit',requestId:r.id,pickup:{lat:10.001,lng:105},destination:null,requirement:'Sửa quạt tại nhà',durationSeconds:300});
   expect(h.state().offers[o.id].status).toBe('INVALIDATED');
  });
- it('keeps direct occupancy after both meeting confirmations until provider is ready',()=>{
+ it('releases direct occupancy and restores availability immediately after both meeting confirmations',()=>{
   const h=setup(),s=h.state();const r:any=executeBooking(s,ids.customer,'assistance_direct',{...direct,type:'create',requestKind:'ASSISTANCE'},1000);
   executeBooking(s,ids.provider,'assistance_accept',{type:'accept',requestId:r.id},1001);
+  s.services[ids.service].available=false;s.services[ids.service].operatingStatus='BUSY';
   executeBooking(s,ids.customer,'assistance_c_done',{type:'confirm',requestId:r.id},1002);
   executeBooking(s,ids.provider,'assistance_p_done',{type:'confirm',requestId:r.id},1003);
-  expect(s.services[ids.service].occupied).toEqual([r.id]);
-  executeBooking(s,ids.provider,'assistance_ready',{type:'ready',serviceId:ids.service},1004);
   expect(s.services[ids.service].occupied).toEqual([]);
+  expect(s.services[ids.service].available).toBe(true);
  });
  it('keeps pending direct assistance eligible until the owner responds, then permits disabling',async()=>{
   const h=setup();const r:any=await h.service.command(ids.customer,'pending_config_create',direct);

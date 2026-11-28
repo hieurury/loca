@@ -4,9 +4,12 @@ import { ArrowUpRight, ChevronRight, Compass, Layers, LocateFixed, MapPin, Minus
 import { useAdminAuthStore } from '../store/auth'
 import { useSystemMapStore, validPoint, type MapPlace, type MapPoint } from '../store/system-map'
 import { adminService, type ServiceItem, type ServiceDetail, type UserItem } from '../services/admin.service'
+import { API_BASE_URL } from '../services/api'
 import { getCategoryConfig } from '../constants/categories'
 import { hideBasemapPois } from '../../../../packages/map-ui/src/basemap'
 import { serviceMarkerIconPath } from '../../../../packages/map-ui/src/service-marker-icon'
+import { servingRoute, routeMarkers, type RouteMarkerItem } from '../utils/service-route-stops'
+import { reverseAdminMapAddress } from '../utils/reverse-address'
 import ConnectionFacts from '../ui/components/ConnectionFacts.vue'
 import '@goongmaps/goong-js/dist/goong-js.css'
 
@@ -36,6 +39,8 @@ const selectedKey = ref('')
 const detail = shallowRef<ServiceDetail>()
 const detailLoading = ref(false)
 const detailError = ref(false)
+const showRoute = ref(true)
+const activeStopIndex = ref<number | null>(null)
 let detailEpoch = 0
 let map: any
 let sdk: any
@@ -135,12 +140,12 @@ const locationTime = computed(() => {
   const time = Math.max(store.live[item.service.id]?.at ?? 0, Date.parse(item.service.locationUpdatedAt ?? '') || 0)
   return time ? new Date(time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''
 })
-const routeGeometry = computed(() => {
-  const geometry = detail.value?.connectionDetails?.serviceRoute?.geometry
-  return geometry?.type === 'LineString' && Array.isArray(geometry.coordinates) &&
-    geometry.coordinates.length >= 2 && geometry.coordinates.every((p: unknown) => Array.isArray(p) && validPoint(p[0], p[1]))
-    ? geometry : null
-})
+const selectedRoute = computed(() => servingRoute(detail.value?.connectionDetails))
+const visibleRoute = computed(() => (showRoute.value ? selectedRoute.value : null))
+const routeStops = computed(() =>
+  visibleRoute.value ? routeMarkers(visibleRoute.value, visibleRoute.value.movementPattern) : [],
+)
+const routeGeometry = computed(() => visibleRoute.value?.geometry ?? null)
 
 function changeLayer(value: typeof layer.value) {
   if (layer.value === value) return
@@ -220,12 +225,254 @@ function syncMarkers() {
   }
 }
 
+type ServingStopEntry = { marker: any; el: HTMLElement; stop: RouteMarkerItem }
+let stopMarkers: ServingStopEntry[] = []
+let activeStopPopup: any = null
+let renderedStopsSignature = ''
+const stopAddressCache = new Map<string, string>()
+const stopActivityLabels: Record<string, string> = {
+  pickup: 'Đón khách',
+  dropoff: 'Trả khách',
+  rest: 'Dừng nghỉ',
+}
+
+function stopImageUrl(url: string): string | null {
+  try {
+    const u = new URL(url, API_BASE_URL)
+    return ['https:', 'http:'].includes(u.protocol) ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+function clearStopPopup() {
+  const closing = activeStopPopup
+  activeStopPopup = null
+  closing?.remove()
+  for (const entry of stopMarkers) entry.el.classList.remove('is-active-stop')
+  activeStopIndex.value = null
+}
+
+function clearRouteStops() {
+  clearStopPopup()
+  for (const entry of stopMarkers) entry.marker.remove()
+  stopMarkers = []
+  renderedStopsSignature = ''
+}
+
+function openStopPopup(entry: ServingStopEntry, focusCamera = true) {
+  if (!map || !ready.value || !sdk) return
+  clearStopPopup()
+  const stop = entry.stop
+  const pt: [number, number] = [stop.point[0], stop.point[1]]
+  entry.el.classList.add('is-active-stop')
+  activeStopIndex.value = stop.waypointIndex
+  if (focusCamera) {
+    const padding = panelPadding()
+    map.easeTo({
+      center: pt,
+      zoom: Math.max(map.getZoom(), 16.5),
+      offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom + 80) / 2],
+      duration: 480,
+    })
+  }
+
+  const card = document.createElement('div')
+  card.className = 'loca-stop-card'
+
+  const head = document.createElement('div')
+  head.className = 'loca-stop-head'
+  const numBadge = document.createElement('span')
+  numBadge.className = 'loca-stop-num'
+  numBadge.style.background = stop.color
+  numBadge.textContent = stop.number
+  const heading = document.createElement('div')
+  heading.className = 'loca-stop-heading'
+  const titleEl = document.createElement('strong')
+  titleEl.className = 'loca-stop-title'
+  titleEl.textContent = stop.label
+  const subtitleEl = document.createElement('span')
+  subtitleEl.className = 'loca-stop-subtitle'
+  subtitleEl.textContent =
+    stop.number === 'A'
+      ? 'Điểm xuất phát'
+      : stop.number === 'B'
+        ? 'Điểm kết thúc'
+        : `Điểm dừng số ${stop.number}`
+  heading.append(titleEl, subtitleEl)
+  head.append(numBadge, heading)
+  card.append(head)
+
+  const coordKey = `${pt[0].toFixed(4)},${pt[1].toFixed(4)}`
+  let resolvedAddress = stopAddressCache.get(coordKey) || ''
+  const addrRow = document.createElement('p')
+  addrRow.className = 'loca-stop-address'
+  addrRow.textContent = resolvedAddress || 'Đang xác định địa chỉ...'
+  card.append(addrRow)
+
+  const coordsRow = document.createElement('p')
+  coordsRow.className = 'loca-stop-coords'
+  coordsRow.textContent = `${pt[1].toFixed(5)}, ${pt[0].toFixed(5)}`
+  card.append(coordsRow)
+
+  const chips: string[] = []
+  const activityText = (stop.activities || [])
+    .map(a => stopActivityLabels[a])
+    .filter(Boolean)
+    .join(' · ')
+  if (activityText) chips.push(activityText)
+  if (stop.number !== 'A' && stop.number !== 'B') {
+    chips.push(
+      stop.dwellSeconds == null
+        ? 'Chưa khai báo thời gian dừng'
+        : `Dừng dự kiến ${stop.dwellSeconds} giây`,
+    )
+  }
+  if (chips.length) {
+    const chipsWrap = document.createElement('div')
+    chipsWrap.className = 'loca-stop-chips'
+    for (const chipText of chips) {
+      const chip = document.createElement('span')
+      chip.className = 'loca-stop-chip'
+      chip.textContent = chipText
+      chipsWrap.append(chip)
+    }
+    card.append(chipsWrap)
+  }
+
+  if (stop.description) {
+    const descEl = document.createElement('p')
+    descEl.className = 'loca-stop-desc'
+    descEl.textContent = stop.description
+    card.append(descEl)
+  }
+
+  const imageUrls = (stop.imageUrls || [])
+    .map(url => stopImageUrl(url))
+    .filter((u): u is string => Boolean(u))
+  if (imageUrls.length) {
+    const imagesEl = document.createElement('div')
+    imagesEl.className = 'loca-stop-images'
+    for (const href of imageUrls) {
+      const linkEl = document.createElement('a')
+      linkEl.href = href
+      linkEl.target = '_blank'
+      linkEl.rel = 'noopener noreferrer'
+      linkEl.title = `Mở ảnh ${stop.label}`
+      const img = document.createElement('img')
+      img.className = 'loca-stop-thumb'
+      img.src = href
+      img.alt = `Ảnh ${stop.label}`
+      img.loading = 'lazy'
+      img.addEventListener('error', () => {
+        const fallback = document.createElement('span')
+        fallback.className = 'loca-stop-img-fallback'
+        fallback.textContent = 'Chưa tải được ảnh điểm dừng'
+        linkEl.replaceWith(fallback)
+      })
+      linkEl.append(img)
+      imagesEl.append(linkEl)
+    }
+    card.append(imagesEl)
+  }
+
+  const actionsEl = document.createElement('div')
+  actionsEl.className = 'loca-stop-actions'
+  const fitBtn = document.createElement('button')
+  fitBtn.type = 'button'
+  fitBtn.className = 'loca-stop-nav-btn'
+  fitBtn.textContent = 'Xem toàn tuyến'
+  fitBtn.addEventListener('click', ev => {
+    ev.stopPropagation()
+    void fitRoute()
+  })
+  actionsEl.append(fitBtn)
+  card.append(actionsEl)
+
+  const popup = new sdk.Popup({
+    className: 'loca-stop-popup',
+    offset: [0, -28],
+    closeButton: true,
+    closeOnClick: true,
+    maxWidth: '310px',
+  })
+    .setLngLat(pt)
+    .setDOMContent(card)
+    .addTo(map)
+
+  popup.on('close', () => {
+    if (activeStopPopup === popup) {
+      activeStopPopup = null
+      entry.el.classList.remove('is-active-stop')
+      if (activeStopIndex.value === stop.waypointIndex) activeStopIndex.value = null
+    }
+  })
+
+  activeStopPopup = popup
+
+  if (!resolvedAddress) {
+    void reverseAdminMapAddress(pt)
+      .then(addr => {
+        stopAddressCache.set(coordKey, addr)
+        resolvedAddress = addr
+        if (activeStopPopup === popup) addrRow.textContent = addr
+      })
+      .catch(() => {
+        if (activeStopPopup === popup && !resolvedAddress) {
+          addrRow.textContent = `${pt[1].toFixed(5)}, ${pt[0].toFixed(5)}`
+        }
+      })
+  }
+}
+
+function renderRouteStops() {
+  if (!visibleRoute.value) {
+    clearRouteStops()
+    return
+  }
+  if (!map || !ready.value || !active.value || !sdk) return
+  const list = routeStops.value
+  const signature = JSON.stringify({
+    pattern: visibleRoute.value.movementPattern ?? null,
+    markers: list.map(m => [m.waypointIndex, m.point, m.label, m.number, m.description ?? '', m.dwellSeconds ?? null, m.activities ?? [], m.imageUrls ?? []]),
+  })
+  if (signature === renderedStopsSignature && stopMarkers.length === list.length) {
+    return
+  }
+  clearRouteStops()
+  renderedStopsSignature = signature
+  for (const item of list) {
+    const flag = document.createElement('button')
+    flag.type = 'button'
+    flag.className = 'loca-serving-stop'
+    flag.style.background = item.color
+    flag.textContent = item.number
+    flag.title = item.label
+    flag.setAttribute('aria-label', item.label)
+    const entry: ServingStopEntry = { marker: null, el: flag, stop: item }
+    flag.addEventListener('click', event => {
+      event.stopPropagation()
+      openStopPopup(entry, true)
+    })
+    entry.marker = new sdk.Marker({
+      element: flag,
+      anchor: 'bottom',
+      offset: item.number === 'B' ? [16, 0] : [0, 0],
+    })
+      .setLngLat(item.point)
+      .addTo(map)
+    stopMarkers.push(entry)
+  }
+}
+
 function closeSelection() {
   selectedKey.value = ''
   detailEpoch++
   detail.value = undefined
   detailLoading.value = false
   detailError.value = false
+  showRoute.value = true
+  clearRouteStops()
   drawRoute()
 }
 function panelPadding() {
@@ -259,7 +506,8 @@ async function loadFacts(entry: Extract<Entry, { kind: 'service' }>) {
     const [service, profiles] = await Promise.all([adminService.getService(id), adminService.getServiceProfiles(id)])
     if (revision !== detailEpoch) return
     const published = profiles.find(p => p.id === service.publishedProfileId) ??
-      profiles.find(p => p.status?.toUpperCase() === 'APPROVED')
+      profiles.find(p => p.status?.toUpperCase() === 'APPROVED') ??
+      (service.connectionDetails ? undefined : profiles.find(p => p.status?.toUpperCase() === 'PENDING'))
     detail.value = { ...service, connectionDetails: published?.connectionDetails ?? service.connectionDetails }
   } catch {
     if (revision === detailEpoch) detailError.value = true
@@ -275,16 +523,43 @@ function drawRoute() {
   if (source) source.setData(data)
   else if (geometry) {
     map.addSource('loca-admin-route', { type: 'geojson', data })
+    map.addLayer({ id: 'loca-admin-route-casing', type: 'line', source: 'loca-admin-route',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } })
     map.addLayer({ id: 'loca-admin-route', type: 'line', source: 'loca-admin-route',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#25a88f', 'line-width': 5 } })
+      paint: { 'line-color': '#0f766e', 'line-width': 4 } })
   }
+  renderRouteStops()
 }
-function fitRoute() {
-  if (!map || !routeGeometry.value) return
+async function focusStop(waypointIndex: number) {
+  if (!selectedRoute.value) return
+  if (!showRoute.value) {
+    showRoute.value = true
+    await nextTick()
+    drawRoute()
+  } else if (!stopMarkers.length) {
+    renderRouteStops()
+  }
+  const found =
+    stopMarkers.find(entry => entry.stop.waypointIndex === waypointIndex) ??
+    stopMarkers[waypointIndex] ??
+    stopMarkers[0]
+  if (found) openStopPopup(found, true)
+}
+async function fitRoute() {
+  if (!selectedRoute.value) return
+  if (!showRoute.value) {
+    showRoute.value = true
+    await nextTick()
+    drawRoute()
+  }
+  if (!map || !visibleRoute.value || !sdk) return
   const bounds = new sdk.LngLatBounds()
-  for (const point of routeGeometry.value.coordinates) bounds.extend(point)
-  map.fitBounds(bounds, { padding: panelPadding(), maxZoom: 16, duration: 520 })
+  for (const point of visibleRoute.value.geometry.coordinates) bounds.extend(point)
+  for (const stop of routeStops.value) bounds.extend(stop.point)
+  if (selected.value?.kind === 'service' && selected.value.point) bounds.extend(selected.value.point)
+  if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: panelPadding(), maxZoom: 16, duration: 520 })
 }
 
 function getThemedStyleUrl(): string {
@@ -334,6 +609,7 @@ function destroyMap() {
   mapEpoch++
   themeObserver?.disconnect()
   resizeObserver?.disconnect()
+  clearRouteStops()
   for (const item of markers.values()) item.marker.remove()
   markers.clear()
   map?.remove()
@@ -360,6 +636,7 @@ onActivated(async () => {
   else {
     map.resize()
     syncMarkers()
+    drawRoute()
   }
 })
 function pause() {
@@ -384,7 +661,7 @@ watch([entries, selectedKey], () => {
   if (selectedKey.value && !selected.value) closeSelection()
   syncMarkers()
 })
-watch(routeGeometry, drawRoute)
+watch(visibleRoute, drawRoute)
 </script>
 
 <template>
@@ -474,7 +751,30 @@ watch(routeGeometry, drawRoute)
           <h3><MapPin :size="15" /> Vị trí</h3>
           <p>{{ (selected.kind === 'service' ? selected.service.address : selected.place.profile.address) || (selected.point ? 'Có điểm trên bản đồ' : 'Chưa có vị trí hiển thị') }}</p>
           <small v-if="locationTime">Báo cáo lúc {{ locationTime }}</small>
-          <button v-if="routeGeometry" type="button" class="admin-button" @click="fitRoute">Xem toàn tuyến phục vụ</button>
+          <div v-if="selectedRoute" class="map-route-controls">
+            <button
+              type="button"
+              class="map-route-switch"
+              role="switch"
+              :aria-checked="showRoute"
+              @click="showRoute = !showRoute"
+            >
+              <span>
+                <strong>Hiện tuyến &amp; trạm trên bản đồ</strong>
+                <small>{{
+                  selectedRoute.movementPattern === 'itinerary'
+                    ? 'Hiển thị lộ trình xuất phát → kết thúc'
+                    : selectedRoute.stops?.length
+                      ? `${selectedRoute.stops.length} trạm dừng trên tuyến`
+                      : 'Hiển thị toàn bộ đường phục vụ'
+                }}</small>
+              </span>
+              <span class="map-switch-track" :class="{ 'is-on': showRoute }" aria-hidden="true">
+                <span />
+              </span>
+            </button>
+            <button type="button" class="admin-button" @click="fitRoute">Xem toàn tuyến phục vụ</button>
+          </div>
         </section>
         <section v-else class="map-info-block">
           <h3>Dịch vụ sở hữu</h3>
@@ -497,7 +797,7 @@ watch(routeGeometry, drawRoute)
               <p v-if="detail.hasPendingRevision">Có hồ sơ thay đổi đang chờ duyệt.</p>
               <p v-if="detail.suspensionReason || detail.rejectionReason">{{ detail.suspensionReason || detail.rejectionReason }}</p>
             </section>
-            <ConnectionFacts :details="detail.connectionDetails" :show-route-preview="false" grouped />
+            <ConnectionFacts :details="detail.connectionDetails" :show-route-preview="false" :active-stop-index="activeStopIndex" grouped @select-stop="focusStop" />
             <section v-if="detail.connectionDetails?.rideCapacity || detail.phone || detail.website" class="map-info-block">
               <h3>Liên hệ và tiếp nhận</h3>
               <dl class="map-contact">
@@ -590,12 +890,82 @@ watch(routeGeometry, drawRoute)
 .map-owned-service { background: var(--bg-surface); }
 .map-owned-service:hover { background: var(--color-primary-subtle); }
 .map-review-block { border-inline-start: 3px solid var(--map-status-attention, #80580d); }
+.map-route-controls { display: grid; gap: 8px; margin-top: 8px; }
+.map-route-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border-subtle);
+  background: var(--bg-surface); color: var(--text-main); text-align: left; cursor: pointer;
+}
+.map-route-switch:hover { border-color: var(--border-hover); }
+.map-route-switch strong { display: block; font-size: 13px; font-weight: 600; }
+.map-route-switch small { margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
+.map-switch-track {
+  position: relative; flex: none; width: 36px; height: 20px; border-radius: 999px;
+  background: var(--border-hover); transition: background-color 140ms ease;
+}
+.map-switch-track span {
+  position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #ffffff; transition: transform 140ms ease;
+}
+.map-switch-track.is-on { background: var(--color-primary); }
+.map-switch-track.is-on span { transform: translateX(16px); }
 .system-map :deep(.system-map-marker) { display: grid; place-items: center; color: white; cursor: pointer; border: 0; }
 .system-map :deep(.system-map-marker.is-mobile), .system-map :deep(.system-map-marker.is-place) {
   width: 34px; height: 34px; border-radius: 50%; border: 2px solid white; background: var(--marker-color); box-shadow: 0 2px 6px #0005;
 }
 .system-map :deep(.system-map-marker.is-place) { border-radius: 8px; }
 .system-map :deep(.system-map-marker[aria-pressed=true]) { z-index: 1; outline: 2px solid var(--marker-color); outline-offset: 3px; border-radius: 10px; }
+.system-map :deep(.loca-serving-stop) {
+  display: grid; place-items: center; box-sizing: border-box;
+  width: 29px; height: 26px; padding: 0 4px 6px 0;
+  border: 0; cursor: pointer; pointer-events: auto;
+  clip-path: polygon(0 0, 100% 0, 79% 36%, 100% 73%, 55% 73%, 55% 100%, 45% 100%, 45% 73%, 0 73%);
+  background: #0f766e; color: white; font-size: 11px; font-weight: 700;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+.system-map :deep(.loca-serving-stop:hover),
+.system-map :deep(.loca-serving-stop:focus-visible) { transform: scale(1.12); outline: none; }
+.system-map :deep(.loca-serving-stop.is-active-stop) { transform: scale(1.18); filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.45)); z-index: 6; }
+.system-map :deep(.loca-stop-popup) { z-index: 5; }
+.system-map :deep(.loca-stop-popup .mapboxgl-popup-content),
+.system-map :deep(.loca-stop-popup .goongjs-popup-content) {
+  padding: 12px 14px; background: var(--bg-surface); color: var(--text-main);
+  border-radius: 10px; border: 1px solid var(--border-hover);
+  box-shadow: 0 12px 28px rgba(9, 25, 20, 0.2); min-width: 230px; max-width: 300px;
+}
+.system-map :deep(.loca-stop-popup .mapboxgl-popup-close-button),
+.system-map :deep(.loca-stop-popup .goongjs-popup-close-button) {
+  top: 6px; right: 6px; width: 28px; height: 28px; font-size: 17px;
+  color: var(--text-muted); border-radius: 6px; cursor: pointer;
+}
+.system-map :deep(.loca-stop-popup .mapboxgl-popup-tip),
+.system-map :deep(.loca-stop-popup .goongjs-popup-tip) { border-top-color: var(--bg-surface) !important; }
+.system-map :deep(.loca-stop-card) { display: grid; gap: 8px; font-family: inherit; }
+.system-map :deep(.loca-stop-head) { display: flex; align-items: center; gap: 8px; padding-right: 22px; }
+.system-map :deep(.loca-stop-num) {
+  flex: none; width: 24px; height: 24px; border-radius: 999px; color: #ffffff;
+  font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+}
+.system-map :deep(.loca-stop-heading) { display: grid; gap: 1px; min-width: 0; }
+.system-map :deep(.loca-stop-title) { font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--text-main); overflow-wrap: anywhere; }
+.system-map :deep(.loca-stop-subtitle) { font-size: 11px; color: var(--text-muted); }
+.system-map :deep(.loca-stop-address) { margin: 0; font-size: 12px; line-height: 1.4; color: var(--text-main); overflow-wrap: anywhere; }
+.system-map :deep(.loca-stop-coords) { margin: 0; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.system-map :deep(.loca-stop-chips) { display: flex; flex-wrap: wrap; gap: 5px; }
+.system-map :deep(.loca-stop-chip) {
+  font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  background: var(--color-primary-subtle); color: var(--color-primary-ink);
+}
+.system-map :deep(.loca-stop-desc) { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.system-map :deep(.loca-stop-images) { display: flex; flex-wrap: wrap; gap: 6px; }
+.system-map :deep(.loca-stop-thumb) { width: 82px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-subtle); display: block; }
+.system-map :deep(.loca-stop-img-fallback) { font-size: 11px; color: var(--text-muted); }
+.system-map :deep(.loca-stop-actions) { display: flex; justify-content: flex-end; padding-top: 2px; }
+.system-map :deep(.loca-stop-nav-btn) {
+  width: 100%; padding: 7px 12px; border: 0; border-radius: 7px;
+  background: var(--color-primary); color: #ffffff; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.system-map :deep(.loca-stop-nav-btn:hover) { background: var(--color-primary-hover); }
 @media (max-width: 1000px) {
   .map-selection { inset: auto 10px 10px; width: auto; height: min(370px, 52%); }
   .map-selection header { padding-block: 10px; }

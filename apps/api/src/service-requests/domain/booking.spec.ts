@@ -74,9 +74,15 @@ describe('Service Request business invariants', () => {
     run('driver',{type:'accept',requestId:r.id});
     expect(()=>run('driver',{type:'reject',requestId:r.id,reason:'Không thể đón'})).toThrow('xử lý');
   });
-  it('allows pre-match cancellation without a reason but keeps the matched requirement',()=>{
+  it('allows pre-match cancellation without a reason and records fallback cancellation metadata',()=>{
     const r=publicRequest();const result=run('customer',{type:'cancel',requestId:r.id,expectedStatus:'PENDING_OFFERS'});
-    expect(result).toMatchObject({reason:'',afterMatching:false});expect(state.requests[r.id].status).toBe('CANCELLED');
+    expect(result).toMatchObject({reason:'',afterMatching:false});
+    expect(state.requests[r.id]).toMatchObject({
+      status:'CANCELLED',
+      cancelledBy:'customer',
+      cancelledAfterMatching:false,
+      cancellationReason:'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)',
+    });
     const d=direct();run('driver',{type:'accept',requestId:d.id});
     expect(()=>run('customer',{type:'cancel',requestId:d.id,expectedStatus:'ACCEPTED'})).toThrow('lý do');
   });
@@ -90,8 +96,11 @@ describe('Service Request business invariants', () => {
     expect(()=>run('customer',{type:'select',offerId:offer.id})).toThrow();
     expect(()=>run('customer',edit,t+600001)).toThrow('hết hạn');
   });
-  it('direct matching, reversed confirmations, retry and occupied capacity after meeting', () => {
+  it('direct matching, reversed confirmations, retry and automatic capacity release after meeting', () => {
     const r = direct(); run('driver', { type: 'accept', requestId: r.id });
+    expect(() => direct()).toThrow('hết khả năng');
+    state.services.car.available = false;
+    state.services.car.operatingStatus = 'BUSY';
     run('driver', { type: 'confirm', requestId: r.id }, t + 10);
     expect(state.requests[r.id].status).toBe('ACCEPTED');
     run('customer', { type: 'confirm', requestId: r.id }, t + 20);
@@ -99,8 +108,8 @@ describe('Service Request business invariants', () => {
     const b = state.bookings[r.id];
     run('customer', { type: 'confirm', requestId: r.id }, t + 30);
     expect(state.bookings[r.id]).toEqual(b);
-    expect(() => direct()).toThrow('hết khả năng');
-    run('driver', { type: 'ready', serviceId: 'car' });
+    expect(state.services.car.occupied).toEqual([]);
+    expect(state.services.car.available).toBe(true);
     expect(direct().status).toBe('PENDING_ACCEPTANCE');
   });
   it('public offer submission never creates booking and explicit selection has one winner', () => {
@@ -138,8 +147,11 @@ describe('Service Request business invariants', () => {
     expect(state.cancellations[r.id].afterMatching).toBe(false);
     expect(() => run('driver', { type: 'accept', requestId: r.id })).toThrow();
     const r2 = direct(); run('driver', { type: 'accept', requestId: r2.id });
+    state.services.car.available = false;
+    state.services.car.operatingStatus = 'BUSY';
     run('driver', { type: 'cancel', requestId: r2.id, reason: 'Sự cố', expectedStatus: 'ACCEPTED' });
     expect(state.cancellations[r2.id].afterMatching).toBe(true); expect(state.services.car.occupied).toEqual([]);
+    expect(state.services.car.available).toBe(true);
   });
   it('guest and unrelated account cannot match, confirm or access position command', () => {
     expect(() => run('', { type: 'create', serviceTypeId: 'ride', pickup })).toThrow('đăng nhập');
@@ -229,5 +241,20 @@ describe('Public parent-category requests',()=>{
  });
  it('rejects mixing parent-category demand with a direct service',()=>{
   expect(()=>executeBooking(emptyBookingState(),'customer','create-key-001',{type:'create',categoryId:'food',serviceTypeId:'bakery',pickup:{lat:10,lng:105}},1000000,DEFAULT_POLICY)).toThrow();
+ });
+ it('allows an-uong services to accept concurrent public requests beyond single-slot limit',()=>{
+  const state=emptyBookingState(),now=1000000;
+  state.services.food={id:'food',ownerId:'provider',serviceTypeId:'quan-com',categoryId:'cat-food',categorySlug:'an-uong',eligible:true,enabled:false,publicEnabled:true,available:true,limit:1,occupied:[]};
+  const r1=executeBooking(state,'cust-1','create-food-001',{type:'create',categoryId:'cat-food',pickup:{lat:10,lng:105},requirement:'Cần đặt 2 phần cơm',durationSeconds:300},now,DEFAULT_POLICY) as BookingRequest;
+  const o1=executeBooking(state,'provider','offer-food-001',{type:'offer',requestId:r1.id,serviceId:'food'},now+1,DEFAULT_POLICY) as Offer;
+  executeBooking(state,'cust-1','select-food-001',{type:'select',offerId:o1.id},now+2,DEFAULT_POLICY);
+  expect(state.requests[r1.id].status).toBe('ACCEPTED');
+  expect(state.services.food.occupied).toEqual([r1.id]);
+
+  const r2=executeBooking(state,'cust-2','create-food-002',{type:'create',categoryId:'cat-food',pickup:{lat:10.001,lng:105.001},requirement:'Cần 1 phần bún bò',durationSeconds:300},now+3,DEFAULT_POLICY) as BookingRequest;
+  const o2=executeBooking(state,'provider','offer-food-002',{type:'offer',requestId:r2.id,serviceId:'food'},now+4,DEFAULT_POLICY) as Offer;
+  executeBooking(state,'cust-2','select-food-002',{type:'select',offerId:o2.id},now+5,DEFAULT_POLICY);
+  expect(state.requests[r2.id].status).toBe('ACCEPTED');
+  expect(state.services.food.occupied).toEqual([r1.id,r2.id]);
  });
 });

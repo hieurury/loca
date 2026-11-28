@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { serviceStatus } from "./service-status";
+import { approvedServiceRejectionNotice, serviceStatus } from "./service-status";
 describe("category serving state", () => {
   it("food busy accepts with wait copy, travel busy refuses new requests", () => {
     const food = serviceStatus({
@@ -22,5 +22,27 @@ describe("category serving state", () => {
     expect(
       serviceStatus({ operatingStatus: "AVAILABLE", online: false }).label,
     ).toBe("Offline");
+  });
+
+  it("shows revision rejection reason on approved service cards unless a newer revision is pending", () => {
+    expect(approvedServiceRejectionNotice(null)).toBeNull();
+    expect(
+      approvedServiceRejectionNotice({
+        hasPendingRevision: false,
+        rejectionReason: "   ",
+      }),
+    ).toBeNull();
+    expect(
+      approvedServiceRejectionNotice({
+        hasPendingRevision: true,
+        rejectionReason: "[Bản chỉnh sửa bị từ chối] Thiếu giờ mở cửa",
+      }),
+    ).toBeNull();
+    expect(
+      approvedServiceRejectionNotice({
+        hasPendingRevision: false,
+        rejectionReason: "[Bản chỉnh sửa bị từ chối] Mô tả chưa rõ",
+      }),
+    ).toBe("[Bản chỉnh sửa bị từ chối] Mô tả chưa rõ");
   });
 });

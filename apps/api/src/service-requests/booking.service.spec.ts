@@ -28,6 +28,15 @@ describe('Service Request API boundary',()=>{
     ['ready',true,true],['disabled',false,false],['busy',true,false],['ineligible',false,false]
   ]);
  });
+ it('keeps an-uong services eligible in radar and snapshot publicRequestAvailable even while occupied',async()=>{
+  const state=emptyBookingState();
+  state.services.food={id:'food',ownerId:'provider',serviceTypeId:'quan-com',categoryId:'cat-food',categorySlug:'an-uong',eligible:true,enabled:false,publicEnabled:true,available:true,point:{lat:10.03,lng:105.77},limit:1,occupied:['req-active']};
+  state.requests.pub={id:'pub',customerId:'customer',categoryId:'cat-food',serviceId:null,status:'PENDING_OFFERS',pickup:{lat:10.031,lng:105.771},destination:null,requirement:'Cần quán ăn mở cửa',createdAt:900,expiresAt:5000,cancelledAt:null};
+  const service=new BookingService({transaction:action=>action(state,1000,DEFAULT_POLICY,{query:async()=>[{id:'provider'}]})} as any);
+  const result=await service.snapshot('provider',3);
+  expect(result.services.find((s:any)=>s.id==='food')?.publicRequestAvailable).toBe(true);
+  expect(result.requests.find((r:any)=>r.id==='pub')?.eligibleServiceIds).toEqual(['food']);
+ });
 });
 
 describe('Ride capacity reviewed with the service profile', () => {

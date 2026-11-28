@@ -45,6 +45,22 @@ const state = ref(""),
   to = ref(""),
   period = ref("all"),
   custom = ref(false);
+function buildDefaultCriteria(
+  targetCard?: AnalyticsCard,
+  current: Record<string, string> = {},
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const d of targetCard?.dimensions ?? []) {
+    next[d.key] = typeof current[d.key] === "string" ? current[d.key] : "";
+  }
+  return next;
+}
+const activeCriteriaJson = computed(() => {
+  const entries = Object.entries(criteria.value)
+    .filter(([, v]) => Boolean(v))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : "";
+});
 const metricIcons = {
   services: Store,
   users: Users,
@@ -66,15 +82,7 @@ async function load() {
     });
     if (card.value) q.set("source", card.value.key);
     if (state.value) q.set("state", state.value);
-    if (Object.values(criteria.value).some(Boolean))
-      q.set(
-        "criteria",
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(criteria.value).filter(([, v]) => v),
-          ),
-        ),
-      );
+    if (activeCriteriaJson.value) q.set("criteria", activeCriteriaJson.value);
     if (custom.value && card.value?.hasTimeline !== false) {
       q.set("from", from.value);
       q.set("to", to.value);
@@ -82,6 +90,9 @@ async function load() {
     if (card.value) q.set("period", period.value);
     const data = await adminApi.get<Snapshot>("/analytics?" + q);
     if (n !== generation) return;
+    const nextCard =
+      data.cards.find((c) => c.key === selected.value) ?? data.cards[0];
+    criteria.value = buildDefaultCriteria(nextCard, criteria.value);
     snapshot.value = data;
   } catch (e) {
     if (n === generation)
@@ -110,7 +121,7 @@ watch(
   },
   { immediate: true },
 );
-watch([days, selected, state, period, custom, from, to, criteria], () => {
+watch([days, selected, state, period, custom, from, to, activeCriteriaJson], () => {
   if (!snapshot.value) return;
   if (incompleteRange.value) {
     generation++;
@@ -119,19 +130,21 @@ watch([days, selected, state, period, custom, from, to, criteria], () => {
     return;
   }
   void load();
-}, { deep: true });
+});
 function choose(key: string) {
   open.value = true;
   if (card.value?.key === key) return;
   selected.value = key;
   state.value = "";
-  criteria.value = {};
+  criteria.value = buildDefaultCriteria(
+    snapshot.value?.cards.find((c) => c.key === key),
+  );
   period.value = "all";
   table.value = false;
 }
 function reset() {
   state.value = "";
-  criteria.value = {};
+  criteria.value = buildDefaultCriteria(card.value);
   custom.value = false;
   from.value = "";
   to.value = "";
@@ -381,7 +394,7 @@ const scopeIsAudit = computed(() => card.value?.key === "audit");
               </option>
             </select></label
           >
-          <label v-for="d in card.dimensions" :key="d.key"
+          <label v-for="d in card.dimensions" :key="`${card.key}:${d.key}`"
             >{{ d.label
             }}<select :aria-label="d.label" v-model="criteria[d.key]">
               <option value="">Tất cả</option>

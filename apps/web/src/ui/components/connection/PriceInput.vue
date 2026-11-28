@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-const props=defineProps<{modelValue?:number;label?:string}>()
+const props=defineProps<{modelValue?:number;label?:string;invalid?:boolean}>()
 const emit=defineEmits<{'update:modelValue':[number|undefined]}>()
 const error=ref('')
 function input(event:Event){
@@ -13,5 +13,5 @@ function input(event:Event){
  el.value=bounded.toLocaleString('vi-VN');emit('update:modelValue',bounded)
 }
 </script>
-<template><span class="price-control"><input :aria-label="label" type="text" inputmode="numeric" autocomplete="off" :value="modelValue==null?'':modelValue.toLocaleString('vi-VN')" :aria-invalid="!!error" placeholder="Chưa niêm yết" @input="input"/><span v-if="error" role="alert" class="config-error">{{error}}</span></span></template>
+<template><span class="price-control"><input :aria-label="label" type="text" inputmode="numeric" autocomplete="off" :value="modelValue==null?'':modelValue.toLocaleString('vi-VN')" :aria-invalid="!!error || !!invalid" placeholder="Chưa niêm yết" @input="input"/><span v-if="error" role="alert" class="config-error">{{error}}</span></span></template>
 <style scoped>.price-control{display:grid;gap:6px;min-width:0}.config-error{font-size:12px;line-height:1.5}</style>

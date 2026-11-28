@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import '../ui/styles/account-pages.css'
-import {serviceStatus as servingStatus} from '../utils/service-status'
+import {
+  approvedServiceRejectionNotice,
+  serviceStatus as servingStatus,
+} from '../utils/service-status'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -36,6 +39,7 @@ import { api } from '../services/api.js'
 import { CATEGORIES_MAP } from '../constants/categories'
 import type { UserServiceInfo } from '../services/auth.service'
 import ActionModal from '../ui/components/ActionModal.vue'
+import { toastError, toastSuccess } from '../utils/toast.js'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -65,7 +69,6 @@ function markImageFailed(url?: string | null) { if (url) failedImages.value[url]
 // Trạng thái trang
 const isLoading = ref(true)
 const isRefreshing = ref(false)
-const notificationMessage = ref<string | null>(null)
 
 // Helper định dạng đường dẫn ảnh (hỗ trợ cả blob URL, full URL và relative uploads URL)
 function resolveImageUrl(url?: string | null): string {
@@ -132,6 +135,7 @@ const modalState = ref<{
   confirmText: string
   cancelText?: string
   isLoading?: boolean
+  action?: 'logout' | 'cancel-service'
   targetServiceId?: string
   targetServiceName?: string
   targetRevisionId?: string
@@ -146,11 +150,14 @@ const modalState = ref<{
   isLoading: false,
 })
 
-function showNotification(msg: string) {
-  notificationMessage.value = msg
-  setTimeout(() => {
-    notificationMessage.value = null
-  }, 3500)
+function showNotification(msg: string, kind?: 'success' | 'error') {
+  const inferred =
+    kind ??
+    (/^(không|lỗi|vui lòng|mật khẩu|dung lượng|hủy yêu cầu thất bại)/i.test(msg.trim())
+      ? 'error'
+      : 'success')
+  if (inferred === 'error') toastError(msg)
+  else toastSuccess(msg)
 }
 
 // Khởi tạo và nạp dữ liệu
@@ -228,9 +235,17 @@ async function handleRefreshData() {
   }
 }
 
-async function handleLogout() {
-  await authStore.logout()
-  router.push('/')
+function handleLogout() {
+  modalState.value = {
+    isOpen: true,
+    type: 'confirm',
+    title: 'Xác nhận đăng xuất',
+    message: 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?',
+    confirmText: 'Đăng xuất',
+    cancelText: 'Ở lại',
+    isLoading: false,
+    action: 'logout',
+  }
 }
 
 function handleRegisterService() {
@@ -589,6 +604,19 @@ function promptCancelService(service: any) {
 }
 
 async function handleModalConfirm() {
+  if (modalState.value.action === 'logout') {
+    modalState.value.isLoading = true
+    try {
+      await authStore.logout()
+      modalState.value.isOpen = false
+      toastSuccess('Đã đăng xuất khỏi tài khoản.')
+      router.push('/')
+    } finally {
+      modalState.value.isLoading = false
+    }
+    return
+  }
+
   if (!modalState.value.targetServiceId) {
     modalState.value.isOpen = false
     return
@@ -786,6 +814,13 @@ async function handleModalConfirm() {
                     <p v-if="service.description" class="profile-service-description">{{ service.description }}</p>
                     <div class="profile-service-contact"><p v-if="service.address"><MapPin :size="16"/><span>{{ service.address }}</span></p><p v-if="service.phone"><Phone :size="16"/><span>{{ service.phone }}</span></p></div>
                     <div v-if="service.hasPendingRevision" class="profile-revision-note"><span><Clock :size="16"/>Có bản cập nhật chờ duyệt</span><button type="button" @click.stop="promptCancelService(service)">Hủy đề xuất</button></div>
+                    <div
+                      v-else-if="approvedServiceRejectionNotice(service)"
+                      role="alert"
+                      class="text-xs text-rose-700 dark:text-rose-400 mt-2 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-md border border-rose-200 dark:border-rose-900/60 leading-relaxed"
+                    >
+                      <span class="font-bold">Lý do từ chối:</span> {{ approvedServiceRejectionNotice(service) }}
+                    </div>
                     <label class="profile-serving-control"><span>Trạng thái phục vụ</span><select :aria-label="'Trạng thái phục vụ · '+service.name" :value="(service.status || 'OFFLINE').toUpperCase()" :disabled="service.isTogglingStatus || !serviceEnabled(service)" @change="updateServiceServingStatus(service,($event.target as HTMLSelectElement).value)"><option value="AVAILABLE">{{service.categorySlug==='an-uong'?'Có thể phục vụ ngay':'Có thể tiếp nhận'}}</option><option value="BUSY">{{service.categorySlug==='an-uong'?'Đông đúc · cần chờ':'Đang bận'}}</option><option value="PAUSED">Tạm dừng nhận yêu cầu</option><option value="OFFLINE" disabled>Offline</option></select></label>
                     <div class="profile-service-actions">
                       <button type="button" class="service-edit" @click="handleEditService(service.id)"><Pencil :size="16"/>Chỉnh sửa</button>
@@ -1271,17 +1306,7 @@ async function handleModalConfirm() {
       </div>
     </div>
 
-    <!-- 3.3. TOAST THÔNG BÁO GÓC MÀN HÌNH -->
-    <div
-      v-if="notificationMessage"
-      role="status"
-      class="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-md bg-[var(--bg-surface)] text-[var(--text-main)] text-sm border border-[var(--border-subtle)] shadow-xl flex items-center gap-2 animate-in fade-in duration-150"
-    >
-      <CheckCircle2 class="w-4 h-4 text-[var(--text-main)] shrink-0" />
-      <span>{{ notificationMessage }}</span>
-    </div>
-
-    <!-- 3.4. ACTION MODAL (Xác nhận Hủy / Thông báo thành công) -->
+    <!-- ACTION MODAL (Xác nhận Đăng xuất / Hủy yêu cầu / Thông báo thành công) -->
     <ActionModal
       :is-open="modalState.isOpen"
       :type="modalState.type"

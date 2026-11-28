@@ -6,6 +6,7 @@ import { UtensilsCrossed } from 'lucide-vue-next'
 import { API_BASE_URL } from '../../services/api'
 import { stopsForPoints } from '../../utils/service-route-stops'
 const props = defineProps<{ details?: Record<string, any> | null; hideSummary?: boolean; hideRouteMap?: boolean; hideMenu?: boolean }>()
+const emit = defineEmits<{ (e: 'select-stop', waypointIndex: number): void }>()
 const failedImages = ref<Record<string,boolean>>({})
 const languageNames:Record<string,string>={vi:'Tiếng Việt',en:'English',zh:'中文',ko:'한국어',ja:'日本語',fr:'Français',ru:'Русский',th:'ไทย',de:'Deutsch',es:'Español'}
 const dayNames=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật']
@@ -15,15 +16,28 @@ function imageUrl(value:unknown){
   if(typeof value!=='string'||!(/^https?:\/\//i.test(value)||/^\/uploads\//.test(value)))return null
   try{return new URL(value,API_BASE_URL).href}catch{return null}
 }
+function formatScheduleHours(d: Record<string, any>): string {
+  if (d.schedule) {
+    const opens = String(d.schedule.opensAt || '').trim()
+    const closes = String(d.schedule.closesAt || '').trim()
+    if ((!opens && !closes) || (opens === '00:00' && closes === '23:59')) {
+      return 'Cả ngày (24h)'
+    }
+    return `${opens}–${closes}${closes < opens ? ' (qua ngày hôm sau)' : ''}`
+  }
+  if (d.hours) return String(d.hours)
+  return d.schemaVersion === 2 ? 'Cả ngày (24h)' : ''
+}
+
 const rows = computed(() => {
   const d = props.details
-  if (!d || ![1,2].includes(d.schemaVersion) || !['food','transport'].includes(d.group)) return []
+  if (!d || ![1,2].includes(d.schemaVersion) || !['food','transport','generic'].includes(d.group)) return []
   const values: [string, unknown][] = [
     ['Cách kết nối', 'Liên hệ trực tiếp'],
     ['Loại hình cụ thể', d.businessType],
     ['Ngôn ngữ', Array.isArray(d.languages) ? d.languages.map((v:string)=>languageNames[v]||v).join(', ') : ''],
     ['Ngày phục vụ', d.schedule?.days?.map((v:number)=>dayNames[v-1]).join(', ')],
-    ['Giờ phục vụ', d.schedule ? `${d.schedule.opensAt}–${d.schedule.closesAt}${d.schedule.closesAt < d.schedule.opensAt ? ' (qua ngày hôm sau)' : ''}` : d.hours],
+    ['Giờ phục vụ', formatScheduleHours(d)],
     ...(d.group === 'transport' ? [
       ['Cách vận hành',({free:'Di động',itinerary:'Lộ trình',line:'Tuyến'} as Record<string,string>)[d.movementPattern]],
       ['Loại phương tiện', vehicleNames[d.vehicleType]], ['Phương tiện', d.vehicle], ['Số khách phục vụ', d.seats], ['Khu vực phục vụ', d.serviceAreaMode==='route'?'':d.serviceArea],
@@ -31,10 +45,10 @@ const rows = computed(() => {
       ['Số trạm dừng', props.hideRouteMap && d.serviceAreaMode==='route' && d.movementPattern!=='itinerary'
         ? stopsForPoints(d.serviceRoute?.stops, d.serviceRoute?.waypoints?.length ?? 0).length
         : ''],
-    ] as [string, unknown][] : [
+    ] as [string, unknown][] : d.group === 'food' ? [
       ['Món / thức uống nổi bật', d.highlights],
       ['Hình thức phục vụ', Array.isArray(d.diningOptions) ? d.diningOptions.map((v:string) => ({eat_in:'Dùng tại chỗ',takeaway:'Mang đi'})[v]).filter(Boolean).join(', ') : ''],
-    ] as [string, unknown][]),
+    ] as [string, unknown][] : []),
     ['Giá cơ bản',d.deliveryBasePrice!=null?Number(d.deliveryBasePrice).toLocaleString('vi-VN')+' đ':''],
     ['Số km tương ứng',d.deliveryBaseDistanceKm!=null?d.deliveryBaseDistanceKm+' km':''],
     ['Giá vượt số km tương ứng',d.deliveryExtraPricePerKm!=null?Number(d.deliveryExtraPricePerKm).toLocaleString('vi-VN')+' đ/km':''],
@@ -50,7 +64,7 @@ const rows = computed(() => {
     <h3>Thông tin phục vụ</h3>
     <dl><div v-for="[label,value] in rows" :key="label"><dt>{{label}}</dt><dd>{{value}}</dd></div></dl>
     <div v-if="!hideRouteMap && details?.group==='transport' && details?.serviceAreaMode==='route' && details?.serviceRoute?.geometry" class="public-menu"><h4>{{details.movementPattern==='itinerary'?'Lộ trình':'Tuyến phục vụ'}}</h4><ServiceRouteMap :model-value="details.serviceRoute" :movement-pattern="details.movementPattern" readonly /></div>
-    <RouteStopDetails v-if="hideRouteMap && details?.movementPattern!=='itinerary'" :route="details?.serviceRoute"/>
+    <RouteStopDetails v-if="hideRouteMap && details?.movementPattern!=='itinerary'" :route="details?.serviceRoute" @select-stop="emit('select-stop', $event)"/>
     <div v-if="!hideMenu && menu.length" class="public-menu"><h4>Thực đơn tham khảo</h4><article v-for="(dish,index) in menu" :key="index" class="public-dish">
       <img v-if="imageUrl(dish.imageUrl) && !failedImages[dish.imageUrl]" :src="imageUrl(dish.imageUrl)!" :alt="dish.name" @error="failedImages[dish.imageUrl]=true"/>
       <div v-else class="dish-fallback" role="img" aria-label="Biểu tượng món ăn mặc định"><UtensilsCrossed :size="24"/></div>

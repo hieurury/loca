@@ -18,9 +18,11 @@ class ServiceDetailPanel extends StatefulWidget {
   final Widget? menu;
   final String address;
   final DirectionsRoute? route;
+  final String vehicle;
   final bool loadingRoute, owner, bookingEnabled, available;
   final VoidCallback onClose, onRoute, onBook, onManage;
-  final VoidCallback? onDelivery, onServingRoute;
+  final ValueChanged<String>? onSwitchVehicle;
+  final VoidCallback? onDelivery, onServingRoute, onStopRoute, onExternalMap;
   final bool showingServingRoute;
   final Future<bool> Function()? login;
   const ServiceDetailPanel({
@@ -31,6 +33,7 @@ class ServiceDetailPanel extends StatefulWidget {
     this.menu,
     required this.address,
     this.route,
+    this.vehicle = 'bike',
     required this.loadingRoute,
     required this.owner,
     required this.bookingEnabled,
@@ -38,8 +41,11 @@ class ServiceDetailPanel extends StatefulWidget {
     required this.onClose,
     required this.onRoute,
     required this.onBook,
+    this.onSwitchVehicle,
     this.onDelivery,
     this.onServingRoute,
+    this.onStopRoute,
+    this.onExternalMap,
     this.showingServingRoute = false,
     this.login,
     required this.onManage,
@@ -50,7 +56,7 @@ class ServiceDetailPanel extends StatefulWidget {
 }
 
 class _ServiceDetailPanelState extends State<ServiceDetailPanel> {
-  bool _showMenu = false, _showReviews = false;
+  bool _showMenu = false, _showReviews = false, _stopsExpanded = false;
 
   @override
   void didUpdateWidget(covariant ServiceDetailPanel oldWidget) {
@@ -58,6 +64,7 @@ class _ServiceDetailPanelState extends State<ServiceDetailPanel> {
     if (oldWidget.service.id != widget.service.id) {
       _showMenu = false;
       _showReviews = false;
+      _stopsExpanded = false;
     }
   }
 
@@ -305,6 +312,48 @@ class _ServiceDetailPanelState extends State<ServiceDetailPanel> {
                 ),
               ),
             ),
+          if (route != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (widget.onSwitchVehicle != null) ...[
+                  ChoiceChip(
+                    label: const Text('Xe máy'),
+                    selected: widget.vehicle == 'bike',
+                    onSelected: (_) {
+                      if (widget.vehicle != 'bike') {
+                        widget.onSwitchVehicle!('bike');
+                      }
+                    },
+                  ),
+                  ChoiceChip(
+                    label: const Text('Ô tô'),
+                    selected: widget.vehicle == 'car',
+                    onSelected: (_) {
+                      if (widget.vehicle != 'car') {
+                        widget.onSwitchVehicle!('car');
+                      }
+                    },
+                  ),
+                ],
+                if (widget.onExternalMap != null)
+                  OutlinedButton.icon(
+                    onPressed: widget.onExternalMap,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Bản đồ ngoài'),
+                  ),
+                if (widget.onStopRoute != null)
+                  TextButton.icon(
+                    onPressed: widget.onStopRoute,
+                    icon: const Icon(Icons.close, size: 16),
+                    label: const Text('Dừng'),
+                  ),
+              ],
+            ),
+          ],
         ],
         if (menu != null)
           Offstage(
@@ -351,64 +400,134 @@ class _ServiceDetailPanelState extends State<ServiceDetailPanel> {
             ],
           ],
           if (details['movementPattern'] != 'itinerary' &&
-              details['serviceRoute']?['stops'] is List)
-            for (final stop
-                in (details['serviceRoute']['stops'] as List).whereType<Map>())
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: DetailSection(
-                  title: '${stop['label'] ?? 'Điểm dừng'}',
+              details['serviceRoute']?['stops'] is List &&
+              (details['serviceRoute']['stops'] as List).whereType<Map>().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Builder(
+              builder: (context) {
+                final stops = (details['serviceRoute']['stops'] as List)
+                    .whereType<Map>()
+                    .toList();
+                return DetailSection(
+                  title: 'Điểm dừng trên tuyến (${stops.length})',
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (stop['description'] != null)
-                        Text('${stop['description']}'),
-                      if (stop['activities'] is List)
-                        Text(
-                          (stop['activities'] as List)
-                              .map(
-                                (v) =>
-                                    {
-                                      'pickup': 'Đón khách',
-                                      'dropoff': 'Trả khách',
-                                      'rest': 'Dừng nghỉ',
-                                    }[v] ??
-                                    '',
-                              )
-                              .join(' · '),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _stopsExpanded = !_stopsExpanded),
+                          icon: Icon(
+                            _stopsExpanded
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _stopsExpanded ? 'Thu gọn' : 'Xem danh sách',
+                          ),
                         ),
-                      Text(
-                        stop['dwellSeconds'] == null
-                            ? 'Chưa khai báo thời gian dừng'
-                            : 'Dừng dự kiến ${stop['dwellSeconds']} giây',
                       ),
-                      if (details['serviceRoute']['waypoints']
-                          case final List points)
-                        if (stop['waypointIndex'] case final int index
-                            when index >= 0 && index < points.length)
-                          Text(
-                            'Vị trí: ${points[index][1]}, ${points[index][0]}',
+                      if (_stopsExpanded)
+                        for (var i = 0; i < stops.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 11,
+                                      backgroundColor: c.primaryContainer,
+                                      foregroundColor: c.onPrimaryContainer,
+                                      child: Text(
+                                        '${i + 1}',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${stops[i]['label'] ?? 'Điểm dừng'}',
+                                        style: theme.textTheme.titleSmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (stops[i]['address']?.toString().trim().isNotEmpty == true)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      '${stops[i]['address']}',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                if (stops[i]['description'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text('${stops[i]['description']}'),
+                                  ),
+                                if (stops[i]['activities'] is List &&
+                                    (stops[i]['activities'] as List).isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      (stops[i]['activities'] as List)
+                                          .map(
+                                            (v) =>
+                                                {
+                                                  'pickup': 'Đón khách',
+                                                  'dropoff': 'Trả khách',
+                                                  'rest': 'Dừng nghỉ',
+                                                }[v] ??
+                                                '',
+                                          )
+                                          .where((s) => s.isNotEmpty)
+                                          .join(' · '),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                Text(
+                                  stops[i]['dwellSeconds'] == null
+                                      ? 'Chưa khai báo thời gian dừng'
+                                      : 'Dừng dự kiến ${stops[i]['dwellSeconds']} giây',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                for (final image
+                                    in stops[i]['imageUrls'] as List? ?? [])
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Image.network(
+                                      Uri.parse(
+                                        widget.api?.baseUrl ??
+                                            MobileApiService.baseUrl,
+                                      ).resolve(image).toString(),
+                                      height: 130,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          const Text('Chưa tải được ảnh điểm đón'),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                      for (final image in stop['imageUrls'] as List? ?? [])
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Image.network(
-                            Uri.parse(
-                              widget.api?.baseUrl ?? MobileApiService.baseUrl,
-                            ).resolve(image).toString(),
-                            height: 130,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Text('Chưa tải được ảnh điểm đón'),
-                          ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Thông tin điểm dừng do đơn vị cung cấp, chưa xác minh trạm thực tế.',
                         ),
-                      const Text(
-                        'Thông tin điểm dừng do đơn vị cung cấp, chưa xác minh trạm thực tế.',
                       ),
                     ],
                   ),
-                ),
-              ),
+                );
+              },
+            ),
+          ],
           if (service.description?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 10),
             DetailSection(

@@ -104,7 +104,11 @@ class _LoginSheetState extends State<LoginSheet>
       _phone = TextEditingController(),
       _confirm = TextEditingController(),
       _code = TextEditingController();
-  bool _busy = false, _hidden = true, _register = false, _verify = false;
+  bool _busy = false,
+      _hidden = true,
+      _register = false,
+      _verify = false,
+      _verifyRequested = false;
   String? _error, _notice;
   @override
   void dispose() {
@@ -134,6 +138,7 @@ class _LoginSheetState extends State<LoginSheet>
       );
       if (mounted) {
         setState(() {
+          _verifyRequested = true;
           _code.clear();
           _notice = data['message'] as String? ?? 'Đã tiếp nhận yêu cầu. Nếu email đang chờ xác thực, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được mã, hãy thử gửi lại sau ít phút.';
         });
@@ -176,6 +181,10 @@ class _LoginSheetState extends State<LoginSheet>
     });
     try {
       if (_verify) {
+        if (!_verifyRequested) {
+          await _resendVerification();
+          return;
+        }
         await widget.api.call(
           '/auth/verify-email',
           method: 'POST',
@@ -184,6 +193,7 @@ class _LoginSheetState extends State<LoginSheet>
         if (!mounted) return;
         setState(() {
           _verify = false;
+          _verifyRequested = false;
           _register = false;
           _code.clear();
           _password.clear();
@@ -203,13 +213,15 @@ class _LoginSheetState extends State<LoginSheet>
           },
         );
         if (!mounted) return;
+        final msg = data['message'] as String?;
         setState(() {
           _verify = data['user']?['status'] == 'PENDING_VERIFICATION';
+          _verifyRequested = _verify && !(msg?.contains('chưa gửi được email') ?? false);
           _register = false;
           _password.clear();
           _confirm.clear();
           _notice = _verify
-              ? data['message'] as String? ??
+              ? msg ??
                     'Nhập mã xác thực trong email. Mã có hiệu lực 24 giờ.'
               : 'Tài khoản đã được tạo. Đăng nhập để tiếp tục.';
         });
@@ -220,6 +232,22 @@ class _LoginSheetState extends State<LoginSheet>
       }
     } catch (e) {
       if (mounted) {
+        if (!_verify &&
+            !_register &&
+            e is MobileHttpError &&
+            e.status == 403 &&
+            e.code == 'EMAIL_NOT_VERIFIED') {
+          setState(() {
+            _verify = true;
+            _verifyRequested = false;
+            _password.clear();
+            _error = null;
+            _notice =
+                'Tài khoản chưa hoàn tất xác thực email. Hãy bấm Gửi mã xác thực để nhận mã kích hoạt.';
+          });
+          _replayTransition();
+          return;
+        }
         setState(
           () => _error = mobileErrorMessage(
             e,
@@ -474,25 +502,42 @@ class _LoginSheetState extends State<LoginSheet>
                                   ),
                                   _gap(),
                                 ],
-                                if (_verify)
-                                  _field(
-                                    controller: _code,
-                                    keyboardType: TextInputType.number,
-                                    autofillHints: const [
-                                      AutofillHints.oneTimeCode,
-                                    ],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Mã xác thực',
-                                      prefixIcon: Icon(
-                                        LucideIcons.shield_check,
+                                if (_verify) ...[
+                                  if (_verifyRequested) ...[
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => setState(() {
+                                                  _verifyRequested = false;
+                                                  _code.clear();
+                                                  _error = null;
+                                                  _notice = null;
+                                                }),
+                                        child: const Text('Đổi email'),
                                       ),
                                     ),
-                                    validator: (v) =>
-                                        RegExp(r'^[0-9]{6}$')
-                                            .hasMatch((v ?? '').trim())
-                                        ? null
-                                        : 'Nhập mã gồm đúng 6 chữ số.',
-                                  )
+                                    _field(
+                                      controller: _code,
+                                      keyboardType: TextInputType.number,
+                                      autofillHints: const [
+                                        AutofillHints.oneTimeCode,
+                                      ],
+                                      decoration: const InputDecoration(
+                                        labelText: 'Mã xác thực',
+                                        prefixIcon: Icon(
+                                          LucideIcons.shield_check,
+                                        ),
+                                      ),
+                                      validator: (v) =>
+                                          RegExp(r'^[0-9]{6}$')
+                                              .hasMatch((v ?? '').trim())
+                                          ? null
+                                          : 'Nhập mã gồm đúng 6 chữ số.',
+                                    ),
+                                  ],
+                                ]
                                 else ...[
                                   _field(
                                     controller: _password,
@@ -598,7 +643,9 @@ class _LoginSheetState extends State<LoginSheet>
                                         )
                                       : Text(
                                           _verify
-                                              ? 'Xác thực email'
+                                              ? (_verifyRequested
+                                                    ? 'Xác thực email'
+                                                    : 'Gửi mã xác thực')
                                               : _register
                                               ? 'Tạo tài khoản'
                                               : 'Đăng nhập',
@@ -628,19 +675,7 @@ class _LoginSheetState extends State<LoginSheet>
                                     onPressed: _busy ? null : _recover,
                                     child: const Text('Quên mật khẩu?'),
                                   ),
-                                if (!_verify && !_register)
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () {
-                                            setState(() => _verify = true);
-                                            _replayTransition();
-                                          },
-                                    child: const Text(
-                                      'Xác thực email / gửi lại mã',
-                                    ),
-                                  ),
-                                if (_verify)
+                                if (_verify && _verifyRequested)
                                   TextButton(
                                     onPressed: _busy
                                         ? null
@@ -651,7 +686,10 @@ class _LoginSheetState extends State<LoginSheet>
                                   TextButton(
                                     onPressed: _busy
                                         ? null
-                                        : () => setState(() => _verify = false),
+                                        : () => setState(() {
+                                              _verify = false;
+                                              _verifyRequested = false;
+                                            }),
                                     child: const Text('Quay lại đăng nhập'),
                                   ),
                               ],

@@ -23,12 +23,18 @@ import {canUseDeliveryChat,unreadChat,markChatRead} from '../../utils/connection
 import {subscribeConnectionUpdates} from '../../services/connection-updates'
 import type { HubRequest } from '../../utils/request-hub'
 import {publicDeliveryMarkers} from '../../utils/public-delivery-markers'
+import type {LinkedDeliveryPrefill} from '../../utils/linked-delivery'
+import {toastError} from '../../utils/toast'
 type Point = {lat:number;lng:number}
 type GpsFix = Point & {accuracy:number;capturedAt:number}
 const props=defineProps<{embedded?:boolean;currentLocation?:Point|null;directService?:string;serviceLocations?:Array<{id:string;latitude:number;longitude:number}>}>()
 const emit=defineEmits<{(e:'public-requests',markers:any[]):void;(e:'draft-unavailable',service:{id:string;name:string}):void;(e:'chat-state',open:boolean):void;(e:'chat-close'):void;(e:'ended',id:string):void;(e:'panel-state',v:boolean):void;(e:'pick-point',v:'pickup'|'dropoff'|null):void;(e:'points',v:any[]):void;(e:'hub-requests',v:HubRequest[]):void;(e:'hub-focus',v:string):void;(e:'focus',v:Point):void;(e:'session-id',v:string):void;(e:'routes',v:any[]):void;(e:'route-summary',v:{point:[number,number];text:string}|null):void;(e:'courier-gps',v:{fix:GpsFix|null;status:'live'|'approximate'|'last-known'}|null):void}>()
-const auth=useAuthStore(),opened=ref(false),creating=ref(false),busy=ref(false),error=ref(''),loadError=ref('')
+const auth=useAuthStore(),opened=ref(false),creating=ref(false),busy=ref(false),error=ref(''),loadError=ref(''),showStepErrors=ref(false)
 const step=ref(1),pickupAddress=ref(''),dropoffAddress=ref(''),approachData=ref<DirectionsResult|null>(null),routeData=ref<DirectionsResult|null>(null),routeLoading=ref(false),routeError=ref(''),reference=ref<DeliveryEstimate|null>(null),now=ref(Date.now())
+watch([error, routeError, loadError], ([e, re, le]) => {
+  const m = e || re || le
+  if (m) toastError(m)
+})
 const deliveryPolicy = ref({ directSeconds: 60, publicShortMinutes: 5, publicMediumMinutes: 10, publicLongMinutes: 15 })
 const publicDurations = computed(() => [
   deliveryPolicy.value.publicShortMinutes, deliveryPolicy.value.publicMediumMinutes, deliveryPolicy.value.publicLongMinutes,
@@ -38,7 +44,7 @@ const secondsTotal=computed(()=>selected.value?responseDuration(selected.value.c
 const secondsLeft=computed(()=>selected.value?.status==='PENDING'?responseSeconds(selected.value.createdAt,selected.value.expiresAt,now.value):null)
 
 const pickup=ref<Point|null>(null),dropoff=ref<Point|null>(null),picking=ref<'pickup'|'dropoff'|null>(null)
-const summary=ref(''),terms=ref(''),serviceId=ref(''),offerService=ref(''),offerTerms=ref(''),reason=ref(''),confirmAction=ref('')
+const summary=ref(''),terms=ref(''),serviceId=ref(''),linkedPreorderId=ref(''),linkedPreorderLabel=ref(''),offerService=ref(''),offerTerms=ref(''),reason=ref(''),confirmAction=ref('')
 const sessions=ref<LocalConnection[]>([]),available=ref<AvailableConnectionService[]>([]),discoveries=ref<LocalConnection[]>([]),selected=ref<LocalConnection|null>(null)
 const listActor=ref<string>()
 const editDraft=ref<{id:string;version:number}|null>(null)
@@ -98,6 +104,64 @@ const reviewedOffer=computed(()=>selected.value?.status==='PENDING'&&(secondsLef
  ?selected.value.offers.find(offer=>offer.id===reviewOffer.value&&offer.status==='PENDING'):undefined)
 const messages=computed(()=>events.value.filter(e=>e.type==='message'))
 const provider=computed(()=>selected.value?.providerId===auth.user?.id)
+const terminationBanner = computed(() => {
+  const s = selected.value
+  if (!s) return null
+  const storeName = available.value.find(v => v.id === s.serviceId)?.name || 'Dịch vụ vận chuyển'
+  const endedByEndReason = s.status === 'COMPLETED' && (s.details.endedBy || s.details.endReason)
+  if (!['CANCELLED', 'REJECTED', 'NEEDS_RESOLUTION'].includes(s.status) && !endedByEndReason) return null
+  const expired = Boolean(s.expiredAt || (s.cancellationReason && ['Dịch vụ không phản hồi', 'Hết thời hạn công khai'].includes(s.cancellationReason)))
+  if (expired) {
+    return {
+      tone: 'is-expired',
+      title: 'Yêu cầu đã hết hạn',
+      stage: 'Hết thời gian phản hồi',
+      actorLabel: 'Hệ thống (Hết thời hạn)',
+      reason: s.cancellationReason || 'Chưa nhận được phản hồi trong thời hạn quy định.',
+    }
+  }
+  if (s.status === 'REJECTED') {
+    const actorId = (s.details.rejectedBy as string | undefined) || s.providerId
+    const actorLabel = actorId === auth.user?.id ? `Bạn (${storeName})` : storeName
+    return {
+      tone: 'is-rejected',
+      title: 'Dịch vụ đã từ chối yêu cầu',
+      stage: 'Từ chối trước khi kết nối',
+      actorLabel,
+      reason: (s.details.rejectionReason as string | undefined) || s.cancellationReason || 'Nhà cung cấp chưa thể nhận yêu cầu này.',
+    }
+  }
+  if (endedByEndReason) {
+    const actorId = s.details.endedBy as string | undefined
+    const actorLabel = actorId === s.customerId
+      ? (customer.value ? 'Bạn (Khách hàng)' : 'Khách hàng')
+      : actorId ? (provider.value ? `Bạn (${storeName})` : storeName) : 'Bên tham gia kết nối'
+    return {
+      tone: 'is-cancelled',
+      title: 'Kết nối đã kết thúc sớm',
+      stage: 'Kết thúc sau khi đã kết nối',
+      actorLabel,
+      reason: String(s.details.endReason || 'Đã kết thúc kết nối'),
+    }
+  }
+  const actorId = (s.details.cancelledBy as string | undefined) || events.value.slice().reverse().find(e => e.type === 'cancel')?.actorId
+  const afterConnection = Boolean(s.details.cancelledAfterConnection ?? (s.status === 'NEEDS_RESOLUTION' || !!s.providerId && actorId && actorId !== s.customerId))
+  const actorLabel = actorId === s.customerId || (!actorId && !afterConnection)
+    ? (customer.value ? 'Bạn (Khách hàng)' : 'Khách hàng')
+    : actorId ? (provider.value ? `Bạn (${storeName})` : storeName) : storeName
+  const reasonText =
+    s.cancellationReason?.trim() ||
+    (s.details.cancellationReason as string | undefined)?.trim() ||
+    String((events.value.slice().reverse().find(e => e.type === 'cancel')?.data as any)?.reason || '').trim() ||
+    (afterConnection ? 'Đã hủy sau khi kết nối được thiết lập.' : 'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu).')
+  return {
+    tone: 'is-cancelled',
+    title: s.status === 'NEEDS_RESOLUTION' ? 'Yêu cầu hủy sau khi đã lấy hàng' : 'Thông tin hủy yêu cầu',
+    stage: afterConnection ? 'Hủy sau khi đã kết nối' : 'Hủy trước khi kết nối',
+    actorLabel,
+    reason: reasonText,
+  }
+})
 const activeDeliveryStatuses=['ACCEPTED','PICKED_UP']
 const handoffClock = new Intl.DateTimeFormat('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', hour:'2-digit', minute:'2-digit'})
 const handoffDate = new Intl.DateTimeFormat('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', day:'2-digit', month:'2-digit', year:'numeric'})
@@ -243,7 +307,15 @@ let stopUpdates:(()=>void)|undefined
 watch(()=>auth.accessToken,token=>{stopUpdates?.();if(token)stopUpdates=subscribeConnectionUpdates(token,invalidateChat,()=>{privatePositions.value=[];chatVerified.value=false;events.value=[]})},{immediate:true})
 
 function movePoint(event:{field:'pickup'|'dropoff';point:Point}){if(!creating.value)return;if(event.field==='pickup')pickup.value={lat:event.point.lat,lng:event.point.lng};else dropoff.value={lat:event.point.lat,lng:event.point.lng}}
-function nextStep(){error.value='';if(step.value===1&&(!pickup.value||!dropoff.value)){error.value='Chọn đủ điểm lấy và điểm giao.';return}if(step.value===1&&pickup.value!.lat===dropoff.value!.lat&&pickup.value!.lng===dropoff.value!.lng){error.value='Hai điểm cần khác nhau.';return}if(step.value===2&&(!summary.value.trim()||!terms.value.trim())){error.value='Nhập hàng cần giao và ghi chú.';return}step.value=Math.min(3,step.value+1)}
+function nextStep(){
+ showStepErrors.value = true
+ error.value = ''
+ if(step.value===1&&(!pickup.value||!dropoff.value)){error.value='Chọn đủ điểm lấy và điểm giao.';return}
+ if(step.value===1&&pickup.value!.lat===dropoff.value!.lat&&pickup.value!.lng===dropoff.value!.lng){error.value='Hai điểm cần khác nhau.';return}
+ if(step.value===2&&(!summary.value.trim()||!terms.value.trim())){error.value='Nhập hàng cần giao và ghi chú.';return}
+ showStepErrors.value = false
+ step.value=Math.min(3,step.value+1)
+}
 let routeGeneration=0,routeTimer:ReturnType<typeof setTimeout>|undefined
 const routeCache=new Map<string,DirectionsResult>()
 watch(()=>{const d=creating.value?{pickup:pickup.value,dropoff:dropoff.value}:selected.value?.details;return JSON.stringify([opened.value,d?.pickup,d?.dropoff,pickupComplete.value,creating.value?serviceId.value:selected.value?.serviceId,available.value.map(s=>pickupComplete.value?[s.id,s.connectionDetails]:[s.id,s.connectionDetails,s.latitude,s.longitude]),selected.value?.acceptedTerms,pickupComplete.value?null:props.serviceLocations,offerService.value,previewService.value?.id])},()=>{
@@ -367,13 +439,13 @@ watch([pickup,dropoff,selected,creating,opened,available,serviceId,privatePositi
  }
  emit('points', opened.value ? points : [])
 },{deep:true})
-function close(){editDraft.value=null;handoffLocationRequest?.abort();previewServiceId.value='';privatePositions.value=[];detailSerial++;loadSerial++;events.value=[];messageText.value='';chatVerified.value=false;confirmAction.value='';opened.value=false;routeGeneration++;clearTimeout(routeTimer);emit('routes',[]);emit('route-summary',null);picking.value=null;emit('pick-point',null);emit('panel-state',false)}
+function close(){linkedPreorderId.value='';linkedPreorderLabel.value='';editDraft.value=null;handoffLocationRequest?.abort();previewServiceId.value='';privatePositions.value=[];detailSerial++;loadSerial++;events.value=[];messageText.value='';chatVerified.value=false;confirmAction.value='';opened.value=false;routeGeneration++;clearTimeout(routeTimer);emit('routes',[]);emit('route-summary',null);picking.value=null;emit('pick-point',null);emit('panel-state',false)}
 function cancelUnavailableDraft(id:string){
  // Preserve an ambiguous create attempt until it is reconciled with the server.
  if(!opened.value||!creating.value||busy.value||pendingCommand?.body.type==='createCollection'||!id||serviceId.value!==id)return
  const name=available.value.find(service=>service.id===id)?.name||'Dịch vụ đã chọn'
  close()
- creating.value=false;serviceId.value='';pickup.value=null;dropoff.value=null
+ creating.value=false;serviceId.value='';linkedPreorderId.value='';linkedPreorderLabel.value='';pickup.value=null;dropoff.value=null
  pickupAddress.value='';dropoffAddress.value='';summary.value='';terms.value='';pendingCommand=null
  emit('points',[])
  emit('draft-unavailable',{id,name})
@@ -404,17 +476,26 @@ watch(()=>opened.value&&creating.value?{id:serviceId.value,generation:detailSeri
 function editPublicRequest(){
  if(!canEditPublic.value||busy.value||!selected.value)return
  const session=selected.value
- editDraft.value={id:session.id,version:session.version};step.value=1;creating.value=true;serviceId.value='';pendingCommand=null;error.value=''
+ editDraft.value={id:session.id,version:session.version};step.value=1;creating.value=true;serviceId.value='';pendingCommand=null;error.value='';showStepErrors.value=false
  pickup.value=session.details.pickup?{...session.details.pickup}:null;dropoff.value=session.details.dropoff?{...session.details.dropoff}:null
  pickupAddress.value=String(session.details.pickupAddress||'');dropoffAddress.value=String(session.details.dropoffAddress||'')
  summary.value=String(session.details.summary||'');terms.value=String(session.details.terms||'');picking.value=null;emit('pick-point',null)
 }
 function cancelEditing(){
  if(busy.value)return
- editDraft.value=null;creating.value=false;pendingCommand=null;error.value='';picking.value=null;emit('pick-point',null)
+ editDraft.value=null;creating.value=false;pendingCommand=null;error.value='';showStepErrors.value=false;picking.value=null;emit('pick-point',null)
 }
 function startFromRoute(a:Point,b:Point){start();pickup.value={...b};dropoff.value={...(props.currentLocation||a)}}
-function start(id=''){close();step.value=1;publicDuration.value=publicDurations.value[0]!;pickupAddress.value='';dropoffAddress.value='';creating.value=true;selected.value=null;serviceId.value=id;pickup.value=null;dropoff.value=null;summary.value='';terms.value='';error.value='';opened.value=true;emit('panel-state',true);void load()}
+function start(id=''){close();step.value=1;publicDuration.value=publicDurations.value[0]!;pickupAddress.value='';dropoffAddress.value='';creating.value=true;selected.value=null;serviceId.value=id;linkedPreorderId.value='';linkedPreorderLabel.value='';pickup.value=null;dropoff.value=null;summary.value='';terms.value='';error.value='';showStepErrors.value=false;opened.value=true;emit('panel-state',true);void load()}
+function startFromPreorder(prefill:LinkedDeliveryPrefill){
+ start('')
+ linkedPreorderId.value=prefill.linkedPreorderId
+ linkedPreorderLabel.value=prefill.linkedLabel
+ pickup.value=prefill.pickup?{...prefill.pickup}:null
+ pickupAddress.value=prefill.pickupAddress
+ summary.value=prefill.summary
+ if(prefill.pickup)emit('focus',prefill.pickup)
+}
 async function openHubRequest(id:string,tab='agreement'){editDraft.value=null;handoffLocationRequest?.abort();previewServiceId.value='';offerService.value='';offerTerms.value='';privatePositions.value=[];const identity=auth.user?.id,serial=++detailSerial,epoch=channelEpoch;creating.value=false;selected.value=null;error.value='';opened.value=true;emit('panel-state',true);try{detailTab.value=tab;chatVerified.value=false;events.value=[];const detail=await client.detail(id);if(serial!==detailSerial||identity!==auth.user?.id||!auth.isAuthenticated)return;if(epoch!==channelEpoch){selected.value=sessions.value.find(s=>s.id===id)||detail.session;events.value=[];chatVerified.value=false;emit('hub-focus',selected.value.status==='PENDING'&&!selected.value.serviceId&&selected.value.customerId===auth.user?.id?'PENDING_OFFERS':localRequestStatus(selected.value));void load();return}selected.value=detail.session;adoptDetail(detail,id);messageText.value='';reportSent.value=false;reviewOffer.value='';void load();emit('hub-focus',selected.value.status==='PENDING'&&!selected.value.serviceId&&selected.value.customerId===auth.user?.id?'PENDING_OFFERS':localRequestStatus(selected.value))}catch(e){if(serial===detailSerial&&identity===auth.user?.id)error.value=(e as Error).message}}
 async function load(){if(!auth.isAuthenticated)return;const serial=++loadSerial;refreshing.value=true;const actorId=auth.user?.id;try{
  const [mine,services,discovery]=await Promise.all([client.mine(),client.services(),client.discovery()]);if(serial!==loadSerial||auth.user?.id!==actorId||!auth.isAuthenticated)return;listActor.value=actorId;sessions.value=mine.sessions.filter(s=>s.kind==='COLLECTION');available.value=services.services;if(services.policies?.delivery){
@@ -515,13 +596,14 @@ async function command(type:string,extra:Record<string,unknown>={}){
  if(commandActor!==auth.user?.id||!auth.isAuthenticated)return;
  if(editing&&(!opened.value||editDraft.value?.id!==editing.id)){pendingCommand=null;return}
  if (handoff && (!opened.value || selected.value?.id !== session?.id)) return;
- const next=r.session||r;if(!selected.value||selected.value.id!==next.id||next.version>=selected.value.version)selected.value=next;pendingCommand=null;messageText.value='';reviewOffer.value='';creating.value=false;editDraft.value=null;if(type==='createCollection')emit('session-id',selected.value.id);confirmAction.value='';reason.value='';emit('hub-focus',selected.value.status==='PENDING'&&!selected.value.serviceId&&selected.value.customerId===auth.user?.id?'PENDING_OFFERS':localRequestStatus(selected.value));await load();if(type==='message'&&opened.value&&selected.value){const id=selected.value.id,epoch=channelEpoch,d=await client.detail(id);if(opened.value&&epoch===channelEpoch&&commandActor===auth.user?.id)adoptDetail(d,id)}
+ const next=r.session||r;if(!selected.value||selected.value.id!==next.id||next.version>=selected.value.version)selected.value=next;pendingCommand=null;messageText.value='';reviewOffer.value='';creating.value=false;editDraft.value=null;if(type==='createCollection'){linkedPreorderId.value='';linkedPreorderLabel.value='';emit('session-id',selected.value.id)}confirmAction.value='';reason.value='';emit('hub-focus',selected.value.status==='PENDING'&&!selected.value.serviceId&&selected.value.customerId===auth.user?.id?'PENDING_OFFERS':localRequestStatus(selected.value));await load();if(type==='message'&&opened.value&&selected.value){const id=selected.value.id,epoch=channelEpoch,d=await client.detail(id);if(opened.value&&epoch===channelEpoch&&commandActor===auth.user?.id)adoptDetail(d,id)}
  }catch(e){
    if (handoffPositionError(e)) pendingCommand = null
    if (!handoffLocationRequest?.signal.aborted) error.value=(e as Error).message
  }finally{handoffLocationRequest=undefined;checkingHandoff.value=false;busy.value=false;void load()}}
 function submit(){
  if(!opened.value||!creating.value)return
+ showStepErrors.value = true
  if(editConflict.value){error.value='Yêu cầu đã thay đổi. Quay lại yêu cầu và mở chỉnh sửa lại.';return}
  if(!pickup.value||!dropoff.value||!summary.value.trim()||!terms.value.trim()){error.value='Chọn đủ hai điểm, mô tả hàng và ghi chú giao hàng.';return}
  if(pickup.value.lat===dropoff.value.lat&&pickup.value.lng===dropoff.value.lng){error.value='Điểm lấy và điểm giao cần khác nhau.';return}
@@ -529,6 +611,7 @@ function submit(){
   pickup:{lat:pickup.value.lat,lng:pickup.value.lng},dropoff:{lat:dropoff.value.lat,lng:dropoff.value.lng},
   ...(pickupAddress.value?{pickupAddress:pickupAddress.value}:{}),...(dropoffAddress.value?{dropoffAddress:dropoffAddress.value}:{}),
   ...(reference.value?{estimate:reference.value}:{}),summary:summary.value.trim(),terms:terms.value.trim(),
+  ...(linkedPreorderId.value&&!editDraft.value?{linkedPreorderId:linkedPreorderId.value}:{}),
   ...(!editDraft.value?(serviceId.value?{serviceId:serviceId.value}:{durationSeconds:publicDuration.value}):{})
  })
 }
@@ -544,7 +627,7 @@ onUnmounted(()=>{emit('public-requests',[]);handoffLocationRequest?.abort();emit
 watch(()=>auth.user?.id,(actor,old)=>{if(actor!==old){pendingCommand=null;loadSerial++;close();selected.value=null;sessions.value=[];if(actor)void load()}})
 watch(()=>auth.user?.id,(id,previous)=>{if(id===previous)return;listActor.value=undefined;sessions.value=[];discoveries.value=[];selected.value=null;close();if(auth.isAuthenticated)void load()})
 watch(()=>auth.isAuthenticated,v=>{if(v)void load();else{events.value=[];messageText.value='';chatVerified.value=false;sessions.value=[];discoveries.value=[];selected.value=null;close();emit('hub-requests',[])}})
-defineExpose({setChatOpen,startFromRoute,start,close,cancelPointPick,pickPoint,openHubRequest,movePoint,enableCourierGps})
+defineExpose({setChatOpen,startFromRoute,startFromPreorder,start,close,cancelPointPick,pickPoint,openHubRequest,movePoint,enableCourierGps})
 </script>
 <template>
  <section v-if="opened" class="delivery-panel" :class="{'chat-mode':chatMode}" :aria-label="chatMode?'Kênh chat kết nối':'Đặt giao hàng'">
@@ -555,16 +638,18 @@ defineExpose({setChatOpen,startFromRoute,start,close,cancelPointPick,pickPoint,o
   <p v-if="lastRefreshed&&!creating" class="sync-time">Cập nhật {{lastRefreshed}}</p>
   <p v-if="error" role="alert" class="delivery-error">{{error}}</p><p v-if="loadError" role="status">{{loadError}}</p>
   <p v-if="!auth.isAuthenticated">Đăng nhập để đặt giao hàng.</p>
-  <form v-else-if="creating" id="delivery-request-form" @submit.prevent="step<3?nextStep():submit()">
+  <form v-else-if="creating" id="delivery-request-form" novalidate @submit.prevent="step<3?nextStep():submit()">
    <button v-if="editDraft" type="button" :disabled="busy" @click="cancelEditing">Quay lại yêu cầu</button><p v-if="editConflict" class="delivery-error" role="alert">Yêu cầu đã thay đổi hoặc hết thời hạn. Quay lại yêu cầu trước khi chỉnh sửa tiếp.</p>
    <div v-if="directService" class="target-summary"><strong>{{available.find(s=>s.id===serviceId)?.name||'Dịch vụ đã chọn'}}</strong><small>{{available.find(s=>s.id===serviceId)?.busy?'Dịch vụ đang bận, chưa nhận yêu cầu mới':'Yêu cầu gửi trực tiếp cho dịch vụ này'}}</small></div>
    <nav class="delivery-steps" aria-label="Các bước đặt giao hàng"><span v-for="(label,i) in ['Địa điểm','Hàng hóa','Xác nhận']" :key="label" :aria-current="step===i+1?'step':undefined"><b>{{i+1}}</b>{{label}}</span></nav>
+   <div v-if="linkedPreorderId" class="linked-preorder-banner" role="status"><strong>Liên kết phiếu đặt món {{linkedPreorderLabel||('#'+linkedPreorderId.slice(0,8))}}</strong><small>Tạo yêu cầu giao hộ từ phiếu món sẵn sàng; chưa ghi nhận bạn đã tự lấy món.</small></div>
    <template v-if="step===1">
     <p>Chọn đủ điểm lấy và điểm giao hàng. Cả hai vị trí đều bắt buộc.</p>
     <DeliveryAddressField label="Điểm lấy hàng" :point="pickup" :address="pickupAddress" @point="pickup=$event" @address="pickupAddress=$event" @pick="choosePoint('pickup')" @locate="useLocation('pickup')"/>
     <DeliveryAddressField label="Điểm giao hàng" :point="dropoff" :address="dropoffAddress" @point="dropoff=$event" @address="dropoffAddress=$event" @pick="choosePoint('dropoff')" @locate="useLocation('dropoff')"/>
+    <label v-if="linkedPreorderId&&!directService">Đơn vị giao hộ (tùy chọn)<select v-model="serviceId" aria-label="Đơn vị giao hộ"><option value="">Đăng yêu cầu công khai cho shipper</option><option v-for="s in couriers.filter(c=>c.ownerId!==auth.user?.id&&!c.busy)" :key="s.id" :value="s.id">{{s.name}}</option></select></label>
    </template>
-   <template v-if="step===2"><label>Hàng cần giao<input v-model="summary" required maxlength="200" placeholder="Ví dụ: Một túi tài liệu đã đóng gói"/></label><label>Ghi chú giao hàng<textarea v-model="terms" required maxlength="2000" placeholder="Ví dụ: Có phí gửi xe, xíu anh tip thêm"/></label><small>Không ghi số điện thoại hoặc địa chỉ riêng vào mô tả công khai.</small></template>
+   <template v-if="step===2"><label>Hàng cần giao<input v-model="summary" required maxlength="200" :aria-invalid="showStepErrors && !summary.trim()" placeholder="Ví dụ: Một túi tài liệu đã đóng gói"/></label><label>Ghi chú giao hàng<textarea v-model="terms" required maxlength="2000" :aria-invalid="showStepErrors && !terms.trim()" placeholder="Ví dụ: Có phí gửi xe, xíu anh tip thêm"/></label><small>Không ghi số điện thoại hoặc địa chỉ riêng vào mô tả công khai.</small></template>
    <template v-if="step===3"><h4>Kiểm tra yêu cầu giao hàng</h4><div class="review-address"><span>1 · Lấy hàng</span><strong>{{pickupAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{pickup?.lat.toFixed(6)}}, {{pickup?.lng.toFixed(6)}}</small></div><div class="review-address"><span>2 · Giao hàng</span><strong>{{dropoffAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{dropoff?.lat.toFixed(6)}}, {{dropoff?.lng.toFixed(6)}}</small></div><p><strong>{{summary}}</strong></p><p>{{terms}}</p><p v-if="serviceId">Dịch vụ có <strong>{{deliveryPolicy.directSeconds}} giây</strong> để phản hồi.</p><p v-else-if="editDraft">Thời hạn công khai được giữ nguyên: {{new Date(selected!.expiresAt!).toLocaleTimeString('vi-VN')}}. Các đề nghị cũ sẽ hết hiệu lực khi lưu thay đổi.</p><fieldset v-else class="public-duration"><legend>Thời hạn công khai</legend><div class="public-duration-options"><button v-for="seconds in publicDurations" :key="seconds" type="button" :aria-pressed="publicDuration===seconds" @click="publicDuration=seconds">{{seconds/60}} phút</button></div><small>Tính từ lúc đăng. Hết hạn, dịch vụ không thể gửi đề nghị và bạn không thể chọn đề nghị.</small></fieldset></template>
    <div class="delivery-estimate" v-if="routeData"><span>{{(routeData.distanceMeters/1000).toFixed(1)}}<small> km</small></span><span>{{Math.ceil(routeData.durationSeconds/60)}}<small> phút</small></span><strong>{{deliveryPrice(reference)}}</strong><small>Phí tham khảo</small></div>
    <p v-if="approachData" class="approach-summary">Dịch vụ → điểm lấy: {{(approachData.distanceMeters/1000).toFixed(1)}} km · {{Math.ceil(approachData.durationSeconds/60)}} phút. Tổng hành trình: {{((approachData.distanceMeters+(routeData?.distanceMeters||0))/1000).toFixed(1)}} km · {{Math.ceil((approachData.durationSeconds+(routeData?.durationSeconds||0))/60)}} phút.</p><p v-if="routeLoading" role="status">Đang tính tuyến đường…</p><p v-if="routeError" role="alert">{{routeError}}</p>
@@ -580,9 +665,17 @@ defineExpose({setChatOpen,startFromRoute,start,close,cancelPointPick,pickPoint,o
     <p class="private-location-status" role="status">{{courierGpsError || (recentCourierGps ? 'Đã có vị trí gần đúng. Đang chờ GPS chính xác hơn để vẽ tuyến.' : courierGpsEnabled ? 'Đang chờ thiết bị cập nhật vị trí.' : 'Bật GPS để cập nhật vị trí của bạn và vẽ tuyến đến điểm giao.')}}</p>
     <button v-if="!courierGpsEnabled" type="button" class="point-choice" @click="enableCourierGps">Bật GPS</button>
    </template>
-   <p v-if="selected.cancellationReason" class="delivery-error" role="status">{{selected.cancellationReason}}</p>
    <p v-if="privatePositions.length && !ownDeliveryId" class="private-location-status" role="status">Vị trí shipper đang cập nhật · Chỉ trong kết nối</p>
+   <section v-if="terminationBanner" class="termination-callout" :class="terminationBanner.tone" role="status" aria-label="Thông tin hủy hoặc từ chối">
+    <div class="termination-head">
+     <strong>{{ terminationBanner.title }}</strong>
+     <span class="termination-stage">{{ terminationBanner.stage }}</span>
+    </div>
+    <p><b>{{ selected?.status === 'REJECTED' ? 'Đơn vị từ chối' : selected?.status === 'COMPLETED' ? 'Người kết thúc' : 'Người hủy' }}:</b> {{ terminationBanner.actorLabel }}</p>
+    <p><b>Lý do:</b> {{ terminationBanner.reason }}</p>
+   </section>
    <template v-if="selected">
+   <div v-if="selected.details.linkedPreorderId" class="linked-preorder-banner" role="status"><strong>Phiếu đặt món nguồn: #{{String(selected.details.linkedPreorderId).slice(0,8)}}</strong></div>
    <section class="goods-summary"><span>Hàng cần giao</span><h4>{{selected.details.summary||'Yêu cầu giao hàng'}}</h4></section>
    <div class="delivery-addresses">
     <div v-for="field in (['pickup','dropoff'] as const)" :key="field" class="point-summary" :class="field">
@@ -638,7 +731,7 @@ defineExpose({setChatOpen,startFromRoute,start,close,cancelPointPick,pickPoint,o
   </template>
   </div>
   <footer v-if="creating&&auth.isAuthenticated" class="delivery-action-bar" aria-label="Thao tác tạo yêu cầu">
-   <div class="step-actions"><button v-if="step>1" type="button" @click="step--"><ArrowLeft :size="15"/>Quay lại</button><button class="primary" :disabled="busy||editConflict||!!(step===3&&directService&&available.find(s=>s.id===serviceId)?.busy)" type="submit" form="delivery-request-form">{{busy?'Đang gửi…':step<3?'Tiếp tục':editDraft?'Lưu thay đổi':directService?'Gửi yêu cầu giao hàng':'Đăng yêu cầu vận chuyển'}}</button></div>
+   <div class="step-actions"><button v-if="step>1" type="button" @click="step--"><ArrowLeft :size="15"/>Quay lại</button><button class="primary" :disabled="busy||editConflict||!!(step===3&&(directService||serviceId)&&available.find(s=>s.id===serviceId)?.busy)" type="submit" form="delivery-request-form">{{busy?'Đang gửi…':step<3?'Tiếp tục':editDraft?'Lưu thay đổi':(directService||serviceId)?'Gửi yêu cầu giao hàng':'Đăng yêu cầu vận chuyển'}}</button></div>
   </footer>
   <footer v-if="canComposeOffer&&(secondsLeft===null||secondsLeft>0)" class="delivery-action-bar" aria-label="Thao tác đề nghị">
    <button class="primary offer-submit" type="button" :disabled="busy||myBusy||!offerService||!offerTerms.trim()" @click="command('offer',{serviceId:offerService,terms:offerTerms.trim()})">Gửi đề nghị</button>
@@ -663,10 +756,11 @@ defineExpose({setChatOpen,startFromRoute,start,close,cancelPointPick,pickPoint,o
 <style scoped>
 .delivery-panel{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;color:var(--text-main);font-size:13px}.delivery-panel header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.delivery-panel h3{display:flex;gap:8px;align-items:center;font-size:18px;margin:4px 0}.delivery-panel small{color:var(--text-muted);line-height:1.6}.delivery-panel p{line-height:1.65;margin:12px 0}.delivery-panel label{display:grid;gap:7px;margin:17px 0;font-weight:600}.delivery-panel input,.delivery-panel select,.delivery-panel textarea{width:100%;padding:11px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-surface);color:var(--text-main);font:inherit}.delivery-panel textarea{min-height:78px;resize:vertical}.delivery-panel button{cursor:pointer;padding:10px;border-radius:8px;min-height:40px}.delivery-panel button:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}.delivery-panel button:disabled{opacity:.5;cursor:wait}.delivery-panel .primary{display:block;background:var(--color-primary);color:white;width:100%;margin-top:18px;font-weight:650}.delivery-stop{position:relative;padding:16px 0 24px;border-bottom:1px solid var(--border-subtle)}.stop-heading{display:flex;align-items:center;gap:10px}.stop-heading>span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--bg-surface-subtle);font-weight:700}.point-choice{display:flex;text-align:left;align-items:center;gap:8px;width:100%;margin-top:10px;border:1px solid var(--border-subtle)}.location-choice{display:flex;align-items:center;gap:7px;color:var(--color-primary);font-size:12px}.stop-arrow{position:absolute;bottom:-8px;left:3px;background:var(--bg-surface)}.delivery-error{color:var(--color-danger,#b42318)}.point-summary{display:flex;gap:8px}.point-summary strong{display:block;font-size:12px}.delivery-status{color:var(--color-primary);font-weight:650}.delivery-offer{padding:12px 0;border-bottom:1px solid var(--border-subtle)}.delivery-discovery{padding:16px}.delivery-discovery button{display:flex;gap:9px;padding:12px 0;text-align:left;width:100%}
 .delivery-deadline{position:sticky;top:-18px;z-index:2;margin-bottom:16px}
+.delivery-panel :is(input,select,textarea)[aria-invalid="true"]{border-color:var(--color-danger,#dc2626)!important;box-shadow:0 0 0 2px rgba(220,38,38,.2)}
 </style>
 
 <style scoped>
-.target-summary{display:grid;gap:5px;padding:13px;background:var(--bg-surface-subtle);border-radius:9px}.delivery-steps{display:flex;justify-content:space-between;gap:8px;padding:18px 0;border-bottom:1px solid var(--border-subtle)}.delivery-steps span{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted)}.delivery-steps b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg-surface-subtle)}.delivery-steps [aria-current]{color:var(--color-primary);font-weight:700}.delivery-steps [aria-current] b{background:var(--color-primary);color:white}.delivery-estimate{display:flex;flex-wrap:wrap;gap:15px;padding:15px 0;border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);margin:17px 0}.delivery-estimate>span{font-size:19px;font-weight:650}.delivery-estimate>strong{margin-left:auto;align-self:center}.delivery-estimate>small{width:100%;font-weight:400;line-height:1.6}.review-address{display:grid;gap:7px;padding:15px 0;border-bottom:1px solid var(--border-subtle)}.review-address>span{color:var(--text-muted);font-size:11px}.step-actions{display:flex;gap:10px;align-items:center;margin-top:16px}.step-actions .primary{margin:0;flex:1}
+.target-summary{display:grid;gap:5px;padding:13px;background:var(--bg-surface-subtle);border-radius:9px}.linked-preorder-banner{display:grid;gap:4px;padding:12px 13px;margin:0 0 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--color-primary) 28%,transparent);background:color-mix(in srgb,var(--color-primary) 8%,transparent);font-size:13px}.linked-preorder-banner small{color:var(--text-muted);font-weight:400}.delivery-steps{display:flex;justify-content:space-between;gap:8px;padding:18px 0;border-bottom:1px solid var(--border-subtle)}.delivery-steps span{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted)}.delivery-steps b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg-surface-subtle)}.delivery-steps [aria-current]{color:var(--color-primary);font-weight:700}.delivery-steps [aria-current] b{background:var(--color-primary);color:white}.delivery-estimate{display:flex;flex-wrap:wrap;gap:15px;padding:15px 0;border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);margin:17px 0}.delivery-estimate>span{font-size:19px;font-weight:650}.delivery-estimate>strong{margin-left:auto;align-self:center}.delivery-estimate>small{width:100%;font-weight:400;line-height:1.6}.review-address{display:grid;gap:7px;padding:15px 0;border-bottom:1px solid var(--border-subtle)}.review-address>span{color:var(--text-muted);font-size:11px}.step-actions{display:flex;gap:10px;align-items:center;margin-top:16px}.step-actions .primary{margin:0;flex:1}
 </style>
 
 <style scoped>
@@ -725,4 +819,18 @@ button.offer-location[aria-pressed="true"]{font-weight:700}
 .public-duration-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .public-duration-options button{border:1px solid var(--border-subtle);background:var(--bg-surface-subtle);font-weight:600}
 .public-duration-options button[aria-pressed="true"]{background:var(--color-primary);border-color:var(--color-primary);color:white}
+.termination-callout{margin:14px 0 18px;padding:14px 16px;border-radius:12px;border:1px solid #f5c2bf;border-left:4px solid #c62828;background:#fdf2f2;display:grid;gap:6px}
+.termination-callout.is-expired{border-color:#f6d49c;border-left-color:#b45309;background:#fff8eb}
+.termination-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.termination-head strong{font-size:14px;color:#8e1b1b}
+.termination-callout.is-expired .termination-head strong{color:#854d0e}
+.termination-stage{font-size:11px;font-weight:650;padding:3px 8px;border-radius:6px;background:rgba(198,40,40,.1);color:#8e1b1b}
+.termination-callout.is-expired .termination-stage{background:rgba(180,83,9,.12);color:#854d0e}
+.termination-callout p{margin:0;font-size:13px;line-height:1.55;color:var(--text-main);white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<style>
+.dark .termination-callout{background:#3c1f21;border-color:#7c3a3e;border-left-color:#f87171}
+.dark .termination-callout.is-expired{background:#3a2d17;border-color:#7b5c25;border-left-color:#fbbf24}
+.dark .termination-callout .termination-head strong,.dark .termination-callout .termination-stage{color:#fecaca}
+.dark .termination-callout.is-expired .termination-head strong,.dark .termination-callout.is-expired .termination-stage{color:#fde68a}
 </style>

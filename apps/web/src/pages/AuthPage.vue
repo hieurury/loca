@@ -18,6 +18,7 @@ import {
 } from 'lucide-vue-next'
 import { useAuthStore } from '../store/auth.js'
 import { useThemeStore } from '../store/theme.js'
+import { toastError, toastSuccess } from '../utils/toast.js'
 import CredentialRecoveryForm from '../ui/components/CredentialRecoveryForm.vue'
 import AuthMapPanel from '../ui/components/AuthMapPanel.vue'
 
@@ -29,10 +30,24 @@ const themeStore = useThemeStore()
 // Xác định tab hiện tại dựa trên route hoặc query param
 type AuthTab = 'login' | 'register'
 const currentTab = ref<AuthTab>('login')
-const credentialMode=ref<'verify'|'recover'|null>(null)
-const credentialEmail=ref('')
-const credentialNotice=ref('')
-function openCredential(mode:'verify'|'recover',email:string,notice=''){credentialMode.value=mode;credentialEmail.value=email;credentialNotice.value=notice;localError.value=null;authStore.errorMessage=null;successMessage.value=null}
+const credentialMode = ref<'verify' | 'recover' | null>(null)
+const credentialEmail = ref('')
+const credentialNotice = ref('')
+const credentialAutoRequested = ref(false)
+function openCredential(
+  mode: 'verify' | 'recover',
+  email: string,
+  notice = '',
+  autoRequested = false,
+) {
+  credentialMode.value = mode
+  credentialEmail.value = email
+  credentialNotice.value = notice
+  credentialAutoRequested.value = autoRequested
+  localError.value = null
+  authStore.errorMessage = null
+  successMessage.value = null
+}
 function credentialDone(email:string){
   const verified=credentialMode.value==='verify'
   switchTab('login');loginForm.email=email;loginForm.password=''
@@ -64,6 +79,12 @@ function switchTab(tab: AuthTab) {
   currentTab.value = tab
   localError.value = null
   successMessage.value = null
+  loginErrors.email = ''
+  loginErrors.password = ''
+  registerErrors.fullName = ''
+  registerErrors.email = ''
+  registerErrors.phone = ''
+  registerErrors.password = ''
   router.replace({ path: tab === 'login' ? '/login' : '/register' })
 }
 
@@ -76,6 +97,10 @@ const loginForm = reactive({
   email: '',
   password: '',
 })
+const loginErrors = reactive({
+  email: '',
+  password: '',
+})
 
 const registerForm = reactive({
   fullName: '',
@@ -83,20 +108,37 @@ const registerForm = reactive({
   phone: '',
   password: '',
 })
+const registerErrors = reactive({
+  fullName: '',
+  email: '',
+  phone: '',
+  password: '',
+})
+
+function focusField(id: string) {
+  if (typeof document === 'undefined') return
+  const el = document.getElementById(id) as HTMLInputElement | null
+  el?.focus()
+}
 
 async function handleLogin() {
   const emailTrimmed = loginForm.email.trim()
-  if (!emailTrimmed) {
-    localError.value = 'Vui lòng nhập địa chỉ email'
-    return
-  }
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(emailTrimmed)) {
-    localError.value = 'Email không hợp lệ. Ví dụ: ten@email.com'
-    return
-  }
-  if (!loginForm.password) {
-    localError.value = 'Vui lòng nhập mật khẩu'
+  loginErrors.email = !emailTrimmed
+    ? 'Vui lòng nhập địa chỉ email'
+    : !emailRegex.test(emailTrimmed)
+      ? 'Email không hợp lệ. Ví dụ: ten@email.com'
+      : ''
+  loginErrors.password = !loginForm.password ? 'Vui lòng nhập mật khẩu' : ''
+
+  if (loginErrors.email || loginErrors.password) {
+    const firstMsg = loginErrors.email || loginErrors.password
+    localError.value =
+      loginErrors.email && loginErrors.password
+        ? 'Vui lòng nhập đầy đủ email và mật khẩu để đăng nhập.'
+        : firstMsg
+    toastError(localError.value, 'Chưa thể đăng nhập')
+    focusField(loginErrors.email ? 'login-email' : 'login-password')
     return
   }
 
@@ -107,44 +149,110 @@ async function handleLogin() {
       password: loginForm.password,
     })
     successMessage.value = 'Đã đăng nhập. Đang chuyển trang…'
+    toastSuccess('Đăng nhập thành công! Đang mở bản đồ…', 'Chào mừng trở lại')
     setTimeout(() => {
       const redirect = (route.query.redirect as string) || '/'
       router.push(redirect)
     }, 600)
   } catch (err: any) {
-    localError.value = err.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản hoặc mật khẩu.'
+    const raw = err?.raw as { code?: string; email?: string; message?: string } | undefined
+    if (
+      err?.statusCode === 403 &&
+      (raw?.code === 'EMAIL_NOT_VERIFIED' || String(err?.message || '').includes('xác thực email'))
+    ) {
+      const targetEmail = (raw?.email || emailTrimmed).trim()
+      loginForm.password = ''
+      toastError(
+        raw?.message || 'Tài khoản chưa hoàn tất xác thực email.',
+        'Cần xác thực email',
+      )
+      openCredential(
+        'verify',
+        targetEmail,
+        raw?.message ||
+          'Tài khoản chưa hoàn tất xác thực email. Hãy bấm Gửi mã xác thực để nhận mã kích hoạt.',
+        false,
+      )
+      return
+    }
+    const message = err.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản hoặc mật khẩu.'
+    localError.value = message
+    loginErrors.password = 'Kiểm tra lại thông tin đăng nhập'
+    toastError(message, 'Đăng nhập không thành công')
   }
 }
 
 async function handleRegister() {
-  if (!registerForm.fullName.trim()) {
-    localError.value = 'Vui lòng nhập họ và tên'
-    return
-  }
-  if (!registerForm.email.trim()) {
-    localError.value = 'Vui lòng nhập địa chỉ email hợp lệ'
-    return
-  }
-  if (!registerForm.password || registerForm.password.length < 6) {
-    localError.value = 'Mật khẩu cần ít nhất 6 ký tự'
+  const fullNameTrimmed = registerForm.fullName.trim()
+  const emailTrimmed = registerForm.email.trim()
+  const phoneTrimmed = registerForm.phone.trim()
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+  registerErrors.fullName = !fullNameTrimmed ? 'Vui lòng nhập họ và tên' : ''
+  registerErrors.email = !emailTrimmed
+    ? 'Vui lòng nhập địa chỉ email'
+    : !emailRegex.test(emailTrimmed)
+      ? 'Email không hợp lệ. Ví dụ: ten@email.com'
+      : ''
+  registerErrors.phone =
+    phoneTrimmed && !/^[0-9+\s.-]{8,20}$/.test(phoneTrimmed)
+      ? 'Số điện thoại không hợp lệ (8–20 ký tự số)'
+      : ''
+  registerErrors.password = !registerForm.password
+    ? 'Vui lòng nhập mật khẩu'
+    : registerForm.password.length < 6
+      ? 'Mật khẩu cần ít nhất 6 ký tự'
+      : ''
+
+  if (
+    registerErrors.fullName ||
+    registerErrors.email ||
+    registerErrors.phone ||
+    registerErrors.password
+  ) {
+    const firstMsg =
+      registerErrors.fullName ||
+      registerErrors.email ||
+      registerErrors.phone ||
+      registerErrors.password
+    localError.value = 'Vui lòng kiểm tra lại các trường thông tin được đánh dấu đỏ bên dưới.'
+    toastError(firstMsg, 'Chưa thể tạo tài khoản')
+    focusField(
+      registerErrors.fullName
+        ? 'register-name'
+        : registerErrors.email
+          ? 'register-email'
+          : registerErrors.phone
+            ? 'register-phone'
+            : 'register-password',
+    )
     return
   }
 
   localError.value = null
   try {
     const result = await authStore.register({
-      fullName: registerForm.fullName.trim(),
-      email: registerForm.email.trim(),
-      phone: registerForm.phone.trim() || undefined,
+      fullName: fullNameTrimmed,
+      email: emailTrimmed,
+      phone: phoneTrimmed || undefined,
       password: registerForm.password,
     })
-    if(result.user.status==='PENDING_VERIFICATION'){registerForm.password='';openCredential('verify',registerForm.email.trim(),result.message);return}
+    if (result.user.status === 'PENDING_VERIFICATION') {
+      const sentAlready = !String(result.message || '').includes('chưa gửi được email')
+      registerForm.password = ''
+      toastSuccess(result.message || 'Đã tạo tài khoản. Vui lòng xác thực email.', 'Bước tiếp theo')
+      openCredential('verify', emailTrimmed, result.message, sentAlready)
+      return
+    }
     successMessage.value = 'Đã tạo tài khoản. Đang mở bản đồ…'
+    toastSuccess('Đã tạo tài khoản thành công!', 'Chào mừng đến với LOCA')
     setTimeout(() => {
       router.push('/')
     }, 800)
   } catch (err: any) {
-    localError.value = err.message || 'Đăng ký thất bại. Vui lòng thử lại.'
+    const message = err.message || 'Đăng ký thất bại. Vui lòng thử lại.'
+    localError.value = message
+    toastError(message, 'Đăng ký không thành công')
   }
 }
 
@@ -250,10 +358,20 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
           <span class="font-semibold">{{ successMessage }}</span>
         </div>
 
-        <CredentialRecoveryForm v-if="credentialMode" :key="credentialMode" :mode="credentialMode" :initial-email="credentialEmail" :initial-notice="credentialNotice" @back="switchTab('login')" @done="credentialDone"/>
+        <CredentialRecoveryForm
+          v-if="credentialMode"
+          :key="credentialMode"
+          :mode="credentialMode"
+          :initial-email="credentialEmail"
+          :initial-notice="credentialNotice"
+          :auto-requested="credentialAutoRequested"
+          @back="switchTab('login')"
+          @done="credentialDone"
+        />
         <div v-else class="auth-form-stage">
         <!-- ================= FORM ĐĂNG NHẬP ================= -->
         <form
+          novalidate
           class="auth-form"
           :class="{ 'auth-form-inactive': currentTab !== 'login' }"
           :inert="currentTab !== 'login'"
@@ -271,11 +389,14 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 v-model="loginForm.email"
                 type="email"
                 placeholder="ten@email.com"
-                required
                 autocomplete="username"
+                :aria-invalid="!!loginErrors.email"
                 class="auth-input"
+                :class="{ 'is-invalid': !!loginErrors.email }"
+                @input="loginErrors.email = ''; localError = null"
               />
             </div>
+            <p v-if="loginErrors.email" class="auth-field-error" role="alert">{{ loginErrors.email }}</p>
           </div>
 
           <div>
@@ -283,13 +404,13 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
               <label for="login-password" class="block text-sm font-medium text-(--text-main)">
                 Mật khẩu
               </label>
-              <a
-                href="#"
-                class="text-xs text-(--color-primary) hover:underline"
-                @click.prevent="openCredential('recover',loginForm.email)"
+              <button
+                type="button"
+                class="auth-forgot-btn"
+                @click="openCredential('recover', loginForm.email, '', false)"
               >
                 Quên mật khẩu?
-              </a>
+              </button>
             </div>
             <div class="relative">
               <Lock class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--text-muted)" />
@@ -298,9 +419,11 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 v-model="loginForm.password"
                 :type="showPassword ? 'text' : 'password'"
                 placeholder="Nhập mật khẩu"
-                required
                 autocomplete="current-password"
+                :aria-invalid="!!loginErrors.password"
                 class="auth-input"
+                :class="{ 'is-invalid': !!loginErrors.password }"
+                @input="loginErrors.password = ''; localError = null"
               />
               <button
                 type="button"
@@ -313,6 +436,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 <Eye v-else class="w-4 h-4" />
               </button>
             </div>
+            <p v-if="loginErrors.password" class="auth-field-error" role="alert">{{ loginErrors.password }}</p>
           </div>
 
           <button
@@ -325,10 +449,9 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
           </button>
 
         </form>
-
-        <button v-if="currentTab==='login'" type="button" class="text-sm text-(--text-muted)" @click="openCredential('verify',loginForm.email)">Xác thực email / gửi lại mã</button>
         <!-- ================= FORM ĐĂNG KÝ (TINH GỌN, KHÔNG CHÚ THÍCH DÀI DÒNG) ================= -->
         <form
+          novalidate
           class="auth-form"
           :class="{ 'auth-form-inactive': currentTab !== 'register' }"
           :inert="currentTab !== 'register'"
@@ -346,11 +469,14 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 v-model="registerForm.fullName"
                 type="text"
                 placeholder="Nguyễn Văn A"
-                required
                 autocomplete="name"
+                :aria-invalid="!!registerErrors.fullName"
                 class="auth-input"
+                :class="{ 'is-invalid': !!registerErrors.fullName }"
+                @input="registerErrors.fullName = ''; localError = null"
               />
             </div>
+            <p v-if="registerErrors.fullName" class="auth-field-error" role="alert">{{ registerErrors.fullName }}</p>
           </div>
 
           <div>
@@ -364,11 +490,14 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 v-model="registerForm.email"
                 type="email"
                 placeholder="ten@email.com"
-                required
                 autocomplete="email"
+                :aria-invalid="!!registerErrors.email"
                 class="auth-input"
+                :class="{ 'is-invalid': !!registerErrors.email }"
+                @input="registerErrors.email = ''; localError = null"
               />
             </div>
+            <p v-if="registerErrors.email" class="auth-field-error" role="alert">{{ registerErrors.email }}</p>
           </div>
 
           <div>
@@ -383,9 +512,13 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 type="tel"
                 placeholder="Nhập số điện thoại"
                 autocomplete="tel"
+                :aria-invalid="!!registerErrors.phone"
                 class="auth-input"
+                :class="{ 'is-invalid': !!registerErrors.phone }"
+                @input="registerErrors.phone = ''; localError = null"
               />
             </div>
+            <p v-if="registerErrors.phone" class="auth-field-error" role="alert">{{ registerErrors.phone }}</p>
           </div>
 
           <div>
@@ -399,10 +532,12 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 v-model="registerForm.password"
                 :type="showPassword ? 'text' : 'password'"
                 placeholder="Tối thiểu 6 ký tự"
-                required
                 minlength="6"
                 autocomplete="new-password"
+                :aria-invalid="!!registerErrors.password"
                 class="auth-input"
+                :class="{ 'is-invalid': !!registerErrors.password }"
+                @input="registerErrors.password = ''; localError = null"
               />
               <button
                 type="button"
@@ -415,6 +550,7 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
                 <Eye v-else class="w-4 h-4" />
               </button>
             </div>
+            <p v-if="registerErrors.password" class="auth-field-error" role="alert">{{ registerErrors.password }}</p>
           </div>
 
           <button
@@ -462,6 +598,10 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
 .auth-input::placeholder{color:var(--text-muted)}
 .auth-input:hover{border-color:var(--text-muted)}
 .auth-input:focus{outline:2px solid var(--color-primary);outline-offset:2px;border-color:var(--color-primary)}
+.auth-input.is-invalid,.auth-input[aria-invalid="true"]{border-color:#ef4444;background:color-mix(in srgb,#ef4444 4%,var(--bg-app))}
+.auth-input.is-invalid:focus,.auth-input[aria-invalid="true"]:focus{outline-color:#ef4444;border-color:#ef4444}
+.auth-field-error{margin-top:6px;font-size:12.5px;font-weight:500;line-height:1.4;color:#dc2626}
+.dark .auth-field-error{color:#f87171}
 /* Inactive form retains its state without reserving an empty registration-sized gap. */
 .auth-form-stage{display:block}
 .auth-form{grid-area:1 / 1;display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -469,6 +609,8 @@ const displayError = computed(() => localError.value || authStore.errorMessage)
 .auth-form .auth-submit{margin-top:8px}
 .auth-switch button{min-height:40px;border-radius:var(--radius-sm)}
 .auth-password-toggle{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:var(--radius-sm)}
+.auth-forgot-btn{display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;margin:-4px -8px;border:0;border-radius:6px;background:transparent;color:var(--color-primary);font-size:13px;font-weight:600;cursor:pointer;transition:background-color .15s,color .15s}
+.auth-forgot-btn:hover{background:var(--bg-surface-subtle);text-decoration:underline;text-underline-offset:3px}
 .auth-submit{min-height:48px;border-radius:var(--radius-sm);box-shadow:none}
 .auth-message{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding:12px;border-radius:var(--radius-sm);font-size:14px;line-height:1.5;background:var(--bg-surface-subtle);color:var(--text-main)}
 .auth-error{border-left:4px solid var(--color-accent)}

@@ -50,8 +50,8 @@ const emit = defineEmits<{
 
 const themeStore = useThemeStore()
 
-// Vòng tuần hoàn chuyển đổi bán kính: 1km (mặc định) -> 3km -> 10km -> 500m -> Tắt -> 1km
-const RADIUS_CYCLE: (number | null)[] = [1.0, 3.0, 10.0, 0.5, null]
+// Vòng tuần hoàn chuyển đổi bán kính: 1km (mặc định) -> 3km -> 5km -> 10km -> 500m -> Toàn bản đồ -> 1km
+const RADIUS_CYCLE: (number | null)[] = [1.0, 3.0, 5.0, 10.0, 0.5, null]
 
 /**
  * Tạo URL style bản đồ Goong theo loại và theme hiện tại
@@ -116,7 +116,7 @@ const currentRadiusBadge = computed(() => {
 
 const radiusTooltip = computed(() => {
   if (props.selectedRadius === null || props.selectedRadius === undefined) {
-    return 'Bán kính: Tắt (Nhấn để bật 1km)'
+    return 'Toàn bản đồ (Nhấn để bật 1km)'
   }
   return `Bán kính: ${formatRadius(props.selectedRadius)} (Nhấn để đổi)`
 })

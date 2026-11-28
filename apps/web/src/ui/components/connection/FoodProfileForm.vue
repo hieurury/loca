@@ -43,7 +43,7 @@ async function upload(e:Event,index:number){
    <button type="button" class="add-dish" :disabled="(modelValue.menu?.length||0)>=50 || uploading!==null" @click="add"><Plus :size="18"/>Thêm món</button>
   </fieldset>
   <fieldset class="config-section"><legend>Hình thức phục vụ <FieldHelp label="Hình thức phục vụ" text="Chọn một hoặc cả hai hình thức mà cơ sở có thể phục vụ." /></legend><div class="choice-buttons"><button v-for="option in [{value:'eat_in',label:'Dùng tại chỗ'},{value:'takeaway',label:'Mang đi'}]" :key="option.value" type="button" :aria-pressed="(modelValue.diningOptions||[]).includes(option.value)" @click="toggle(option.value)">{{option.label}}</button></div></fieldset>
-  <ScheduleLanguages :model-value="modelValue" @update:model-value="emit('update:modelValue',$event)"/>
+  <ScheduleLanguages :show-errors="showErrors" :model-value="modelValue" @update:model-value="emit('update:modelValue',$event)"/>
 
  </section>
 </template>

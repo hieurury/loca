@@ -137,10 +137,14 @@ export class BookingService {
     serviceTypes:await this.requestTypes(m),
     requestCategories:await this.requestCategories(m),
     serverTime:now, policy, simulationEnabled:process.env.BOOKING_SIMULATION==='true'&&process.env.NODE_ENV!=='production',
-    services:Object.values(s.services).map(x=>({id:x.id,name:x.name,serviceTypeId:x.serviceTypeId,categoryId:x.categoryId,categorySlug:x.categorySlug,enabledModules:x.enabledModules ?? [],operatingStatus:x.operatingStatus,mine:x.ownerId===actor,requestKind:x.categorySlug==='sua-chua-cuu-ho'?'ASSISTANCE':'RIDE',bookingEnabled:x.eligible&&x.enabled,publicRequestAvailable:x.eligible&&x.publicEnabled&&x.available&&x.occupied.length<x.limit,available:x.eligible&&x.enabled&&x.available&&x.operatingStatus!=='BUSY'&&x.occupied.length<x.limit,capacity:x.limit,remaining:Math.max(0,x.limit-x.occupied.length)})),
+    services:Object.values(s.services).map(x=>({id:x.id,name:x.name,serviceTypeId:x.serviceTypeId,categoryId:x.categoryId,categorySlug:x.categorySlug,enabledModules:x.enabledModules ?? [],operatingStatus:x.operatingStatus,mine:x.ownerId===actor,requestKind:x.categorySlug==='sua-chua-cuu-ho'?'ASSISTANCE':'RIDE',bookingEnabled:x.eligible&&x.enabled,publicRequestAvailable:x.eligible&&x.publicEnabled&&x.available&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),available:x.eligible&&x.enabled&&x.available&&x.operatingStatus!=='BUSY'&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),capacity:x.limit,remaining:Math.max(0,x.limit-x.occupied.length)})),
     requests:requests.map(r=> participant(r) ? r : { ...r, customerId:undefined, eligibleServiceIds:ownServices.filter(x=>withinRequestRadar(r,x,radius)).map(x=>x.id) }),
     offers:Object.values(s.offers).filter(o=>ids.has(o.requestId) && (s.requests[o.requestId].customerId===actor || s.services[o.serviceId]?.ownerId===actor)),
     bookings:Object.values(s.bookings).filter(b=>participant(s.requests[b.requestId])),
+    cancellations:Object.values(s.cancellations).filter(c=>s.requests[c.requestId] && participant(s.requests[c.requestId])).map(c=>({
+      ...c,
+      reason:c.reason?.trim() || (c.afterMatching?'Đã hủy sau khi kết nối':'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)'),
+    })),
     positions:Object.fromEntries(Object.entries(s.positions).filter(([id])=>s.requests[id]?.status==='ACCEPTED' && participant(s.requests[id])).map(([id,positions])=>[id,Object.fromEntries(Object.entries(positions).filter(([,pos])=>now-pos.at<=30000))])),
    };
   });
@@ -200,7 +204,7 @@ export class BookingService {
   return this.store.transaction(async(s,now,policy,m)=>{
    const [user]=await m.query("SELECT role FROM users WHERE id=$1 AND status='ACTIVE' AND deleted_at IS NULL",[actor]);
    if(!user)throw new ForbiddenException('Tài khoản không đủ điều kiện');
-   const services=await m.query(`SELECT s.id,s.name,cm.code AS "moduleCode",s.approval_status AS "approvalStatus",s.owner_id AS "ownerId",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit) AS capacity,coalesce(sm.is_enabled,false) AS enabled,
+   const services=await m.query(`SELECT s.id,s.name,cm.code AS "moduleCode",s.approval_status AS "approvalStatus",s.owner_id AS "ownerId",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,coalesce(sm.is_enabled,false) AS enabled,
     coalesce(sm.config_data->'occupied',c.occupied,'[]'::jsonb) AS occupied FROM services s
     JOIN service_type_modules stm ON stm.service_type_id=s.service_type_id AND stm.is_enabled
     JOIN config_modules cm ON cm.id=stm.config_module_id AND cm.code=(CASE (SELECT cat.slug FROM service_types type JOIN service_categories cat ON cat.id=type.category_id WHERE type.id=s.service_type_id) WHEN 'sua-chua-cuu-ho' THEN 'technical_assistance' ELSE 'ride_hailing' END) AND cm.is_active
@@ -209,6 +213,7 @@ export class BookingService {
     LEFT JOIN service_module_configs sm ON sm.service_id=s.id AND sm.module_code=cm.code
     WHERE s.deleted_at IS NULL AND (s.owner_id=$1 OR $2) ORDER BY s.name`,[actor,user.role==='ADMIN']);
    return {services:services.map((service:any)=>({...service,
+     occupied:(Array.isArray(service.occupied)?service.occupied:[]).filter((id:string)=>!s.requests[id]||s.requests[id].status==='ACCEPTED'),
      pendingRequests:Object.values(s.requests).filter(r=>r.serviceId===service.id&&r.status==='PENDING_ACCEPTANCE').length,
      pendingOffers:Object.values(s.offers).filter(o=>o.serviceId===service.id&&o.status==='PENDING').length,
      activeBookings:Object.values(s.requests).filter(r=>r.serviceId===service.id&&r.status==='ACCEPTED').length,
@@ -225,7 +230,7 @@ export class BookingService {
    const row = await this.configurationActor(m, actor, id);
    if (row.owner_id !== actor) throw new ForbiddenException('Chỉ chủ dịch vụ được bật tiếp nhận yêu cầu');
    if (row.approval_status !== 'APPROVED') throw new ForbiddenException('Dịch vụ chưa được duyệt');
-   const [current] = await m.query(`SELECT COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit) AS capacity_limit
+   const [current] = await m.query(`SELECT COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity_limit
      FROM services s LEFT JOIN booking.capacity c ON c.service_id=s.id
      LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED'
      WHERE s.id=$1`, [id]);

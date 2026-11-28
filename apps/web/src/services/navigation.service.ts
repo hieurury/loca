@@ -4,6 +4,22 @@ import type { NearbyServiceItem } from './service.service.js';
 
 export type VehicleType = 'bike' | 'car';
 
+export interface NavigationRouteLeg {
+  id: string;
+  role: 'customer' | 'driver';
+  label: string;
+  originLabel: string;
+  destinationLabel: string;
+  originCoords: [number, number];
+  destinationCoords: [number, number];
+  vehicle: VehicleType;
+  coordinates: [number, number][];
+  distanceMeters: number;
+  durationSeconds: number;
+  distanceText: string;
+  durationText: string;
+}
+
 export interface NavigationSessionState {
   isActive: boolean;
   isLoading: boolean;
@@ -16,9 +32,13 @@ export interface NavigationSessionState {
   durationSeconds: number;
   distanceText: string;
   durationText: string;
+  vehicleLeg?: NavigationRouteLeg | null;
+  legs?: NavigationRouteLeg[];
   isNearApproach: boolean; // Khoảng cách <= 100m
   lastRerouteTime: number;
   lastRerouteTarget: [number, number] | null;
+  lastVehicleRerouteTime?: number;
+  lastVehicleRerouteOrigin?: [number, number] | null;
   errorMessage: string | null;
 }
 
@@ -52,39 +72,148 @@ class NavigationService {
     durationSeconds: 0,
     distanceText: '',
     durationText: '',
+    vehicleLeg: null,
+    legs: [],
     isNearApproach: false,
     lastRerouteTime: 0,
     lastRerouteTarget: null,
+    lastVehicleRerouteTime: 0,
+    lastVehicleRerouteOrigin: null,
     errorMessage: null,
   });
 
   public isNavigating = computed(() => this.session.value.isActive);
   public isNearArrival = computed(() => this.session.value.isNearApproach);
 
+  private buildLeg(
+    params: Omit<NavigationRouteLeg, 'coordinates' | 'distanceMeters' | 'durationSeconds' | 'distanceText' | 'durationText'>,
+    result: {
+      coordinates: [number, number][];
+      distanceMeters: number;
+      durationSeconds: number;
+      distanceText: string;
+      durationText: string;
+    },
+  ): NavigationRouteLeg {
+    return {
+      ...params,
+      coordinates: result.coordinates,
+      distanceMeters: result.distanceMeters,
+      durationSeconds: result.durationSeconds,
+      distanceText: result.distanceText,
+      durationText: result.durationText,
+    };
+  }
+
   /**
-   * Bắt đầu phiên điều hướng tới một cơ sở dịch vụ
+   * Bắt đầu phiên điều hướng tới một cơ sở dịch vụ hoặc trạm dừng
    */
   async startNavigation(
     service: NearbyServiceItem,
     userCoords: [number, number],
     vehicle: 'bike' | 'car' = 'bike',
   ): Promise<boolean> {
+    const stop = service.navigationStop;
+    const destCoords: [number, number] = stop
+      ? [stop.longitude, stop.latitude]
+      : [service.longitude, service.latitude];
+    const destLabel = stop ? stop.label : (service.name || 'Điểm đến');
+
     this.session.value.isActive = true;
     this.session.value.isLoading = true;
     this.session.value.errorMessage = null;
     this.session.value.service = service;
     this.session.value.originCoords = userCoords;
-    this.session.value.destinationCoords = [service.longitude, service.latitude];
+    this.session.value.destinationCoords = destCoords;
     this.session.value.vehicle = vehicle;
-    this.session.value.lastRerouteTarget = [service.longitude, service.latitude];
+    this.session.value.routeCoordinates = [];
+    this.session.value.distanceMeters = 0;
+    this.session.value.durationSeconds = 0;
+    this.session.value.distanceText = '';
+    this.session.value.durationText = '';
+    this.session.value.vehicleLeg = null;
+    this.session.value.legs = [];
+    this.session.value.isNearApproach = false;
+    this.session.value.lastRerouteTarget = destCoords;
     this.session.value.lastRerouteTime = Date.now();
+    this.session.value.lastVehicleRerouteTime = 0;
+    this.session.value.lastVehicleRerouteOrigin = null;
+
+    const hasVehicleLeg =
+      Boolean(stop) &&
+      Number.isFinite(stop!.vehicleLongitude) &&
+      Number.isFinite(stop!.vehicleLatitude);
+    const vehicleCoords: [number, number] | null = hasVehicleLeg
+      ? [stop!.vehicleLongitude!, stop!.vehicleLatitude!]
+      : null;
+    const vehicleType: VehicleType = stop?.vehicleType || 'car';
+    const sameSpotAsStop =
+      vehicleCoords != null &&
+      Math.abs(vehicleCoords[0] - destCoords[0]) + Math.abs(vehicleCoords[1] - destCoords[1]) < 1e-5;
 
     try {
-      const result = await mapService.getDirections(userCoords, [service.longitude, service.latitude], vehicle);
+      const [result, vehResult] = await Promise.all([
+        mapService.getDirections(userCoords, destCoords, vehicle),
+        vehicleCoords && !sameSpotAsStop
+          ? mapService.getDirections(vehicleCoords, destCoords, vehicleType).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!result || result.coordinates.length === 0) {
         this.session.value.errorMessage = 'Không tìm thấy lộ trình di chuyển phù hợp';
         this.session.value.isLoading = false;
         return false;
+      }
+
+      const userLeg = this.buildLeg(
+        {
+          id: 'user-to-dest',
+          role: 'customer',
+          label: `Bạn → ${destLabel}`,
+          originLabel: 'Vị trí của bạn',
+          destinationLabel: destLabel,
+          originCoords: userCoords,
+          destinationCoords: destCoords,
+          vehicle,
+        },
+        result,
+      );
+
+      let vehicleLeg: NavigationRouteLeg | null = null;
+      if (vehicleCoords) {
+        const vehicleLabel = stop?.vehicleName || service.name || 'Phương tiện';
+        if (sameSpotAsStop) {
+          vehicleLeg = {
+            id: 'vehicle-to-stop',
+            role: 'driver',
+            label: `${vehicleLabel} → ${destLabel}`,
+            originLabel: vehicleLabel,
+            destinationLabel: destLabel,
+            originCoords: vehicleCoords,
+            destinationCoords: destCoords,
+            vehicle: vehicleType,
+            coordinates: [],
+            distanceMeters: 0,
+            durationSeconds: 0,
+            distanceText: 'Đã tại trạm',
+            durationText: '0 phút',
+          };
+        } else if (vehResult && vehResult.coordinates.length > 0) {
+          vehicleLeg = this.buildLeg(
+            {
+              id: 'vehicle-to-stop',
+              role: 'driver',
+              label: `${vehicleLabel} → ${destLabel}`,
+              originLabel: vehicleLabel,
+              destinationLabel: destLabel,
+              originCoords: vehicleCoords,
+              destinationCoords: destCoords,
+              vehicle: vehicleType,
+            },
+            vehResult,
+          );
+          this.session.value.lastVehicleRerouteTime = Date.now();
+          this.session.value.lastVehicleRerouteOrigin = vehicleCoords;
+        }
       }
 
       this.session.value.routeCoordinates = result.coordinates;
@@ -92,6 +221,8 @@ class NavigationService {
       this.session.value.durationSeconds = result.durationSeconds;
       this.session.value.distanceText = result.distanceText;
       this.session.value.durationText = result.durationText;
+      this.session.value.vehicleLeg = vehicleLeg;
+      this.session.value.legs = vehicleLeg ? [userLeg, vehicleLeg] : [userLeg];
       this.session.value.isNearApproach = result.distanceMeters <= 100;
       this.session.value.isLoading = false;
       return true;
@@ -104,6 +235,20 @@ class NavigationService {
   }
 
   /**
+   * Thử lại tải tuyến đường khi phiên điều hướng hiện tại gặp lỗi
+   */
+  async retryNavigation(): Promise<boolean> {
+    if (!this.session.value.service || !this.session.value.originCoords) {
+      return false;
+    }
+    return this.startNavigation(
+      this.session.value.service,
+      this.session.value.originCoords,
+      this.session.value.vehicle,
+    );
+  }
+
+  /**
    * Chuyển đổi phương tiện di chuyển (Xe máy / Ô tô)
    */
   async switchVehicle(newVehicle: VehicleType): Promise<boolean> {
@@ -112,7 +257,7 @@ class NavigationService {
     }
     if (this.session.value.vehicle === newVehicle) return true;
 
-    this.session.value.vehicle = newVehicle;
+    const prevVehicle = this.session.value.vehicle;
     this.session.value.isLoading = true;
 
     try {
@@ -121,18 +266,42 @@ class NavigationService {
         this.session.value.destinationCoords,
         newVehicle,
       );
-      if (result) {
+      if (result && result.coordinates.length > 0) {
+        const stop = this.session.value.service?.navigationStop;
+        const destLabel = stop ? stop.label : (this.session.value.service?.name || 'Điểm đến');
+        const userLeg = this.buildLeg(
+          {
+            id: 'user-to-dest',
+            role: 'customer',
+            label: `Bạn → ${destLabel}`,
+            originLabel: 'Vị trí của bạn',
+            destinationLabel: destLabel,
+            originCoords: this.session.value.originCoords,
+            destinationCoords: this.session.value.destinationCoords,
+            vehicle: newVehicle,
+          },
+          result,
+        );
+        this.session.value.vehicle = newVehicle;
+        this.session.value.errorMessage = null;
         this.session.value.routeCoordinates = result.coordinates;
         this.session.value.distanceMeters = result.distanceMeters;
         this.session.value.durationSeconds = result.durationSeconds;
         this.session.value.distanceText = result.distanceText;
         this.session.value.durationText = result.durationText;
+        this.session.value.legs = this.session.value.vehicleLeg
+          ? [userLeg, this.session.value.vehicleLeg]
+          : [userLeg];
         this.session.value.isNearApproach = result.distanceMeters <= 100;
         return true;
       }
+      this.session.value.vehicle = prevVehicle;
+      this.session.value.errorMessage = 'Không tìm thấy lộ trình cho phương tiện đã chọn.';
       return false;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[NavigationService] Lỗi chuyển đổi phương tiện:', err);
+      this.session.value.vehicle = prevVehicle;
+      this.session.value.errorMessage = err?.message || 'Không thể đổi phương tiện lúc này. Vui lòng thử lại.';
       return false;
     } finally {
       this.session.value.isLoading = false;
@@ -147,11 +316,63 @@ class NavigationService {
     if (!this.session.value.isActive || !this.session.value.service) return false;
     if (this.session.value.service.id !== serviceId) return false;
 
-    // Cập nhật tọa độ đích mới
+    const stop = this.session.value.service.navigationStop;
+    const now = Date.now();
+
+    if (stop) {
+      // Điều hướng tới trạm: giữ nguyên đích trạm, chỉ cập nhật chặng Xe → Trạm
+      stop.vehicleLongitude = newCoords[0];
+      stop.vehicleLatitude = newCoords[1];
+      const stopCoords: [number, number] = [stop.longitude, stop.latitude];
+      this.session.value.destinationCoords = stopCoords;
+
+      if (this.session.value.vehicleLeg) {
+        this.session.value.vehicleLeg.originCoords = newCoords;
+        if (this.session.value.vehicleLeg.coordinates.length > 0) {
+          this.session.value.vehicleLeg.coordinates[0] = newCoords;
+        }
+      }
+
+      const lastOrigin = this.session.value.lastVehicleRerouteOrigin ?? null;
+      const elapsed = (now - (this.session.value.lastVehicleRerouteTime || 0)) / 1000;
+      const movedMeters = lastOrigin ? calculateDistanceMeters(lastOrigin, newCoords) : 999;
+      if (movedMeters >= 60 && elapsed >= 6) {
+        this.session.value.lastVehicleRerouteTime = now;
+        this.session.value.lastVehicleRerouteOrigin = newCoords;
+        try {
+          const vehicleType: VehicleType = stop.vehicleType || 'car';
+          const vehResult = await mapService.getDirections(newCoords, stopCoords, vehicleType);
+          if (vehResult && vehResult.coordinates.length > 0) {
+            const vehicleLabel = stop.vehicleName || this.session.value.service.name || 'Phương tiện';
+            const updatedVehicleLeg = this.buildLeg(
+              {
+                id: 'vehicle-to-stop',
+                role: 'driver',
+                label: `${vehicleLabel} → ${stop.label}`,
+                originLabel: vehicleLabel,
+                destinationLabel: stop.label,
+                originCoords: newCoords,
+                destinationCoords: stopCoords,
+                vehicle: vehicleType,
+              },
+              vehResult,
+            );
+            this.session.value.vehicleLeg = updatedVehicleLeg;
+            const userLeg = this.session.value.legs?.[0];
+            this.session.value.legs = userLeg ? [userLeg, updatedVehicleLeg] : [updatedVehicleLeg];
+            return true;
+          }
+        } catch (err) {
+          console.warn('[NavigationService] Reroute chặng xe → trạm thất bại:', err);
+        }
+      }
+      return false;
+    }
+
+    // Điều hướng trực tiếp tới dịch vụ di động: cập nhật tọa độ đích mới
     this.session.value.destinationCoords = newCoords;
 
     const lastTarget = this.session.value.lastRerouteTarget;
-    const now = Date.now();
     const timeSinceLastReroute = (now - this.session.value.lastRerouteTime) / 1000;
 
     // Kiểm tra khoảng cách dịch chuyển của xe so với điểm chốt trước
@@ -170,11 +391,26 @@ class NavigationService {
           this.session.value.vehicle,
         );
         if (result && result.coordinates.length > 0) {
+          const destLabel = this.session.value.service.name || 'Điểm đến';
+          const userLeg = this.buildLeg(
+            {
+              id: 'user-to-dest',
+              role: 'customer',
+              label: `Bạn → ${destLabel}`,
+              originLabel: 'Vị trí của bạn',
+              destinationLabel: destLabel,
+              originCoords: this.session.value.originCoords,
+              destinationCoords: newCoords,
+              vehicle: this.session.value.vehicle,
+            },
+            result,
+          );
           this.session.value.routeCoordinates = result.coordinates;
           this.session.value.distanceMeters = result.distanceMeters;
           this.session.value.durationSeconds = result.durationSeconds;
           this.session.value.distanceText = result.distanceText;
           this.session.value.durationText = result.durationText;
+          this.session.value.legs = [userLeg];
           this.session.value.isNearApproach = result.distanceMeters <= 100;
           return true;
         }
@@ -218,7 +454,11 @@ class NavigationService {
     this.session.value.durationSeconds = 0;
     this.session.value.distanceText = '';
     this.session.value.durationText = '';
+    this.session.value.vehicleLeg = null;
+    this.session.value.legs = [];
     this.session.value.isNearApproach = false;
+    this.session.value.lastVehicleRerouteTime = 0;
+    this.session.value.lastVehicleRerouteOrigin = null;
     this.session.value.errorMessage = null;
   }
 }

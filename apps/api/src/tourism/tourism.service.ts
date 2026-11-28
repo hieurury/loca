@@ -314,7 +314,7 @@ export class TourismService {
       where.push(`p.publication_status=${bind(q.publication_status)}`);
     if (q.q)
       where.push(
-        `position(lower(${bind(q.q)}) in lower(f.name || ' ' || f.alternative_names::text))>0`,
+        `position(lower(${bind(q.q)}) in lower(coalesce(f.name,'') || ' ' || coalesce(f.alternative_names::text,'') || ' ' || coalesce(f.address,'') || ' ' || coalesce(f.administrative_area::text,'') || ' ' || coalesce(f.summary,'')))>0`,
       );
     if (q.category_id)
       where.push(

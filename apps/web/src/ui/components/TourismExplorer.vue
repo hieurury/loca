@@ -11,7 +11,6 @@ import {
 } from "../../services/map-workspace";
 
 import { api } from "../../services/api";
-import { mapService } from "../../services/map.service";
 import { useAuthStore } from "../../store/auth";
 
 const props = defineProps<{
@@ -23,7 +22,12 @@ const props = defineProps<{
   filterHost: HTMLElement | null;
   searchKeyword: string;
 }>();
-const emit = defineEmits<{ (e: "select"): void; (e: "close"): void }>();
+const emit = defineEmits<{
+  (e: "select"): void;
+  (e: "close"): void;
+  (e: "navigate-place", payload: { feature: any; origin?: [number, number] }): void;
+  (e: "state-change", state: { count: number; hasSelection: boolean; listOpen: boolean }): void;
+}>();
 const router = useRouter(),
   auth = useAuthStore();
 const pickingOrigin = ref(false);
@@ -48,7 +52,7 @@ const q = computed(() => props.searchKeyword),
   mine = ref<any[] | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined,
   sequence = 0;
-let loaded: { bounds: Bounds; key: string; at: number } | null = null;
+let loaded: { bounds: Bounds; key: string; at: number; global: boolean } | null = null;
 let inflightKey = "";
 let attachedMap: any = null;
 const tourismFilters = [
@@ -157,9 +161,13 @@ function install() {
     props.active ? "visible" : "none",
   );
   m.setFilter('tourism-landmarks', selected.value ? ['==', ['get', 'place_id'], selected.value.id] : null);
+  const allFeatures =
+    selected.value && !features.value.some((f) => f.id === selected.value.id)
+      ? [...features.value, selected.value]
+      : features.value;
   m.getSource("tourism").setData({
     type: "FeatureCollection",
-    features: features.value.map((f) => ({
+    features: allFeatures.map((f) => ({
       ...f,
       properties: { name: f.properties.name, place_id: f.id },
     })),
@@ -174,17 +182,19 @@ async function load(force = false) {
     Math.min(180, b.getEast()),
     Math.min(90, b.getNorth()),
   ];
-  const key = JSON.stringify([q.value, category.value]);
+  const trimmedQ = q.value.trim();
+  const isGlobalSearch = trimmedQ.length > 0;
+  const key = JSON.stringify([trimmedQ, category.value]);
   if (
     !force &&
     loaded &&
     loaded.key === key &&
     Date.now() - loaded.at < 90000 &&
-    containsBounds(loaded.bounds, viewport)
+    (loaded.global || containsBounds(loaded.bounds, viewport))
   )
     return;
   const bbox = paddedBounds(viewport);
-  const requestKey = key + JSON.stringify(bbox);
+  const requestKey = key + (isGlobalSearch ? 'global' : JSON.stringify(bbox));
   if (inflightKey === requestKey) return;
   inflightKey = requestKey;
   const n = ++sequence;
@@ -194,14 +204,14 @@ async function load(force = false) {
     const data = await api.get<any>("/tourism/places", {
       params: {
         limit: 100,
-        q: q.value || undefined,
+        q: trimmedQ || undefined,
         category_id: category.value || undefined,
-        bbox: bbox.join(","),
+        bbox: isGlobalSearch ? undefined : bbox.join(","),
       },
     });
     if (n !== sequence) return;
     features.value = data.features;
-    loaded = { bounds: bbox, key, at: Date.now() };
+    loaded = { bounds: bbox, key, at: Date.now(), global: isGlobalSearch };
     install();
   } catch (e) {
     if (n === sequence)
@@ -294,55 +304,9 @@ async function choose(f: any) {
     offset: window.innerWidth < 640 ? [0, -window.innerHeight * 0.2] : [140, 0],
   });
 }
-async function routeFor(origin: [number, number]) {
-  routeMessage.value = "Đang tìm tuyến đường…";
-  try {
-    const dest =
-      selected.value.properties.entrance_location?.coordinates ??
-      selected.value.geometry.coordinates;
-    mapRef.value?.setUserLocation(origin);
-    const result = await mapService.getDirections(origin, dest);
-    if (!result?.coordinates?.length) {
-      routeMessage.value = "Chưa có tuyến phù hợp đến địa điểm này.";
-      return;
-    }
-    mapRef.value?.drawRoute(result.coordinates, true);
-    const xs = result.coordinates.map((p) => p[0]),
-      ys = result.coordinates.map((p) => p[1]);
-    map.value?.fitBounds(
-      [
-        [Math.min(...xs), Math.min(...ys)],
-        [Math.max(...xs), Math.max(...ys)],
-      ],
-      {
-        padding: {
-          top: 150,
-          right: 60,
-          bottom: window.innerWidth < 640 ? window.innerHeight * 0.6 : 45,
-          left: window.innerWidth < 640 ? 25 : 430,
-        },
-      },
-    );
-    routeMessage.value = `${result.distanceText} · ${result.durationText}`;
-  } catch (e) {
-    routeMessage.value =
-      e instanceof Error ? e.message : "Chưa tải được chỉ đường";
-  }
-}
 async function directions() {
-  routeMessage.value = "Đang xác định vị trí của bạn…";
-  if (!navigator.geolocation) {
-    routeMessage.value = "Hãy chọn điểm xuất phát trên bản đồ.";
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    (p) => routeFor([p.coords.longitude, p.coords.latitude]),
-    () => {
-      routeMessage.value =
-        "Chưa có quyền vị trí. Bạn có thể chọn điểm xuất phát trên bản đồ.";
-    },
-    { enableHighAccuracy: true, timeout: 15000 },
-  );
+  if (!selected.value) return;
+  emit("navigate-place", { feature: selected.value });
 }
 function openReport() {
   if (!auth.isAuthenticated) {
@@ -358,7 +322,9 @@ function openReport() {
 function pick(e: any) {
   if (pickingOrigin.value) {
     pickingOrigin.value = false;
-    routeFor([e.lng, e.lat]);
+    if (selected.value) {
+      emit("navigate-place", { feature: selected.value, origin: [e.lng, e.lat] });
+    }
     return;
   }
   if (!picking.value) return;
@@ -392,7 +358,24 @@ async function submitReport() {
     sending.value = false;
   }
 }
-watch([q, category], schedule);
+watch([q, category], ([newQ, newCat], [oldQ, oldCat]) => {
+  const queryChanged = newQ.trim() !== (oldQ || "").trim();
+  const categoryChanged = newCat !== oldCat;
+  if (props.active && (queryChanged || categoryChanged)) {
+    if ((categoryChanged && newCat) || (!props.compactFilters && newQ.trim())) {
+      selected.value = null;
+      listOpen.value = true;
+    }
+  }
+  schedule();
+});
+watch(
+  [() => features.value.length, () => Boolean(selected.value), listOpen],
+  ([count, hasSelection, isListOpen]) => {
+    emit("state-change", { count, hasSelection, listOpen: isListOpen });
+  },
+  { immediate: true },
+);
 onMounted(async () => {
   try {
     categories.value = await api.get("/tourism/categories");
@@ -418,6 +401,12 @@ defineExpose({
     listOpen.value = true;
     selected.value = null;
   },
+  closeList: () => {
+    listOpen.value = false;
+  },
+  features,
+  listOpen,
+  selected,
 });
 </script>
 <template>
@@ -508,7 +497,7 @@ defineExpose({
           </article></template
         >
         <template v-else
-          ><p class="tourism-meta">Địa điểm trong khu vực bản đồ đang xem</p>
+          ><p class="tourism-meta">{{ q.trim() ? "Kết quả tìm kiếm địa điểm" : "Địa điểm trong khu vực bản đồ đang xem" }}</p>
           <p v-if="loading" role="status">Đang tải địa điểm…</p>
           <div v-else-if="error" role="alert">
             <p>{{ error }}</p>

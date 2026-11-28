@@ -256,30 +256,47 @@ function validateV2(
       Object.keys(v).some((k) => !['days', 'opensAt', 'closesAt'].includes(k))
     )
       fail('Lịch phục vụ không hợp lệ');
-    if (
-      !Array.isArray(v.days) ||
-      !v.days.length ||
-      v.days.length > 7 ||
-      v.days.some(
-        (n: unknown) => !Number.isInteger(n) || Number(n) < 1 || Number(n) > 7,
-      ) ||
-      new Set(v.days).size !== v.days.length
-    )
-      fail('Chọn ngày hoạt động hợp lệ');
-    const time = /^([01]\d|2[0-3]):[0-5]\d$/;
-    if (
-      typeof v.opensAt !== 'string' ||
-      typeof v.closesAt !== 'string' ||
-      !time.test(v.opensAt) ||
-      !time.test(v.closesAt) ||
-      v.opensAt === v.closesAt
-    )
-      fail('Chọn giờ mở và đóng cửa khác nhau');
-    out.schedule = {
-      days: [...v.days].sort((a, b) => a - b),
-      opensAt: v.opensAt,
-      closesAt: v.closesAt,
-    };
+    const opensAt = typeof v.opensAt === 'string' ? v.opensAt.trim() : '';
+    const closesAt = typeof v.closesAt === 'string' ? v.closesAt.trim() : '';
+    const hasEmptySchedule =
+      (!Array.isArray(v.days) || v.days.length === 0) && !opensAt && !closesAt;
+    if (!hasEmptySchedule) {
+      if (
+        !Array.isArray(v.days) ||
+        !v.days.length ||
+        v.days.length > 7 ||
+        v.days.some(
+          (n: unknown) =>
+            !Number.isInteger(n) || Number(n) < 1 || Number(n) > 7,
+        ) ||
+        new Set(v.days).size !== v.days.length
+      )
+        fail('Chọn ngày hoạt động hợp lệ');
+      if (
+        (v.opensAt !== undefined && typeof v.opensAt !== 'string') ||
+        (v.closesAt !== undefined && typeof v.closesAt !== 'string')
+      )
+        fail('Giờ phục vụ không hợp lệ');
+      const allDay =
+        (!opensAt && !closesAt) ||
+        (opensAt === '00:00' && closesAt === '00:00');
+      if (!allDay) {
+        if (!opensAt || !closesAt)
+          fail('Chọn đủ giờ bắt đầu và kết thúc, hoặc để trống để áp dụng cả ngày (24h)');
+        const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+        if (
+          !time.test(opensAt) ||
+          !time.test(closesAt) ||
+          opensAt === closesAt
+        )
+          fail('Chọn giờ mở và đóng cửa khác nhau');
+      }
+      out.schedule = {
+        days: [...v.days].sort((a, b) => a - b),
+        opensAt: allDay ? '00:00' : opensAt,
+        closesAt: allDay ? '23:59' : closesAt,
+      };
+    }
   }
   if (group === 'food') {
     if (input.diningOptions !== undefined) {

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import ServiceRoutePreview from './ServiceRoutePreview.vue'
+import AdminRouteStopDetails from './AdminRouteStopDetails.vue'
 import { computed, ref } from 'vue'
 import { UtensilsCrossed } from 'lucide-vue-next'
 import { API_BASE_URL } from '../../services/api'
-const props = withDefaults(defineProps<{ details?: Record<string, any> | null; showRoutePreview?: boolean; grouped?: boolean }>(), { showRoutePreview: true })
+import { stopsForPoints } from '../../utils/service-route-stops'
+const props = withDefaults(defineProps<{ details?: Record<string, any> | null; showRoutePreview?: boolean; grouped?: boolean; activeStopIndex?: number | null }>(), { showRoutePreview: true, activeStopIndex: null })
+const emit = defineEmits<{ (e: 'select-stop', waypointIndex: number): void }>()
 const failedImages = ref<Record<string,boolean>>({})
 const languageNames:Record<string,string>={vi:'Tiếng Việt',en:'English',zh:'中文',ko:'한국어',ja:'日本語',fr:'Français',ru:'Русский',th:'ไทย',de:'Deutsch',es:'Español'}
 const dayNames=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật']
@@ -13,22 +16,60 @@ function imageUrl(value:unknown){
   if(typeof value!=='string'||!(/^https?:\/\//i.test(value)||/^\/uploads\//.test(value)))return null
   try{return new URL(value,API_BASE_URL).href}catch{return null}
 }
+function formatScheduleHours(d: Record<string, any>): string {
+  if (d.schedule) {
+    const opens = String(d.schedule.opensAt || '').trim()
+    const closes = String(d.schedule.closesAt || '').trim()
+    if ((!opens && !closes) || (opens === '00:00' && closes === '23:59')) {
+      return 'Cả ngày (24h)'
+    }
+    return `${opens}–${closes}${closes < opens ? ' (qua ngày hôm sau)' : ''}`
+  }
+  if (d.hours) return String(d.hours)
+  return d.schemaVersion === 2 ? 'Cả ngày (24h)' : ''
+}
+function routeSummary(d: Record<string, any>): string {
+  if (props.showRoutePreview || d.serviceAreaMode !== 'route' || !Array.isArray(d.serviceRoute?.waypoints)) return ''
+  const base = d.movementPattern === 'itinerary'
+    ? 'Xuất phát → Kết thúc'
+    : `${d.serviceRoute.waypoints.length} điểm định hướng`
+  const distanceMeters = d.serviceRoute?.distanceMeters
+  if (typeof distanceMeters === 'number' && Number.isFinite(distanceMeters) && distanceMeters > 0) {
+    return `${base} · ${(distanceMeters / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km`
+  }
+  return base
+}
+const routeStopsCount = computed(() =>
+  props.details?.group === 'transport' && props.details?.serviceAreaMode === 'route' && props.details?.movementPattern !== 'itinerary'
+    ? stopsForPoints(props.details?.serviceRoute?.stops, props.details?.serviceRoute?.waypoints?.length ?? 0).length
+    : 0,
+)
+const hasStopDetails = computed(() =>
+  !props.showRoutePreview &&
+  props.details?.group === 'transport' &&
+  props.details?.serviceAreaMode === 'route' &&
+  props.details?.movementPattern !== 'itinerary' &&
+  routeStopsCount.value > 0,
+)
+
 const rows = computed(() => {
   const d = props.details
-  if (!d || ![1,2].includes(d.schemaVersion) || !['food','transport'].includes(d.group)) return []
+  if (!d || ![1,2].includes(d.schemaVersion) || !['food','transport','generic'].includes(d.group)) return []
   const values: [string, unknown][] = [
     ['Cách kết nối', 'Liên hệ trực tiếp'],
     ['Loại hình cụ thể', d.businessType],
     ['Ngôn ngữ', Array.isArray(d.languages) ? d.languages.map((v:string)=>languageNames[v]||v).join(', ') : ''],
     ['Ngày phục vụ', d.schedule?.days?.map((v:number)=>dayNames[v-1]).join(', ')],
-    ['Giờ phục vụ', d.schedule ? `${d.schedule.opensAt}–${d.schedule.closesAt}${d.schedule.closesAt < d.schedule.opensAt ? ' (qua ngày hôm sau)' : ''}` : d.hours],
+    ['Giờ phục vụ', formatScheduleHours(d)],
     ...(d.group === 'transport' ? [
       ['Cách vận hành',({free:'Di động',itinerary:'Lộ trình',line:'Tuyến'} as Record<string,string>)[d.movementPattern]],
       ['Loại phương tiện', vehicleNames[d.vehicleType]], ['Phương tiện', d.vehicle], ['Số khách phục vụ', d.seats], ['Khu vực phục vụ', d.serviceAreaMode==='route'?'':d.serviceArea],
-    ] as [string, unknown][] : [
+      ['Tuyến phục vụ', routeSummary(d)],
+      ['Số trạm dừng', !props.showRoutePreview && routeStopsCount.value > 0 ? `${routeStopsCount.value} trạm` : ''],
+    ] as [string, unknown][] : d.group === 'food' ? [
       ['Món / thức uống nổi bật', d.highlights],
       ['Hình thức phục vụ', Array.isArray(d.diningOptions) ? d.diningOptions.map((v:string) => ({eat_in:'Dùng tại chỗ',takeaway:'Mang đi'})[v]).filter(Boolean).join(', ') : ''],
-    ] as [string, unknown][]),
+    ] as [string, unknown][] : []),
     ['Giá cơ bản',d.deliveryBasePrice!=null?Number(d.deliveryBasePrice).toLocaleString('vi-VN')+' đ':''],
     ['Số km tương ứng',d.deliveryBaseDistanceKm!=null?d.deliveryBaseDistanceKm+' km':''],
     ['Giá vượt số km tương ứng',d.deliveryExtraPricePerKm!=null?Number(d.deliveryExtraPricePerKm).toLocaleString('vi-VN')+' đ/km':''],
@@ -48,10 +89,13 @@ const groups = computed(() => props.grouped ? [
 ].filter(group => group.rows.length) : [{ title: 'Thông tin phục vụ', rows: rows.value }])
 </script>
 <template>
-  <section v-if="rows.length" class="connection-facts" :class="{ grouped }" aria-label="Thông tin kết nối địa phương">
+  <section v-if="rows.length || hasStopDetails" class="connection-facts" :class="{ grouped }" aria-label="Thông tin kết nối địa phương">
     <div v-for="group in groups" :key="group.title" class="facts-group">
       <h3>{{ group.title }}</h3>
       <dl><div v-for="[label,value] in group.rows" :key="label"><dt>{{label}}</dt><dd>{{value}}</dd></div></dl>
+    </div>
+    <div v-if="hasStopDetails" :class="grouped ? 'facts-group' : 'public-menu'">
+      <AdminRouteStopDetails :route="details?.serviceRoute" :active-waypoint-index="activeStopIndex" @select-stop="emit('select-stop', $event)" />
     </div>
     <div v-if="showRoutePreview && details?.group==='transport' && details?.serviceAreaMode==='route' && details?.serviceRoute?.geometry" class="public-menu"><h4>Tuyến phục vụ</h4><ServiceRoutePreview :route="details.serviceRoute" :movement-pattern="details.movementPattern" /></div>
     <div v-if="menu.length" class="public-menu"><h4>Thực đơn tham khảo</h4><article v-for="(dish,index) in menu" :key="index" class="public-dish">

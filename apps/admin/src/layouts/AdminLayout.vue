@@ -18,9 +18,11 @@ import {
   ChevronRight,
 } from "lucide-vue-next";
 import { useAdminAuthStore } from "@/store/auth";
+import { useAdminSimulationStore } from "@/store/simulation";
 import AdminAnalytics from '@/ui/components/AdminAnalytics.vue';
 import ConfirmDialog from "@/ui/components/ConfirmDialog.vue";
 const auth = useAdminAuthStore(),
+  simulation = useAdminSimulationStore(),
   route = useRoute(),
   router = useRouter();
 const menuOpen = ref(false),
@@ -33,7 +35,18 @@ onMounted(() => {
     (!localStorage.getItem("loca_admin_theme") &&
       matchMedia("(prefers-color-scheme: dark)").matches);
   applyTheme();
+  if (auth.isAuthenticated && auth.isAdmin) {
+    void simulation.syncStatus();
+  }
 });
+watch(
+  () => auth.user?.id,
+  () => {
+    if (auth.isAuthenticated && auth.isAdmin) {
+      void simulation.syncStatus();
+    }
+  },
+);
 function applyTheme() {
   document.documentElement.classList.toggle("dark", dark.value);
 }
@@ -105,6 +118,7 @@ function active(path: string) {
 async function logout() {
   loggingOut.value = true;
   try {
+    await simulation.stopForLogout();
     await auth.logout();
     await router.push("/login");
   } finally {
@@ -155,7 +169,12 @@ async function logout() {
             :aria-current="active(item.path) ? 'page' : undefined"
             ><component :is="item.icon" :size="17" /><span>{{
               item.label
-            }}</span></RouterLink
+            }}</span><span
+              v-if="item.path === '/simulation' && simulation.control"
+              class="admin-nav-sim-dot"
+              aria-label="Giả lập đang chạy"
+              title="Giả lập đang chạy"
+            /></RouterLink
           >
         </section>
       </nav>
@@ -180,11 +199,53 @@ async function logout() {
           :aria-expanded="menuOpen"
           @click="menuOpen = true"
         >
-          <Menu :size="20" /></button
-        ><span class="admin-breadcrumb"
+          <Menu :size="20" />
+        </button>
+        <span class="admin-breadcrumb"
           >Quản trị <ChevronRight :size="14" />
           <strong>{{ title }}</strong></span
-        ><button
+        >
+        <div
+          v-if="simulation.control"
+          class="admin-sim-status"
+          role="status"
+          aria-live="polite"
+        >
+          <RouterLink
+            v-if="route.path !== '/simulation'"
+            to="/simulation"
+            class="admin-sim-link"
+            title="Quay lại trang giả lập"
+          >
+            <span class="admin-sim-dot" aria-hidden="true" />
+            <span>Giả lập đang chạy</span>
+            <span
+              v-if="simulation.activeMotionCount > 0"
+              class="admin-sim-motion"
+            >
+              · {{ simulation.activeMotionCount }} đang di chuyển
+            </span>
+          </RouterLink>
+          <span v-else class="admin-sim-link">
+            <span class="admin-sim-dot" aria-hidden="true" />
+            <span>Giả lập đang chạy</span>
+            <span
+              v-if="simulation.activeMotionCount > 0"
+              class="admin-sim-motion"
+            >
+              · {{ simulation.activeMotionCount }} đang di chuyển
+            </span>
+          </span>
+          <button
+            type="button"
+            class="admin-sim-stop"
+            :disabled="simulation.busy"
+            @click="simulation.stopSimulation()"
+          >
+            Dừng
+          </button>
+        </div>
+        <button
           class="admin-icon-button"
           :aria-label="
             dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
@@ -358,6 +419,69 @@ async function logout() {
   text-overflow: ellipsis;
   color: var(--text-main);
 }
+.admin-nav-sim-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex: none;
+}
+.admin-sim-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  font-size: 12px;
+  color: var(--text-main);
+  flex: none;
+}
+.admin-sim-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-main);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.admin-sim-link:hover {
+  color: var(--color-primary-ink);
+  text-decoration: underline;
+}
+.admin-sim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex: none;
+}
+.admin-sim-motion {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.admin-sim-stop {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-sim-stop:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+.admin-sim-stop:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .admin-icon-button {
   width: 36px;
   height: 36px;
@@ -454,6 +578,13 @@ async function logout() {
   }
   .admin-breadcrumb {
     font-size: 12px;
+  }
+  .admin-sim-motion {
+    display: none;
+  }
+  .admin-sim-status {
+    gap: 6px;
+    padding-left: 8px;
   }
 }
 </style>

@@ -466,6 +466,17 @@ describe('Public tourism and contributions', () => {
     ).rejects.toThrow('Một địa điểm');
     expect(transaction).not.toHaveBeenCalled();
   });
+  it('matches public search query against address, administrative_area, and summary', async () => {
+    const { service, log } = subject((sql) =>
+      sql.includes('count(*)::int') ? [{ total: 0 }] : [],
+    );
+    await service.publicPlaces({ q: 'Bình Thủy' });
+    const querySql = log.find((s) => s.includes('FROM tourism_places p JOIN tourism_place_profiles f'));
+    expect(querySql).toBeTruthy();
+    expect(querySql).toContain('f.address');
+    expect(querySql).toContain('f.administrative_area::text');
+    expect(querySql).toContain('f.summary');
+  });
   it('prevents reopening a resolved report', async () => {
     const { service, log } = subject((sql) =>
       sql.startsWith('SELECT * FROM tourism_place_reports')

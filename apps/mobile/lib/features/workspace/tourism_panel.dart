@@ -174,17 +174,51 @@ class _TourismPanelState extends State<TourismPanel> {
   }
 }
 
+String formatTourismWeekdays(dynamic raw) {
+  if (raw is! List) return 'Giờ mở cửa';
+  final ordered = raw
+      .whereType<num>()
+      .map((e) => e.toInt())
+      .where((d) => d >= 1 && d <= 7)
+      .toSet()
+      .toList()
+    ..sort();
+  if (ordered.isEmpty) return 'Giờ mở cửa';
+  if (ordered.length == 7) return 'Hằng ngày';
+  if (ordered.join(',') == '1,2,3,4,5') return 'Thứ 2 – Thứ 6';
+  if (ordered.join(',') == '6,7') return 'Thứ 7, Chủ nhật';
+  return ordered.map((d) => d == 7 ? 'Chủ nhật' : 'Thứ ${d + 1}').join(', ');
+}
+
+String formatTourismHours(Map<dynamic, dynamic> entry) {
+  if (entry['is_closed'] == true) return 'Đóng cửa';
+  final opens = entry['opens_at']?.toString().trim() ?? '';
+  final closes = entry['closes_at']?.toString().trim() ?? '';
+  if (opens.isEmpty || closes.isEmpty || opens == 'null' || closes == 'null') {
+    return 'Chưa có giờ cụ thể';
+  }
+  final overnight = closes.compareTo(opens) < 0 ? ' (qua ngày)' : '';
+  return '$opens – $closes$overnight';
+}
+
 class TourismDetail extends StatelessWidget {
   final TourismPlace place;
   final DirectionsRoute? route;
+  final String vehicle;
   final VoidCallback onClose, onRoute;
+  final ValueChanged<String>? onSwitchVehicle;
+  final VoidCallback? onStopRoute, onExternalMap;
   final VoidCallback? onReport;
   const TourismDetail({
     super.key,
     required this.place,
     this.route,
+    this.vehicle = 'bike',
     required this.onClose,
     required this.onRoute,
+    this.onSwitchVehicle,
+    this.onStopRoute,
+    this.onExternalMap,
     this.onReport,
   });
   @override
@@ -195,7 +229,7 @@ class TourismDetail extends StatelessWidget {
         ? 'Miễn phí tham quan'
         : admission?['minimum_amount'] != null
         ? 'Từ ${admission['minimum_amount']} ${admission['currency'] ?? 'VND'}'
-        : p['ticket_price']?.toString() ?? 'Chưa có thông tin';
+        : p['ticket_price']?.toString() ?? 'Chưa có thông tin giá vé';
     final hours = rows(p['opening_hours']);
     final contacts = [
       if (p['phone']?.toString().trim().isNotEmpty == true)
@@ -283,6 +317,44 @@ class TourismDetail extends StatelessWidget {
           icon: const Icon(Icons.directions_outlined),
           label: const Text('Chỉ đường đến đây'),
         ),
+        if (route != null) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (onSwitchVehicle != null) ...[
+                ChoiceChip(
+                  label: const Text('Xe máy'),
+                  selected: vehicle == 'bike',
+                  onSelected: (_) {
+                    if (vehicle != 'bike') onSwitchVehicle!('bike');
+                  },
+                ),
+                ChoiceChip(
+                  label: const Text('Ô tô'),
+                  selected: vehicle == 'car',
+                  onSelected: (_) {
+                    if (vehicle != 'car') onSwitchVehicle!('car');
+                  },
+                ),
+              ],
+              if (onExternalMap != null)
+                OutlinedButton.icon(
+                  onPressed: onExternalMap,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Bản đồ ngoài'),
+                ),
+              if (onStopRoute != null)
+                TextButton.icon(
+                  onPressed: onStopRoute,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('Dừng'),
+                ),
+            ],
+          ),
+        ],
         if (place.marker.coverImageUrl != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -302,10 +374,8 @@ class TourismDetail extends StatelessWidget {
               facts: [
                 for (final entry in hours)
                   (
-                    'Ngày ${entry['weekdays']}',
-                    entry['is_closed'] == true
-                        ? 'Đóng cửa'
-                        : "${entry['opens_at']} – ${entry['closes_at']}",
+                    formatTourismWeekdays(entry['weekdays']),
+                    formatTourismHours(entry),
                   ),
               ],
             ),

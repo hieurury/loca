@@ -324,7 +324,12 @@ export function transition(
     case 'reject':
       pending();
       provider(ctx, s);
-      text(c.reason, 'Lý do');
+      {
+        const reason = text(c.reason, 'Lý do');
+        s.cancellationReason = reason;
+        s.details.rejectedBy = ctx.actor.id;
+        s.details.rejectionReason = reason;
+      }
       s.status = 'REJECTED';
       break;
     case 'ready':
@@ -363,7 +368,16 @@ export function transition(
         ].includes(s.status)
       )
         return fail('CONFLICT', 'Phiên không thể hủy ở trạng thái này');
-      if (s.status !== 'PENDING') text(c.reason, 'Lý do');
+      const afterConnection = s.status !== 'PENDING';
+      const cancelReason = afterConnection
+        ? text(c.reason, 'Lý do')
+        : typeof c.reason === 'string' && c.reason.trim()
+          ? text(c.reason, 'Lý do')
+          : 'Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)';
+      s.cancellationReason = cancelReason;
+      s.details.cancelledBy = ctx.actor.id;
+      s.details.cancelledAfterConnection = afterConnection;
+      s.details.cancellationReason = cancelReason;
       s.status = ['PICKED_UP', 'DELIVERED'].includes(s.status)
         ? 'NEEDS_RESOLUTION'
         : 'CANCELLED';

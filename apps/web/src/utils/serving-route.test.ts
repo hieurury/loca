@@ -20,3 +20,27 @@ it('does not expose food or manual-area routes and drops invalid stop references
   const source = details(); source.serviceRoute.stops.push({ waypointIndex: 8, label: 'Out of range', dwellSeconds: 0 })
   expect(servingRoute(source)?.stops).toHaveLength(1)
 })
+it('preserves rich stop metadata (description, activities, imageUrls, id, null dwellSeconds) for map popovers', () => {
+  const source = {
+    group: 'transport',
+    serviceAreaMode: 'route',
+    serviceRoute: {
+      waypoints: [[105, 10], [106, 11]],
+      geometry: { type: 'LineString', coordinates: [[105, 10], [106, 11]] },
+      stops: [
+        {
+          id: 'stop-1',
+          waypointId: 'wp-1',
+          waypointIndex: 0,
+          label: 'Bến Ninh Kiều',
+          description: 'Đón khách gần cổng công viên',
+          imageUrls: ['/uploads/stop-1.webp'],
+          activities: ['pickup', 'dropoff'],
+          dwellSeconds: null,
+        },
+      ],
+    },
+  }
+  const route = servingRoute(source)!
+  expect(route.stops).toEqual(source.serviceRoute.stops)
+})

@@ -122,4 +122,21 @@ describe('pending matching protects owner availability',()=>{
   await f.service.updateOperatingStatus('shop','owner',{isActive:false});
   expect(f.presence.status).toBe('OFFLINE');expect(f.stop).toHaveBeenCalledWith(['shop']);
  });
+ it('locks two-sided service status while a connection is active and clears stale stored occupancy when switching to AVAILABLE',async()=>{
+  const busy=fixture('sua-chua-cuu-ho',1);
+  await expect(busy.service.updateOperatingStatus('shop','owner',{status:'PAUSED'} as any)).rejects.toMatchObject({status:400});
+  expect(busy.save).not.toHaveBeenCalled();
+
+  const stale=fixture('di-chuyen',0);
+  stale.presence.status='BUSY';
+  stale.query.mockImplementation(async(sql:string)=>{
+   if(sql.includes('AS pending'))return [{pending:false}];
+   if(sql.includes('hasStoredOccupied'))return [{categorySlug:'di-chuyen',occupied:0,capacity:1,hasStoredOccupied:true,deliveryBusy:false}];
+   return [];
+  });
+  await stale.service.updateOperatingStatus('shop','owner',{status:'AVAILABLE'} as any);
+  expect(stale.presence.status).toBe('AVAILABLE');
+  expect(stale.query.mock.calls.some(([sql])=>sql.includes(`UPDATE booking.capacity SET occupied='[]'::jsonb`))).toBe(true);
+  expect(stale.query.mock.calls.some(([sql])=>sql.includes(`UPDATE public.service_module_configs SET config_data`))).toBe(true);
+ });
 });

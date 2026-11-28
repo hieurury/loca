@@ -411,4 +411,41 @@ describe('ServicesService (Unit Tests)', () => {
     expect(mockServiceRepo.save).not.toHaveBeenCalled();expect(mockProfileRepo.save).not.toHaveBeenCalled();
   });
 
+  it('(h) đình chỉ giữ PAUSED và gỡ đình chỉ không tự mở AVAILABLE hoặc ghi đè PAUSED của chủ dịch vụ', async () => {
+    const stop = vi.fn(async () => {});
+    (servicesService as any).onlinePresence = { stop };
+
+    const approvedPaused = makeMockService({ approvalStatus: ApprovalStatus.APPROVED });
+    mockServiceRepo.findOne.mockResolvedValueOnce(approvedPaused);
+    mockPresenceRepo.findOne.mockResolvedValueOnce({ serviceId: 'svc-uuid-001', status: ServicePresenceStatus.PAUSED, pausedUntil: null });
+
+    await servicesService.suspendService('svc-uuid-001', 'admin-uuid-001', { suspensionReason: 'Kiểm tra' });
+    expect(mockPresenceRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ status: ServicePresenceStatus.PAUSED }));
+    expect(stop).toHaveBeenCalledWith(['svc-uuid-001']);
+
+    mockPresenceRepo.save.mockClear();
+    const suspendedPaused = makeMockService({ approvalStatus: ApprovalStatus.SUSPENDED, suspendedAt: new Date() });
+    mockServiceRepo.findOne.mockResolvedValueOnce(suspendedPaused);
+    mockPresenceRepo.findOne.mockResolvedValueOnce({ serviceId: 'svc-uuid-001', status: ServicePresenceStatus.PAUSED });
+
+    const unsuspendedPaused = await servicesService.unsuspendService('svc-uuid-001', 'admin-uuid-001');
+    expect(unsuspendedPaused.approvalStatus).toBe(ApprovalStatus.APPROVED);
+    expect(mockPresenceRepo.save).not.toHaveBeenCalled();
+
+    const suspendedAvailable = makeMockService({ approvalStatus: ApprovalStatus.SUSPENDED, suspendedAt: new Date() });
+    mockServiceRepo.findOne.mockResolvedValueOnce(suspendedAvailable);
+    mockPresenceRepo.findOne.mockResolvedValueOnce({ serviceId: 'svc-uuid-001', status: ServicePresenceStatus.AVAILABLE });
+
+    await servicesService.unsuspendService('svc-uuid-001', 'admin-uuid-001');
+    expect(mockPresenceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: ServicePresenceStatus.OFFLINE }));
+
+    mockPresenceRepo.save.mockClear();
+    const suspendedNoPresence = makeMockService({ approvalStatus: ApprovalStatus.SUSPENDED, suspendedAt: new Date() });
+    mockServiceRepo.findOne.mockResolvedValueOnce(suspendedNoPresence);
+    mockPresenceRepo.findOne.mockResolvedValueOnce(null);
+
+    await servicesService.unsuspendService('svc-uuid-001', 'admin-uuid-001');
+    expect(mockPresenceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ serviceId: 'svc-uuid-001', status: ServicePresenceStatus.OFFLINE }));
+  });
+
 });

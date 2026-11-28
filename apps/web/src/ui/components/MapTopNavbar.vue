@@ -13,6 +13,8 @@ import {
 } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '../../store/auth.js'
+import ActionModal from './ActionModal.vue'
+import { toastSuccess } from '../../utils/toast.js'
 
 export interface NavItem {
   id: string
@@ -62,6 +64,8 @@ const internalSearchQuery = ref(props.searchKeyword || '')
 // Dropdowns
 const isUserMenuOpen = ref(false)
 const isMobileNavOpen = ref(false)
+const isLogoutConfirmOpen = ref(false)
+const isLoggingOut = ref(false)
 
 // Khởi tạo Auth Store
 const authStore = useAuthStore()
@@ -147,9 +151,23 @@ function toggleUserMenu() {
 async function handleUserAction(action: 'profile' | 'bookmarks' | 'settings' | 'logout') {
   isUserMenuOpen.value = false
   if (action === 'logout') {
-    await authStore.logout()
+    isLogoutConfirmOpen.value = true
+    return
   }
   emit('user-action', action)
+}
+
+async function confirmLogout() {
+  if (isLoggingOut.value) return
+  isLoggingOut.value = true
+  try {
+    await authStore.logout()
+    isLogoutConfirmOpen.value = false
+    toastSuccess('Đã đăng xuất khỏi tài khoản.')
+    emit('user-action', 'logout')
+  } finally {
+    isLoggingOut.value = false
+  }
 }
 
 function toggleMobileNav() {
@@ -227,5 +245,19 @@ onUnmounted(() => {
       </div>
       <RouterLink v-else to="/login" class="map-login"><LogIn :size="18" /><span>Đăng nhập</span></RouterLink>
     </div>
+    <Teleport to="body">
+      <ActionModal
+        :is-open="isLogoutConfirmOpen"
+        type="confirm"
+        title="Xác nhận đăng xuất"
+        message="Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?"
+        confirm-text="Đăng xuất"
+        cancel-text="Ở lại"
+        :is-loading="isLoggingOut"
+        @confirm="confirmLogout"
+        @cancel="isLogoutConfirmOpen = false"
+        @close="isLogoutConfirmOpen = false"
+      />
+    </Teleport>
   </header>
 </template>

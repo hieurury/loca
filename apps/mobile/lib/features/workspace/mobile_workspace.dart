@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -31,6 +32,17 @@ import 'connection_feedback.dart';
 import 'radar_results.dart';
 import 'service_reviews.dart';
 import 'service_detail_panel.dart';
+
+String? extractReverseAddress(dynamic data) {
+  if (data is! Map) return null;
+  final direct = data['address']?.toString().trim();
+  if (direct != null && direct.isNotEmpty) return direct;
+  final results = data['results'] as List?;
+  final fallback = results?.firstOrNull?['formatted_address']
+      ?.toString()
+      .trim();
+  return fallback != null && fallback.isNotEmpty ? fallback : null;
+}
 
 class MobileWorkspace extends StatefulWidget {
   final bool isDark;
@@ -133,6 +145,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             _drawRoute(
               point,
               destination.position,
+              vehicle: _navVehicle,
               startsAtUser: true,
               originLabel: endpoints.origin.label,
               destinationLabel: endpoints.destination.label,
@@ -218,6 +231,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   LatLng? _requestPickup, _requestDestination;
   static const _requestSheetFraction = .5;
   bool _loadingRoute = false;
+  String _navVehicle = 'bike';
+  DateTime? _lastServiceRerouteAt;
+  static const _externalLinks = MethodChannel('loca/external-links');
   Timer? _poll, _onlinePoll, _nearbyPoll;
   StreamSubscription<Position>? _gpsStream;
   DateTime _lastPublished = DateTime.fromMillisecondsSinceEpoch(0);
@@ -425,6 +441,51 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                   const Duration(seconds: 15))) {
         unawaited(_resolveAddress(updated));
       }
+      final activeEndpoints = _routeEndpoints;
+      if (_directionServiceId != null &&
+          activeEndpoints != null &&
+          activeEndpoints.origin.isUser) {
+        final targetSvc = items
+            .where((s) => s.id == _directionServiceId)
+            .firstOrNull;
+        if (targetSvc != null && targetSvc.isMobile) {
+          final nextPos = LatLng(targetSvc.latitude, targetSvc.longitude);
+          final distToPrev = const Distance(roundResult: false)(
+            _position,
+            activeEndpoints.destination.position,
+          );
+          final distToNext = const Distance(roundResult: false)(
+            _position,
+            nextPos,
+          );
+          final moved = const Distance(roundResult: false)(
+            activeEndpoints.destination.position,
+            nextPos,
+          );
+          final lastReroute = _lastServiceRerouteAt;
+          if (!_nearNavigation &&
+              distToPrev >= 100 &&
+              distToNext >= 100 &&
+              moved >= 60 &&
+              (lastReroute == null ||
+                  DateTime.now().difference(lastReroute) >=
+                      const Duration(seconds: 6))) {
+            _lastServiceRerouteAt = DateTime.now();
+            unawaited(
+              _drawRoute(
+                _position,
+                nextPos,
+                vehicle: _navVehicle,
+                startsAtUser: true,
+                originLabel: activeEndpoints.origin.label,
+                destinationLabel: activeEndpoints.destination.label,
+                serviceId: targetSvc.id,
+                preserveExistingRoute: true,
+              ),
+            );
+          }
+        }
+      }
     } catch (e) {
       if (mounted && version == _nearbyVersion) {
         setState(() => _nearbyError = mobileErrorMessage(e));
@@ -543,6 +604,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     _route = null;
     _routeEndpoints = null;
     _directionServiceId = null;
+    _lastServiceRerouteAt = null;
     _loadingRoute = false;
     _focused = null;
     _routeSelected = false;
@@ -1026,19 +1088,64 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     );
   }
 
+  Future<void> _openExternalMap(
+    LatLng target, {
+    required bool isMobileService,
+    required String label,
+  }) async {
+    if (isMobileService) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Vị trí xe có thể thay đổi'),
+          content: Text(
+            'Google Maps chỉ nhận vị trí hiện tại của $label tại thời điểm mở. Bạn có muốn mở bản đồ ngoài không?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Theo dõi trên LOCA'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Mở Google Maps'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+    }
+    final url =
+        'https://www.google.com/maps/dir/?api=1&destination=${target.latitude},${target.longitude}';
+    try {
+      final opened = await _externalLinks.invokeMethod<bool>('openUrl', {
+        'url': url,
+      });
+      if (opened != true) {
+        _notice('Chưa mở được ứng dụng bản đồ ngoài.');
+      }
+    } catch (_) {
+      _notice('Chưa mở được ứng dụng bản đồ ngoài.');
+    }
+  }
+
   Future<void> _drawRoute(
     LatLng origin,
     LatLng destination, {
-    String vehicle = 'bike',
+    String? vehicle,
     bool startsAtUser = false,
     String originLabel = 'Điểm xuất phát',
     String destinationLabel = 'Điểm đến',
     String? serviceId,
+    bool preserveExistingRoute = false,
   }) async {
+    final chosenVehicle = vehicle ?? _navVehicle;
     final version = ++_routeVersion;
     setState(() {
       _loadingRoute = true;
-      _route = null;
+      if (!preserveExistingRoute) {
+        _route = null;
+      }
       _directionServiceId = startsAtUser ? serviceId : null;
       _nearNavigation =
           startsAtUser &&
@@ -1051,7 +1158,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     final route = await MobileApiService.getDirections(
       origin: origin,
       destination: destination,
-      vehicle: vehicle,
+      vehicle: chosenVehicle,
     );
     if (!mounted || version != _routeVersion) return;
     setState(() => _loadingRoute = false);
@@ -1059,7 +1166,10 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       _notice('Chưa tải được tuyến đường. Thử lại sau.');
       return;
     }
-    setState(() => _route = route);
+    setState(() {
+      _route = route;
+      _navVehicle = chosenVehicle;
+    });
     _map.currentState?.fitRoute(
       [origin, ...route.points, destination],
       frameEndpoints: true,
@@ -1127,8 +1237,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       final data = await _api.call(
         '/geocode/reverse?lat=${service.latitude}&lng=${service.longitude}',
       );
-      final results = data is Map ? data['results'] as List? : null;
-      final address = results?.firstOrNull?['formatted_address']?.toString();
+      final address = extractReverseAddress(data);
       if (address != null) _addressCache[key] = address;
       final selected = _selected;
       if (mounted &&
@@ -1422,7 +1531,8 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         : mobility()
         ? 'Điểm đón'
         : 'Vị trí yêu cầu';
-    String providerLabel() => assistance() ? 'Người hỗ trợ' : 'Tài xế';
+    String providerLabel() =>
+        assistance() ? 'Người hỗ trợ' : (mobility() ? 'Tài xế' : 'Nhà cung cấp');
     if (assistance()) rideDestination = null;
     Future<String> addressFor(LatLng p) async {
       try {
@@ -2179,17 +2289,23 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                   .contains(_search.text.toLowerCase()),
         )
         .toList();
+    final tourismCategories = <String>{
+      for (final p in places)
+        for (final c in rows(p.properties['categories']))
+          if ((c['name']?.toString() ?? '').trim().isNotEmpty)
+            c['name'].toString().trim(),
+    }.toList();
+    final filteredPlaces = places
+        .where(
+          (p) =>
+              _tourismCategory == null ||
+              rows(p.properties['categories'])
+                  .any((c) => c['name'] == _tourismCategory),
+        )
+        .toList();
     final markers = <NearbyService>[
       if (_layer != 'tourism') ...filtered,
-      if (_layer != 'services')
-        ...places
-            .where(
-              (p) =>
-                  _tourismCategory == null ||
-                  rows(p.properties['categories'])
-                      .any((c) => c['name'] == _tourismCategory),
-            )
-            .map((p) => p.marker),
+      if (_layer != 'services') ...filteredPlaces.map((p) => p.marker),
     ];
     final count =
         rows(_snapshot['requests']).where(liveRequest).length +
@@ -2330,14 +2446,40 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             place: _place!,
             onReport: () => _reportPlace(_place!),
             route: _route,
+            vehicle: _navVehicle,
             onClose: _closeMapPanel,
+            onSwitchVehicle: (v) {
+              if (!_hasLocation || _place == null) return;
+              unawaited(
+                _drawRoute(
+                  _position,
+                  LatLng(_place!.marker.latitude, _place!.marker.longitude),
+                  vehicle: v,
+                  startsAtUser: true,
+                  destinationLabel: _place!.marker.name,
+                  preserveExistingRoute: true,
+                ),
+              );
+            },
+            onStopRoute: () => setState(_clearDirections),
+            onExternalMap: _place == null
+                ? null
+                : () => unawaited(
+                    _openExternalMap(
+                      LatLng(_place!.marker.latitude, _place!.marker.longitude),
+                      isMobileService: false,
+                      label: _place!.marker.name,
+                    ),
+                  ),
             onRoute: () async {
               if (!_hasLocation) await _locate();
               if (_hasLocation && _place != null) {
                 await _drawRoute(
                   _position,
                   LatLng(_place!.marker.latitude, _place!.marker.longitude),
+                  vehicle: _navVehicle,
                   startsAtUser: true,
+                  destinationLabel: _place!.marker.name,
                 );
               }
             },
@@ -2373,11 +2515,35 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                 ? (_liveAddress ?? 'Vị trí hiện tại trên bản đồ')
                 : _selected!.address,
             route: _route,
+            vehicle: _navVehicle,
             loadingRoute: _loadingRoute,
             owner: capability?['mine'] == true,
             bookingEnabled: capability?['bookingEnabled'] == true,
             available: capability?['available'] == true,
             onClose: _closeMapPanel,
+            onSwitchVehicle: (v) {
+              if (!_hasLocation || _selected == null) return;
+              unawaited(
+                _drawRoute(
+                  _position,
+                  LatLng(_selected!.latitude, _selected!.longitude),
+                  vehicle: v,
+                  startsAtUser: true,
+                  serviceId: _selected!.id,
+                  preserveExistingRoute: true,
+                ),
+              );
+            },
+            onStopRoute: () => setState(_clearDirections),
+            onExternalMap: _selected == null
+                ? null
+                : () => unawaited(
+                    _openExternalMap(
+                      LatLng(_selected!.latitude, _selected!.longitude),
+                      isMobileService: _selected!.isMobile,
+                      label: _selected!.name,
+                    ),
+                  ),
             onDelivery:
                 (capability?['enabledModules'] as List? ?? []).contains(
                   'delivery',
@@ -2410,6 +2576,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                 await _drawRoute(
                   _position,
                   LatLng(_selected!.latitude, _selected!.longitude),
+                  vehicle: _navVehicle,
                   startsAtUser: true,
                   serviceId: _selected!.id,
                 );
@@ -2417,10 +2584,14 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             },
           )
         : RadarResults(
-            places: _layer == 'services' ? [] : places,
+            places: _layer == 'services' ? [] : filteredPlaces,
             services: _layer == 'tourism' ? [] : filtered,
             center: _position,
             radiusKm: _radius,
+            tourismCategories: _layer == 'services' ? const [] : tourismCategories,
+            selectedTourismCategory: _tourismCategory,
+            onTourismCategoryChanged: (cat) =>
+                setState(() => _tourismCategory = cat),
             loading:
                 (_layer != 'services' && _tourismLoading) ||
                 (_layer != 'tourism' && _nearbyLoading),
@@ -2764,16 +2935,70 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                         ),
                       ),
                     ),
-                    if (!panelOpen && !_deliveryOpen)
+                    if (!panelOpen && !_deliveryOpen && _route == null)
                       Positioned(
                         bottom: 96,
                         left: wide ? null : 16,
                         right: 16,
                         width: wide ? 392 : null,
                         child: WorkspaceExplorePeek(
-                          places: _layer == 'services' ? 0 : places.length,
+                          places: _layer == 'services' ? 0 : filteredPlaces.length,
                           services: _layer == 'tourism' ? 0 : filtered.length,
                           onOpen: () => setState(() => _exploreOpen = true),
+                        ),
+                      ),
+                    if (!panelOpen &&
+                        !_deliveryOpen &&
+                        _route != null &&
+                        target != null &&
+                        _directionTarget != null)
+                      Positioned(
+                        bottom: 96,
+                        left: wide ? null : 16,
+                        right: 16,
+                        width: wide ? 392 : null,
+                        child: CollapsedRouteBanner(
+                          destinationLabel:
+                              _selected?.name ??
+                              _place?.marker.name ??
+                              directionService?.name ??
+                              _directionTarget!.label,
+                          route: _route!,
+                          vehicle: _navVehicle,
+                          loading: _loadingRoute,
+                          onSwitchVehicle: (v) {
+                            final origin =
+                                _routeEndpoints?.origin.position ?? _position;
+                            final startsAtUser =
+                                _routeEndpoints?.origin.isUser ?? _hasLocation;
+                            unawaited(
+                              _drawRoute(
+                                origin,
+                                target,
+                                vehicle: v,
+                                startsAtUser: startsAtUser,
+                                originLabel:
+                                    _routeEndpoints?.origin.label ??
+                                    'Điểm xuất phát',
+                                destinationLabel: _directionTarget!.label,
+                                serviceId: _directionServiceId,
+                                preserveExistingRoute: true,
+                              ),
+                            );
+                          },
+                          onExternalMap: () => unawaited(
+                            _openExternalMap(
+                              target,
+                              isMobileService:
+                                  directionService?.isMobile == true,
+                              label:
+                                  _selected?.name ??
+                                  _place?.marker.name ??
+                                  directionService?.name ??
+                                  _directionTarget!.label,
+                            ),
+                          ),
+                          onStop: () => setState(_clearDirections),
                         ),
                       ),
                     Positioned(
@@ -3048,6 +3273,116 @@ class _MapPresence extends StatelessWidget {
             duration: duration,
             child: child,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class CollapsedRouteBanner extends StatelessWidget {
+  final String destinationLabel;
+  final DirectionsRoute route;
+  final String vehicle;
+  final bool loading;
+  final ValueChanged<String> onSwitchVehicle;
+  final VoidCallback onExternalMap;
+  final VoidCallback onStop;
+
+  const CollapsedRouteBanner({
+    super.key,
+    required this.destinationLabel,
+    required this.route,
+    required this.vehicle,
+    this.loading = false,
+    required this.onSwitchVehicle,
+    required this.onExternalMap,
+    required this.onStop,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.directions_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        destinationLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${route.durationText} · ${route.distanceText}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: onStop,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('Dừng'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ChoiceChip(
+                  label: const Text('Xe máy'),
+                  selected: vehicle == 'bike',
+                  onSelected: loading
+                      ? null
+                      : (_) {
+                          if (vehicle != 'bike') onSwitchVehicle('bike');
+                        },
+                ),
+                ChoiceChip(
+                  label: const Text('Ô tô'),
+                  selected: vehicle == 'car',
+                  onSelected: loading
+                      ? null
+                      : (_) {
+                          if (vehicle != 'car') onSwitchVehicle('car');
+                        },
+                ),
+                OutlinedButton.icon(
+                  onPressed: onExternalMap,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Bản đồ ngoài'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

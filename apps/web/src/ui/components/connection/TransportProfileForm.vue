@@ -7,6 +7,7 @@ import { computed, ref } from "vue";
 import { vehicles } from "./options";
 const props = defineProps<{
   modelValue: Record<string, any>;
+  showErrors?: boolean;
   freight?: boolean;
   locationType?: "fixed" | "mobile";
 }>();
@@ -14,6 +15,62 @@ const emit = defineEmits<{
   "update:modelValue": [Record<string, any>];
   busy: [boolean];
 }>();
+
+const movementError = computed(() =>
+  props.showErrors && props.locationType !== "fixed" && !props.modelValue.movementPattern
+    ? "Chọn cách vận hành: Di động, Lộ trình hoặc Tuyến."
+    : "",
+);
+
+const seatsInvalid = computed(() => {
+  const s = props.modelValue.seats;
+  return Boolean(
+    props.showErrors &&
+    s != null &&
+    s !== "" &&
+    (!Number.isInteger(s) || s < 1 || s > 60),
+  );
+});
+
+const routeError = computed(() => {
+  if (!props.showErrors) return "";
+  const d = props.modelValue;
+  if (d.movementPattern === "line" && (!d.serviceRoute?.stops?.length || d.serviceRoute.stops.some((s: any) => !s.label?.trim()))) {
+    return "Đánh dấu ít nhất một điểm dừng và nhập tên điểm dừng.";
+  }
+  if (d.serviceAreaMode === "route" && (!d.serviceRoute?.geometry || (d.serviceRoute?.waypoints?.length ?? 0) < 2)) {
+    return "Chọn ít nhất 2 điểm và chờ tính tuyến thành công trước khi tiếp tục.";
+  }
+  return "";
+});
+
+const tariffInvalid = computed(() => {
+  if (!props.showErrors || !props.freight) return { base: false, dist: false, extra: false, message: "" };
+  const d = props.modelValue;
+  const anySet = ["deliveryBasePrice", "deliveryBaseDistanceKm", "deliveryExtraPricePerKm"].some((k) => d[k] != null);
+  if (!anySet) return { base: false, dist: false, extra: false, message: "" };
+  const base = typeof d.deliveryBasePrice !== "number" || !Number.isFinite(d.deliveryBasePrice) || d.deliveryBasePrice < 0;
+  const dist = typeof d.deliveryBaseDistanceKm !== "number" || !Number.isFinite(d.deliveryBaseDistanceKm) || d.deliveryBaseDistanceKm <= 0;
+  const extra = typeof d.deliveryExtraPricePerKm !== "number" || !Number.isFinite(d.deliveryExtraPricePerKm) || d.deliveryExtraPricePerKm < 0;
+  return {
+    base,
+    dist,
+    extra,
+    message: base || dist || extra ? "Nhập đủ ba trường giá giao hàng; số km phải lớn hơn 0, giá không âm." : "",
+  };
+});
+
+const priceError = computed(() => {
+  if (!props.showErrors || props.freight) return { range: false, unit: false, message: "" };
+  const d = props.modelValue;
+  if ((d.priceFrom != null || d.priceTo != null) && !d.priceUnit?.trim()) {
+    return { range: false, unit: true, message: "Chọn đơn vị cho giá tham khảo." };
+  }
+  if (d.priceFrom != null && d.priceTo != null && d.priceTo < d.priceFrom) {
+    return { range: true, unit: false, message: "Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu." };
+  }
+  return { range: false, unit: false, message: "" };
+});
 const availableVehicles = computed(() =>
   vehicles.filter(
     (v) =>
@@ -116,6 +173,7 @@ function set(k: string, v: unknown) {
             min="1"
             max="60"
             step="1"
+            :aria-invalid="seatsInvalid"
             :value="modelValue.seats"
             @input="
               set(
@@ -125,13 +183,14 @@ function set(k: string, v: unknown) {
                   : Number(($event.target as HTMLInputElement).value),
               )
             "
-        /></label>
+        /><p v-if="seatsInvalid" class="config-error" role="alert">Số khách phục vụ từ 1 đến 60.</p></label>
       </div>
     </fieldset>
     <fieldset v-if="locationType !== 'fixed'" class="config-section">
       <legend>Cách vận hành</legend>
       <label
         >Hình thức di chuyển<select
+          :aria-invalid="!!movementError"
           :value="modelValue.movementPattern || ''"
           @change="choosePattern(($event.target as HTMLSelectElement).value)"
         >
@@ -141,6 +200,7 @@ function set(k: string, v: unknown) {
           <option value="line">Tuyến</option>
         </select></label
       >
+      <p v-if="movementError" class="config-error" role="alert">{{ movementError }}</p>
       <p v-if="modelValue.movementPattern === 'free'">
         Di chuyển linh hoạt trong khu vực phục vụ, không công bố đường đi cố
         định.
@@ -171,15 +231,7 @@ function set(k: string, v: unknown) {
               : "Khu vực phục vụ"
         }}
       </legend>
-      <template
-        v-if="
-          locationType !== 'fixed' &&
-          (modelValue.movementPattern === 'itinerary' ||
-            modelValue.movementPattern === 'line' ||
-            (!modelValue.movementPattern &&
-              modelValue.serviceAreaMode === 'route'))
-        "
-      >
+      <div v-if="locationType !== 'fixed' && (modelValue.movementPattern === 'itinerary' || modelValue.movementPattern === 'line' || (!modelValue.movementPattern && modelValue.serviceAreaMode === 'route'))" :class="{ 'section-invalid': !!routeError }">
         <ServiceRouteMap
           :model-value="modelValue.serviceRoute"
           :movement-pattern="modelValue.movementPattern"
@@ -187,7 +239,8 @@ function set(k: string, v: unknown) {
           @update:model-value="set('serviceRoute', $event)"
           @busy="emit('busy', $event)"
         />
-      </template>
+        <p v-if="routeError" class="config-error mt-2" role="alert">{{ routeError }}</p>
+      </div>
       <label v-else
         >Khu vực phục vụ<textarea
           rows="2"
@@ -207,6 +260,7 @@ function set(k: string, v: unknown) {
           label="Giá cơ bản"
           text="Mức phí áp dụng cho quãng đường lấy–giao trong số km tương ứng." /><PriceInput
           label="Giá cơ bản"
+          :invalid="tariffInvalid.base"
           :model-value="modelValue.deliveryBasePrice"
           @update:model-value="set('deliveryBasePrice', $event)" /></label
       ><label
@@ -217,6 +271,7 @@ function set(k: string, v: unknown) {
           type="number"
           min="0.1"
           step="0.1"
+          :aria-invalid="tariffInvalid.dist"
           :value="modelValue.deliveryBaseDistanceKm"
           @input="
             set(
@@ -231,9 +286,11 @@ function set(k: string, v: unknown) {
           label="Giá vượt số km tương ứng"
           text="Đơn giá mỗi km vượt ngưỡng. Tổng phí tham khảo bằng giá cơ bản cộng số km vượt nhân đơn giá này." /><PriceInput
           label="Giá vượt số km tương ứng"
+          :invalid="tariffInvalid.extra"
           :model-value="modelValue.deliveryExtraPricePerKm"
           @update:model-value="set('deliveryExtraPricePerKm', $event)"
       /></label>
+      <p v-if="tariffInvalid.message" class="config-error" role="alert">{{ tariffInvalid.message }}</p>
     </fieldset>
     <fieldset v-else class="config-section">
       <legend>
@@ -246,16 +303,19 @@ function set(k: string, v: unknown) {
       <div class="config-grid">
         <label
           >Từ (đ)<PriceInput
+            :invalid="priceError.range"
             :model-value="modelValue.priceFrom"
             @update:model-value="set('priceFrom', $event)" /></label
         ><label
           >Đến (đ)<PriceInput
+            :invalid="priceError.range"
             :model-value="modelValue.priceTo"
             @update:model-value="set('priceTo', $event)"
         /></label>
       </div>
       <label
         >Đơn vị tính<select
+          :aria-invalid="priceError.unit"
           :value="modelValue.priceUnit || ''"
           @change="set('priceUnit', ($event.target as HTMLSelectElement).value)"
         >
@@ -278,8 +338,10 @@ function set(k: string, v: unknown) {
           </option>
         </select></label
       >
+      <p v-if="priceError.message" class="config-error" role="alert">{{ priceError.message }}</p>
     </fieldset>
     <ScheduleLanguages
+      :show-errors="showErrors"
       :model-value="modelValue"
       @update:model-value="emit('update:modelValue', $event)"
     />

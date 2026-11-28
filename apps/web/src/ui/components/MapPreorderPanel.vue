@@ -27,12 +27,17 @@ import {
   type NearbyServiceItem,
 } from "../../services/service.service";
 import {
+  buildLinkedDeliveryPrefill,
+  type LinkedDeliveryPrefill,
+} from "../../utils/linked-delivery";
+import {
   connectionTitle,
   localDate,
   type LocalConnection,
   type AvailableConnectionService,
   type ConnectionEvent,
 } from "../../../../../packages/connections/src/model";
+import { toastError } from "../../utils/toast";
 const responseSecondsLimit = ref(300);
 const panelBody = ref<HTMLElement | null>(null);
 const props = defineProps<{ now: number }>();
@@ -42,17 +47,33 @@ const emit = defineEmits<{
   (e: "hub-focus", status: string): void;
   (e: "hub-list"): void;
   (e: "back"): void;
+  (e: "request-delivery", payload: LinkedDeliveryPrefill): void;
 }>();
 const auth = useAuthStore(),
   route = useRoute(),
   router = useRouter();
 const opened = ref(false),
   busy = ref(false),
-  error = ref("");
+  error = ref(""),
+  showValidation = ref(false);
+watch(error, (msg) => {
+  if (msg) toastError(msg);
+});
 const services = ref<AvailableConnectionService[]>([]),
   sessions = ref<LocalConnection[]>([]),
   selected = ref<LocalConnection | null>(null),
   events = ref<ConnectionEvent[]>([]);
+const serviceMeta = ref<
+  Record<
+    string,
+    {
+      name?: string;
+      address?: string;
+      latitude?: number;
+      longitude?: number;
+    }
+  >
+>({});
 const draft = ref<NearbyServiceItem | null>(null),
   quantities = ref<Record<number, number>>({}),
   readyAt = ref(""),
@@ -115,12 +136,99 @@ const selectedDishes = computed(() =>
     profileMenus.value[selected.value?.serviceId || ""] || [],
   ),
 );
-const reasonResult = computed(() => {
-  if (selected.value?.expiredAt) return selected.value.cancellationReason || "";
-  const e = [...events.value]
+const formatTerminationTime = (value?: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+};
+const terminationBanner = computed(() => {
+  const conn = selected.value;
+  if (!conn) return null;
+  const expired = Boolean(conn.expiredAt) || conn.status === "EXPIRED";
+  if (!expired && conn.status !== "REJECTED" && conn.status !== "CANCELLED") {
+    return null;
+  }
+  const ev = [...events.value]
     .reverse()
     .find((e) => e.type === "reject" || e.type === "cancel");
-  return String((e?.data as any)?.reason || "");
+  const details = (conn.details ?? {}) as Record<string, any>;
+  const data = ((ev?.data ?? {}) as Record<string, any>);
+  const rawReason = String(
+    conn.cancellationReason ||
+      details.cancellationReason ||
+      details.rejectionReason ||
+      data.reason ||
+      "",
+  ).trim();
+  const timeText = formatTerminationTime(
+    ev?.createdAt || conn.expiredAt || conn.updatedAt,
+  );
+  if (expired) {
+    return {
+      tone: "warning" as const,
+      title: "Yêu cầu đã hết hạn",
+      actor: "Hệ thống (quá thời hạn)",
+      stage: "Hết hạn tự động",
+      time: timeText,
+      reason: rawReason || "Quá thời gian phản hồi hoặc hoàn tất theo quy định.",
+    };
+  }
+  if (conn.status === "REJECTED") {
+    const rejActorId = String(
+      details.rejectedBy || data.rejectedBy || ev?.actorId || conn.providerId || "",
+    );
+    const isMe =
+      provider.value || (Boolean(rejActorId) && rejActorId === auth.user?.id);
+    return {
+      tone: "danger" as const,
+      title: "Yêu cầu bị từ chối",
+      actor: isMe ? "Bạn (Cơ sở cung cấp)" : "Cơ sở cung cấp",
+      stage: "Từ chối trước khi nhận đơn",
+      time: timeText,
+      reason: rawReason || "Cơ sở cung cấp không thể tiếp nhận yêu cầu này.",
+    };
+  }
+  const afterConn =
+    typeof details.cancelledAfterConnection === "boolean"
+      ? details.cancelledAfterConnection
+      : typeof data.afterConnection === "boolean"
+        ? data.afterConnection
+        : events.value.some((e) => e.type === "accept" || e.type === "ready");
+  const actorId = String(
+    details.cancelledBy || data.cancelledBy || ev?.actorId || "",
+  );
+  const byProvider =
+    actorId === "provider" ||
+    actorId === "owner" ||
+    (Boolean(conn.providerId) && actorId === conn.providerId);
+  const isMe =
+    (Boolean(actorId) && actorId === auth.user?.id) ||
+    (byProvider ? provider.value : !actorId && conn.customerId === auth.user?.id);
+  return {
+    tone: "danger" as const,
+    title: "Yêu cầu đã hủy",
+    actor: byProvider
+      ? isMe
+        ? "Bạn (Cơ sở cung cấp)"
+        : "Cơ sở cung cấp"
+      : isMe
+        ? "Bạn (Khách hàng)"
+        : "Khách hàng",
+    stage: afterConn ? "Hủy sau khi quán đã nhận" : "Hủy trước khi quán nhận",
+    time: timeText,
+    reason:
+      rawReason ||
+      (afterConn
+        ? "Hủy sau khi hai bên đã kết nối"
+        : "Khách hàng chủ động hủy yêu cầu (không còn nhu cầu)"),
+  };
 });
 const own = computed(() =>
   services.value.filter(
@@ -227,13 +335,20 @@ async function choose(s: LocalConnection) {
   error.value = "";
   const generation = epoch;
   menuLoading.value = true;
-  if (s.serviceId && !profileMenus.value[s.serviceId]) {
+  if (s.serviceId && (!profileMenus.value[s.serviceId] || !serviceMeta.value[s.serviceId])) {
     try {
       const service = await serviceApiService.getServiceById(s.serviceId);
-      if (generation === epoch)
+      if (generation === epoch) {
         profileMenus.value[s.serviceId] = menuDishes(
           service.connectionDetails?.menu,
         );
+        serviceMeta.value[s.serviceId] = {
+          name: service.name,
+          address: service.address,
+          latitude: service.latitude,
+          longitude: service.longitude,
+        };
+      }
     } catch {
       /* Request snapshot remains readable if the published menu is unavailable. */
     }
@@ -277,6 +392,7 @@ async function start(service: NearbyServiceItem) {
   step.value = "menu";
   note.value = "";
   error.value = "";
+  showValidation.value = false;
   readyAt.value = new Date(
     Date.now() + 1800000 - new Date().getTimezoneOffset() * 60000,
   )
@@ -322,7 +438,16 @@ async function execute(body: Record<string, unknown>) {
   }
 }
 async function create() {
-  if (!draft.value || !valid.value) return;
+  if (!draft.value) return;
+  showValidation.value = true;
+  if (!Number.isFinite(Date.parse(readyAt.value))) {
+    error.value = "Vui lòng chọn thời gian mong muốn nhận hợp lệ.";
+    return;
+  }
+  if (!valid.value) {
+    error.value = "Vui lòng chọn ít nhất một món hợp lệ để đặt trước.";
+    return;
+  }
   const result = await execute({
     type: "createPreorder",
     serviceId: draft.value.id,
@@ -334,6 +459,39 @@ async function create() {
     ...(note.value.trim() ? { note: note.value.trim() } : {}),
   });
   if (result && selected.value) await choose(selected.value);
+}
+async function requestDeliveryForSelected() {
+  const session = selected.value;
+  if (!session || session.kind !== "PREORDER" || busy.value) return;
+  let meta = session.serviceId ? serviceMeta.value[session.serviceId] : undefined;
+  if (!meta && session.serviceId) {
+    try {
+      const fetched = await serviceApiService.getServiceById(session.serviceId);
+      meta = {
+        name: fetched.name,
+        address: fetched.address,
+        latitude: fetched.latitude,
+        longitude: fetched.longitude,
+      };
+      serviceMeta.value[session.serviceId] = meta;
+    } catch {
+      /* Fallback to local catalog service name if full detail is temporarily unavailable. */
+    }
+  }
+  const catalogMatch = services.value.find((svc) => svc.id === session.serviceId);
+  emit(
+    "request-delivery",
+    buildLinkedDeliveryPrefill({
+      preorderId: session.id,
+      serviceName: meta?.name || catalogMatch?.name || null,
+      serviceAddress: meta?.address || null,
+      latitude: meta?.latitude ?? catalogMatch?.latitude ?? null,
+      longitude: meta?.longitude ?? catalogMatch?.longitude ?? null,
+      items: Array.isArray(session.details?.items)
+        ? (session.details.items as Array<{ name?: string; quantity?: number }>)
+        : [],
+    }),
+  );
 }
 async function act(type: string, extra: Record<string, unknown> = {}) {
   if (!selected.value || secondsLeft.value === 0) return false;
@@ -414,6 +572,7 @@ watch(
     draft.value = null;
     events.value = [];
     profileMenus.value = {};
+    serviceMeta.value = {};
     keys.clear();
     busy.value = false;
     error.value = "";
@@ -492,11 +651,12 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
         <template v-else-if="draft">
           <MenuDishList :dishes="reviewDishes" />
           <p class="muted">Quán có {{ responseSecondsLimit % 60 === 0 ? responseSecondsLimit / 60 + " phút" : responseSecondsLimit + " giây" }} để phản hồi.</p>
-          <form id="preorder-confirm" @submit.prevent="create">
+          <form id="preorder-confirm" novalidate @submit.prevent="create">
             <label
               >Thời gian mong muốn nhận<input
                 v-model="readyAt"
                 type="datetime-local"
+                :aria-invalid="showValidation && !Number.isFinite(Date.parse(readyAt))"
                 required /></label
             ><label
               >Ghi chú cho cửa hàng<textarea
@@ -530,13 +690,25 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
             <h3>Ghi chú của khách</h3>
             <p>{{ selected.details.note }}</p>
           </section>
-          <section v-if="reasonResult" class="note">
-            <h3>
-              {{
-                selected.expiredAt ? "Lý do hết hạn" : selected.status === "REJECTED" ? "Lý do từ chối" : "Lý do hủy"
-              }}
-            </h3>
-            <p>{{ reasonResult }}</p>
+          <section
+            v-if="terminationBanner"
+            class="termination-callout"
+            :class="`is-${terminationBanner.tone}`"
+            aria-label="Thông tin hủy hoặc từ chối yêu cầu"
+          >
+            <div class="termination-head">
+              <strong>{{ terminationBanner.title }}</strong>
+              <span v-if="terminationBanner.time" class="termination-time">
+                {{ terminationBanner.time }}
+              </span>
+            </div>
+            <div class="termination-meta">
+              <span><strong>Bên thực hiện:</strong> {{ terminationBanner.actor }}</span>
+              <span><strong>Giai đoạn:</strong> {{ terminationBanner.stage }}</span>
+            </div>
+            <p class="termination-reason">
+              <strong>Lý do:</strong> {{ terminationBanner.reason }}
+            </p>
           </section>
           <div v-if="selected.status === 'READY'" class="result">
             <Check :size="18" /><span>{{
@@ -578,13 +750,14 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
           class="primary"
           type="submit"
           form="preorder-confirm"
-          :disabled="!valid || busy"
+          :disabled="!totalQuantity || busy"
         >
           {{ busy ? "Đang gửi…" : "Gửi đặt trước" }}
         </button>
       </footer>
       <footer v-else-if="selected?.status === 'READY' && !selected.details.receivedAt && selected.customerId === auth.user?.id"
         class="panel-footer request-actions">
+        <button type="button" class="secondary" :disabled="busy" @click="requestDeliveryForSelected">Nhờ giao hộ</button>
         <button type="button" class="primary" :disabled="busy" @click="act('confirmReceived')">Xác nhận đã lấy món</button>
       </footer>
       <footer
@@ -850,6 +1023,14 @@ textarea {
   background: transparent;
   font-weight: 600;
 }
+.secondary {
+  padding: 12px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+  font-weight: 600;
+}
 .result {
   display: flex;
   align-items: center;
@@ -924,5 +1105,67 @@ a:focus-visible {
   --request-danger: #f38b83;
   --request-warning: #efbf65;
 }
+.termination-callout {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(198, 40, 40, 0.28);
+  border-left-width: 4px;
+  background: rgba(198, 40, 40, 0.06);
+  display: grid;
+  gap: 6px;
+}
+.termination-callout.is-warning {
+  border-color: rgba(180, 83, 9, 0.34);
+  background: rgba(180, 83, 9, 0.08);
+}
+.termination-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.termination-callout.is-danger .termination-head strong {
+  color: var(--request-danger, #b71c1c);
+}
+.termination-callout.is-warning .termination-head strong {
+  color: var(--request-warning, #9a3412);
+}
+.termination-time {
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+}
+.termination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-secondary, #475569);
+}
+.termination-reason {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary, #1e293b);
+}
+:global(.dark) .termination-callout {
+  border-color: rgba(243, 139, 131, 0.36);
+  background: rgba(243, 139, 131, 0.12);
+}
+:global(.dark) .termination-callout.is-warning {
+  border-color: rgba(239, 191, 101, 0.36);
+  background: rgba(239, 191, 101, 0.12);
+}
+:global(.dark) .termination-meta {
+  color: #cbd5e1;
+}
+:global(.dark) .termination-reason {
+  color: #f1f5f9;
+}
 .preorder-deadline { margin: 12px 0 16px; }
+form :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--request-danger, #dc2626) !important;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+}
 </style>

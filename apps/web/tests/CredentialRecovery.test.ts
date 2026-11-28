@@ -33,8 +33,9 @@ it('resending validates email independently of the unfinished reset fields',asyn
  expect(api.resendVerification).toHaveBeenCalledWith({email:'isolated@example.invalid'})
  expect(text(root)).toContain('Đã tiếp nhận yêu cầu')
  all(root).find(n=>n.type==='button'&&text(n)==='Đổi email')!.props.onClick();await flush()
+ expect(inputs(root)).toHaveLength(1)
  inputs(root)[0]!.props['onUpdate:modelValue']('invalid')
- await all(root).find(n=>n.type==='button'&&text(n)==='Gửi lại mã')!.props.onClick();await flush()
+ await submit(root)
  expect(api.resendVerification).toHaveBeenCalledTimes(1)
  expect(text(root)).toContain('email hợp lệ')
 })
@@ -53,6 +54,35 @@ it('changing the recovery address clears the old code and requires another reque
  expect(api.resetPassword).not.toHaveBeenCalled()
  expect(done).not.toHaveBeenCalled()
 })
+it('supports two-step email verification when entered before sending a code, then verifies on step 2', async () => {
+  const root = node('root'), done = vi.fn()
+  app = renderer.createApp({
+    render: () => h(Recovery, { mode: 'verify', initialEmail: 'pending@example.invalid', autoRequested: false, onDone: done }),
+  })
+  app.mount(root)
+  await flush()
+
+  // Step 1: only email input is shown
+  expect(inputs(root)).toHaveLength(1)
+  expect(text(root)).toContain('Bước 1/2')
+  expect(text(root)).toContain('Gửi mã xác thực')
+
+  api.resendVerification.mockResolvedValue({ message: 'Đã gửi mã xác thực tới hộp thư' })
+  await submit(root)
+  expect(api.resendVerification).toHaveBeenCalledWith({ email: 'pending@example.invalid' })
+
+  // Step 2: OTP input appears and email becomes readonly
+  expect(inputs(root)).toHaveLength(2)
+  expect(inputs(root)[0]!.props.readonly).toBe(true)
+  expect(text(root)).toContain('Bước 2/2')
+
+  inputs(root)[1]!.props['onUpdate:modelValue']('654321')
+  api.verifyEmail.mockResolvedValue({ success: true })
+  await submit(root)
+  expect(api.verifyEmail).toHaveBeenCalledWith({ email: 'pending@example.invalid', code: '654321' })
+  expect(done).toHaveBeenCalledWith('pending@example.invalid')
+})
+
 it('keeps the request step and offers retry after a mail configuration error',async()=>{
  const {root}=await mount('recover');api.forgotPassword.mockRejectedValue(new Error('Tạm thời chưa thể gửi email'))
  await submit(root)

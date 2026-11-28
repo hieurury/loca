@@ -9,9 +9,25 @@ export interface ServiceCategory extends CatalogCategory {
   iconUrl?: string
 }
 
+export interface NavigationStopTarget {
+  waypointIndex: number
+  label: string
+  number: string
+  color: string
+  latitude: number
+  longitude: number
+  address?: string
+  vehicleId?: string
+  vehicleName?: string
+  vehicleLatitude?: number
+  vehicleLongitude?: number
+  vehicleType?: 'bike' | 'car'
+}
+
 export interface NearbyServiceItem {
   id: string
   name: string
+  navigationStop?: NavigationStopTarget
   modules?: string[]
   enabledModules?: string[]
   ownerId?: string

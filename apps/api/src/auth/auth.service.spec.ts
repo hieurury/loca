@@ -100,7 +100,17 @@ describe('AuthService (Unit Tests)', () => {
   it('profile preserves service cover and operational state for owner controls', async () => {
     mockUserRepository.findOne.mockResolvedValue({ id: 'owner', role: UserRole.USER, status: UserStatus.ACTIVE });
     mockProfileRepository.findOne.mockResolvedValue(null);
-    mockUserRepository.query.mockResolvedValue([{ id: 'service', backgroundUrl: '/uploads/cover.webp', isActive: false, status: 'OFFLINE' }]);
+    mockUserRepository.query.mockResolvedValue([
+      {
+        id: 'service',
+        backgroundUrl: '/uploads/cover.webp',
+        isActive: false,
+        status: 'OFFLINE',
+        suspendedAt: '2026-11-22T00:00:00.000Z',
+        suspendedUntil: '2026-11-29T00:00:00.000Z',
+        suspensionReason: 'Vi phạm nội quy thử',
+      },
+    ]);
     const result = await authService.getProfile('owner');
     const [sql, params] = mockUserRepository.query.mock.calls[0];
     expect(sql).toContain('COALESCE(pub.avatar_url, s.avatar_url)');
@@ -109,8 +119,19 @@ describe('AuthService (Unit Tests)', () => {
     expect(sql).toContain('s.is_active AS "isActive"');
     expect(sql).toContain('sp.status AS status');
     expect(sql).toContain('LEFT JOIN service_presence sp ON sp.service_id = s.id');
+    expect(sql).toContain('s.suspended_at AS "suspendedAt"');
+    expect(sql).toContain('s.suspended_until AS "suspendedUntil"');
+    expect(sql).toContain('AS "hasPendingRevision"');
+    expect(sql).toContain('service_moderation_events');
+    expect(sql).toContain('AS "suspensionReason"');
     expect(params).toEqual(['owner']);
-    expect(result.services[0]).toMatchObject({ backgroundUrl: '/uploads/cover.webp', isActive: false, status: 'OFFLINE' });
+    expect(result.services[0]).toMatchObject({
+      backgroundUrl: '/uploads/cover.webp',
+      isActive: false,
+      status: 'OFFLINE',
+      suspendedUntil: '2026-11-29T00:00:00.000Z',
+      suspensionReason: 'Vi phạm nội quy thử',
+    });
   });
 
   it('đăng ký thành công người dùng mới khi email chưa tồn tại', async () => {
@@ -263,7 +284,7 @@ describe('AuthService (Unit Tests)', () => {
     expect(mockSecurityRepository.save).toHaveBeenCalledWith(mockSecurity);
   });
 
-  it.each([null, UserStatus.PENDING_VERIFICATION, UserStatus.LOCKED, UserStatus.DEACTIVATED])(
+  it.each([null, UserStatus.LOCKED, UserStatus.DEACTIVATED])(
     'trả cùng lỗi đăng nhập khi trạng thái là %s', async status => {
       mockUserRepository.findOne.mockResolvedValue(status ? { id: 'u', status } : null);
       mockSecurityRepository.findOne.mockResolvedValue({ passwordHash: 'stored-hash' });
@@ -274,6 +295,32 @@ describe('AuthService (Unit Tests)', () => {
       expect(mockTokenService.createTokenPair).not.toHaveBeenCalled();
     },
   );
+
+  it('trả lỗi 401 khi tài khoản PENDING_VERIFICATION nhưng nhập sai mật khẩu', async () => {
+    mockUserRepository.findOne.mockResolvedValue({ id: 'u', email: 'pending@example.invalid', status: UserStatus.PENDING_VERIFICATION });
+    mockSecurityRepository.findOne.mockResolvedValue({ passwordHash: 'stored-hash', failedLoginCount: 0 });
+    mockPasswordService.comparePassword.mockResolvedValue(false);
+
+    await expect(authService.login({ email: 'pending@example.invalid', password: 'wrong' }))
+      .rejects.toMatchObject({ status: 401, message: 'Email hoặc mật khẩu không chính xác' });
+    expect(mockTokenService.createTokenPair).not.toHaveBeenCalled();
+  });
+
+  it('trả lỗi 403 EMAIL_NOT_VERIFIED khi tài khoản PENDING_VERIFICATION đăng nhập đúng mật khẩu để chuyển sang xác thực email', async () => {
+    mockUserRepository.findOne.mockResolvedValue({ id: 'u', email: 'pending@example.invalid', status: UserStatus.PENDING_VERIFICATION });
+    mockSecurityRepository.findOne.mockResolvedValue({ passwordHash: 'stored-hash', failedLoginCount: 0 });
+    mockPasswordService.comparePassword.mockResolvedValue(true);
+
+    await expect(authService.login({ email: 'pending@example.invalid', password: 'correct-password' }))
+      .rejects.toMatchObject({
+        status: 403,
+        response: expect.objectContaining({
+          code: 'EMAIL_NOT_VERIFIED',
+          email: 'pending@example.invalid',
+        }),
+      });
+    expect(mockTokenService.createTokenPair).not.toHaveBeenCalled();
+  });
 
   it('vẫn áp dụng khóa tạm thời ở lần sai thứ năm với phản hồi giống lần sai đầu', async () => {
     const user = { id: 'u', status: UserStatus.ACTIVE };

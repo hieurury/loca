@@ -213,7 +213,10 @@ export class AuthService {
         throw error;
       }
     });
-    if (outcome.error) throw new UnauthorizedException(LOGIN_REJECTED);
+    if (outcome.error) {
+      if (outcome.error instanceof ForbiddenException) throw outcome.error;
+      throw new UnauthorizedException(LOGIN_REJECTED);
+    }
     return outcome.result!;
   }
 
@@ -258,23 +261,34 @@ export class AuthService {
       }
     }
 
-    // 4. Kiểm tra trạng thái chờ kích hoạt hoặc đã hủy
-    if (user.status !== UserStatus.ACTIVE) throw new UnauthorizedException(LOGIN_REJECTED);
-
+    // 4. Kiểm tra mật khẩu trước khi báo trạng thái chờ xác thực (tránh lộ trạng thái khi sai mật khẩu)
     if (!isPasswordValid) {
-      security.failedLoginCount += 1;
+      if (user.status === UserStatus.ACTIVE || user.status === UserStatus.PENDING_VERIFICATION) {
+        security.failedLoginCount += 1;
 
-      // Khóa tài khoản 15 phút nếu sai từ 5 lần
-      if (security.failedLoginCount >= 5) {
-        user.status = UserStatus.LOCKED;
-        security.lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
-        security.lockedReason = 'Đăng nhập sai quá 5 lần liên tiếp';
-        await users.save(user);
+        // Khóa tài khoản 15 phút nếu sai từ 5 lần trên tài khoản ACTIVE
+        if (user.status === UserStatus.ACTIVE && security.failedLoginCount >= 5) {
+          user.status = UserStatus.LOCKED;
+          security.lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+          security.lockedReason = 'Đăng nhập sai quá 5 lần liên tiếp';
+          await users.save(user);
+        }
+
+        await securities.save(security);
       }
-
-      await securities.save(security);
       throw new UnauthorizedException(LOGIN_REJECTED);
     }
+
+    // 5. Nếu đăng nhập đúng thông tin nhưng tài khoản đang chờ xác thực email -> yêu cầu chuyển sang bước xác thực
+    if (user.status === UserStatus.PENDING_VERIFICATION) {
+      throw new ForbiddenException({
+        message: 'Tài khoản chưa hoàn tất xác thực email. Vui lòng xác thực email để tiếp tục.',
+        code: 'EMAIL_NOT_VERIFIED',
+        email: user.email,
+      });
+    }
+
+    if (user.status !== UserStatus.ACTIVE) throw new UnauthorizedException(LOGIN_REJECTED);
 
     // 6. Đăng nhập thành công: Reset bộ đếm lỗi, cập nhật last_login_at
     if (security.failedLoginCount > 0) {
@@ -343,6 +357,20 @@ export class AuthService {
               COALESCE(pub.background_url, s.background_url) as "backgroundUrl", s.phone, s.website, s.address,
               s.approval_status as "approvalStatus", s.is_active AS "isActive", sp.status AS status,
               s.rejection_reason as "rejectionReason",
+              EXISTS (SELECT 1 FROM service_profiles pnd WHERE pnd.service_id = s.id AND pnd.status = 'PENDING') AS "hasPendingRevision",
+              s.suspended_at AS "suspendedAt",
+              s.suspended_until AS "suspendedUntil",
+              CASE
+                WHEN s.approval_status = 'SUSPENDED'
+                  OR (s.suspended_until IS NOT NULL AND s.suspended_until > clock_timestamp())
+                THEN (
+                  SELECT sme.reason
+                  FROM service_moderation_events sme
+                  WHERE sme.service_id = s.id AND sme.action::text = 'SUSPENDED'
+                  ORDER BY sme.created_at DESC
+                  LIMIT 1
+                )
+              END AS "suspensionReason",
               s.created_at as "createdAt",
               (pub.base_location IS NULL AND s.base_location IS NULL) AS "isMobile",
               st.name as "serviceTypeName", st.slug as "serviceTypeSlug",

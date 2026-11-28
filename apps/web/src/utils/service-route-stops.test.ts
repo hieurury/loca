@@ -38,6 +38,35 @@ it('shows exactly two differently colored endpoints for an itinerary and keeps s
   const route={waypoints:[[105,10],[106,11],[107,12]],stops:[]}
   const markers=routeMarkers(route,'itinerary')
   expect(markers.map(m=>m.label)).toEqual(['Xuất phát','Kết thúc'])
+  expect(markers.map(m=>m.waypointIndex)).toEqual([0,2])
   expect(markers.map(m=>m.point)).toEqual([route.waypoints[0],route.waypoints[2]])
   expect(markers[0]?.color).not.toBe(markers[1]?.color)
+})
+it('exposes stop metadata and waypointIndex on routeMarkers for interactive map popovers', async () => {
+  const { routeMarkers } = await import('./service-route-stops')
+  const route = {
+    waypoints: [[105.78, 10.03], [105.79, 10.04]],
+    stops: [
+      {
+        id: 'stop-1',
+        waypointIndex: 1,
+        label: 'Trạm Chợ Xuân Khánh',
+        description: 'Gần cổng chính chợ',
+        activities: ['pickup'],
+        dwellSeconds: 45,
+        imageUrls: ['/uploads/cho.webp'],
+      },
+    ],
+  }
+  const markers = routeMarkers(route, 'line')
+  expect(markers).toHaveLength(1)
+  expect(markers[0]).toMatchObject({
+    waypointIndex: 1,
+    id: 'stop-1',
+    label: 'Trạm Chợ Xuân Khánh',
+    description: 'Gần cổng chính chợ',
+    activities: ['pickup'],
+    dwellSeconds: 45,
+    imageUrls: ['/uploads/cho.webp'],
+  })
 })

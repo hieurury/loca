@@ -1,25 +1,76 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { API_BASE_URL } from "../../../services/api";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { ChevronDown, ChevronUp, MapPin } from "lucide-vue-next";
+import { reverseMapAddress } from "../../../utils/live-address";
 import { stopsForPoints } from "../../../utils/service-route-stops";
+
 const props = defineProps<{ route?: Record<string, any> }>();
+const emit = defineEmits<{
+  (e: "select-stop", waypointIndex: number): void;
+}>();
+
 const stops = computed(() =>
   stopsForPoints(props.route?.stops, props.route?.waypoints?.length ?? 0),
 );
-const failed = ref<Record<string, boolean>>({});
-const activities: Record<string, string> = {
-  pickup: "Đón khách",
-  dropoff: "Trả khách",
-  rest: "Dừng nghỉ",
-};
-function imageUrl(url: string) {
-  try {
-    const u = new URL(url, API_BASE_URL);
-    return ["https:", "http:"].includes(u.protocol) ? u.href : undefined;
-  } catch {
-    return undefined;
+const expanded = ref(false);
+const addresses = ref<Record<string, string>>({});
+let disposed = false;
+let addressGeneration = 0;
+
+onUnmounted(() => {
+  disposed = true;
+  addressGeneration += 1;
+});
+
+function stopPoint(waypointIndex: number): [number, number] | null {
+  const pt = props.route?.waypoints?.[waypointIndex];
+  if (
+    Array.isArray(pt) &&
+    pt.length === 2 &&
+    Number.isFinite(pt[0]) &&
+    Number.isFinite(pt[1])
+  ) {
+    return [pt[0], pt[1]];
+  }
+  return null;
+}
+
+function coordKey(pt: [number, number]) {
+  return `${pt[0].toFixed(4)},${pt[1].toFixed(4)}`;
+}
+
+function stopAddressText(waypointIndex: number) {
+  const pt = stopPoint(waypointIndex);
+  if (!pt) return "Chưa có tọa độ điểm dừng";
+  return addresses.value[coordKey(pt)] || `${pt[1].toFixed(5)}, ${pt[0].toFixed(5)}`;
+}
+
+async function resolveExpandedAddresses() {
+  if (!expanded.value || typeof window === "undefined") return;
+  const gen = ++addressGeneration;
+  for (const stop of stops.value) {
+    if (disposed || gen !== addressGeneration || !expanded.value) return;
+    const pt = stopPoint(stop.waypointIndex);
+    if (!pt) continue;
+    const key = coordKey(pt);
+    if (addresses.value[key]) continue;
+    try {
+      const addr = await reverseMapAddress(pt);
+      if (disposed || gen !== addressGeneration) return;
+      addresses.value = { ...addresses.value, [key]: addr };
+    } catch {
+      // Fall back to coordinate label and stop prefetching if rate-limited.
+      break;
+    }
   }
 }
+
+watch(
+  [expanded, stops],
+  ([isOpen]) => {
+    if (isOpen) void resolveExpandedAddresses();
+  },
+);
 </script>
 <template>
   <section
@@ -27,85 +78,168 @@ function imageUrl(url: string) {
     class="stop-details"
     aria-label="Thông tin điểm dừng"
   >
-    <h4>Điểm dừng và điểm đón</h4>
-    <ol>
-      <li v-for="(stop, index) in stops" :key="stop.id || stop.waypointIndex">
-        <strong
-          >{{ index + 1 }}. {{ stop.label || `Trạm ${index + 1}` }}</strong
+    <button
+      type="button"
+      class="stop-toggle"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      <span class="stop-toggle-main">
+        <strong>Điểm dừng và điểm đón</strong>
+        <span class="stop-count">{{ stops.length }} trạm</span>
+      </span>
+      <span class="stop-toggle-action">
+        <span>{{ expanded ? "Thu gọn" : "Xem danh sách" }}</span>
+        <ChevronUp v-if="expanded" :size="16" />
+        <ChevronDown v-else :size="16" />
+      </span>
+    </button>
+    <ol v-show="expanded" class="stop-list">
+      <li
+        v-for="(stop, index) in stops"
+        :key="stop.id || stop.waypointIndex"
+        class="stop-row"
+      >
+        <button
+          type="button"
+          class="stop-item-btn"
+          @click="emit('select-stop', stop.waypointIndex)"
         >
-        <p v-if="stop.description">{{ stop.description }}</p>
-        <p v-if="stop.activities?.length">
-          {{
-            stop.activities
-              .map((a) => activities[a])
-              .filter(Boolean)
-              .join(" · ")
-          }}
-        </p>
-        <p>
-          {{
-            stop.dwellSeconds == null
-              ? "Chưa khai báo thời gian dừng"
-              : `Dừng dự kiến ${stop.dwellSeconds} giây`
-          }}
-        </p>
-        <p v-if="route?.waypoints?.[stop.waypointIndex]">
-          Vị trí: {{ route.waypoints[stop.waypointIndex][1] }},
-          {{ route.waypoints[stop.waypointIndex][0] }}
-        </p>
-        <div class="stop-images">
-          <template v-for="url in stop.imageUrls || []" :key="url"
-            ><img
-              v-if="imageUrl(url) && !failed[url]"
-              :src="imageUrl(url)"
-              :alt="`Nhận diện ${stop.label || `trạm ${index + 1}`}`"
-              loading="lazy"
-              @error="failed[url] = true"
-            /><span v-else>Chưa tải được ảnh điểm đón</span></template
-          >
-        </div>
+          <span class="stop-badge">{{ index + 1 }}</span>
+          <span class="stop-text">
+            <strong>{{ stop.label || `Trạm ${index + 1}` }}</strong>
+            <small class="stop-address">
+              <MapPin :size="12" aria-hidden="true" />
+              <span>{{ stopAddressText(stop.waypointIndex) }}</span>
+            </small>
+          </span>
+        </button>
       </li>
     </ol>
-    <p>Thông tin và ảnh do đơn vị cung cấp; chưa xác minh trạm thực tế.</p>
+    <p v-show="expanded" class="stop-hint">
+      Chọn một trạm để xem chi tiết, ảnh và chỉ đường trên bản đồ.
+    </p>
   </section>
 </template>
 <style scoped>
 .stop-details {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
-.stop-details h4 {
-  font-size: 15px;
+.stop-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle, rgba(15, 118, 110, 0.05));
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+}
+.stop-toggle:hover {
+  border-color: var(--color-primary, #0f766e);
+}
+.stop-toggle-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.stop-toggle-main strong {
+  font-size: 14px;
   font-weight: 600;
 }
-.stop-details ol {
+.stop-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+  white-space: nowrap;
+}
+.stop-toggle-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary, #0f766e);
+  white-space: nowrap;
+}
+.stop-list {
   padding: 0;
   margin: 0;
   list-style: none;
+  display: grid;
+  gap: 6px;
 }
-.stop-details li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border-subtle);
+.stop-row {
+  margin: 0;
 }
-.stop-details p {
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--text-muted);
-  margin: 6px 0;
-}
-.stop-images {
+.stop-item-btn {
+  width: 100%;
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface, #fff);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.stop-images img {
-  width: 140px;
-  max-width: 100%;
-  height: 90px;
-  object-fit: cover;
-  border-radius: 6px;
+.stop-item-btn:hover {
+  border-color: var(--color-primary, #0f766e);
+  background: rgba(15, 118, 110, 0.06);
+}
+.stop-badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.stop-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.stop-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.stop-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.stop-address :deep(svg) {
+  flex: none;
+  margin-top: 2px;
+}
+.stop-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 </style>

@@ -12,6 +12,9 @@ class RadarResults extends StatelessWidget {
   final double radiusKm;
   final bool loading;
   final String? error;
+  final List<String> tourismCategories;
+  final String? selectedTourismCategory;
+  final ValueChanged<String?>? onTourismCategoryChanged;
   final VoidCallback onRetry;
   final ValueChanged<TourismPlace> onPlace;
   final ValueChanged<NearbyService> onService;
@@ -23,6 +26,9 @@ class RadarResults extends StatelessWidget {
     required this.radiusKm,
     required this.loading,
     this.error,
+    this.tourismCategories = const [],
+    this.selectedTourismCategory,
+    this.onTourismCategoryChanged,
     required this.onRetry,
     required this.onPlace,
     required this.onService,
@@ -64,6 +70,33 @@ class RadarResults extends StatelessWidget {
           '${entries.length} kết quả · Bán kính ${radiusKm.toInt()} km',
           style: theme.textTheme.bodySmall,
         ),
+        if (tourismCategories.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: const Text('Tất cả du lịch'),
+                    selected: selectedTourismCategory == null,
+                    onSelected: (_) => onTourismCategoryChanged?.call(null),
+                  ),
+                ),
+                for (final cat in tourismCategories)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(cat),
+                      selected: selectedTourismCategory == cat,
+                      onSelected: (_) => onTourismCategoryChanged?.call(cat),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
         if (loading) const LinearProgressIndicator(),
         if (error != null)
           Padding(
