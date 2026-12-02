@@ -1,4 +1,5 @@
 import { allowedLocationTypes, assertProfileMovement, profileBaseLocation } from './service-movement.js';
+import { emitRagSyncEvent } from '../ai/rag/rag-sync.events.js';
 import { SimulationState } from '../tracking/simulation-state.js';
 import {OnlinePresenceService} from '../tracking/online-presence.service.js';
 import { MapService } from '../map/map.service.js';
@@ -47,6 +48,24 @@ import {
 } from './dto/services.dto.js';
 import { RedisGeoService } from '../tracking/redis-geo.service.js';
 import { TrackingGateway } from '../tracking/tracking.gateway.js';
+import {
+  buildAreaFilterSql,
+  buildLexicalMatchSql,
+  detectLexicalExtensions,
+  type LexicalExtensionFlags,
+} from '../ai/tools/lexical-search.util.js';
+
+export interface ServiceAiSearchParams {
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  categorySlug?: string;
+  keyword?: string;
+  province?: string;
+  maxPrice?: number;
+  mode?: 'planning' | 'realtime';
+  limit?: number;
+}
 
 /** Kiểu trả về khi Provider cập nhật dịch vụ */
 export interface UpdateServiceResult {
@@ -250,6 +269,12 @@ export class ServicesService {
           [dto.longitude, dto.latitude, serviceId],
         );
       }
+
+      emitRagSyncEvent({
+        sourceType: 'service',
+        sourceId: serviceId,
+        action: 'delete',
+      });
 
       return {
         directUpdate: true,
@@ -690,6 +715,12 @@ export class ServicesService {
       null,
     );
 
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'upsert',
+    });
+
     return saved;
   }
 
@@ -736,6 +767,12 @@ export class ServicesService {
 
     await this.writeAuditLog(adminId, 'reject_service', 'services', serviceId, {
       rejectionReason: dto.rejectionReason,
+    });
+
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'delete',
     });
 
     return saved;
@@ -805,6 +842,12 @@ export class ServicesService {
       },
     );
 
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'delete',
+    });
+
     return saved;
   }
 
@@ -866,6 +909,12 @@ export class ServicesService {
       serviceId,
       null,
     );
+
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'upsert',
+    });
 
     return saved;
   }
@@ -992,6 +1041,12 @@ export class ServicesService {
       await queryRunner.manager.save(AdminAuditLogEntity, auditLog);
 
       await queryRunner.commitTransaction();
+
+      emitRagSyncEvent({
+        sourceType: 'service',
+        sourceId: serviceId,
+        action: 'upsert',
+      });
 
       return {
         service: savedService,
@@ -1280,6 +1335,12 @@ export class ServicesService {
       presence.pausedUntil = null;
       await this.presenceRepo.save(presence);
     }
+
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'delete',
+    });
 
     return {
       success: true,
@@ -1675,6 +1736,197 @@ export class ServicesService {
   }
 
   /**
+   * Tìm kiếm dịch vụ chỉ đọc phục vụ AI Agent (hỗ trợ cả chế độ planning và realtime)
+   */
+  async searchCatalogForPlanning(params: ServiceAiSearchParams = {}) {
+    const mode: 'planning' | 'realtime' =
+      params.mode === 'realtime' ? 'realtime' : 'planning';
+    const limit = Math.max(1, Math.min(30, Math.round(params.limit ?? 15)));
+    const radiusKm = Math.max(0.1, Math.min(100, Number(params.radiusKm ?? 25)));
+    const radiusMeters = radiusKm * 1000;
+    const hasCoords =
+      typeof params.lat === 'number' &&
+      typeof params.lng === 'number' &&
+      Number.isFinite(params.lat) &&
+      Number.isFinite(params.lng) &&
+      Math.abs(params.lat) <= 90 &&
+      Math.abs(params.lng) <= 180;
+
+    let onlineIds: string[] = [];
+    try {
+      onlineIds = (await this.onlinePresence?.visibleIds()) ?? [];
+    } catch {
+      onlineIds = [];
+    }
+
+    if (mode === 'realtime' && onlineIds.length === 0) {
+      return {
+        items: [],
+        count: 0,
+        mode,
+        retrievalMode: 'postgis_lexical' as const,
+      };
+    }
+
+    const args: unknown[] = [];
+    const bind = (value: unknown) => {
+      args.push(value);
+      return `$${args.length}`;
+    };
+
+    const onlineIdsParam = bind(onlineIds);
+    const pointGeo = this.locationPoint(true);
+    const pointGeom = this.locationPoint(false);
+
+    const where: string[] = [
+      's.deleted_at IS NULL',
+      "s.approval_status = 'APPROVED'",
+      '(s.suspended_until IS NULL OR s.suspended_until <= NOW())',
+      "u.status = 'ACTIVE'",
+      'u.deleted_at IS NULL',
+      'st.is_active = true',
+      'sc.is_active = true',
+    ];
+
+    if (mode === 'realtime') {
+      where.push(`s.id = ANY(${onlineIdsParam}::uuid[])`);
+    }
+
+    let distanceSelect = 'NULL::float8 AS "distanceKm"';
+    let distanceOrderExpr = '';
+    if (hasCoords) {
+      const lngParam = bind(params.lng);
+      const latParam = bind(params.lat);
+      const radiusParam = bind(radiusMeters);
+      const originExpr = `ST_SetSRID(ST_MakePoint(${lngParam}, ${latParam}), 4326)::geography`;
+      where.push(`${pointGeo} IS NOT NULL`);
+      where.push(`ST_DWithin(${pointGeo}, ${originExpr}, ${radiusParam})`);
+      distanceSelect = `ROUND((ST_Distance(${pointGeo}, ${originExpr}) / 1000)::numeric, 2)::float8 AS "distanceKm"`;
+      distanceOrderExpr = `ST_Distance(${pointGeo}, ${originExpr}) ASC`;
+    }
+
+    const catSlug = params.categorySlug?.trim();
+    if (catSlug && catSlug !== 'all') {
+      const catParam = bind(catSlug);
+      where.push(`(sc.slug = ${catParam} OR st.slug = ${catParam})`);
+    }
+
+    const provinceFilter = params.province?.trim();
+    if (provinceFilter) {
+      const extensions = await this.getLexicalExtensions();
+      const areaSql = buildAreaFilterSql({
+        expr: "coalesce(pub.address, s.address, '') || ' ' || coalesce(pub.connection_details->>'serviceArea', '')",
+        area: provinceFilter,
+        extensions,
+        bind,
+      });
+      if (areaSql) {
+        where.push(areaSql);
+      }
+    }
+
+    if (
+      typeof params.maxPrice === 'number' &&
+      Number.isFinite(params.maxPrice) &&
+      params.maxPrice >= 0
+    ) {
+      const priceParam = bind(params.maxPrice);
+      where.push(
+        `((pub.connection_details->>'priceFrom') IS NULL OR ((pub.connection_details->>'priceFrom') ~ '^[0-9]+(\\.[0-9]+)?$' AND (pub.connection_details->>'priceFrom')::numeric <= ${priceParam}))`,
+      );
+    }
+
+    let lexicalScoreExpr = '';
+    const keyword = params.keyword?.trim() ?? '';
+    if (keyword) {
+      const extensions = await this.getLexicalExtensions();
+      const docExpr =
+        "lower(coalesce(pub.name, s.name, '') || ' ' || coalesce(pub.description, s.description, '') || ' ' || coalesce(pub.address, s.address, '') || ' ' || coalesce(st.name, '') || ' ' || coalesce(sc.name, '') || ' ' || coalesce(pub.connection_details::text, ''))";
+      const nameExpr = "lower(coalesce(pub.name, s.name, ''))";
+      const lexical = buildLexicalMatchSql({
+        docExpr,
+        nameExpr,
+        keyword,
+        extensions,
+        bind,
+      });
+      if (lexical) {
+        where.push(lexical.whereSql);
+        lexicalScoreExpr = lexical.scoreSql;
+      }
+    }
+
+    const orderParts: string[] = [];
+    if (lexicalScoreExpr) orderParts.push(`${lexicalScoreExpr} DESC`);
+    if (distanceOrderExpr) orderParts.push(distanceOrderExpr);
+    orderParts.push('"currentlyOnline" DESC');
+    orderParts.push('COALESCE(pub.name, s.name) ASC');
+
+    const limitParam = bind(limit);
+    const query = `
+      SELECT
+        s.id,
+        COALESCE(pub.name, s.name) AS name,
+        COALESCE(pub.description, s.description) AS description,
+        COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
+        COALESCE(pub.phone, s.phone) AS phone,
+        COALESCE(pub.website, s.website) AS website,
+        COALESCE(pub.address, s.address) AS address,
+        COALESCE(pub.avatar_url, s.avatar_url) AS "avatarUrl",
+        COALESCE(pub.background_url, s.background_url) AS "coverImageUrl",
+        CASE WHEN pub.base_location IS NULL AND s.base_location IS NULL THEN 'mobile' ELSE 'fixed' END AS "locationType",
+        ST_Y(${pointGeom})::float8 AS "latitude",
+        ST_X(${pointGeom})::float8 AS "longitude",
+        COALESCE(s.is_active, false) AS "isActive",
+        (s.id = ANY(${onlineIdsParam}::uuid[])) AS "currentlyOnline",
+        CASE
+          WHEN s.id = ANY(${onlineIdsParam}::uuid[])
+            THEN COALESCE(sp.status::text, 'AVAILABLE')
+          ELSE 'OFFLINE'
+        END AS "operatingStatus",
+        st.slug AS "serviceTypeSlug",
+        st.name AS "serviceTypeName",
+        sc.slug AS "categorySlug",
+        sc.name AS "categoryName",
+        ${distanceSelect}
+      FROM services s
+      JOIN users u ON u.id = s.owner_id
+      LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
+      JOIN service_types st ON st.id = s.service_type_id
+      JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
+      WHERE ${where.join(' AND ')}
+      ORDER BY ${orderParts.join(', ')}
+      LIMIT ${limitParam}
+    `;
+
+    const items = await this.dataSource.query(query, args);
+    return {
+      items,
+      count: items.length,
+      mode,
+      retrievalMode: 'postgis_lexical' as const,
+    };
+  }
+
+  private lexicalExtCache?: {
+    checkedAt: number;
+    flags: LexicalExtensionFlags;
+  };
+
+  private async getLexicalExtensions(): Promise<LexicalExtensionFlags> {
+    const now = Date.now();
+    if (this.lexicalExtCache && now - this.lexicalExtCache.checkedAt < 60_000) {
+      return this.lexicalExtCache.flags;
+    }
+    const flags = await detectLexicalExtensions((sql) =>
+      this.dataSource.query(sql),
+    );
+    this.lexicalExtCache = { checkedAt: now, flags };
+    return flags;
+  }
+
+  /**
    * Xóa mềm dịch vụ bởi Admin
    */
   async deleteServiceByAdmin(
@@ -1706,6 +1958,12 @@ export class ServicesService {
       serviceId,
       null,
     );
+
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'delete',
+    });
   }
 
   /**

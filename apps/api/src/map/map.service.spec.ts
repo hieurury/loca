@@ -60,4 +60,126 @@ describe('Directions quota and caching',()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
 
+ it('uses a single multi-destination Goong call when legs match and caches the result', async () => {
+  const fetcher = vi.fn().mockResolvedValue({
+   ok: true,
+   status: 200,
+   json: async () => ({
+    routes: [
+     {
+      legs: [
+       {
+        distance: { value: 1200, text: '1.2 km' },
+        duration: { value: 180, text: '3 phút' },
+        steps: [{ polyline: { points: '_p~iF~ps|U_ulLnnqC' } }],
+       },
+       {
+        distance: { value: 2400, text: '2.4 km' },
+        duration: { value: 360, text: '6 phút' },
+        steps: [{ polyline: { points: '_mqNvxq`@_seK_seK' } }],
+       },
+      ],
+     },
+    ],
+   }),
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const service = new MapService();
+  const pts = [
+   { lat: 10.03, lng: 105.77 },
+   { lat: 10.04, lng: 105.78 },
+   { lat: 10.05, lng: 105.79 },
+  ];
+
+  const first = await service.getMultiStopDirections(pts, 'bike');
+  expect(first.degraded).toBe(false);
+  expect(first.legs).toHaveLength(2);
+  expect(first.legs[0]?.distanceMeters).toBe(1200);
+  expect(first.legs[0]?.coordinates.length).toBeGreaterThanOrEqual(2);
+  expect(first.legs[1]?.durationSeconds).toBe(360);
+  expect(first.totalDistanceMeters).toBe(3600);
+  expect(first.totalDurationSeconds).toBe(540);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+
+  const calledUrl = new URL(String(fetcher.mock.calls[0]?.[0]));
+  expect(calledUrl.searchParams.get('destination')).toContain(';');
+
+  const cached = await service.getMultiStopDirections(pts, 'bike');
+  expect(cached).toEqual(first);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ });
+
+ it('falls back to pairwise directions when Goong multi-destination returns fewer legs', async () => {
+  const fetcher = vi
+   .fn()
+   .mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+     routes: [
+      {
+       legs: [{ distance: { value: 3000, text: '3 km' }, duration: { value: 500, text: '8 phút' } }],
+      },
+     ],
+    }),
+   })
+   .mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+     routes: [
+      {
+       overview_polyline: { points: '_p~iF~ps|U_ulLnnqC' },
+       legs: [{ distance: { value: 1100, text: '1.1 km' }, duration: { value: 150, text: '3 phút' } }],
+      },
+     ],
+    }),
+   })
+   .mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+     routes: [
+      {
+       overview_polyline: { points: '_mqNvxq`@_seK_seK' },
+       legs: [{ distance: { value: 2100, text: '2.1 km' }, duration: { value: 300, text: '5 phút' } }],
+      },
+     ],
+    }),
+   });
+  vi.stubGlobal('fetch', fetcher);
+  const service = new MapService();
+  const result = await service.getMultiStopDirections(
+   [
+    { lat: 10.03, lng: 105.77 },
+    { lat: 10.04, lng: 105.78 },
+    { lat: 10.05, lng: 105.79 },
+   ],
+   'car',
+  );
+
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result.degraded).toBe(false);
+  expect(result.legs).toHaveLength(2);
+  expect(result.totalDistanceMeters).toBe(3200);
+  expect(result.totalDurationSeconds).toBe(450);
+ });
+
+ it('skips Goong API call for adjacent duplicate stops under 15m', async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const service = new MapService();
+  const res = await service.getMultiStopDirections(
+   [
+    { lat: 10.03, lng: 105.77 },
+    { lat: 10.03001, lng: 105.77001 },
+   ],
+   'bike',
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(res.legs).toHaveLength(1);
+  expect(res.legs[0]?.distanceMeters).toBe(0);
+  expect(res.legs[0]?.durationSeconds).toBe(0);
+ });
+
 });

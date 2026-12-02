@@ -271,4 +271,4 @@ export const api = {
   },
 }
 
-export { API_BASE_URL, ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY }
+export { API_BASE_URL, ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, tryRefreshToken as refreshAccessToken }

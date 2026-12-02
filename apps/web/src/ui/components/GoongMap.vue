@@ -21,6 +21,23 @@ import { escapeHtml } from '../../utils/html'
 import { serviceMarkerIconPath } from '../../utils/service-marker-icon'
 import { glideMarker as smoothGlideMarker } from '../../utils/marker-glide'
 import { sampleMotion, motionLabel, representedOwnServices, visibleLabels, nearbyVisualEntries, distanceM, type Motion } from '../../utils/map-markers'
+import {
+  buildFallbackTourLegs,
+  buildTourLegsFromDirections,
+  buildTourPolylineCoordinates,
+  buildTourRouteRequestPoints,
+  computeMarkerNudgeOffsets,
+  computeVisibleTourLegBadgeIds,
+  formatTourTotalSummary,
+  haversineTourMeters,
+  isValidTourCoords,
+  TOUR_PERIOD_LABELS,
+  TOUR_STOP_LABEL_MIN_ZOOM,
+  tourStopColor,
+  type TourMapStop,
+  type TourRenderedLeg,
+  type TourRouteSummaryPayload,
+} from '../../utils/tour-map'
 
 export type MapTypeMode = 'street' | 'satellite'
 
@@ -96,6 +113,11 @@ interface Props {
    * Khi đang điều hướng, bản đồ sẽ ẩn toàn bộ các marker khác, chỉ giữ lại marker 'Bạn' và điểm đến này
    */
   navigatingServiceId?: string | null
+  tourStops?: TourMapStop[]
+  activeTourStopKey?: string | null
+  tourOrigin?: [number, number] | null
+  tourVehicle?: 'bike' | 'car'
+  hideTourOverlay?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -110,6 +132,11 @@ const props = withDefaults(defineProps<Props>(), {
   otherUsers: () => [],
   connectionMarkers: () => [],
   navigatingServiceId: null,
+  tourStops: () => [],
+  activeTourStopKey: null,
+  tourOrigin: null,
+  tourVehicle: 'bike',
+  hideTourOverlay: false,
 })
 
 const emit = defineEmits<{
@@ -127,6 +154,10 @@ const emit = defineEmits<{
   (e: 'select-user', user: NearbyUserItem): void
   (e: 'toggle-own-service', serviceId: string): void
   (e: 'open-profile'): void
+  (e: 'select-tour-stop', stop: TourMapStop): void
+  (e: 'detail-tour-stop', stop: TourMapStop): void
+  (e: 'navigate-tour-stop', stop: TourMapStop): void
+  (e: 'tour-route-summary', summary: TourRouteSummaryPayload | null): void
 }>()
 
 const themeStore = useThemeStore()
@@ -481,7 +512,10 @@ function renderServingStops(map: any) {
 watch(
   () => props.navigatingServiceId,
   navId => {
-    if (navId) clearStopPopup()
+    if (navId) {
+      clearStopPopup()
+      clearTourPopup()
+    }
   },
 )
 function renderServiceRoute(){
@@ -1323,6 +1357,926 @@ function renderConnectionNavigation(){
 }
 watch(()=>[props.connectionNavigation,props.connectionExclusive],renderConnectionNavigation,{deep:true});
 
+function rightSidebarLeftEdge(): number | undefined {
+  const page = mapInstance.value?.getContainer()?.closest('.map-page')
+  const sidebar = Array.from<Element>(page?.querySelectorAll('.ai-sidebar, .tour-sidebar') || [])
+    .find((el) => el.getClientRects().length > 0)
+  if (!sidebar) return undefined
+  return sidebar.getBoundingClientRect().left
+}
+
+const TOUR_APPROACH_SOURCE_ID = 'loca-tour-approach-source'
+const TOUR_APPROACH_CASING_ID = 'loca-tour-approach-casing'
+const TOUR_APPROACH_LINE_ID = 'loca-tour-approach-line'
+const TOUR_ROUTE_SOURCE_ID = 'loca-tour-route-source'
+const TOUR_ROUTE_CASING_ID = 'loca-tour-route-casing'
+const TOUR_ROUTE_LINE_ID = 'loca-tour-route-line'
+const TOUR_ROUTE_FALLBACK_LINE_ID = 'loca-tour-route-fallback-line'
+
+type TourMarkerEntry = {
+  key: string
+  stop: TourMapStop
+  marker: any
+  el: HTMLElement
+  innerEl: HTMLElement
+  labelEl: HTMLElement
+}
+
+type TourLegBadgeEntry = {
+  id: string
+  leg: TourRenderedLeg
+  marker: any
+  rootEl: HTMLElement
+  btnEl: HTMLButtonElement
+}
+
+let tourMarkers: TourMarkerEntry[] = []
+let tourLegBadgeEntries: TourLegBadgeEntry[] = []
+let tourRenderedLegs: TourRenderedLeg[] = []
+let activeTourPopup: any = null
+let lastRenderedTourSignature = ''
+let lastStopsRouteKey = ''
+let lastFetchedOriginCoords: [number, number] | null = null
+let tourRouteSeq = 0
+let tourRouteAbortController: AbortController | null = null
+let tourLayoutRafId: number | null = null
+const boundTourCursorMaps = new WeakSet<any>()
+
+function effectiveTourOrigin(): [number, number] | null {
+  if (isValidTourCoords(props.tourOrigin)) {
+    return [props.tourOrigin[0], props.tourOrigin[1]]
+  }
+  if (isValidTourCoords(userLocation.value)) {
+    return [userLocation.value[0], userLocation.value[1]]
+  }
+  return null
+}
+
+function clearTourPopup() {
+  const closing = activeTourPopup
+  activeTourPopup = null
+  closing?.remove()
+}
+
+function clearTourLegBadges() {
+  tourLegBadgeEntries.forEach(({ marker }) => marker.remove())
+  tourLegBadgeEntries = []
+}
+
+function syncTourBaseMarkerVisibility() {
+  const validStops = (props.tourStops || []).filter((s) => isValidTourCoords(s.coordinates))
+  const tourActive = Boolean(!props.hideTourOverlay && validStops.length > 0)
+  const tourStopIds = new Set(validStops.map((s) => s.entityId))
+  const selectedId = activeSelectedServiceId.value ?? props.selectedServiceId
+  for (const [id, entry] of serviceMarkersMap.entries()) {
+    const keepNonTourSelection = Boolean(selectedId && id === selectedId && !tourStopIds.has(id))
+    const hide = tourActive && !keepNonTourSelection
+    entry.el.classList.toggle('is-tour-hidden', hide)
+    if (hide) {
+      closeServicePopup(entry.popup)
+    }
+  }
+}
+
+function initTourRouteLayers(map: any) {
+  if (!map || !map.isStyleLoaded()) return
+
+  if (!map.getSource(TOUR_APPROACH_SOURCE_ID)) {
+    map.addSource(TOUR_APPROACH_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    })
+  }
+  if (!map.getLayer(TOUR_APPROACH_CASING_ID)) {
+    map.addLayer({
+      id: TOUR_APPROACH_CASING_ID,
+      type: 'line',
+      source: TOUR_APPROACH_SOURCE_ID,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 6.5, 'line-opacity': 0.9 },
+    })
+  }
+  if (!map.getLayer(TOUR_APPROACH_LINE_ID)) {
+    map.addLayer({
+      id: TOUR_APPROACH_LINE_ID,
+      type: 'line',
+      source: TOUR_APPROACH_SOURCE_ID,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#2563EB',
+        'line-width': 3.5,
+        'line-dasharray': [2.2, 1.4],
+        'line-opacity': 0.94,
+      },
+    })
+  }
+
+  if (!map.getSource(TOUR_ROUTE_SOURCE_ID)) {
+    map.addSource(TOUR_ROUTE_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    })
+  }
+  if (!map.getLayer(TOUR_ROUTE_CASING_ID)) {
+    map.addLayer({
+      id: TOUR_ROUTE_CASING_ID,
+      type: 'line',
+      source: TOUR_ROUTE_SOURCE_ID,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 7.5, 'line-opacity': 0.92 },
+    })
+  }
+  if (!map.getLayer(TOUR_ROUTE_LINE_ID)) {
+    map.addLayer({
+      id: TOUR_ROUTE_LINE_ID,
+      type: 'line',
+      source: TOUR_ROUTE_SOURCE_ID,
+      filter: ['!=', ['get', 'isFallback'], true],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#0F6E56',
+        'line-width': 4,
+        'line-opacity': 0.95,
+      },
+    })
+  }
+  if (!map.getLayer(TOUR_ROUTE_FALLBACK_LINE_ID)) {
+    map.addLayer({
+      id: TOUR_ROUTE_FALLBACK_LINE_ID,
+      type: 'line',
+      source: TOUR_ROUTE_SOURCE_ID,
+      filter: ['==', ['get', 'isFallback'], true],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#0F6E56',
+        'line-width': 3.5,
+        'line-dasharray': [2, 1.4],
+        'line-opacity': 0.85,
+      },
+    })
+  }
+
+  if (!boundTourCursorMaps.has(map)) {
+    boundTourCursorMaps.add(map)
+    for (const layerId of [
+      TOUR_APPROACH_LINE_ID,
+      TOUR_ROUTE_LINE_ID,
+      TOUR_ROUTE_FALLBACK_LINE_ID,
+    ]) {
+      map.on('mouseenter', layerId, () => {
+        if (map.getCanvas()) map.getCanvas().style.cursor = 'pointer'
+      })
+      map.on('mouseleave', layerId, () => {
+        if (map.getCanvas()) map.getCanvas().style.cursor = ''
+      })
+    }
+  }
+}
+
+function clearTourOverlay() {
+  if (tourLayoutRafId !== null) {
+    cancelAnimationFrame(tourLayoutRafId)
+    tourLayoutRafId = null
+  }
+  if (tourRouteAbortController) {
+    tourRouteAbortController.abort()
+    tourRouteAbortController = null
+  }
+  tourRouteSeq += 1
+  lastStopsRouteKey = ''
+  lastFetchedOriginCoords = null
+  tourRenderedLegs = []
+  clearTourPopup()
+  clearTourLegBadges()
+  tourMarkers.forEach(({ marker }) => marker.remove())
+  tourMarkers = []
+  lastRenderedTourSignature = ''
+
+  const map = mapInstance.value
+  const routeSrc = map?.getSource?.(TOUR_ROUTE_SOURCE_ID)
+  if (routeSrc) {
+    routeSrc.setData({ type: 'FeatureCollection', features: [] })
+  }
+  const approachSrc = map?.getSource?.(TOUR_APPROACH_SOURCE_ID)
+  if (approachSrc) {
+    approachSrc.setData({ type: 'FeatureCollection', features: [] })
+  }
+  syncTourBaseMarkerVisibility()
+  emit('tour-route-summary', null)
+}
+
+function openTourLegPopup(leg: TourRenderedLeg, lngLat?: [number, number]) {
+  const map = mapInstance.value
+  if (!map) return
+  clearTourPopup()
+
+  const card = document.createElement('div')
+  card.className = 'loca-tour-card is-leg-card'
+
+  const kicker = document.createElement('span')
+  kicker.className = 'loca-tour-leg-popup-kicker'
+  if (leg.kind === 'approach') kicker.classList.add('is-approach')
+  kicker.textContent =
+    leg.kind === 'approach'
+      ? 'Đường tới điểm xuất phát'
+      : `Chặng ${leg.fromOrder} → ${leg.toOrder}`
+
+  const titleEl = document.createElement('strong')
+  titleEl.className = 'loca-tour-card-title'
+  titleEl.textContent = `${leg.fromLabel} → ${leg.toLabel}`
+
+  const metricsRow = document.createElement('div')
+  metricsRow.className = 'loca-tour-leg-popup-metrics'
+  const vehicleLabel = props.tourVehicle === 'car' ? 'Ô tô' : 'Xe máy'
+  const durationPrefix = leg.isFallback ? 'ước tính ' : 'dự kiến '
+  metricsRow.textContent = `${leg.distanceText} · ${durationPrefix}${leg.durationText} (${vehicleLabel})`
+
+  const actions = document.createElement('div')
+  actions.className = 'loca-tour-card-actions'
+
+  const navBtn = document.createElement('button')
+  navBtn.type = 'button'
+  navBtn.className = 'loca-tour-btn is-primary'
+  navBtn.textContent = 'Chỉ đường'
+  navBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    clearTourPopup()
+    emit('navigate-tour-stop', leg.toStop)
+  })
+
+  const detailBtn = document.createElement('button')
+  detailBtn.type = 'button'
+  detailBtn.className = 'loca-tour-btn'
+  detailBtn.textContent = 'Chi tiết'
+  detailBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    clearTourPopup()
+    emit('detail-tour-stop', leg.toStop)
+  })
+
+  actions.append(navBtn, detailBtn)
+  card.append(kicker, titleEl, metricsRow, actions)
+
+  const anchorPoint = lngLat ?? leg.midpoint
+  const popup = new goongjs.Popup({
+    className: 'loca-tour-popup',
+    offset: [0, -14],
+    closeButton: true,
+    closeOnClick: true,
+    maxWidth: '300px',
+  })
+    .setLngLat(anchorPoint)
+    .setDOMContent(card)
+    .addTo(map)
+
+  popup.on('close', () => {
+    if (activeTourPopup === popup) {
+      activeTourPopup = null
+    }
+  })
+
+  activeTourPopup = popup
+}
+
+function handleTourRouteLineClick(e: any): boolean {
+  const map = mapInstance.value
+  if (!map || props.hideTourOverlay || !tourRenderedLegs.length) return false
+  const layers = [
+    TOUR_APPROACH_LINE_ID,
+    TOUR_ROUTE_LINE_ID,
+    TOUR_ROUTE_FALLBACK_LINE_ID,
+  ].filter((id) => Boolean(map.getLayer(id)))
+  if (!layers.length) return false
+
+  const hits = map.queryRenderedFeatures(
+    [
+      [e.point.x - 6, e.point.y - 6],
+      [e.point.x + 6, e.point.y + 6],
+    ],
+    { layers },
+  )
+  if (!hits?.length) return false
+  const legId = hits[0]?.properties?.legId
+  const leg = tourRenderedLegs.find((l) => l.id === legId)
+  if (!leg) return false
+
+  const clickLngLat: [number, number] | undefined =
+    e?.lngLat && Number.isFinite(e.lngLat.lng) && Number.isFinite(e.lngLat.lat)
+      ? [e.lngLat.lng, e.lngLat.lat]
+      : undefined
+  openTourLegPopup(leg, clickLngLat)
+  return true
+}
+
+function openTourStopPopup(entry: TourMarkerEntry, focusCamera = true) {
+  const map = mapInstance.value
+  if (!map) return
+  clearTourPopup()
+  const stop = entry.stop
+  const pt: [number, number] = [stop.coordinates[0], stop.coordinates[1]]
+  if (focusCamera) {
+    focusDetailLocation(pt, false)
+  }
+
+  const card = document.createElement('div')
+  card.className = 'loca-tour-card'
+
+  const head = document.createElement('div')
+  head.className = 'loca-tour-card-head'
+  const badge = document.createElement('span')
+  badge.className = 'loca-tour-card-num'
+  badge.style.background = tourStopColor(stop)
+  badge.textContent = String(stop.order)
+  const heading = document.createElement('div')
+  heading.className = 'loca-tour-card-title-wrap'
+  const titleEl = document.createElement('strong')
+  titleEl.className = 'loca-tour-card-title'
+  titleEl.textContent = stop.name
+  const subEl = document.createElement('span')
+  subEl.className = 'loca-tour-card-sub'
+  const periodLabel = TOUR_PERIOD_LABELS[stop.period] || 'Linh hoạt'
+  const statusText =
+    stop.available === false
+      ? 'Không còn khả dụng'
+      : stop.entityType === 'tourism'
+        ? 'Điểm du lịch LOCA'
+        : stop.currentlyOnline
+          ? 'Đang mở trực tuyến'
+          : 'Chưa mở trực tuyến'
+  subEl.textContent = `Ngày ${stop.day} · ${periodLabel} · ${statusText}`
+  heading.append(titleEl, subEl)
+  head.append(badge, heading)
+  card.append(head)
+
+  if (stop.address) {
+    const addr = document.createElement('p')
+    addr.className = 'loca-tour-card-addr'
+    addr.textContent = stop.address
+    card.append(addr)
+  }
+  if (stop.note) {
+    const noteEl = document.createElement('p')
+    noteEl.className = 'loca-tour-card-note'
+    noteEl.textContent = stop.note
+    card.append(noteEl)
+  }
+
+  const actions = document.createElement('div')
+  actions.className = 'loca-tour-card-actions'
+
+  const navBtn = document.createElement('button')
+  navBtn.type = 'button'
+  navBtn.className = 'loca-tour-btn is-primary'
+  navBtn.textContent = 'Chỉ đường'
+  navBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    clearTourPopup()
+    emit('navigate-tour-stop', stop)
+  })
+
+  const detailBtn = document.createElement('button')
+  detailBtn.type = 'button'
+  detailBtn.className = 'loca-tour-btn'
+  detailBtn.textContent = 'Chi tiết'
+  detailBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    clearTourPopup()
+    emit('detail-tour-stop', stop)
+  })
+
+  actions.append(navBtn, detailBtn)
+  card.append(actions)
+
+  const popup = new goongjs.Popup({
+    className: 'loca-tour-popup',
+    offset: [0, -44],
+    closeButton: true,
+    closeOnClick: true,
+    maxWidth: '300px',
+  })
+    .setLngLat(pt)
+    .setDOMContent(card)
+    .addTo(map)
+
+  popup.on('close', () => {
+    if (activeTourPopup === popup) {
+      activeTourPopup = null
+    }
+  })
+
+  activeTourPopup = popup
+}
+
+function fitTourStops() {
+  const stops = (props.tourStops || []).filter((s) => isValidTourCoords(s.coordinates))
+  if (!stops.length) return
+
+  const pts: [number, number][] = []
+  for (const leg of tourRenderedLegs) {
+    for (const c of leg.coordinates) {
+      pts.push(c)
+    }
+  }
+  if (!pts.length) {
+    for (const c of buildTourPolylineCoordinates(stops)) {
+      pts.push(c)
+    }
+  }
+
+  const origin = effectiveTourOrigin()
+  const firstStop = stops[0]
+  if (
+    origin &&
+    firstStop &&
+    haversineTourMeters(origin, firstStop.coordinates) <= 30_000
+  ) {
+    pts.push(origin)
+  }
+
+  if (pts.length === 1 && pts[0]) {
+    focusDetailLocation(pts[0], false)
+  } else if (pts.length > 1) {
+    fitBookingPoints(pts)
+  }
+}
+
+function updateTourVisualLayout() {
+  const map = mapInstance.value
+  if (!map || props.hideTourOverlay || !tourMarkers.length) return
+  const zoom = map.getZoom()
+
+  const projectedNodes: Array<{ key: string; x: number; y: number; fixed?: boolean }> = []
+  const markerPixels = new Map<string, { x: number; y: number }>()
+
+  for (const entry of tourMarkers) {
+    const p = map.project(entry.stop.coordinates)
+    const pt = { x: p.x, y: p.y }
+    markerPixels.set(entry.key, pt)
+    projectedNodes.push({ key: entry.key, x: pt.x, y: pt.y })
+  }
+
+  const origin = effectiveTourOrigin()
+  let originPx: { x: number; y: number } | null = null
+  if (origin && !props.hideUserMarker) {
+    const p = map.project(origin)
+    originPx = { x: p.x, y: p.y }
+    projectedNodes.push({ key: '__self__', x: p.x, y: p.y, fixed: true })
+  }
+
+  const nudges = computeMarkerNudgeOffsets(projectedNodes, 32, 18)
+  const labelBoxes: { id: string; x: number; y: number; width: number; priority: number }[] = []
+
+  if (originPx) {
+    labelBoxes.push({ id: '__self__', x: originPx.x, y: originPx.y + 30, width: 120, priority: 100 })
+  }
+
+  for (const entry of tourMarkers) {
+    const pt = markerPixels.get(entry.key)
+    const n = nudges[entry.key] ?? { dx: 0, dy: 0 }
+    entry.innerEl.style.setProperty('--tour-nudge-x', `${n.dx}px`)
+    entry.innerEl.style.setProperty('--tour-nudge-y', `${n.dy}px`)
+    if (pt) {
+      const isSelected = props.activeTourStopKey === entry.key
+      labelBoxes.push({
+        id: entry.key,
+        x: pt.x + n.dx,
+        y: pt.y + n.dy + 14,
+        width: Math.min(144, entry.stop.name.length * 6.8 + 18),
+        priority: isSelected ? 95 : Math.max(10, 80 - entry.stop.order),
+      })
+    }
+  }
+
+  const visibleLabelIds =
+    zoom >= TOUR_STOP_LABEL_MIN_ZOOM ? visibleLabels(labelBoxes) : new Set<string>()
+  for (const entry of tourMarkers) {
+    const showLabel =
+      visibleLabelIds.has(entry.key) ||
+      (zoom >= 13 && props.activeTourStopKey === entry.key)
+    entry.innerEl.classList.toggle('is-label-visible', showLabel)
+  }
+
+  if (!tourLegBadgeEntries.length) return
+
+  const obstaclesPx: Array<{ x: number; y: number; radiusX: number; radiusY: number }> = []
+  if (originPx) {
+    obstaclesPx.push({ x: originPx.x, y: originPx.y, radiusX: 28, radiusY: 28 })
+  }
+  for (const entry of tourMarkers) {
+    const pt = markerPixels.get(entry.key)
+    if (!pt) continue
+    const n = nudges[entry.key] ?? { dx: 0, dy: 0 }
+    obstaclesPx.push({
+      x: pt.x + n.dx,
+      y: pt.y + n.dy - 19,
+      radiusX: 22,
+      radiusY: 24,
+    })
+    if (entry.innerEl.classList.contains('is-label-visible')) {
+      obstaclesPx.push({
+        x: pt.x + n.dx,
+        y: pt.y + n.dy + 14,
+        radiusX: 66,
+        radiusY: 13,
+      })
+    }
+  }
+
+  const legsInput = tourLegBadgeEntries.map((badge) => {
+    const startCoords = badge.leg.coordinates[0] ?? badge.leg.midpoint
+    const endCoords =
+      badge.leg.coordinates[badge.leg.coordinates.length - 1] ?? badge.leg.midpoint
+    const startPx = map.project(startCoords)
+    const endPx = map.project(endCoords)
+    const midPx = map.project(badge.leg.midpoint)
+    const approxWidth = Math.max(96, Math.min(176, badge.btnEl.textContent?.length ? badge.btnEl.textContent.length * 6.4 + 28 : 126))
+    return {
+      id: badge.id,
+      kind: badge.leg.kind,
+      startPx: { x: startPx.x, y: startPx.y },
+      endPx: { x: endPx.x, y: endPx.y },
+      midPx: { x: midPx.x, y: midPx.y },
+      widthPx: approxWidth,
+      heightPx: 28,
+    }
+  })
+
+  const visibleBadgeIds = computeVisibleTourLegBadgeIds({
+    zoom,
+    legs: legsInput,
+    obstaclesPx,
+  })
+
+  for (const badge of tourLegBadgeEntries) {
+    const isVisible = visibleBadgeIds.has(badge.id)
+    badge.btnEl.classList.toggle('is-visible', isVisible)
+    badge.btnEl.setAttribute('aria-hidden', String(!isVisible))
+    badge.btnEl.tabIndex = isVisible ? 0 : -1
+  }
+}
+
+function scheduleTourVisualLayout() {
+  if (tourLayoutRafId !== null) return
+  tourLayoutRafId = requestAnimationFrame(() => {
+    tourLayoutRafId = null
+    updateTourVisualLayout()
+  })
+}
+
+function applyTourLegsToMap(legs: TourRenderedLeg[]) {
+  const map = mapInstance.value
+  if (!map) return
+  initTourRouteLayers(map)
+
+  const approachFeatures = legs
+    .filter((l) => l.kind === 'approach' && l.coordinates.length >= 2)
+    .map((l) => ({
+      type: 'Feature',
+      properties: { legId: l.id, isFallback: l.isFallback },
+      geometry: { type: 'LineString', coordinates: l.coordinates },
+    }))
+  const tourFeatures = legs
+    .filter((l) => l.kind === 'tour' && l.coordinates.length >= 2)
+    .map((l) => ({
+      type: 'Feature',
+      properties: { legId: l.id, isFallback: l.isFallback },
+      geometry: { type: 'LineString', coordinates: l.coordinates },
+    }))
+
+  map.getSource(TOUR_APPROACH_SOURCE_ID)?.setData({
+    type: 'FeatureCollection',
+    features: approachFeatures,
+  })
+  map.getSource(TOUR_ROUTE_SOURCE_ID)?.setData({
+    type: 'FeatureCollection',
+    features: tourFeatures,
+  })
+
+  clearTourLegBadges()
+  for (const leg of legs) {
+    if (leg.distanceMeters < 15) continue
+    const root = document.createElement('div')
+    root.className = 'loca-tour-leg-marker-root'
+
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = `loca-tour-leg-badge ${leg.kind === 'approach' ? 'is-approach' : 'is-tour'}`
+    if (leg.isFallback) btn.classList.add('is-fallback')
+
+    if (leg.kind === 'approach') {
+      const dot = document.createElement('span')
+      dot.className = 'loca-tour-leg-dot'
+      btn.append(dot)
+    }
+
+    const tagEl = document.createElement('span')
+    tagEl.className = 'loca-tour-leg-tag'
+    tagEl.textContent =
+      leg.kind === 'approach'
+        ? `Bạn → ${leg.toOrder}`
+        : `${leg.fromOrder}→${leg.toOrder}`
+
+    const metricEl = document.createElement('span')
+    metricEl.className = 'loca-tour-leg-metrics'
+    const prefix = leg.isFallback ? '~' : ''
+    metricEl.textContent = `${leg.distanceText} · ${prefix}${leg.durationText}`
+
+    btn.append(tagEl, metricEl)
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      openTourLegPopup(leg)
+    })
+
+    root.append(btn)
+    const marker = new goongjs.Marker({
+      element: root,
+      anchor: 'center',
+    })
+      .setLngLat(leg.midpoint)
+      .addTo(map)
+
+    tourLegBadgeEntries.push({
+      id: leg.id,
+      leg,
+      marker,
+      rootEl: root,
+      btnEl: btn,
+    })
+  }
+
+  updateTourVisualLayout()
+}
+
+async function refreshTourDirections(
+  stops: TourMapStop[],
+  fitAfterRoute: boolean,
+  forceRefresh = false,
+) {
+  const origin = effectiveTourOrigin()
+  const vehicle: 'bike' | 'car' = props.tourVehicle === 'car' ? 'car' : 'bike'
+  const { points } = buildTourRouteRequestPoints(stops, origin)
+  const stopsKey = JSON.stringify([
+    vehicle,
+    stops.map((s) => `${s.key}:${s.order}:${s.coordinates[0].toFixed(5)},${s.coordinates[1].toFixed(5)}`),
+  ])
+
+  const originUnchanged =
+    (!origin && !lastFetchedOriginCoords) ||
+    Boolean(
+      origin &&
+        lastFetchedOriginCoords &&
+        haversineTourMeters(origin, lastFetchedOriginCoords) < 50,
+    )
+
+  if (!forceRefresh && stopsKey === lastStopsRouteKey && originUnchanged && tourRenderedLegs.length) {
+    applyTourLegsToMap(tourRenderedLegs)
+    if (fitAfterRoute) fitTourStops()
+    return
+  }
+
+  if (tourRouteAbortController) {
+    tourRouteAbortController.abort()
+    tourRouteAbortController = null
+  }
+  const reqSeq = ++tourRouteSeq
+
+  if (points.length < 2) {
+    lastStopsRouteKey = stopsKey
+    lastFetchedOriginCoords = origin ? [origin[0], origin[1]] : null
+    tourRenderedLegs = []
+    applyTourLegsToMap([])
+    emit('tour-route-summary', null)
+    if (fitAfterRoute) fitTourStops()
+    return
+  }
+
+  const fallbackLegs = buildFallbackTourLegs(stops, origin, vehicle)
+  tourRenderedLegs = fallbackLegs
+  applyTourLegsToMap(fallbackLegs)
+  if (fitAfterRoute) {
+    fitTourStops()
+  }
+  emit('tour-route-summary', formatTourTotalSummary(fallbackLegs, { loading: true }))
+
+  const controller = new AbortController()
+  tourRouteAbortController = controller
+
+  try {
+    const result = await mapService.getMultiStopDirections(points, vehicle, controller.signal)
+    if (reqSeq !== tourRouteSeq || controller.signal.aborted || props.hideTourOverlay) {
+      return
+    }
+    lastStopsRouteKey = stopsKey
+    lastFetchedOriginCoords = origin ? [origin[0], origin[1]] : null
+    if (result && result.legs.length > 0) {
+      const realLegs = buildTourLegsFromDirections(stops, origin, result)
+      tourRenderedLegs = realLegs
+      applyTourLegsToMap(realLegs)
+      emit('tour-route-summary', formatTourTotalSummary(realLegs, { loading: false }))
+    } else {
+      emit('tour-route-summary', formatTourTotalSummary(fallbackLegs, { loading: false }))
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError' || controller.signal.aborted || reqSeq !== tourRouteSeq) {
+      return
+    }
+    lastStopsRouteKey = stopsKey
+    lastFetchedOriginCoords = origin ? [origin[0], origin[1]] : null
+    emit('tour-route-summary', formatTourTotalSummary(fallbackLegs, { loading: false }))
+  } finally {
+    if (tourRouteAbortController === controller) {
+      tourRouteAbortController = null
+    }
+  }
+}
+
+function buildTourPinKindTitle(stop: TourMapStop): string {
+  if (stop.available === false) return 'Không còn khả dụng'
+  if (stop.entityType === 'tourism') return 'Điểm du lịch LOCA'
+  return stop.currentlyOnline === false ? 'Dịch vụ chưa trực tuyến' : 'Dịch vụ đang mở'
+}
+
+function renderTourOverlay(fit = false, forceRoute = false) {
+  const map = mapInstance.value
+  if (!map) return
+  if (props.hideTourOverlay) {
+    clearTourOverlay()
+    return
+  }
+  const stops = (props.tourStops || []).filter((s) => isValidTourCoords(s.coordinates))
+  if (stops.length === 0) {
+    clearTourOverlay()
+    return
+  }
+
+  initTourRouteLayers(map)
+  syncTourBaseMarkerVisibility()
+
+  const nextSignature = JSON.stringify(
+    stops.map((s) => [s.key, s.order, s.coordinates, s.currentlyOnline, s.available, s.name]),
+  )
+  if (nextSignature !== lastRenderedTourSignature || tourMarkers.length !== stops.length) {
+    clearTourPopup()
+    tourMarkers.forEach(({ marker }) => marker.remove())
+    tourMarkers = []
+    lastRenderedTourSignature = nextSignature
+
+    for (const stop of stops) {
+      const root = document.createElement('div')
+      root.className = 'loca-tour-marker-root'
+
+      const innerBtn = document.createElement('button')
+      innerBtn.type = 'button'
+      innerBtn.className = 'loca-tour-pin-inner'
+      if (stop.order === 1) innerBtn.classList.add('is-start-stop')
+      if (stop.entityType === 'tourism') innerBtn.classList.add('is-tourism')
+      else innerBtn.classList.add('is-service')
+      if (stop.entityType === 'service' && stop.currentlyOnline === false) {
+        innerBtn.classList.add('is-offline')
+      }
+      if (stop.available === false) {
+        innerBtn.classList.add('is-unavailable')
+      }
+      if (props.activeTourStopKey === stop.key) {
+        innerBtn.classList.add('is-active-tour-stop')
+      }
+      innerBtn.style.setProperty('--tour-pin-color', tourStopColor(stop))
+      innerBtn.title = `${stop.order}. ${stop.name}`
+      innerBtn.setAttribute('aria-label', `Chặng ${stop.order}: ${stop.name}`)
+
+      const drop = document.createElement('span')
+      drop.className = 'loca-tour-pin-drop'
+
+      const numSpan = document.createElement('span')
+      numSpan.className = 'loca-tour-pin-num'
+      numSpan.textContent = String(stop.order)
+
+      const kindDot = document.createElement('span')
+      kindDot.className = 'loca-tour-pin-kind'
+      kindDot.title = buildTourPinKindTitle(stop)
+
+      drop.append(numSpan, kindDot)
+
+      const tip = document.createElement('span')
+      tip.className = 'loca-tour-pin-tip'
+
+      const labelEl = document.createElement('span')
+      labelEl.className = 'loca-tour-pin-label'
+      labelEl.textContent = stop.name
+
+      innerBtn.append(drop, tip, labelEl)
+      root.append(innerBtn)
+
+      const entry: TourMarkerEntry = {
+        key: stop.key,
+        stop,
+        marker: null,
+        el: root,
+        innerEl: innerBtn,
+        labelEl,
+      }
+      innerBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        emit('select-tour-stop', stop)
+        openTourStopPopup(entry, true)
+      })
+      entry.marker = new goongjs.Marker({
+        element: root,
+        anchor: 'bottom',
+      })
+        .setLngLat(stop.coordinates)
+        .addTo(map)
+      tourMarkers.push(entry)
+    }
+  } else {
+    for (const entry of tourMarkers) {
+      entry.innerEl.classList.toggle(
+        'is-active-tour-stop',
+        props.activeTourStopKey === entry.key,
+      )
+    }
+  }
+
+  void refreshTourDirections(stops, fit, forceRoute)
+}
+
+function focusTourStop(entityId: string, order?: number) {
+  const entry =
+    (order !== undefined
+      ? tourMarkers.find((m) => m.stop.entityId === entityId && m.stop.order === order)
+      : undefined) || tourMarkers.find((m) => m.stop.entityId === entityId)
+  if (entry) {
+    openTourStopPopup(entry, true)
+  }
+}
+
+watch(
+  () => props.tourStops,
+  (next, prev) => {
+    const prevCount = prev?.length ?? 0
+    const nextCount = next?.length ?? 0
+    const nextKeys = JSON.stringify((next || []).map((s) => `${s.key}:${s.order}`))
+    const prevKeys = JSON.stringify((prev || []).map((s) => `${s.key}:${s.order}`))
+    const changed = nextKeys !== prevKeys || (nextCount > 0 && prevCount === 0)
+    renderTourOverlay(changed && nextCount > 0)
+  },
+  { deep: true },
+)
+
+watch(
+  () => props.activeTourStopKey,
+  (activeKey) => {
+    for (const entry of tourMarkers) {
+      entry.innerEl.classList.toggle('is-active-tour-stop', activeKey === entry.key)
+    }
+    scheduleTourVisualLayout()
+  },
+)
+
+watch(
+  () => props.tourVehicle,
+  () => {
+    if ((props.tourStops || []).length > 0 && !props.hideTourOverlay) {
+      renderTourOverlay(false, true)
+    }
+  },
+)
+
+watch(
+  () => props.tourOrigin,
+  (next) => {
+    if (!props.hideTourOverlay && (props.tourStops || []).length > 0) {
+      const origin = isValidTourCoords(next) ? next : effectiveTourOrigin()
+      const movedFar =
+        Boolean(origin && !lastFetchedOriginCoords) ||
+        Boolean(
+          origin &&
+            lastFetchedOriginCoords &&
+            haversineTourMeters(origin, lastFetchedOriginCoords) >= 50,
+        )
+      if (movedFar) {
+        renderTourOverlay(false, true)
+      } else {
+        scheduleTourVisualLayout()
+      }
+    }
+  },
+  { deep: true },
+)
+
+watch(
+  () => props.hideTourOverlay,
+  (hidden) => {
+    if (hidden) {
+      clearTourOverlay()
+    } else if ((props.tourStops || []).length > 0) {
+      renderTourOverlay(false, true)
+    } else {
+      syncTourBaseMarkerVisibility()
+    }
+  },
+)
+
 function bookingPadding() {
   const container=mapInstance.value?.getContainer();
   const page=container?.closest('.map-page');
@@ -1330,7 +2284,7 @@ function bookingPadding() {
     .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
   const dock=page?.querySelector('.map-navigation-hud .navigation-panel')?.getBoundingClientRect();
-  return bookingMapPadding(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,dock?.top);
+  return bookingMapPadding(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,dock?.top,rightSidebarLeftEdge());
 }
 function fitBookingPoints(points: [number, number][]) {
   const map = mapInstance.value
@@ -1803,6 +2757,7 @@ function syncServiceFocus() {
   entry.el.tabIndex=hidden||self?-1:0
   if(hidden)closeServicePopup(entry.popup)
  }
+ syncTourBaseMarkerVisibility()
 }
 watch(()=>props.serviceRevealKey,()=>{let index=0;for(const entry of serviceMarkersMap.values()){const inner=entry.el.querySelector<HTMLElement>('.loca-svc-marker-inner');if(!inner)continue;inner.classList.remove('is-entering');inner.style.setProperty('--marker-enter-delay',`${Math.min(index++,12)*45}ms`);void inner.offsetWidth;inner.classList.add('is-entering')}})
 onUnmounted(()=>{for(const timer of popupCloseTimers.values())clearTimeout(timer);popupCloseTimers.clear()})
@@ -1843,7 +2798,7 @@ function layoutMarkerLabels() {
     if(userMarkerDomElement)positionRequestBubble(userMarkerDomElement,[userMarkerInstance.value.getLngLat().lng,userMarkerInstance.value.getLngLat().lat])
     boxes.push({id:'self',x:p.x,y:p.y+34,width:160,priority:100})
   }
-  const entries = [...serviceMarkersMap.values()].filter(e=>!e.el.classList.contains('is-self-represented')&&!e.el.classList.contains('is-focus-hidden'))
+  const entries = [...serviceMarkersMap.values()].filter(e=>!e.el.classList.contains('is-self-represented')&&!e.el.classList.contains('is-focus-hidden')&&!e.el.classList.contains('is-tour-hidden'))
   for (const entry of entries) {
     const prioritized = activeSelectedServiceId.value === entry.service.id || props.navigatingServiceId === entry.service.id
     const p = map.project(entry.marker.getLngLat())
@@ -1887,12 +2842,29 @@ function formatDistanceLabel(meters?: number): string {
   return `Cách ${(meters / 1000).toFixed(1)}km`
 }
 
+const OFFLINE_MARKER_COLOR = '#6B7280'
+
+function isServiceOffline(service: NearbyServiceItem): boolean {
+  return (
+    service.isActive === false ||
+    service.online === false ||
+    service.operatingStatus?.toUpperCase() === 'OFFLINE'
+  )
+}
+
+function servicePinColor(service: NearbyServiceItem): string {
+  return isServiceOffline(service)
+    ? OFFLINE_MARKER_COLOR
+    : getCategoryConfig(service.categorySlug).color
+}
+
 /** Dịch vụ cố định dùng pin; dịch vụ live/mobile dùng đĩa và hướng riêng. */
 function renderServicePinSvg(service: NearbyServiceItem, isSelected: boolean): string {
   const category = getCategoryConfig(service.categorySlug)
+  const pinColor = servicePinColor(service)
   const icon = serviceMarkerIconPath(service) ?? category.svgInnerPath
-  if (service.isLiveLocation || service.locationType === 'mobile') return `<span class="loca-mobile-disc" style="--marker-color:${category.color}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>`
-  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${category.color}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/><g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></g></svg>`
+  if (service.isLiveLocation || service.locationType === 'mobile') return `<span class="loca-mobile-disc" style="--marker-color:${pinColor}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>`
+  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${pinColor}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/><g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></g></svg>`
 }
 
 /**
@@ -1943,12 +2915,14 @@ ${own && service.locationType === 'mobile' ? '' : `<button type="button" class="
  */
 function createServiceMarkerElement(service: NearbyServiceItem, isSelected: boolean): HTMLElement {
   const catConfig = getCategoryConfig(service.categorySlug)
+  const offline = isServiceOffline(service)
   const root = document.createElement('div')
   root.className = 'loca-map-marker-anchor loca-svc-marker-root'
-  root.style.setProperty('--marker-color', catConfig.color)
+  root.style.setProperty('--marker-color', servicePinColor(service))
   root.setAttribute('data-service-id', service.id)
   accessibleMarker(root, `${service.name} (${catConfig.shortName})`)
   root.classList.toggle('is-mobile', !!(service.isLiveLocation || service.locationType === 'mobile'))
+  root.classList.toggle('is-offline', offline)
 
   const inner = document.createElement('div')
   inner.className = `loca-svc-marker-inner is-visible ${isSelected ? 'is-target-focus' : ''}`
@@ -2214,6 +3188,14 @@ function updateServiceMarkers() {
     if (serviceMarkersMap.has(service.id)) {
       const entry = serviceMarkersMap.get(service.id)!
       entry.service = service
+      const wasOffline = entry.el.classList.contains('is-offline')
+      const offline = isServiceOffline(service)
+      entry.el.classList.toggle('is-offline', offline)
+      entry.el.style.setProperty('--marker-color', servicePinColor(service))
+      if (wasOffline !== offline) {
+        const pinWrap = entry.el.querySelector('.loca-svc-pin-wrap')
+        if (pinWrap) pinWrap.innerHTML = renderServicePinSvg(service, isSelected)
+      }
       const changed = entry.motion && (entry.motion.point[0] !== coords[0] || entry.motion.point[1] !== coords[1])
       if (changed || service.locationSampleAt && service.locationSampleAt !== entry.sampleAt) {
         entry.motion = sampleMotion(entry.motion, coords, service.locationSampleAt || Date.now(), service.bearing, service.speedKmH)
@@ -2401,14 +3383,23 @@ function focusDetailLocation(coords:[number,number],rememberViewport=true) {
   const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel') || [])
     .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
-  map.easeTo({center:coords,offset:detailMapOffset(window.innerWidth,window.innerHeight,panel,toolbar?.bottom),duration:600});
+  map.easeTo({center:coords,offset:detailMapOffset(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,rightSidebarLeftEdge()),duration:600});
 }
 
 function flyToService(serviceId: string, zoom = 16) {
   const entry = serviceMarkersMap.get(serviceId)
   if (!entry) return
   const coords: [number, number] = [entry.service.longitude, entry.service.latitude]
-  flyTo(coords, zoom)
+  const rightLeft = rightSidebarLeftEdge()
+  let offset: [number, number] | undefined
+  if (rightLeft !== undefined && window.innerWidth >= 768) {
+    const page = mapInstance.value?.getContainer()?.closest('.map-page')
+    const panel = Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel,.map-results,.tourism-panel') || [])
+      .find((element) => element.getClientRects().length > 0)?.getBoundingClientRect()
+    const toolbar = page?.querySelector('.map-top-stack')?.getBoundingClientRect()
+    offset = detailMapOffset(window.innerWidth, window.innerHeight, panel ?? null, toolbar?.bottom, rightLeft)
+  }
+  flyTo(coords, zoom, offset)
   selectService(serviceId, false)
 }
 
@@ -2686,6 +3677,7 @@ async function initMap(cfg: MapConfigResponse) {
 
       emit('load', map)
       renderServiceRoute()
+      renderTourOverlay(false)
       renderConnectionNavigation()
     })
 
@@ -2695,6 +3687,14 @@ async function initMap(cfg: MapConfigResponse) {
       if(props.connectionExclusive)renderConnectionNavigation()
       initCoverageLayers()
       initRoadConnectorLayers()
+      initTourRouteLayers(map)
+      if ((props.tourStops || []).length > 0 && !props.hideTourOverlay) {
+        if (tourRenderedLegs.length > 0) {
+          applyTourLegsToMap(tourRenderedLegs)
+        } else {
+          renderTourOverlay(false)
+        }
+      }
       if (activeBookingRoutes.length) drawBookingRoutes(activeBookingRoutes, false)
       else if (activeRouteCoords.length) drawRoute(activeRouteCoords, false)
       if (isCoverageVisible.value && userLocation.value) {
@@ -2718,6 +3718,7 @@ async function initMap(cfg: MapConfigResponse) {
       if(props.pointPicking){emit('click',{lng:e.lngLat.lng,lat:e.lngLat.lat,originalEvent:e.originalEvent});return}
       if(props.connectionExclusive)return
       if(selectRouteForRequest(e))return
+      if(handleTourRouteLineClick(e))return
       clearRouteSelection(true)
       // Nếu đang có marker dịch vụ được target, click ra nền bản đồ sẽ tự động tắt popover và zoom out về vị trí cũ
       if (activeSelectedServiceId.value) {
@@ -2743,13 +3744,23 @@ async function initMap(cfg: MapConfigResponse) {
         })
         // Cập nhật lại đường kẻ ra đường lộ khi camera di chuyển hoặc zoom thay đổi
         updateUserRoadConnector()
+        scheduleTourVisualLayout()
       }
     })
 
     map.on('move', () => {
       scheduleMarkerLayout()
+      scheduleTourVisualLayout()
       // Giữ cho nhãn cự ly luôn bám sát góc xoay của đường kẻ khi di chuyển/xoay bản đồ
       updateConnectorLabelRotation()
+    })
+
+    map.on('zoom', () => {
+      scheduleTourVisualLayout()
+    })
+
+    map.on('zoomend', () => {
+      scheduleTourVisualLayout()
     })
 
     map.on('webglcontextlost', (e: any) => {
@@ -2889,7 +3900,7 @@ watch(
 )
 
 // Điều hướng nhanh đến tọa độ bất kỳ với tốc độ êm dịu, mượt mà
-function flyTo(coords: [number, number], targetZoom = 16) {
+function flyTo(coords: [number, number], targetZoom = 16, offset?: [number, number]) {
   if (!coords || typeof coords[0] !== 'number' || typeof coords[1] !== 'number' || isNaN(coords[0]) || isNaN(coords[1])) {
     console.warn('GoongMap: Tọa độ không hợp lệ khi gọi flyTo:', coords)
     return
@@ -2899,6 +3910,7 @@ function flyTo(coords: [number, number], targetZoom = 16) {
       mapInstance.value.flyTo({
         center: coords,
         zoom: targetZoom,
+        ...(offset ? { offset } : {}),
         speed: 0.65,
         curve: 1.3,
         duration: 1200,
@@ -2937,6 +3949,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearTourOverlay()
   clearServingStops()
   clearRouteLegMarkers()
   clearNavigationDestinationMarker()
@@ -3000,6 +4013,8 @@ defineExpose({
   selectService,
   clearSelectedService,
   focusServingStop,
+  focusTourStop,
+  fitTourStops,
   setNavigationDestinationMarker,
   getServiceMarkersCount: () => serviceMarkersMap.size,
   updateLiveServiceMarker,
@@ -3243,6 +4258,8 @@ defineExpose({
 .loca-svc-marker-root.is-target { z-index:var(--marker-z-selected)!important; }
 .loca-other-user-marker-root.is-meeting-point .loca-svc-label-pill,.loca-svc-marker-root.is-target .loca-svc-label-pill { top:auto;bottom:calc(100% + var(--marker-gap)); }
 .loca-svc-marker-root.is-target .loca-mobile-disc { box-shadow:0 0 0 2px var(--text-main),var(--shadow-card); }
+.loca-svc-marker-root.is-offline .loca-svc-label-pill { color:var(--text-muted);border:1px solid var(--border-subtle); }
+.loca-svc-marker-root.is-offline .loca-svc-pin-svg { opacity:.92; }
 .is-label-hidden .loca-svc-label-pill { visibility:hidden; }
 .loca-serving-badge{position:absolute;left:-5px;top:-7px;width:19px;height:19px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg-surface);border-radius:50%;background:var(--bg-surface);color:var(--text-main);pointer-events:none}.loca-serving-badge[hidden]{display:none}
 .is-self-represented { display:none!important; }
@@ -3599,7 +4616,7 @@ defineExpose({
 
 <style>
 .loca-svc-marker-root{transition:opacity 160ms ease,visibility 160ms ease}
-.loca-svc-marker-root.is-focus-hidden{opacity:0!important;visibility:hidden;pointer-events:none!important}
+.loca-svc-marker-root.is-focus-hidden,.loca-svc-marker-root.is-tour-hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 .loca-svc-marker-root.is-target{z-index:var(--marker-z-selected)!important}
 .loca-service-popup{transition:opacity 130ms ease;z-index:81}
 .loca-service-popup.is-closing{opacity:0;pointer-events:none}
@@ -3702,5 +4719,275 @@ defineExpose({
   color: #ffffff;
   border: 2.5px solid #ffffff;
   box-shadow: var(--shadow-card, 0 4px 12px rgba(15, 23, 42, 0.25));
+}
+.loca-tour-marker-root {
+  position: relative;
+  pointer-events: none;
+  z-index: 6;
+}
+.loca-tour-marker-root:has(.is-active-tour-stop),
+.loca-tour-marker-root:has(.loca-tour-pin-inner:hover) {
+  z-index: 12;
+}
+.loca-tour-pin-inner {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: center bottom;
+  transform: translate(var(--tour-nudge-x, 0px), var(--tour-nudge-y, 0px)) scale(var(--tour-pin-scale, 1));
+  transition: transform 0.16s ease;
+}
+.loca-tour-pin-inner:hover,
+.loca-tour-pin-inner.is-active-tour-stop {
+  --tour-pin-scale: 1.14;
+}
+.loca-tour-pin-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--tour-pin-color, #0F6E56);
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.34);
+  transition: box-shadow 0.16s ease;
+}
+.loca-tour-pin-inner.is-start-stop .loca-tour-pin-drop {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28), 0 3px 10px rgba(15, 23, 42, 0.34);
+}
+.loca-tour-pin-inner:hover .loca-tour-pin-drop,
+.loca-tour-pin-inner.is-active-tour-stop .loca-tour-pin-drop {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tour-pin-color, #0F6E56) 30%, transparent), 0 4px 14px rgba(15, 23, 42, 0.36);
+}
+.loca-tour-pin-kind {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: #0F6E56;
+}
+.loca-tour-pin-inner.is-tourism .loca-tour-pin-kind {
+  background: #0F6E56;
+}
+.loca-tour-pin-inner.is-service .loca-tour-pin-kind {
+  background: #10B981;
+}
+.loca-tour-pin-inner.is-offline .loca-tour-pin-drop,
+.loca-tour-pin-inner.is-unavailable .loca-tour-pin-drop {
+  background: #64748B;
+}
+.loca-tour-pin-inner.is-offline .loca-tour-pin-kind,
+.loca-tour-pin-inner.is-unavailable .loca-tour-pin-kind {
+  background: #94A3B8;
+}
+.loca-tour-pin-tip {
+  width: 0;
+  height: 0;
+  margin-top: -1px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid var(--tour-pin-color, #0F6E56);
+  filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.25));
+}
+.loca-tour-pin-inner.is-offline .loca-tour-pin-tip,
+.loca-tour-pin-inner.is-unavailable .loca-tour-pin-tip {
+  border-top-color: #64748B;
+}
+.loca-tour-pin-label {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  border: 1px solid var(--border-subtle, #cbd5e1);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.loca-tour-pin-inner.is-label-visible .loca-tour-pin-label {
+  opacity: 1;
+}
+.loca-tour-leg-marker-root {
+  pointer-events: none;
+  z-index: 4;
+}
+.loca-tour-leg-marker-root:has(.loca-tour-leg-badge.is-visible) {
+  z-index: 7;
+}
+.loca-tour-leg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  border: 1px solid rgba(15, 110, 86, 0.42);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+.loca-tour-leg-badge.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+.loca-tour-leg-badge.is-visible:hover {
+  border-color: #0F6E56;
+  transform: scale(1.04);
+}
+.loca-tour-leg-badge.is-approach {
+  border-color: rgba(37, 99, 235, 0.48);
+}
+.loca-tour-leg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2563EB;
+  flex: none;
+}
+.loca-tour-leg-tag {
+  font-weight: 700;
+  color: #0F6E56;
+}
+.loca-tour-leg-badge.is-approach .loca-tour-leg-tag {
+  color: #2563EB;
+}
+.loca-tour-leg-metrics {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dark .loca-tour-pin-label,
+.dark .loca-tour-leg-badge {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+.loca-tour-leg-popup-kicker {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 110, 86, 0.12);
+  color: #0F6E56;
+  font-size: 11px;
+  font-weight: 700;
+}
+.loca-tour-leg-popup-kicker.is-approach {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563EB;
+}
+.loca-tour-leg-popup-metrics {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-main, #0f172a);
+  font-variant-numeric: tabular-nums;
+}
+.loca-tour-popup :is(.mapboxgl-popup-content, .goongjs-popup-content) {
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.2);
+}
+.loca-tour-card {
+  display: grid;
+  gap: 8px;
+  font-family: inherit;
+}
+.loca-tour-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.loca-tour-card-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.loca-tour-card-title-wrap {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.loca-tour-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.loca-tour-card-sub {
+  font-size: 11.5px;
+  color: var(--text-muted, #475569);
+}
+.loca-tour-card-addr,
+.loca-tour-card-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary, #334155);
+}
+.loca-tour-card-note {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-surface-subtle, #f1f5f9);
+}
+.loca-tour-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+.loca-tour-btn {
+  flex: 1;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #cbd5e1);
+  background: var(--bg-surface-subtle, #f8fafc);
+  color: var(--text-main, #0f172a);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.loca-tour-btn.is-primary {
+  background: #0F6E56;
+  border-color: #0F6E56;
+  color: #ffffff;
 }
 </style>

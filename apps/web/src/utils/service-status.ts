@@ -14,8 +14,8 @@ export function serviceStatus(service: ServiceState | null | undefined) {
     state === "OFFLINE"
   )
     return {
-      label: "Offline",
-      hint: "Hiện không trực tuyến",
+      label: "Chưa mở trực tuyến",
+      hint: "Hiện chưa bật hoạt động trực tuyến",
       accepting: false,
       waiting: false,
       badge: "",

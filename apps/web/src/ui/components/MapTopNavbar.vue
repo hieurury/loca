@@ -4,6 +4,7 @@ import {
   Compass,
   Layers,
   MapPin,
+  Route,
   Search,
   User,
   LogOut,
@@ -50,6 +51,7 @@ const emit = defineEmits<{
 const navItems: NavItem[] = [
   { id: 'map', label: 'Bản đồ', icon: Compass },
   { id: 'catalog', label: 'Danh mục', icon: Layers },
+  { id: 'tours', label: 'Chuyến tham quan', icon: Route },
 ]
 
 const currentActiveTab = ref(props.activeTab)

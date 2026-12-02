@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { RefreshCw, ArrowRight, ClipboardCheck, Flag, Store, Users, Map, MapPin, Layers, SlidersHorizontal, History, ClipboardList } from "lucide-vue-next";
+import { RefreshCw, ArrowRight, ClipboardCheck, Flag, Store, Users, Map, MapPin, Layers, SlidersHorizontal, History, ClipboardList, Sparkles } from "lucide-vue-next";
 import {
   adminService,
   type DashboardStats,
@@ -56,6 +56,7 @@ const tools = [
   { name: "Địa điểm du lịch", path: "/tourism", icon: MapPin },
   { name: "Danh mục & chức năng", path: "/catalog", icon: Layers },
   { name: "Chính sách dịch vụ", path: "/booking", icon: SlidersHorizontal },
+  { name: "Quản lý AI", path: "/ai", icon: Sparkles },
   { name: "Nhật ký quản trị", path: "/audit", icon: History },
 ];
 function showReports() {

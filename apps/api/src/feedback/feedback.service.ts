@@ -1,4 +1,5 @@
 import { mediaType, verifyMedia } from './feedback-media.js';
+import { emitRagSyncEvent } from '../ai/rag/rag-sync.events.js';
 import {
   BadRequestException,
   ConflictException,
@@ -272,7 +273,7 @@ export class FeedbackService {
 
   async review(actor: string, key: string, input: unknown) {
     const b = reviewInput(input);
-    return this.run(async (m) => {
+    const saved = await this.run(async (m) => {
       await this.actor(m, actor);
       return this.replay(
         m,
@@ -339,6 +340,14 @@ export class FeedbackService {
         },
       );
     });
+    if (saved && typeof saved.serviceId === 'string') {
+      emitRagSyncEvent({
+        sourceType: 'service',
+        sourceId: saved.serviceId,
+        action: 'upsert',
+      });
+    }
+    return saved;
   }
   async report(actor: string, key: string, input: unknown) {
     const b = object(input, [
@@ -665,7 +674,7 @@ export class FeedbackService {
     const reason = feedbackText(b.reason, 'Lý do', 2000);
     if (reason.length < 10)
       throw new BadRequestException('Lý do cần ít nhất 10 ký tự');
-    return this.run(async (m) => {
+    const result = await this.run(async (m) => {
       await this.actor(m, actor, true);
       const [row] = await m.query(
         'SELECT data FROM feedback.reviews WHERE id=$1 FOR UPDATE',
@@ -698,6 +707,14 @@ export class FeedbackService {
       );
       return updated;
     });
+    if (result && typeof result.serviceId === 'string') {
+      emitRagSyncEvent({
+        sourceType: 'service',
+        sourceId: result.serviceId,
+        action: 'upsert',
+      });
+    }
+    return result;
   }
   private async reviewableService(m: EntityManager, serviceId: string) {
     const [service] = await m.query(

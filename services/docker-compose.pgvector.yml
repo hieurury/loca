@@ -1,0 +1,10 @@
+# Opt-in Compose override to run PostgreSQL 16 + PostGIS 3.4 + pgvector (Phase 4).
+# Keep backup of postgres_data volume first, then start with:
+#   docker compose -f docker-compose.yml -f docker-compose.pgvector.yml up -d --build postgres
+
+services:
+  postgres:
+    build:
+      context: ./postgres-pgvector
+      dockerfile: Dockerfile
+    image: loca-postgis-pgvector:16-3.4

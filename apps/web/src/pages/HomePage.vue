@@ -22,6 +22,21 @@ import ServicesResultsDrawer from '../ui/components/ServicesResultsDrawer.vue'
 import ServiceDetailBottomPanel from '../ui/components/ServiceDetailBottomPanel.vue'
 import NavigationHudBar from '../ui/components/NavigationHudBar.vue'
 import ExternalNavWarningModal from '../ui/components/ExternalNavWarningModal.vue'
+import AiAssistantPanel from '../ui/components/AiAssistantPanel.vue'
+import TourPlansPanel from '../ui/components/TourPlansPanel.vue'
+import type {
+  AiItineraryStop,
+  AiReferenceItem,
+  AiTourDraft,
+} from '../services/ai.service'
+import { tourService, type TourPlanDetail, type TourStopItem } from '../services/tour.service'
+import {
+  aiDraftToOverlayDays,
+  flattenTourStopsForMap,
+  type ActiveTourOverlay,
+  type TourMapStop,
+  type TourRouteSummaryPayload,
+} from '../utils/tour-map'
 import { mapService, type MapConfigResponse } from '../services/map.service'
 import { serviceApiService, type NearbyServiceItem } from '../services/service.service'
 import { trackingSocketService } from '../services/tracking.socket'
@@ -40,7 +55,7 @@ import {
   geolocationErrorFeedback,
   resolveServiceSearchCenter,
 } from '../utils/map-discovery'
-import { Store, Bell, X, ArrowLeft, Car, UtensilsCrossed, Plus, Clock, ClipboardList } from 'lucide-vue-next'
+import { Store, Bell, X, ArrowLeft, Car, UtensilsCrossed, Plus, Clock, ClipboardList, MessageSquare, Route } from 'lucide-vue-next'
 
 defineOptions({name:'MapWorkspace'})
 const router = useRouter()
@@ -182,8 +197,8 @@ const tourismSearch=ref('')
 const tourismUiState=ref({count:0,hasSelection:false,listOpen:false})
 const workspaceSearch=computed(()=>discoveryMode.value==='services'?searchKeyword.value:tourismSearch.value)
 function searchWorkspace(value:string){tourismSearch.value=value;if(value)handleSearch(value);else handleClearSearch()}
-function selectTourism(){handleCloseDetailBottomPanel();isDrawerOpen.value=false;mapRef.value?.clearSelectedService(false)}
-function changeDiscoveryMode(mode:'tourism'|'services'|'both'){clearSearchDebounce();closeRequestHub();discoveryMode.value=mode;router.replace({path:'/',query:{...route.query,layers:mode}});connectionPanel.value?.closePanel();preorderPanel.value?.close();preorderPanelOpen.value=false;handleCloseDetailBottomPanel();handleStopNavigation();isDrawerOpen.value=false;tourismExplorer.value?.clearSelection();mapRef.value?.clearSelectedService(false);if(mode==='tourism'){mapRef.value?.hideCoverageCircle();tourismSearch.value=searchKeyword.value;if(tourismSearch.value.trim())nextTick(()=>tourismExplorer.value?.openList())}else{searchKeyword.value=tourismSearch.value;if(searchKeyword.value.trim())isDrawerOpen.value=true;fetchNearbyServices(true)}}
+function selectTourism(){handleCloseDetailBottomPanel();isDrawerOpen.value=false;mapRef.value?.clearSelectedService(false);aiTargetedService.value=null;aiActiveEntityId.value=null}
+function changeDiscoveryMode(mode:'tourism'|'services'|'both'){clearSearchDebounce();closeRequestHub();discoveryMode.value=mode;router.replace({path:'/',query:{...route.query,layers:mode}});connectionPanel.value?.closePanel();preorderPanel.value?.close();preorderPanelOpen.value=false;handleCloseDetailBottomPanel();handleStopNavigation();isDrawerOpen.value=false;tourismExplorer.value?.clearSelection();mapRef.value?.clearSelectedService(false);aiTargetedService.value=null;aiActiveEntityId.value=null;if(mode==='tourism'){mapRef.value?.hideCoverageCircle();tourismSearch.value=searchKeyword.value;if(tourismSearch.value.trim())nextTick(()=>tourismExplorer.value?.openList())}else{searchKeyword.value=tourismSearch.value;if(searchKeyword.value.trim())isDrawerOpen.value=true;fetchNearbyServices(true)}}
 watch(()=>route.query.layers,mode=>{if(mode!==undefined)discoveryMode.value=validDiscoveryMode(mode)},{immediate:true})
 onActivated(()=>{workspaceActive.value=true;nextTick(()=>workspaceMap.value?.resize())})
 onDeactivated(()=>{workspaceActive.value=false})
@@ -397,8 +412,42 @@ const deliveryPositionNote = computed(() => {
 let liveServicesTimer: ReturnType<typeof setInterval> | null = null
 const activeCategory = ref<string>('all')
 const nearbyServices = ref<NearbyServiceItem[]>([])
+const isAiPanelOpen = ref<boolean>(false)
+const isTourPanelOpen = ref<boolean>(false)
+const tourPanelRef = ref<InstanceType<typeof TourPlansPanel> | null>(null)
+const aiTargetedService = ref<NearbyServiceItem | null>(null)
+const aiActiveEntityId = ref<string | null>(null)
+const activeTourOverlay = ref<ActiveTourOverlay | null>(null)
+const activeTourStopKey = ref<string | null>(null)
+const tourRouteVehicle = ref<'bike' | 'car'>('bike')
+const tourRouteSummary = ref<TourRouteSummaryPayload | null>(null)
+const savedTourByMsgId = ref<Record<string, string>>({})
+const savingTourMsgId = ref<string | null>(null)
+const activeTourMapStops = computed<TourMapStop[]>(() =>
+  flattenTourStopsForMap(activeTourOverlay.value),
+)
+const activeTourMsgId = computed<string | null>(
+  () => activeTourOverlay.value?.sourceMsgId ?? null,
+)
+const PENDING_TOUR_DRAFT_KEY = 'loca_pending_tour_draft'
 const displayedMapServices = computed(() => {
   const list = [...nearbyServices.value]
+  const targeted = aiTargetedService.value
+  const isActivelyTargeted = Boolean(
+    targeted?.id &&
+      (selectedServiceId.value === targeted.id ||
+        (navigationSession.value.isActive &&
+          navigationSession.value.service?.id === targeted.id)),
+  )
+  if (
+    targeted?.id &&
+    isActivelyTargeted &&
+    Number.isFinite(targeted.latitude) &&
+    Number.isFinite(targeted.longitude) &&
+    !list.some((s) => s.id === targeted.id)
+  ) {
+    list.push(targeted)
+  }
   const extra = waitingMap.value?.service
   if (
     extra?.id &&
@@ -946,8 +995,11 @@ function handleSelectServiceFromDrawer(svc: NearbyServiceItem) {
 }
 
 function handleSelectServiceFromMap(svc: NearbyServiceItem) {
+  if (aiTargetedService.value && aiTargetedService.value.id !== svc.id) {
+    aiTargetedService.value = null
+  }
   tourismExplorer.value?.clearSelection()
-   selectedServiceId.value = svc.id
+  selectedServiceId.value = svc.id
   selectedServiceForDetail.value = svc
 }
 
@@ -963,6 +1015,8 @@ function handleUnselectServiceFromMap() {
   selectedServiceId.value = null
   selectedServiceForDetail.value = null
   isDetailBottomPanelOpen.value = false
+  aiTargetedService.value = null
+  aiActiveEntityId.value = null
 }
 
 async function handleDetailServiceFromMap(svc: NearbyServiceItem) {
@@ -993,6 +1047,8 @@ function handleCloseDetailBottomPanel() {
   mapRef.value?.clearSelectedService(true)
   selectedServiceId.value = null
   selectedServiceForDetail.value = null
+  aiTargetedService.value = null
+  aiActiveEntityId.value = null
 }
 
 watch([()=>route.query.place,()=>route.path,workspaceMap,tourismExplorer],([id,path,map,explorer])=>{
@@ -1002,8 +1058,23 @@ watch([()=>route.query.place,()=>route.path,workspaceMap,tourismExplorer],([id,p
 function handleTabNavigate(tabId: string) {
    connectionPanel.value?.closePanel()
   isDetailBottomPanelOpen.value=false
-  if(tabId==='catalog'){void router.push('/catalog');return}
-  if(tabId==='map')return
+  if(tabId==='catalog'){
+    isTourPanelOpen.value = false
+    void router.push('/catalog')
+    return
+  }
+  if(tabId==='tours'){
+    if (isTourPanelOpen.value) {
+      isTourPanelOpen.value = false
+    } else {
+      openTourPanel()
+    }
+    return
+  }
+  if(tabId==='map'){
+    isTourPanelOpen.value = false
+    return
+  }
 }
 
 function handleLanguageChange(lang: 'vi' | 'en') {
@@ -1104,8 +1175,17 @@ async function handleRetryNavigation() {
  * Hủy bỏ phiên điều hướng
  */
 function handleStopNavigation() {
+  const wasNavigatingTargeted =
+    Boolean(aiTargetedService.value?.id) &&
+    navigationSession.value.service?.id === aiTargetedService.value?.id
   navigationService.stopNavigation()
   mapRef.value?.clearRoute()
+  if (wasNavigatingTargeted && !isDetailBottomPanelOpen.value) {
+    aiTargetedService.value = null
+    selectedServiceId.value = null
+    selectedServiceForDetail.value = null
+    mapRef.value?.clearSelectedService(false)
+  }
 }
 
 /**
@@ -1166,10 +1246,666 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
   isExternalModalOpen.value = false
   pendingExternalService.value = null
 }
+
+function buildPinnedServiceFromAiRef(refItem: AiReferenceItem): NearbyServiceItem | null {
+  const coords = refItem.coordinates
+  if (
+    !Array.isArray(coords) ||
+    coords.length < 2 ||
+    !Number.isFinite(coords[0]) ||
+    !Number.isFinite(coords[1])
+  ) {
+    return null
+  }
+  const isOnline = refItem.currentlyOnline === true
+  return {
+    id: refItem.id,
+    name: refItem.name,
+    address: refItem.address || '',
+    avatarUrl: refItem.thumbnailUrl || undefined,
+    latitude: coords[1],
+    longitude: coords[0],
+    locationType: 'fixed',
+    isLiveLocation: false,
+    categoryId: refItem.categorySlug || 'ai-service',
+    categorySlug: refItem.categorySlug || undefined,
+    categoryName: refItem.categoryName || 'Dịch vụ LOCA',
+    operatingStatus: isOnline ? 'AVAILABLE' : 'OFFLINE',
+    approvalStatus: 'APPROVED',
+    isActive: isOnline,
+    online: isOnline,
+  }
+}
+
+async function resolveAiServiceItem(refItem: AiReferenceItem): Promise<NearbyServiceItem | null> {
+  const inNearby = nearbyServices.value.find((s) => s.id === refItem.id)
+  if (inNearby) return inNearby
+
+  if (aiTargetedService.value?.id === refItem.id) {
+    return aiTargetedService.value
+  }
+
+  try {
+    const fetched = await serviceApiService.getServiceById(refItem.id)
+    if (
+      fetched &&
+      Number.isFinite(fetched.latitude) &&
+      Number.isFinite(fetched.longitude)
+    ) {
+      if (refItem.currentlyOnline === false && fetched.online !== true) {
+        return {
+          ...fetched,
+          online: false,
+          isActive: false,
+          operatingStatus: 'OFFLINE',
+        }
+      }
+      return fetched
+    }
+  } catch {
+    // Fallback to grounded metadata from AI reference when service is outside active nearby cache.
+  }
+
+  return buildPinnedServiceFromAiRef(refItem)
+}
+
+function setEphemeralTargetedService(svc: NearbyServiceItem): void {
+  if (!Number.isFinite(svc.latitude) || !Number.isFinite(svc.longitude)) return
+  const alreadyVisibleOnMap = nearbyServices.value.some((s) => s.id === svc.id)
+  aiTargetedService.value = alreadyVisibleOnMap ? null : svc
+}
+
+async function handleFocusAiEntity(
+  refItem: AiReferenceItem,
+  options: { openDetail?: boolean; isAutoTarget?: boolean } = {},
+): Promise<void> {
+  aiActiveEntityId.value = refItem.id
+  if (typeof window !== 'undefined' && window.innerWidth < 768 && !options.isAutoTarget) {
+    isAiPanelOpen.value = false
+  }
+
+  if (refItem.entityType === 'tourism') {
+    if (discoveryMode.value === 'services') {
+      discoveryMode.value = 'both'
+    }
+    aiTargetedService.value = null
+    closeRequestHub()
+    connectionPanel.value?.closePanel()
+    preorderPanel.value?.close()
+    isDrawerOpen.value = false
+    isDetailBottomPanelOpen.value = false
+    selectedServiceId.value = null
+    selectedServiceForDetail.value = null
+    mapRef.value?.clearSelectedService(false)
+    await nextTick()
+    await tourismExplorer.value?.openPlace(refItem.id)
+    return
+  }
+
+  if (discoveryMode.value === 'tourism') {
+    discoveryMode.value = 'both'
+  }
+  const resolved = await resolveAiServiceItem(refItem)
+  if (!resolved) {
+    toastError('Không đủ tọa độ để hiển thị điểm này trên bản đồ.')
+    return
+  }
+
+  setEphemeralTargetedService(resolved)
+  closeRequestHub()
+  tourismExplorer.value?.clearSelection()
+  connectionPanel.value?.closePanel()
+  preorderPanel.value?.close()
+  isDrawerOpen.value = false
+  await nextTick()
+
+  selectedServiceId.value = resolved.id
+  selectedServiceForDetail.value = resolved
+  if (options.openDetail) {
+    await handleDetailServiceFromMap(resolved)
+  } else {
+    isDetailBottomPanelOpen.value = false
+    await nextTick()
+    mapRef.value?.flyToService(resolved.id, 16)
+  }
+}
+
+async function handleFocusAllAiEntities(refs: AiReferenceItem[]): Promise<void> {
+  // Never keep offline services passively visible on map; focus only public tourism / live services.
+  const mapVisibleRefs = refs.filter(
+    (r) =>
+      Array.isArray(r.coordinates) &&
+      r.coordinates.length >= 2 &&
+      Number.isFinite(r.coordinates[0]) &&
+      Number.isFinite(r.coordinates[1]) &&
+      (r.entityType === 'tourism' ||
+        r.currentlyOnline === true ||
+        nearbyServices.value.some((s) => s.id === r.id)),
+  )
+
+  const points: [number, number][] = mapVisibleRefs.map((r) => [
+    r.coordinates![0],
+    r.coordinates![1],
+  ])
+  const hasTourism = mapVisibleRefs.some((r) => r.entityType === 'tourism')
+  const hasService = mapVisibleRefs.some((r) => r.entityType === 'service')
+
+  if (hasTourism && discoveryMode.value === 'services') {
+    discoveryMode.value = 'both'
+  }
+  if (hasService && discoveryMode.value === 'tourism') {
+    discoveryMode.value = 'both'
+  }
+
+  aiTargetedService.value = null
+  aiActiveEntityId.value = null
+  selectedServiceId.value = null
+  selectedServiceForDetail.value = null
+  mapRef.value?.clearSelectedService(false)
+
+  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    isAiPanelOpen.value = false
+  }
+  await nextTick()
+
+  if (points.length === 1 && mapVisibleRefs[0]) {
+    await handleFocusAiEntity(mapVisibleRefs[0], {
+      openDetail: false,
+      isAutoTarget: false,
+    })
+  } else if (points.length > 1) {
+    mapRef.value?.fitBookingPoints(points)
+  }
+}
+
+async function handleNavigateAiEntity(refItem: AiReferenceItem): Promise<void> {
+  aiActiveEntityId.value = refItem.id
+  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    isAiPanelOpen.value = false
+  }
+
+  if (refItem.entityType === 'tourism') {
+    aiTargetedService.value = null
+    const coords = refItem.coordinates
+    if (
+      Array.isArray(coords) &&
+      coords.length >= 2 &&
+      Number.isFinite(coords[0]) &&
+      Number.isFinite(coords[1])
+    ) {
+      handleStartNavigateTourism({
+        feature: {
+          id: refItem.id,
+          geometry: { type: 'Point', coordinates: coords },
+          properties: {
+            name: refItem.name,
+            address: refItem.address || '',
+            categories: refItem.categoryName
+              ? [{ name: refItem.categoryName }]
+              : [],
+          },
+        },
+      })
+    } else {
+      await handleFocusAiEntity(refItem, { openDetail: true, isAutoTarget: false })
+    }
+    return
+  }
+
+  const resolved = await resolveAiServiceItem(refItem)
+  if (!resolved) {
+    toastError('Điểm này chưa có tọa độ hợp lệ để chỉ đường.')
+    return
+  }
+  setEphemeralTargetedService(resolved)
+  selectedServiceId.value = resolved.id
+  await nextTick()
+  await handleStartNavigateLoca(resolved)
+}
+
+function handleCloseAiPanel(): void {
+  isAiPanelOpen.value = false
+  if (
+    aiTargetedService.value &&
+    !isDetailBottomPanelOpen.value &&
+    !(
+      navigationSession.value.isActive &&
+      navigationSession.value.service?.id === aiTargetedService.value.id
+    )
+  ) {
+    aiTargetedService.value = null
+    aiActiveEntityId.value = null
+    selectedServiceId.value = null
+    selectedServiceForDetail.value = null
+    mapRef.value?.clearSelectedService(false)
+  }
+}
+
+function handleResetAiPins(): void {
+  aiTargetedService.value = null
+  aiActiveEntityId.value = null
+  if (activeTourOverlay.value?.mode === 'preview') {
+    activeTourOverlay.value = null
+    activeTourStopKey.value = null
+  }
+}
+
+function openAiPanel(): void {
+  isTourPanelOpen.value = false
+  isAiPanelOpen.value = true
+}
+
+function openTourPanel(): void {
+  isAiPanelOpen.value = false
+  isTourPanelOpen.value = true
+}
+
+function handleClearTourOverlay(): void {
+  activeTourOverlay.value = null
+  activeTourStopKey.value = null
+  if (
+    aiTargetedService.value &&
+    !isDetailBottomPanelOpen.value &&
+    !(
+      navigationSession.value.isActive &&
+      navigationSession.value.service?.id === aiTargetedService.value.id
+    )
+  ) {
+    aiTargetedService.value = null
+    aiActiveEntityId.value = null
+    selectedServiceId.value = null
+    selectedServiceForDetail.value = null
+    mapRef.value?.clearSelectedService(false)
+  }
+}
+
+function selectOverlayDay(day: number | 'all'): void {
+  if (!activeTourOverlay.value) return
+  activeTourStopKey.value = null
+  activeTourOverlay.value = {
+    ...activeTourOverlay.value,
+    selectedDay: day,
+  }
+}
+
+function tourStopToAiRef(
+  stop: Pick<
+    TourStopItem,
+    | 'entityType'
+    | 'entityId'
+    | 'name'
+    | 'address'
+    | 'categoryName'
+    | 'coordinates'
+    | 'thumbnailUrl'
+    | 'currentlyOnline'
+  >,
+): AiReferenceItem {
+  return {
+    entityType: stop.entityType,
+    id: stop.entityId,
+    name: stop.name,
+    address: stop.address ?? null,
+    categoryName: stop.categoryName ?? null,
+    coordinates: stop.coordinates,
+    thumbnailUrl: stop.thumbnailUrl ?? null,
+    ...(stop.entityType === 'service'
+      ? { currentlyOnline: stop.currentlyOnline }
+      : {}),
+    sourceLabel:
+      stop.entityType === 'tourism'
+        ? 'Địa điểm du lịch LOCA'
+        : 'Dịch vụ LOCA',
+  }
+}
+
+function buildOverlayFromAiDraft(
+  msgId: string,
+  draft: AiTourDraft,
+  selectedDay: number | 'all' = 'all',
+): ActiveTourOverlay {
+  const savedTourId = savedTourByMsgId.value[msgId] || draft.savedTourId || null
+  return {
+    mode: savedTourId ? 'saved' : 'preview',
+    ...(savedTourId ? { tourId: savedTourId } : {}),
+    sourceMsgId: msgId,
+    title: draft.title,
+    areaName: draft.areaName,
+    selectedDay,
+    days: aiDraftToOverlayDays(draft),
+  }
+}
+
+function handlePreviewAiTour(payload: {
+  msgId: string
+  draft: AiTourDraft
+  autoFit?: boolean
+}): void {
+  activeTourStopKey.value = null
+  activeTourOverlay.value = buildOverlayFromAiDraft(
+    payload.msgId,
+    payload.draft,
+    'all',
+  )
+  if (payload.autoFit) {
+    void nextTick(() => mapRef.value?.fitTourStops())
+  }
+}
+
+async function handleSelectAiTourDay(payload: {
+  msgId: string
+  draft: AiTourDraft
+  day: number | 'all'
+}): Promise<void> {
+  activeTourStopKey.value = null
+  if (activeTourOverlay.value?.sourceMsgId === payload.msgId) {
+    activeTourOverlay.value = {
+      ...activeTourOverlay.value,
+      selectedDay: payload.day,
+    }
+  } else {
+    activeTourOverlay.value = buildOverlayFromAiDraft(
+      payload.msgId,
+      payload.draft,
+      payload.day,
+    )
+  }
+  await nextTick()
+  mapRef.value?.fitTourStops()
+}
+
+async function handleFocusAiTourStop(payload: {
+  msgId: string
+  draft: AiTourDraft
+  day: number
+  stop: AiItineraryStop
+  stopIndex: number
+}): Promise<void> {
+  const sameTour = activeTourOverlay.value?.sourceMsgId === payload.msgId
+  if (!sameTour) {
+    activeTourOverlay.value = buildOverlayFromAiDraft(
+      payload.msgId,
+      payload.draft,
+      'all',
+    )
+  } else if (
+    activeTourOverlay.value &&
+    activeTourOverlay.value.selectedDay !== 'all' &&
+    activeTourOverlay.value.selectedDay !== payload.day
+  ) {
+    activeTourOverlay.value = {
+      ...activeTourOverlay.value,
+      selectedDay: payload.day,
+    }
+  }
+
+  await nextTick()
+
+  const exactKey = `${payload.day}:${payload.stopIndex}:${payload.stop.entityType}:${payload.stop.entityId}`
+  const matched =
+    activeTourMapStops.value.find((s) => s.key === exactKey) ??
+    activeTourMapStops.value.find(
+      (s) => s.day === payload.day && s.entityId === payload.stop.entityId,
+    )
+
+  if (matched) {
+    activeTourStopKey.value = matched.key
+    aiActiveEntityId.value = matched.entityId
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      isAiPanelOpen.value = false
+    }
+    await nextTick()
+    mapRef.value?.focusTourStop(matched.entityId, matched.order)
+    return
+  }
+
+  await handleFocusAiEntity(
+    tourStopToAiRef({
+      entityType: payload.stop.entityType,
+      entityId: payload.stop.entityId,
+      name: payload.stop.name,
+      address: payload.stop.address ?? null,
+      categoryName: payload.stop.categoryName ?? null,
+      coordinates: payload.stop.coordinates,
+      thumbnailUrl: payload.stop.thumbnailUrl ?? null,
+      ...(payload.stop.entityType === 'service'
+        ? { currentlyOnline: payload.stop.currentlyOnline }
+        : {}),
+    }),
+    { openDetail: false, isAutoTarget: false },
+  )
+}
+
+function savePendingTourDraftToSession(
+  draft: AiTourDraft,
+  sourceMsgId?: string | null,
+): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return
+  try {
+    window.sessionStorage.setItem(
+      PENDING_TOUR_DRAFT_KEY,
+      JSON.stringify({
+        draft,
+        sourceMsgId: sourceMsgId ?? null,
+        savedAt: Date.now(),
+      }),
+    )
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function handleRequireLoginForTour(
+  draft: AiTourDraft,
+  sourceMsgId?: string | null,
+): void {
+  savePendingTourDraftToSession(draft, sourceMsgId)
+  toastSuccess('Vui lòng đăng nhập để lưu chuyến tham quan này.')
+  void router.push('/login')
+}
+
+async function handleConfirmSaveAiTour(payload: {
+  msgId: string
+  draft: AiTourDraft
+}): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    handleRequireLoginForTour(payload.draft, payload.msgId)
+    return
+  }
+  if (savingTourMsgId.value) return
+  savingTourMsgId.value = payload.msgId
+  try {
+    const created = await tourService.create({
+      title: payload.draft.title,
+      description: payload.draft.description ?? undefined,
+      areaName: payload.draft.areaName ?? undefined,
+      source: 'AI',
+      days: payload.draft.days.map((d, idx) => ({
+        day: idx + 1,
+        title: d.title,
+        stops: d.stops.map((s, sIdx) => ({
+          order: sIdx + 1,
+          period: s.period,
+          entityType: s.entityType,
+          entityId: s.entityId,
+          note: s.note,
+        })),
+      })),
+    })
+    savedTourByMsgId.value = {
+      ...savedTourByMsgId.value,
+      [payload.msgId]: created.id,
+    }
+    activeTourOverlay.value = {
+      mode: 'saved',
+      tourId: created.id,
+      sourceMsgId: payload.msgId,
+      title: created.title,
+      areaName: created.areaName,
+      selectedDay: 'all',
+      days: created.days,
+    }
+    toastSuccess('Đã lưu vào Chuyến tham quan của tôi.')
+    tourPanelRef.value?.reloadList()
+  } catch (err: any) {
+    toastError(err?.message || 'Chưa thể lưu chuyến tham quan lúc này.')
+  } finally {
+    if (savingTourMsgId.value === payload.msgId) {
+      savingTourMsgId.value = null
+    }
+  }
+}
+
+async function handleEditAiTourDraft(payload: {
+  msgId: string
+  draft: AiTourDraft
+}): Promise<void> {
+  openTourPanel()
+  await nextTick()
+  tourPanelRef.value?.openEditDraft(payload.draft, payload.msgId)
+}
+
+async function handleOpenSavedTour(tourId: string): Promise<void> {
+  openTourPanel()
+  await nextTick()
+  await tourPanelRef.value?.openTourById(tourId)
+}
+
+function handleTourSavedFromPanel(payload: {
+  tour: TourPlanDetail
+  sourceMsgId?: string | null
+}): void {
+  if (payload.sourceMsgId) {
+    savedTourByMsgId.value = {
+      ...savedTourByMsgId.value,
+      [payload.sourceMsgId]: payload.tour.id,
+    }
+  }
+}
+
+function handleSyncTourOverlay(overlay: ActiveTourOverlay | null): void {
+  activeTourOverlay.value = overlay
+  if (!overlay) {
+    activeTourStopKey.value = null
+  }
+}
+
+function handleSelectTourStop(stop: TourMapStop): void {
+  activeTourStopKey.value = stop.key
+  aiActiveEntityId.value = stop.entityId
+}
+
+function handleFocusTourStopFromPanel(
+  stop: TourStopItem & { order: number; day: number },
+): void {
+  const matched = activeTourMapStops.value.find(
+    (s) => s.entityId === stop.entityId && s.day === stop.day,
+  )
+  if (matched) {
+    activeTourStopKey.value = matched.key
+  }
+  aiActiveEntityId.value = stop.entityId
+  mapRef.value?.focusTourStop(stop.entityId, matched?.order ?? stop.order)
+}
+
+function handleDetailTourStop(stop: TourStopItem | TourMapStop): void {
+  void handleFocusAiEntity(tourStopToAiRef(stop), {
+    openDetail: true,
+    isAutoTarget: false,
+  })
+}
+
+function handleNavigateTourStop(stop: TourStopItem | TourMapStop): void {
+  void handleNavigateAiEntity(tourStopToAiRef(stop))
+}
+
+async function handleAddServiceToTour(service: NearbyServiceItem): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    void router.push('/login')
+    return
+  }
+  openTourPanel()
+  await nextTick()
+  tourPanelRef.value?.openCreateWithStop({
+    entityType: 'service',
+    entityId: service.id,
+    name: service.name,
+    address: service.address ?? null,
+    categoryName: service.categoryName || 'Dịch vụ LOCA',
+    coordinates:
+      Number.isFinite(service.longitude) && Number.isFinite(service.latitude)
+        ? [service.longitude, service.latitude]
+        : null,
+    thumbnailUrl: service.avatarUrl || service.coverImageUrl || null,
+    currentlyOnline: service.online !== false && service.isActive !== false,
+  })
+}
+
+async function handleAddTourismToTour(feature: any): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    void router.push('/login')
+    return
+  }
+  const props = feature?.properties ?? {}
+  const coords = feature?.geometry?.coordinates
+  const cats = Array.isArray(props.categories)
+    ? props.categories.map((c: any) => c?.name).filter(Boolean).join(' · ')
+    : null
+  const coverMedia = Array.isArray(props.media)
+    ? props.media.find((m: any) => m?.is_cover)?.url ?? props.media[0]?.url ?? null
+    : null
+  openTourPanel()
+  await nextTick()
+  tourPanelRef.value?.openCreateWithStop({
+    entityType: 'tourism',
+    entityId: feature.id,
+    name: props.name || 'Địa điểm du lịch',
+    address: props.address ?? null,
+    categoryName: cats || 'Điểm du lịch',
+    coordinates:
+      Array.isArray(coords) &&
+      coords.length >= 2 &&
+      Number.isFinite(coords[0]) &&
+      Number.isFinite(coords[1])
+        ? [coords[0], coords[1]]
+        : null,
+    thumbnailUrl: coverMedia,
+  })
+}
+
+watch(
+  () => authStore.isAuthenticated,
+  async (authed) => {
+    if (!authed || typeof window === 'undefined' || !window.sessionStorage) return
+    const raw = window.sessionStorage.getItem(PENDING_TOUR_DRAFT_KEY)
+    if (!raw) return
+    window.sessionStorage.removeItem(PENDING_TOUR_DRAFT_KEY)
+    try {
+      const parsed = JSON.parse(raw) as {
+        draft?: AiTourDraft
+        sourceMsgId?: string | null
+        savedAt?: number
+      }
+      if (
+        !parsed?.draft?.days?.length ||
+        (typeof parsed.savedAt === 'number' &&
+          Date.now() - parsed.savedAt > 30 * 60_000)
+      ) {
+        return
+      }
+      openTourPanel()
+      await nextTick()
+      tourPanelRef.value?.openEditDraft(parsed.draft, parsed.sourceMsgId ?? null)
+    } catch {
+      // Ignore malformed stored draft
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <div data-map-workspace @keydown.esc="isPickingPoint && cancelPointPicking()" @keydown.tab="focusPointPickBack" class="map-page relative w-screen h-screen overflow-hidden bg-(--bg-app) text-(--text-main)" :class="{ 'is-picking-point': isPickingPoint, 'service-detail-open': isDetailBottomPanelOpen, 'map-panel-open': connectionPanelOpen || preorderPanelOpen || deliveryOpen || isDetailBottomPanelOpen || isDrawerOpen }">
+  <div data-map-workspace @keydown.esc="isPickingPoint && cancelPointPicking()" @keydown.tab="focusPointPickBack" class="map-page relative w-screen h-screen overflow-hidden bg-(--bg-app) text-(--text-main)" :class="{ 'is-picking-point': isPickingPoint, 'service-detail-open': isDetailBottomPanelOpen, 'map-panel-open': connectionPanelOpen || preorderPanelOpen || deliveryOpen || isDetailBottomPanelOpen || isDrawerOpen, 'ai-sidebar-open': isAiPanelOpen || isTourPanelOpen }">
     <FeedbackHistory ref="feedbackHistory" />
     <!-- Bản đồ Goong Map toàn màn hình -->
     <GoongMap
@@ -1196,6 +1932,15 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       :service-route="selectedServingRoute"
       :point-picking="isPickingPoint"
       :route-actions-enabled="!deliveryPicking&&!pickingConnectionPoint" @route-request="requestFromRoute" :navigating-service-id="navigationSession.isActive ? (navigationSession.service?.id || null) : null"
+      :tour-stops="activeTourMapStops"
+      :active-tour-stop-key="activeTourStopKey"
+      :tour-origin="displayedUserCoords"
+      :tour-vehicle="tourRouteVehicle"
+      :hide-tour-overlay="navigationSession.isActive"
+      @select-tour-stop="handleSelectTourStop"
+      @detail-tour-stop="handleDetailTourStop"
+      @navigate-tour-stop="handleNavigateTourStop"
+      @tour-route-summary="tourRouteSummary = $event"
       @load="handleMapLoad"
       @click="event=>{if(deliveryPicking){deliveryPanel?.pickPoint(event)}else{pickConnectionPoint(event);tourismExplorer?.pick(event)}}"
       @moveend="handleMoveEnd"
@@ -1209,7 +1954,7 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       <template #top>
         <div class="map-top-stack flex flex-col items-center gap-2.5" :inert="isPickingPoint" :aria-hidden="isPickingPoint || undefined" :class="{'point-pick-muted':isPickingPoint}">
           <MapTopNavbar
-            :active-tab="'map'"
+            :active-tab="isTourPanelOpen ? 'tours' : 'map'"
             :discovery-mode="discoveryMode"
             :user-location="displayedUserCoords"
             :search-keyword="workspaceSearch"
@@ -1321,8 +2066,152 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
     </GoongMap>
 
     <div class="map-secondary-ui" :class="{'point-pick-hidden':isPickingPoint}" :inert="isPickingPoint" :aria-hidden="isPickingPoint || undefined">
-    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" @select="selectTourism" @navigate-place="handleStartNavigateTourism" @state-change="tourismUiState = $event; if ($event.listOpen) isDrawerOpen = false"/>
-    <button v-show="!navigationSession.isActive" class="request-hub-launch" type="button" :aria-expanded="requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen" :aria-label="activeHubCount?`Yêu cầu dịch vụ · ${activeHubCount} yêu cầu đang hoạt động`:'Yêu cầu dịch vụ'" @click="(requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen)?closeRequestHub():hubSection(activeHubCount && !hubCounts.current?'processing':'current')"><Bell :size="18"/>Yêu cầu dịch vụ<span v-if="activeHubCount" :key="activeHubCount" class="request-hub-count" aria-hidden="true">{{activeHubCount}}</span></button>
+    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :suppress-markers="Boolean(activeTourOverlay) && !navigationSession.isActive" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" @select="selectTourism" @navigate-place="handleStartNavigateTourism" @add-to-tour="handleAddTourismToTour" @state-change="tourismUiState = $event; if ($event.listOpen) isDrawerOpen = false"/>
+    <div
+      v-if="activeTourOverlay && !isPickingPoint && !navigationSession.isActive"
+      class="tour-map-banner"
+      role="region"
+      aria-label="Tuyến chuyến tham quan đang hiển thị"
+    >
+      <div class="tour-map-banner-main">
+        <Route :size="15" aria-hidden="true" />
+        <div class="tour-map-banner-text">
+          <span class="tour-map-banner-kicker">
+            {{
+              activeTourOverlay.mode === 'saved'
+                ? 'Chuyến tham quan'
+                : activeTourOverlay.mode === 'editing'
+                  ? 'Đang chỉnh sửa'
+                  : 'Xem trước lộ trình'
+            }}
+          </span>
+          <strong>{{ activeTourOverlay.title }}</strong>
+          <span v-if="tourRouteSummary" class="tour-map-banner-metrics">
+            <template v-if="tourRouteSummary.loading">
+              Đang tính đường đi Goong...
+            </template>
+            <template v-else>
+              <span v-if="tourRouteSummary.approachDistanceText" class="is-approach">
+                Từ bạn: {{ tourRouteSummary.approachDistanceText }} · {{ tourRouteSummary.approachDurationText }}
+              </span>
+              <span v-if="tourRouteSummary.approachDistanceText && tourRouteSummary.tourDistanceText" aria-hidden="true"> · </span>
+              <span v-if="tourRouteSummary.tourDistanceText">
+                Tuyến: {{ tourRouteSummary.tourDistanceText }} · {{ tourRouteSummary.tourDurationText }}
+              </span>
+            </template>
+          </span>
+        </div>
+      </div>
+      <div class="tour-map-banner-vehicles" role="group" aria-label="Phương tiện di chuyển">
+        <button
+          type="button"
+          :aria-pressed="tourRouteVehicle === 'bike'"
+          @click="tourRouteVehicle = 'bike'"
+        >
+          Xe máy
+        </button>
+        <button
+          type="button"
+          :aria-pressed="tourRouteVehicle === 'car'"
+          @click="tourRouteVehicle = 'car'"
+        >
+          Ô tô
+        </button>
+      </div>
+      <div v-if="activeTourOverlay.days.length > 1" class="tour-map-banner-days">
+        <button
+          type="button"
+          :aria-pressed="activeTourOverlay.selectedDay === 'all'"
+          @click="selectOverlayDay('all')"
+        >
+          Tất cả
+        </button>
+        <button
+          v-for="d in activeTourOverlay.days"
+          :key="d.day"
+          type="button"
+          :aria-pressed="activeTourOverlay.selectedDay === d.day"
+          @click="selectOverlayDay(d.day)"
+        >
+          N{{ d.day }}
+        </button>
+      </div>
+      <div class="tour-map-banner-actions">
+        <button
+          v-if="activeTourOverlay.tourId"
+          type="button"
+          class="tour-banner-btn"
+          @click="handleOpenSavedTour(activeTourOverlay.tourId)"
+        >
+          Chi tiết
+        </button>
+        <button
+          type="button"
+          class="tour-banner-close"
+          aria-label="Đóng tuyến chuyến tham quan"
+          title="Đóng tuyến trên bản đồ"
+          @click="handleClearTourOverlay"
+        >
+          <X :size="15" />
+        </button>
+      </div>
+    </div>
+    <AiAssistantPanel
+      :is-open="isAiPanelOpen && !isPickingPoint"
+      :user-location="displayedUserCoords"
+      :discovery-mode="discoveryMode"
+      :active-entity-id="aiActiveEntityId"
+      :active-tour-stop-key="activeTourStopKey"
+      :is-authenticated="authStore.isAuthenticated"
+      :active-tour-msg-id="activeTourMsgId"
+      :saved-tour-by-msg-id="savedTourByMsgId"
+      :saving-tour-msg-id="savingTourMsgId"
+      @close="handleCloseAiPanel"
+      @focus-entity="(r) => void handleFocusAiEntity(r, { openDetail: false, isAutoTarget: false })"
+      @auto-target-entity="(r) => void handleFocusAiEntity(r, { openDetail: false, isAutoTarget: true })"
+      @focus-all-entities="(refs) => void handleFocusAllAiEntities(refs)"
+      @detail-entity="(r) => void handleFocusAiEntity(r, { openDetail: true, isAutoTarget: false })"
+      @navigate-entity="(r) => void handleNavigateAiEntity(r)"
+      @reset="handleResetAiPins"
+      @preview-tour="handlePreviewAiTour"
+      @select-tour-day="handleSelectAiTourDay"
+      @focus-tour-stop="handleFocusAiTourStop"
+      @confirm-save-tour="handleConfirmSaveAiTour"
+      @edit-tour-draft="handleEditAiTourDraft"
+      @clear-tour-preview="handleClearTourOverlay"
+      @open-saved-tour="handleOpenSavedTour"
+      @open-tours-list="openTourPanel"
+    />
+    <TourPlansPanel
+      ref="tourPanelRef"
+      :is-open="isTourPanelOpen && !isPickingPoint"
+      :user-location="displayedUserCoords"
+      :active-stop-key="activeTourStopKey"
+      @close="isTourPanelOpen = false"
+      @open-ai="openAiPanel"
+      @open-login="router.push('/login')"
+      @require-login-save="(draft) => handleRequireLoginForTour(draft)"
+      @sync-overlay="handleSyncTourOverlay"
+      @focus-stop="handleFocusTourStopFromPanel"
+      @detail-stop="handleDetailTourStop"
+      @navigate-stop="handleNavigateTourStop"
+      @tour-saved="handleTourSavedFromPanel"
+    />
+    <div class="map-bottom-right-actions">
+      <button
+        v-if="!isAiPanelOpen && !isPickingPoint"
+        type="button"
+        class="ai-sidebar-toggle"
+        title="Mở Trợ lý LOCA"
+        aria-label="Mở Trợ lý LOCA"
+        :aria-expanded="isAiPanelOpen"
+        @click="openAiPanel"
+      >
+        <MessageSquare :size="18" aria-hidden="true" />
+        <span>Trợ lý LOCA</span>
+      </button>
+      <button v-show="!navigationSession.isActive" class="request-hub-launch" type="button" :aria-expanded="requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen" :aria-label="activeHubCount?`Yêu cầu dịch vụ · ${activeHubCount} yêu cầu đang hoạt động`:'Yêu cầu dịch vụ'" @click="(requestHubOpen || connectionPanelOpen || preorderPanelOpen || deliveryOpen)?closeRequestHub():hubSection(activeHubCount && !hubCounts.current?'processing':'current')"><Bell :size="18"/>Yêu cầu dịch vụ<span v-if="activeHubCount" :key="activeHubCount" class="request-hub-count" aria-hidden="true">{{activeHubCount}}</span></button>
+    </div>
     <aside v-show="requestHubOpen && !deliveryPicking" class="request-hub" aria-label="Yêu cầu dịch vụ">
       <header v-if="!deliveryChatOpen && !preorderPanelOpen && (!connectionPanelOpen || showsRequestList || privateSession)" class="request-hub-header">
         <div v-if="!showsRequestList" class="request-hub-screen-heading">
@@ -1402,7 +2291,7 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
     </aside>
     <Teleport defer :to="(directTarget||routeRequestKind)?'#direct-service-body':'#request-hub-body'"><div v-show="!deliveryOpen && connectionPanelOpen" class="request-hub-panel-slot"><ServiceConnectionPanel embedded @back="backToHubList" @ended="hubSection('history')" @freight-request="startPublicFreight" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['ACCEPTED','PENDING_ACCEPTANCE'].includes($event)?'processing':'history'" @hub-requests="hubConnectionRequests=$event" ref="connectionPanel" :radar-km="currentRadius" @public-requests="publicRequestMarkers=$event" @booking-services="bookingServices=$event" @waiting-map="waitingMap=$event" :current-location="currentUserPoint" :service-locations="nearbyServices" @preview-routes="previewConnectionRoutes" @panel-state="connectionPanelOpen=$event" @pick-point="pickingConnectionPoint=$event" @focus-meeting="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @draft-points="handleDraftPoints" @map-session="privateSession=$event" @route="connectionRoute" /></div>
     <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" /></Teleport>
-    <ActionModal :is-open="!!deliveryUnavailable" type="info" title="Dịch vụ đã ngoại tuyến" :message="deliveryUnavailable" confirm-text="Đã hiểu" @confirm="deliveryUnavailable=''" @close="deliveryUnavailable=''"/>
+    <ActionModal :is-open="!!deliveryUnavailable" type="info" title="Dịch vụ đã tạm ngừng trực tuyến" :message="deliveryUnavailable" confirm-text="Đã hiểu" @confirm="deliveryUnavailable=''" @close="deliveryUnavailable=''"/>
     <ActionModal :is-open="newRequestWarning" type="confirm" title="Tạo thêm yêu cầu?" message="Bạn còn yêu cầu đang xử lý. Tạo yêu cầu mới sẽ không hủy hoặc thay thế kết nối hiện tại; hãy kiểm tra để tránh yêu cầu trùng." confirm-text="Tiếp tục tạo" cancel-text="Quay lại" @confirm="hubSection('new',true)" @cancel="newRequestWarning=false" @close="newRequestWarning=false"/>
 
     <!-- DRAWER KẾT QUẢ TÌM KIẾM & DANH SÁCH DỊCH VỤ (Chỉ hiện khi tìm kiếm hoặc dùng bộ lọc; không đè Bottom Panel) -->
@@ -1439,6 +2328,7 @@ function openExternalGoogleMaps(service: NearbyServiceItem) {
       @navigate-loca="handleStartNavigateLoca"
       @navigate-external="handleRequestExternalNav"
       @select-route-stop="handleSelectServiceRouteStop"
+      @add-to-tour="handleAddServiceToTour"
     />
 
     <!-- THANH HUD ĐIỀU HƯỚNG NỔI PHÍA DƯỚI BẢN ĐỒ (THAY THẾ BOTTOM DETAIL PANEL) -->

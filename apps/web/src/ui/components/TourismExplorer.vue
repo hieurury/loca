@@ -17,6 +17,7 @@ const props = defineProps<{
   map: any;
   mapApi: any;
   active: boolean;
+  suppressMarkers?: boolean;
   showFilters: boolean;
   compactFilters: boolean;
   filterHost: HTMLElement | null;
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   (e: "select"): void;
   (e: "close"): void;
   (e: "navigate-place", payload: { feature: any; origin?: [number, number] }): void;
+  (e: "add-to-tour", feature: any): void;
   (e: "state-change", state: { count: number; hasSelection: boolean; listOpen: boolean }): void;
 }>();
 const router = useRouter(),
@@ -82,7 +84,7 @@ function install() {
   // Tile/source loads can make isStyleLoaded() false after the layer already exists.
   // Apply focus immediately; waiting for another style.load would leave stale markers visible.
   if (m.getLayer('tourism-landmarks')) {
-    m.setLayoutProperty('tourism-landmarks', 'visibility', props.active ? 'visible' : 'none');
+    m.setLayoutProperty('tourism-landmarks', 'visibility', props.active && !props.suppressMarkers ? 'visible' : 'none');
     m.setFilter('tourism-landmarks', selected.value ? ['==', ['get', 'place_id'], selected.value.id] : null);
   }
   if (!m.isStyleLoaded()) return;
@@ -158,7 +160,7 @@ function install() {
   m.setLayoutProperty(
     "tourism-landmarks",
     "visibility",
-    props.active ? "visible" : "none",
+    props.active && !props.suppressMarkers ? "visible" : "none",
   );
   m.setFilter('tourism-landmarks', selected.value ? ['==', ['get', 'place_id'], selected.value.id] : null);
   const allFeatures =
@@ -280,6 +282,12 @@ watch(
     }
   },
 );
+watch(
+  () => props.suppressMarkers,
+  () => {
+    install();
+  },
+);
 watch(selected, install);
 let placeSequence=0
 async function openPlace(id:string){
@@ -298,10 +306,24 @@ async function choose(f: any) {
   routeMessage.value = "";
   notice.value = "";
   listOpen.value = false;
+  const rightSidebar =
+    window.innerWidth >= 768
+      ? Array.from(document.querySelectorAll('.ai-sidebar, .tour-sidebar')).find(
+          (el) => el.getClientRects().length > 0,
+        )
+      : null;
+  let offset: [number, number] =
+    window.innerWidth < 640 ? [0, -window.innerHeight * 0.2] : [140, 0];
+  if (rightSidebar) {
+    const sidebarLeft = rightSidebar.getBoundingClientRect().left;
+    const leftBound = 404;
+    const rightBound = Math.max(leftBound + 40, sidebarLeft - 24);
+    offset = [(leftBound + rightBound) / 2 - window.innerWidth / 2, 0];
+  }
   map.value?.flyTo({
     center: f.geometry.coordinates,
     zoom: 15,
-    offset: window.innerWidth < 640 ? [0, -window.innerHeight * 0.2] : [140, 0],
+    offset,
   });
 }
 async function directions() {
@@ -442,6 +464,7 @@ defineExpose({
       :is-open="!!selected"
       :navigation-message="routeMessage"
       :notice="notice"
+      :can-add-to-tour="auth.isAuthenticated"
       @back="
         selected = null;
         listOpen = true;
@@ -455,6 +478,7 @@ defineExpose({
       @navigate="directions"
       @report="openReport"
       @pick-origin="pickingOrigin = true"
+      @add-to-tour="emit('add-to-tour', $event)"
     />
     <aside
       v-if="(listOpen || mine) && !selected && !picking && !pickingOrigin"

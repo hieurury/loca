@@ -16,6 +16,7 @@ import {
   BookOpen,
   History,
   ChevronRight,
+  Sparkles,
 } from "lucide-vue-next";
 import { useAdminAuthStore } from "@/store/auth";
 import { useAdminSimulationStore } from "@/store/simulation";
@@ -97,6 +98,7 @@ const groups = [
         icon: SlidersHorizontal,
       },
       { label: "Nhật ký quản trị", path: "/audit", icon: History },
+      { label: "Quản lý AI", path: "/ai", icon: Sparkles },
     ],
   },
 ];

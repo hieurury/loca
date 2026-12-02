@@ -39,6 +39,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'feedback', name: 'AdminFeedback', component: () => import('../pages/FeedbackPage.vue'), meta: { title: 'Báo cáo & đánh giá' } },
       { path: 'catalog', name: 'AdminCatalog', component: () => import('../pages/CatalogPage.vue'), meta: { title: 'Danh mục & chức năng' } },
       { path: 'audit', name: 'AdminAudit', component: () => import('../pages/AuditLogsPage.vue'), meta: { title: 'Nhật ký quản trị' } },
+      { path: 'ai', name: 'AdminAi', component: () => import('../pages/AiManagementPage.vue'), meta: { title: 'Quản lý AI' } },
       {path:'tourism',name:'AdminTourism',component:()=>import('../pages/TourismPage.vue'),meta:{title:'Địa điểm du lịch'}},
       // Dashboard
       {

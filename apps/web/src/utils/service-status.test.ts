@@ -21,7 +21,7 @@ describe("category serving state", () => {
     expect(paused.accepting).toBe(false);
     expect(
       serviceStatus({ operatingStatus: "AVAILABLE", online: false }).label,
-    ).toBe("Offline");
+    ).toBe("Chưa mở trực tuyến");
   });
 
   it("shows revision rejection reason on approved service cards unless a newer revision is pending", () => {

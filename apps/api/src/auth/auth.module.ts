@@ -61,6 +61,6 @@ import { RolesGuard } from './guards/roles.guard.js';
     JwtStrategy,
     RolesGuard,
   ],
-  exports: [AuthService, TokenService, PassportModule, JwtModule, JwtStrategy],
+  exports: [AuthService, AccountLocationService, TokenService, PassportModule, JwtModule, JwtStrategy],
 })
 export class AuthModule { }

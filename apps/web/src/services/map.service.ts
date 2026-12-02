@@ -18,6 +18,35 @@ export interface DirectionsResult {
   vehicle: 'bike' | 'car';
 }
 
+export interface MultiStopRouteLeg {
+  index: number;
+  fromIndex: number;
+  toIndex: number;
+  coordinates: [number, number][];
+  distanceMeters: number;
+  durationSeconds: number;
+  distanceText: string;
+  durationText: string;
+  isFallback: boolean;
+}
+
+export interface MultiStopDirectionsResult {
+  vehicle: 'bike' | 'car' | 'taxi' | 'hd';
+  legs: MultiStopRouteLeg[];
+  totalDistanceMeters: number;
+  totalDurationSeconds: number;
+  totalDistanceText: string;
+  totalDurationText: string;
+  degraded: boolean;
+}
+
+const MULTI_ROUTE_CACHE_TTL_MS = 300_000;
+const MULTI_ROUTE_CACHE_MAX = 50;
+const multiRouteCache = new Map<
+  string,
+  { at: number; data: MultiStopDirectionsResult }
+>();
+
 let directionsRetryAt = 0;
 // Share configuration across map consumers; feature/layer changes never refetch it.
 let mapConfigRequest: Promise<MapConfigResponse> | null = null;
@@ -135,5 +164,66 @@ export const mapService = {
       durationText: leg?.duration?.text || '',
       vehicle,
     };
+  },
+
+  /**
+   * Định tuyến nhiều điểm dừng liên tiếp (từ vị trí của bạn -> các điểm tham quan)
+   */
+  async getMultiStopDirections(
+    points: [number, number][],
+    vehicle: 'bike' | 'car' = 'bike',
+    signal?: AbortSignal,
+  ): Promise<MultiStopDirectionsResult | null> {
+    const valid = points.filter(
+      (p) =>
+        Array.isArray(p) &&
+        p.length >= 2 &&
+        Number.isFinite(p[0]) &&
+        Number.isFinite(p[1]),
+    );
+    if (valid.length < 2) return null;
+
+    const cacheKey = JSON.stringify([
+      vehicle,
+      ...valid.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`),
+    ]);
+    const cached = multiRouteCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < MULTI_ROUTE_CACHE_TTL_MS) {
+      return cached.data;
+    }
+
+    if (Date.now() < directionsRetryAt) {
+      throw new Error('Goong đang giới hạn lượt tìm đường. Vui lòng thử lại sau.');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/directions/multi`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        points: valid.map(([lng, lat]) => ({ lat, lng })),
+        vehicle,
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        directionsRetryAt = Date.now() + 60_000;
+        throw new Error('Goong đang giới hạn lượt tìm đường. Vui lòng thử lại sau.');
+      }
+      throw new Error('Chưa tải được tuyến đường. Vui lòng thử lại.');
+    }
+
+    const data = (await response.json()) as MultiStopDirectionsResult;
+    if (!data || !Array.isArray(data.legs)) return null;
+
+    if (!data.degraded) {
+      if (multiRouteCache.size >= MULTI_ROUTE_CACHE_MAX) {
+        const oldest = multiRouteCache.keys().next().value;
+        if (oldest !== undefined) multiRouteCache.delete(oldest);
+      }
+      multiRouteCache.set(cacheKey, { at: Date.now(), data });
+    }
+    return data;
   },
 };

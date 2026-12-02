@@ -12,6 +12,13 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  buildAreaFilterSql,
+  buildLexicalMatchSql,
+  detectLexicalExtensions,
+  type LexicalExtensionFlags,
+} from '../ai/tools/lexical-search.util.js';
+import { emitRagSyncEvent } from '../ai/rag/rag-sync.events.js';
+import {
   categoryInput,
   placeInput,
   publicationInput,
@@ -23,6 +30,17 @@ import {
   geometry,
   type Obj,
 } from './tourism.validation.js';
+
+export interface TourismAiSearchParams {
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  bbox?: [number, number, number, number];
+  categoryCode?: string;
+  keyword?: string;
+  province?: string;
+  limit?: number;
+}
 const jsonFields = new Set([
   'alternative_names',
   'administrative_area',
@@ -266,7 +284,7 @@ export class TourismService {
   }
   async update(actor: string, id: string, body: unknown) {
     const data = placeInput(body, actor, true);
-    return this.run(actor, async (m) => {
+    const result = await this.run(actor, async (m) => {
       const p = await this.lock(m, id, data.expected_updated_at);
       const previous = await this.read(m, id);
       this.verification(
@@ -280,10 +298,12 @@ export class TourismService {
       await this.touch(m, id, actor);
       return this.read(m, id);
     });
+    emitRagSyncEvent({ sourceType: 'tourism', sourceId: id, action: 'upsert' });
+    return result;
   }
   async publication(actor: string, id: string, body: unknown) {
     const data = publicationInput(body);
-    return this.run(actor, async (m) => {
+    const result = await this.run(actor, async (m) => {
       await this.lock(m, id, data.expected_updated_at);
       if (data.publication_status === 'PUBLISHED')
         await this.publishable(m, id);
@@ -294,6 +314,12 @@ export class TourismService {
       await this.touch(m, id, actor);
       return this.read(m, id);
     });
+    emitRagSyncEvent({
+      sourceType: 'tourism',
+      sourceId: id,
+      action: data.publication_status === 'PUBLISHED' ? 'upsert' : 'delete',
+    });
+    return result;
   }
   get(actor: string, id: string) {
     return this.run(actor, (m) => this.read(m, id));
@@ -405,6 +431,135 @@ export class TourismService {
       return publicFeature(row);
     });
   }
+  private lexicalExtCache?: {
+    checkedAt: number;
+    flags: LexicalExtensionFlags;
+  };
+
+  async searchPublicForAi(params: TourismAiSearchParams = {}) {
+    const limit = Math.max(1, Math.min(30, Math.round(params.limit ?? 15)));
+    const radiusKm = Math.max(0.1, Math.min(100, Number(params.radiusKm ?? 25)));
+    const radiusMeters = radiusKm * 1000;
+    const hasCoords =
+      typeof params.lat === 'number' &&
+      typeof params.lng === 'number' &&
+      Number.isFinite(params.lat) &&
+      Number.isFinite(params.lng) &&
+      Math.abs(params.lat) <= 90 &&
+      Math.abs(params.lng) <= 180;
+
+    return this.run(null, async (m) => {
+      const now = Date.now();
+      let extensions: LexicalExtensionFlags;
+      if (this.lexicalExtCache && now - this.lexicalExtCache.checkedAt < 60_000) {
+        extensions = this.lexicalExtCache.flags;
+      } else {
+        extensions = await detectLexicalExtensions((sql) => m.query(sql));
+        this.lexicalExtCache = { checkedAt: now, flags: extensions };
+      }
+
+      const args: unknown[] = [];
+      const bind = (v: unknown) => {
+        args.push(v);
+        return `$${args.length}`;
+      };
+
+      const where: string[] = ["p.publication_status = 'PUBLISHED'"];
+      let distanceSelect = 'NULL::float8 AS "distanceKm"';
+      let distanceOrderExpr = '';
+
+      if (hasCoords) {
+        const lngParam = bind(params.lng);
+        const latParam = bind(params.lat);
+        const radiusParam = bind(radiusMeters);
+        const originExpr = `ST_SetSRID(ST_MakePoint(${lngParam}, ${latParam}), 4326)::geography`;
+        where.push('f.location IS NOT NULL');
+        where.push(
+          `ST_DWithin(f.location::geography, ${originExpr}, ${radiusParam})`,
+        );
+        distanceSelect = `ROUND((ST_Distance(f.location::geography, ${originExpr}) / 1000)::numeric, 2)::float8 AS "distanceKm"`;
+        distanceOrderExpr = `ST_Distance(f.location::geography, ${originExpr}) ASC`;
+      } else if (
+        Array.isArray(params.bbox) &&
+        params.bbox.length === 4 &&
+        params.bbox.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        where.push(
+          `ST_Intersects(f.location, ST_MakeEnvelope(${params.bbox.map(bind).join(',')}, 4326))`,
+        );
+      }
+
+      const categoryCode = params.categoryCode?.trim();
+      if (categoryCode && categoryCode !== 'all') {
+        const catParam = bind(categoryCode);
+        where.push(
+          `EXISTS (SELECT 1 FROM tourism_place_categories pc JOIN tourism_categories tc ON tc.id = pc.category_id WHERE pc.place_id = p.id AND tc.code = ${catParam} AND tc.is_active = true)`,
+        );
+      }
+
+      const provinceFilter = params.province?.trim();
+      if (provinceFilter) {
+        const areaSql = buildAreaFilterSql({
+          expr: "coalesce(f.administrative_area::text,'') || ' ' || coalesce(f.address,'')",
+          area: provinceFilter,
+          extensions,
+          bind,
+        });
+        if (areaSql) {
+          where.push(areaSql);
+        }
+      }
+
+      let lexicalScoreExpr = '';
+      const keyword = params.keyword?.trim() ?? '';
+      if (keyword) {
+        const docExpr =
+          "lower(coalesce(f.name,'') || ' ' || coalesce(f.alternative_names::text,'') || ' ' || coalesce(f.address,'') || ' ' || coalesce(f.administrative_area::text,'') || ' ' || coalesce(f.summary,'') || ' ' || coalesce(f.description,'') || ' ' || coalesce(f.visit_notes,''))";
+        const nameExpr = "lower(coalesce(f.name,''))";
+        const lexical = buildLexicalMatchSql({
+          docExpr,
+          nameExpr,
+          keyword,
+          extensions,
+          bind,
+        });
+        if (lexical) {
+          where.push(lexical.whereSql);
+          lexicalScoreExpr = lexical.scoreSql;
+        }
+      }
+
+      const orderParts: string[] = [];
+      if (lexicalScoreExpr) orderParts.push(`${lexicalScoreExpr} DESC`);
+      if (distanceOrderExpr) orderParts.push(distanceOrderExpr);
+      orderParts.push('lower(f.name) ASC');
+      orderParts.push('p.id ASC');
+
+      const limitParam = bind(limit);
+      const rows = await m.query(
+        `SELECT p.*, ${profileSelect} AS profile,
+          COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.code) FROM tourism_categories c JOIN tourism_place_categories pc ON pc.category_id=c.id WHERE pc.place_id=p.id),'[]'::jsonb) AS categories,
+          COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sort_order,a.id) FROM tourism_media a WHERE a.place_id=p.id),'[]'::jsonb) AS media,
+          ${distanceSelect}
+          FROM tourism_places p JOIN tourism_place_profiles f ON f.place_id=p.id
+          WHERE ${where.join(' AND ')}
+          ORDER BY ${orderParts.join(', ')}
+          LIMIT ${limitParam}`,
+        args,
+      );
+
+      const features = rows.map((row: any) => ({
+        ...publicFeature(row),
+        distanceKm: row.distanceKm ?? null,
+      }));
+      return {
+        features,
+        total: features.length,
+        retrievalMode: 'postgis_lexical' as const,
+      };
+    });
+  }
+
   publicCategories() {
     return this.run(null, (m) =>
       m.query(
@@ -688,7 +843,7 @@ export class TourismService {
       if (id) seen.add(id);
       return { id, data: placeInput(x.data, actor, !!id) };
     });
-    return this.run(actor, async (m) => {
+    const applied = await this.run(actor, async (m) => {
       const results = [];
       for (const row of rows) {
         let id = row.id;
@@ -729,6 +884,16 @@ export class TourismService {
       }
       return { items: results, count: results.length };
     });
+    for (const item of applied.items) {
+      if (typeof item.id === 'string') {
+        emitRagSyncEvent({
+          sourceType: 'tourism',
+          sourceId: item.id,
+          action: 'upsert',
+        });
+      }
+    }
+    return applied;
   }
 }
 

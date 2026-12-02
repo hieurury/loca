@@ -18,10 +18,32 @@ for (const envPath of envCandidates) {
   }
 }
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { isAllowedOrigin } from './common/cors-origin.js';
+
+const processLogger = new Logger('Process');
+
+function redactSensitiveText(input: string): string {
+  return input
+    .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}/g, '[REDACTED]')
+    .replace(/([?&](?:key|api_key|token)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+process.on('unhandledRejection', (reason) => {
+  const raw =
+    reason instanceof Error
+      ? reason.message
+      : typeof reason === 'string'
+        ? reason
+        : 'Unknown unhandledRejection';
+  processLogger.error(
+    `Unhandled rejection captured cleanly (server kept alive): ${redactSensitiveText(raw).slice(0, 300)}`,
+  );
+});
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -92,6 +114,7 @@ async function bootstrap() {
     .addTag('services', 'Các API dịch vụ tiện ích, danh mục và quản lý hiển thị vị trí')
     .addTag('admin', 'Các API quản trị hệ thống và kiểm duyệt dịch vụ')
     .addTag('map', 'Các API bản đồ Goong, định vị và dẫn đường')
+    .addTag('ai', 'Trợ lý AI lập lịch trình và khám phá địa phương LOCA')
     .addTag('upload', 'Các API tải lên hình ảnh và tệp đính kèm')
     .addTag('health', 'API kiểm tra tình trạng kết nối và máy chủ')
     .build();

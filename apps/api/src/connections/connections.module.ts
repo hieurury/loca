@@ -9,5 +9,6 @@ import { MobilePushModule } from '../service-requests/mobile-push.module.js';
   imports: [AuthModule,TrackingModule,MobilePushModule],
   controllers: [ConnectionsController],
   providers: [ConnectionsService,ConnectionUpdatesGateway],
+  exports: [ConnectionsService],
 })
 export class ConnectionsModule {}

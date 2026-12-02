@@ -7,5 +7,6 @@ import { MobilePushModule } from '../service-requests/mobile-push.module.js';
   imports: [AuthModule, MobilePushModule],
   controllers: [FeedbackController],
   providers: [FeedbackService],
+  exports: [FeedbackService],
 })
 export class FeedbackModule {}

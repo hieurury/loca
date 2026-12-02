@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Post,
+  Body,
   Query,
   BadRequestException,
   UseGuards,
@@ -9,10 +11,49 @@ import {
   Req,
   ForbiddenException,
 } from '@nestjs/common';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { MapService } from './map.service.js';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
+
+export class MultiStopPointDto {
+  @Type(() => Number)
+  @IsNumber({}, { message: 'lat phải là số hợp lệ' })
+  @Min(-90, { message: 'lat phải nằm trong [-90, 90]' })
+  @Max(90, { message: 'lat phải nằm trong [-90, 90]' })
+  lat!: number;
+
+  @Type(() => Number)
+  @IsNumber({}, { message: 'lng phải là số hợp lệ' })
+  @Min(-180, { message: 'lng phải nằm trong [-180, 180]' })
+  @Max(180, { message: 'lng phải nằm trong [-180, 180]' })
+  lng!: number;
+}
+
+export class MultiStopDirectionsDto {
+  @IsArray({ message: 'points phải là mảng tọa độ' })
+  @ArrayMinSize(2, { message: 'Cần ít nhất 2 điểm để định tuyến' })
+  @ArrayMaxSize(16, { message: 'Tối đa 16 điểm mỗi lượt định tuyến' })
+  @ValidateNested({ each: true })
+  @Type(() => MultiStopPointDto)
+  points!: MultiStopPointDto[];
+
+  @IsOptional()
+  @IsIn(['bike', 'car', 'taxi', 'hd'], {
+    message: 'vehicle phải là một trong: bike, car, taxi, hd',
+  })
+  vehicle?: 'bike' | 'car' | 'taxi' | 'hd';
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rate limiting don gian: luu so lan goi per IP per cua so thoi gian
@@ -119,6 +160,45 @@ export class MapController {
       throw new BadRequestException(`vehicle phai la mot trong: ${allowedVehicles.join(', ')}`);
     }
     return this.mapService.getDirections(origin, destination, vehicle);
+  }
+
+  /**
+   * Proxy Goong Directions API cho tuyen nhieu diem dung (VD: chặng Ban -> Diem 1 -> Diem 2 ...).
+   * POST /directions/multi
+   */
+  @Post('directions/multi')
+  @UseGuards(OptionalJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async getMultiStopDirections(
+    @Body() body: MultiStopDirectionsDto,
+    @Req() req: any,
+  ): Promise<any> {
+    checkRateLimit(getClientIp(req));
+    const points = Array.isArray(body?.points) ? body.points : [];
+    if (points.length < 2 || points.length > 16) {
+      throw new BadRequestException('points phải chứa từ 2 đến 16 điểm tọa độ');
+    }
+    for (const p of points) {
+      if (
+        !p ||
+        typeof p.lat !== 'number' ||
+        typeof p.lng !== 'number' ||
+        !Number.isFinite(p.lat) ||
+        !Number.isFinite(p.lng) ||
+        p.lat < -90 ||
+        p.lat > 90 ||
+        p.lng < -180 ||
+        p.lng > 180
+      ) {
+        throw new BadRequestException('Tọa độ điểm định tuyến không hợp lệ');
+      }
+    }
+    const allowedVehicles = ['bike', 'car', 'taxi', 'hd'] as const;
+    const vehicle = body?.vehicle ?? 'bike';
+    if (!allowedVehicles.includes(vehicle)) {
+      throw new BadRequestException(`vehicle phải là một trong: ${allowedVehicles.join(', ')}`);
+    }
+    return this.mapService.getMultiStopDirections(points, vehicle);
   }
 
   /**

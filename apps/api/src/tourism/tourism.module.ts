@@ -7,5 +7,6 @@ import { TourismService } from './tourism.service.js';
   imports: [AuthModule],
   controllers: [TourismController, TourismPublicController],
   providers: [TourismService],
+  exports: [TourismService],
 })
 export class TourismModule {}

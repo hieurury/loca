@@ -16,7 +16,7 @@ import {
   Phone,
   Navigation,
   ExternalLink,
-  Car, Store,
+  Car, Store, Plus,
 } from "lucide-vue-next";
 import type { NearbyServiceItem } from "../../services/service.service";
 import OwnerServiceControls from "./OwnerServiceControls.vue";
@@ -61,6 +61,7 @@ const emit = defineEmits<{
   (e: "request-delivery", service: NearbyServiceItem): void;
   (e: "navigate-loca", service: NearbyServiceItem): void;
   (e: "navigate-external", service: NearbyServiceItem): void;
+  (e: "add-to-tour", service: NearbyServiceItem): void;
 }>();
 
 const detailTab = ref<"info" | "menu" | "about" | "reviews">("info");
@@ -299,6 +300,14 @@ function requestVehicle() {
           <div v-if="!isOwner" class="actions">
             <button type="button" @click="handleNavigateLoca">
               <Navigation :size="18" />Chỉ đường
+            </button>
+            <button
+              v-if="auth.isAuthenticated"
+              type="button"
+              class="action"
+              @click="emit('add-to-tour', service)"
+            >
+              <Plus :size="17" />Thêm vào chuyến đi
             </button>
             <a
               v-if="service.phone"

@@ -60,6 +60,7 @@ import {
   Mail,
   Flag,
   ImageOff,
+  Plus,
   TriangleAlert,
 } from "lucide-vue-next";
 
@@ -69,8 +70,9 @@ const props = withDefaults(
     isOpen?: boolean;
     navigationMessage?: string;
     notice?: string;
+    canAddToTour?: boolean;
   }>(),
-  { isOpen: true, navigationMessage: "", notice: "" },
+  { isOpen: true, navigationMessage: "", notice: "", canAddToTour: false },
 );
 const emit = defineEmits<{
   (e: "close"): void;
@@ -78,6 +80,7 @@ const emit = defineEmits<{
   (e: "navigate"): void;
   (e: "report"): void;
   (e: "pick-origin"): void;
+  (e: "add-to-tour", feature: TourismPlaceFeature): void;
 }>();
 const photoIndex = ref(0);
 const failedPhotos = ref<string[]>([]);
@@ -452,6 +455,14 @@ watch(
       </p>
       <button type="button" class="place-directions" @click="emit('navigate')">
         <Navigation :size="18" />Chỉ đường đến đây
+      </button>
+      <button
+        v-if="canAddToTour && feature"
+        type="button"
+        class="place-add-tour"
+        @click="emit('add-to-tour', feature)"
+      >
+        <Plus :size="16" />Thêm vào chuyến tham quan
       </button>
       <button type="button" class="place-origin" @click="emit('pick-origin')">
         Chọn điểm xuất phát trên bản đồ
@@ -857,5 +868,23 @@ watch(
   cursor: pointer;
   background: transparent;
   border: 0;
+}
+.place-add-tour {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-subtle, #dce4e0);
+  border-radius: 20px;
+  background: var(--bg-surface-subtle, #f2f5f3);
+  color: var(--map-primary-text, #0f6e56) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+}
+.place-add-tour:hover {
+  border-color: var(--color-primary, #0f6e56);
 }
 </style>

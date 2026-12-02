@@ -10,6 +10,7 @@ import { LineChart, PieChart, BarChart } from "echarts/charts";
 import {
   GridComponent,
   TooltipComponent,
+  LegendComponent,
   AriaComponent,
 } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
@@ -19,6 +20,7 @@ use([
   BarChart,
   GridComponent,
   TooltipComponent,
+  LegendComponent,
   AriaComponent,
   SVGRenderer,
 ]);
@@ -31,10 +33,14 @@ function render() {
   if (!chart || !element.value) return;
   const css = getComputedStyle(element.value);
   const text = css.getPropertyValue("--text-muted").trim() || "#64748b";
-  const axes = (axis: any) =>
-    axis
-      ? { ...axis, axisLabel: { ...axis.axisLabel, color: text } }
-      : undefined;
+  const axes = (axis: any) => {
+    if (!axis) return undefined;
+    const styleAxis = (item: any) => ({
+      ...item,
+      axisLabel: { ...item.axisLabel, color: text },
+    });
+    return Array.isArray(axis) ? axis.map(styleAxis) : styleAxis(axis);
+  };
   const palette = Array.from(
     { length: 6 },
     (_, i) => css.getPropertyValue("--chart-" + (i + 1)).trim() || "#437a69",
