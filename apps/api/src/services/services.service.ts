@@ -1656,9 +1656,34 @@ export class ServicesService {
       countIdx++;
     }
 
-    const onlineIds=await this.onlinePresence?.visibleIds() || [];
-    params.push(onlineIds);filterClause+=` AND s.id=ANY($${paramIndex++}::uuid[])`;
-    countParams.push(onlineIds);countFilterClause+=` AND s.id=ANY($${countIdx++}::uuid[])`;
+    const includeOffline =
+      dto.includeOffline === 'true' || dto.includeOffline === '1';
+    const hasRadius =
+      hasCoords &&
+      typeof dto.radius === 'number' &&
+      Number.isFinite(dto.radius) &&
+      dto.radius > 0;
+    if (hasRadius) {
+      const radiusMeters = Math.min(dto.radius!, 500) * 1000;
+      params.push(radiusMeters);
+      filterClause += ` AND ST_DWithin(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $${paramIndex})`;
+      paramIndex++;
+
+      countParams.push(dto.lng, dto.lat, radiusMeters);
+      const cLng = countIdx++;
+      const cLat = countIdx++;
+      const cRad = countIdx++;
+      countFilterClause += ` AND ST_DWithin(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($${cLng}, $${cLat}), 4326)::geography, $${cRad})`;
+    }
+
+    const onlineIds = (await this.onlinePresence?.visibleIds()) || [];
+    if (!includeOffline) {
+      params.push(onlineIds);
+      filterClause += ` AND s.id=ANY($${paramIndex++}::uuid[])`;
+      countParams.push(onlineIds);
+      countFilterClause += ` AND s.id=ANY($${countIdx++}::uuid[])`;
+    }
+    const onlineSet = new Set(onlineIds);
     const countRes = await this.dataSource.query(
       `
       SELECT COUNT(*)::int AS total
@@ -1666,6 +1691,7 @@ export class ServicesService {
       LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
       LEFT JOIN service_types st ON st.id = s.service_type_id
       LEFT JOIN service_categories sc ON sc.id = st.category_id
+      LEFT JOIN service_presence sp ON sp.service_id = s.id
       WHERE s.deleted_at IS NULL
         AND s.approval_status = 'APPROVED'
         AND s.is_active = true
@@ -1678,7 +1704,7 @@ export class ServicesService {
 
     let orderBy = 's.created_at DESC';
     if (dto.sortBy === 'distance' && hasCoords) {
-      orderBy = `ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC`;
+      orderBy = `ST_Distance(${this.locationPoint(true)}, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC NULLS LAST`;
     } else if (dto.sortBy === 'name') {
       orderBy = 'COALESCE(pub.name, s.name) ASC';
     } else if (hasCoords) {
@@ -1694,6 +1720,7 @@ export class ServicesService {
         COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
         COALESCE(pub.avatar_url, s.avatar_url) AS "avatarUrl",
         COALESCE(pub.background_url, s.background_url) AS "backgroundUrl",
+        COALESCE(pub.background_url, s.background_url) AS "coverImageUrl",
         COALESCE(pub.phone, s.phone) AS phone,
         COALESCE(pub.website, s.website) AS website,
         COALESCE(pub.address, s.address) AS address,
@@ -1701,6 +1728,7 @@ export class ServicesService {
         ST_Y(${this.locationPoint(false)}) AS "latitude",
         ST_X(${this.locationPoint(false)}) AS "longitude",
         (pub.base_location IS NULL AND s.base_location IS NULL AND sp.location_sharing_enabled = true AND sp.live_location IS NOT NULL) AS "isLiveLocation",
+        s.is_active AS "isActive",
         s.approval_status AS "approvalStatus",
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
@@ -1725,7 +1753,19 @@ export class ServicesService {
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
 
-    const items = await this.dataSource.query(dataQuery, params);
+    const rawItems = await this.dataSource.query(dataQuery, params);
+    const items = rawItems.map((item: any) => ({
+      ...item,
+      online: onlineSet.has(item.id),
+      distanceMeters:
+        item.distanceMeters !== null && item.distanceMeters !== undefined
+          ? Number(item.distanceMeters)
+          : undefined,
+      distanceKm:
+        item.distanceKm !== null && item.distanceKm !== undefined
+          ? Number(item.distanceKm)
+          : undefined,
+    }));
     return {
       items,
       total,
@@ -1866,6 +1906,7 @@ export class ServicesService {
     const query = `
       SELECT
         s.id,
+        s.owner_id AS "ownerId",
         COALESCE(pub.name, s.name) AS name,
         COALESCE(pub.description, s.description) AS description,
         COALESCE(pub.connection_details, '{}'::jsonb) AS "connectionDetails",
@@ -1888,7 +1929,8 @@ export class ServicesService {
         st.name AS "serviceTypeName",
         sc.slug AS "categorySlug",
         sc.name AS "categoryName",
-        ${distanceSelect}
+        ${distanceSelect},
+        COUNT(*) OVER()::int AS "totalMatched"
       FROM services s
       JOIN users u ON u.id = s.owner_id
       LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
@@ -1901,9 +1943,14 @@ export class ServicesService {
     `;
 
     const items = await this.dataSource.query(query, args);
+    const totalCount =
+      items.length > 0 && typeof items[0]?.totalMatched === 'number'
+        ? items[0].totalMatched
+        : items.length;
     return {
       items,
       count: items.length,
+      totalCount,
       mode,
       retrievalMode: 'postgis_lexical' as const,
     };

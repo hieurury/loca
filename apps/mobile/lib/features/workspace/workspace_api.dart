@@ -43,6 +43,7 @@ class WorkspaceApi {
                  )
                : null);
   bool get authenticated => _access != null && !_loggingOut;
+  String? get accessToken => _loggingOut ? null : _access;
   String get _sessionKey => 'loca.session:$baseUrl';
 
   Future<void> restoreSession() async {

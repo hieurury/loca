@@ -58,9 +58,16 @@ function formatDistance(meters?: number): string {
 }
 
 const radiusLabel = computed(() => {
-  if (props.currentRadius === null) return 'Toàn bản đồ'
+  if (props.currentRadius === null) return '3 km'
   return `${props.currentRadius} km`
 })
+
+function isOutOfRadar(svc: NearbyServiceItem): boolean {
+  if (svc.outOfRadar) return true
+  if (!props.searchKeyword.trim()) return false
+  const radiusKm = props.currentRadius ?? 3.0
+  return typeof svc.distanceMeters === 'number' && svc.distanceMeters > radiusKm * 1000
+}
 </script>
 
 <template>
@@ -84,7 +91,7 @@ const radiusLabel = computed(() => {
           </div>
           <p class="text-xs text-(--text-muted) mt-0.5">
             Tìm thấy <strong class="text-(--text-main)">{{ services.length }}</strong> cơ sở
-            <span v-if="currentRadius !== null">trong bán kính {{ radiusLabel }}</span>
+            <span v-if="!searchKeyword && currentRadius !== null">trong bán kính {{ radiusLabel }}</span>
           </p>
         </div>
 
@@ -155,10 +162,15 @@ const radiusLabel = computed(() => {
           </div>
           <h4 class="font-bold text-sm text-(--text-main)">Không tìm thấy dịch vụ nào</h4>
           <p class="text-xs text-(--text-muted) max-w-xs leading-relaxed">
-            Chưa có cơ sở nào phù hợp trong phạm vi hiện tại. Bạn hãy thử mở rộng bán kính tìm kiếm:
+            {{
+              (currentRadius ?? 0) >= 10
+                ? 'Chưa có cơ sở nào đang trực tuyến trong phạm vi 10 km.'
+                : 'Chưa có cơ sở nào phù hợp trong phạm vi hiện tại. Bạn hãy thử mở rộng bán kính tìm kiếm:'
+            }}
           </p>
-          <div class="flex items-center gap-2 mt-2">
+          <div v-if="(currentRadius ?? 0) < 10" class="flex items-center gap-2 mt-2">
             <button
+              v-if="(currentRadius ?? 0) < 3"
               type="button"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-(--bg-surface-subtle) hover:bg-(--border-subtle) text-(--text-main) border border-(--border-subtle) cursor-pointer transition-colors"
               @click="emit('change-radius', 3.0)"
@@ -196,7 +208,13 @@ const radiusLabel = computed(() => {
           <div class="result-identity">
             <img v-if="svc.avatarUrl && !brokenImages[svc.id]" :src="svc.avatarUrl" :alt="svc.name" @error="brokenImages[svc.id]=true" class="result-avatar"/>
             <div v-else class="result-avatar-empty" aria-label="Dịch vụ chưa có ảnh đại diện"><Store :size="23"/></div>
-            <div class="result-heading"><h4>{{svc.name}}</h4><span class="result-category"><component :is="getCategoryConfig(svc.categorySlug).iconComponent" :size="13"/>{{getCategoryConfig(svc.categorySlug).shortName}}</span></div>
+            <div class="result-heading">
+              <h4>{{svc.name}}</h4>
+              <div class="result-submeta">
+                <span class="result-category"><component :is="getCategoryConfig(svc.categorySlug).iconComponent" :size="13"/>{{getCategoryConfig(svc.categorySlug).shortName}}</span>
+                <span v-if="isOutOfRadar(svc)" class="out-of-radar-badge">Ngoài phạm vi của bạn</span>
+              </div>
+            </div>
           </div>
           <p v-if="svc.description" class="result-summary">{{svc.description}}</p>
           <p class="result-address"><MapPin :size="13"/><span>{{svc.locationType==='mobile'||svc.isLiveLocation?'Vị trí hiện tại trên bản đồ':svc.address}}</span></p>
@@ -235,5 +253,5 @@ button:focus-visible,article:focus-visible{outline:2px solid var(--color-primary
 </style>
 
 <style scoped>
-.result-identity{display:flex;align-items:center;gap:12px}.result-heading{min-width:0}.result-heading h4{font-size:15px;line-height:21px;font-weight:650;color:var(--text-main);margin:0}.result-category{display:flex;align-items:center;gap:5px;margin-top:5px;color:var(--text-muted);font-size:11px}.result-summary{font-size:12px;line-height:18px;color:var(--text-muted);margin:12px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.result-address{display:flex;align-items:flex-start;gap:5px;font-size:12px;color:var(--text-muted);line-height:18px}.result-address svg{flex:none;margin-top:2px}.result-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:11px;color:var(--text-muted)}.result-status,.result-distance{display:flex;align-items:center;gap:5px}.result-status i{width:5px;height:5px;border-radius:50%;background:var(--text-muted)}.result-status i.is-open{background:var(--map-primary-text)}.result-distance{font-weight:600;color:var(--text-main)}.result-avatar{object-fit:cover;border-radius:8px;flex:none}
+.result-identity{display:flex;align-items:center;gap:12px}.result-heading{min-width:0}.result-heading h4{font-size:15px;line-height:21px;font-weight:650;color:var(--text-main);margin:0}.result-submeta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}.result-category{display:flex;align-items:center;gap:5px;color:var(--text-muted);font-size:11px}.out-of-radar-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:650;background:rgba(217,119,6,0.12);color:#b45309;border:1px solid rgba(217,119,6,0.28)}.result-summary{font-size:12px;line-height:18px;color:var(--text-muted);margin:12px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.result-address{display:flex;align-items:flex-start;gap:5px;font-size:12px;color:var(--text-muted);line-height:18px}.result-address svg{flex:none;margin-top:2px}.result-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:11px;color:var(--text-muted)}.result-status,.result-distance{display:flex;align-items:center;gap:5px}.result-status i{width:5px;height:5px;border-radius:50%;background:var(--text-muted)}.result-status i.is-open{background:var(--map-primary-text)}.result-distance{font-weight:600;color:var(--text-main)}.result-avatar{object-fit:cover;border-radius:8px;flex:none}
 </style>

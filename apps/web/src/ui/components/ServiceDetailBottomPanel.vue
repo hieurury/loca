@@ -16,7 +16,7 @@ import {
   Phone,
   Navigation,
   ExternalLink,
-  Car, Store, Plus,
+  Car, Store, Plus, Package,
 } from "lucide-vue-next";
 import type { NearbyServiceItem } from "../../services/service.service";
 import OwnerServiceControls from "./OwnerServiceControls.vue";
@@ -297,41 +297,20 @@ function requestVehicle() {
               <Navigation :size="18" />Chỉ đường
             </button>
           </div>
-          <div v-if="!isOwner" class="actions">
-            <button type="button" @click="handleNavigateLoca">
-              <Navigation :size="18" />Chỉ đường
-            </button>
-            <button
-              v-if="auth.isAuthenticated"
-              type="button"
-              class="action"
-              @click="emit('add-to-tour', service)"
-            >
-              <Plus :size="17" />Thêm vào chuyến đi
-            </button>
-            <a
-              v-if="service.phone"
-              :href="`tel:${service.phone}`"
-              class="action"
-              ><Phone :size="18" />Gọi điện</a
-            >
+          <div
+            v-if="!isOwner && (bookingEnabled || connectionModules.includes('delivery'))"
+            class="booking-action"
+          >
             <button
               v-if="connectionModules.includes('delivery')"
-              type="button" @click="emit('request-delivery', service)"
-              class="action"
-              >Đặt giao hàng</button
+              type="button"
+              class="primary"
+              @click="emit('request-delivery', service)"
             >
-            <a
-              v-if="contactWebsite"
-              :href="contactWebsite"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="action"
-              ><ExternalLink :size="18" />Trang liên hệ</a
-            >
-          </div>
-          <div v-if="!isOwner && bookingEnabled" class="booking-action">
+              <Package :size="18" />Đặt giao hàng
+            </button>
             <button
+              v-if="bookingEnabled"
               type="button"
               class="primary"
               :disabled="!bookingAvailable"
@@ -341,6 +320,33 @@ function requestVehicle() {
                 bookingAvailable ? (service.categorySlug==='sua-chua-cuu-ho' ? 'Yêu cầu hỗ trợ' : 'Đặt phương tiện') : (service.categorySlug==='sua-chua-cuu-ho'?'Hiện chưa tiếp nhận':'Hiện chưa nhận khách')
               }}
             </button>
+          </div>
+          <div v-if="!isOwner" class="actions">
+            <button type="button" @click="handleNavigateLoca">
+              <Navigation :size="16" />Chỉ đường
+            </button>
+            <a
+              v-if="service.phone"
+              :href="`tel:${service.phone}`"
+              class="action"
+              ><Phone :size="16" />Gọi điện</a
+            >
+            <button
+              v-if="auth.isAuthenticated"
+              type="button"
+              class="action"
+              @click="emit('add-to-tour', service)"
+            >
+              <Plus :size="16" />Thêm vào chuyến đi
+            </button>
+            <a
+              v-if="contactWebsite"
+              :href="contactWebsite"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="action"
+              ><ExternalLink :size="16" />Trang liên hệ</a
+            >
           </div>
           <dl class="details">
             <div>
@@ -601,15 +607,27 @@ dt {
   color: var(--color-primary);
 }
 .actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin: 24px 0 12px;
+  margin: 12px 0 14px;
 }
 .actions > * {
-  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  padding: 10px 12px;
+}
+.actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .booking-action {
-  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 10px;
 }
 .booking-action button {
   width: 100%;
@@ -821,12 +839,11 @@ h3 {
   color: var(--text-muted);
 }
 .actions {
-  margin: 16px 0 8px;
-  flex-wrap: wrap;
+  margin: 10px 0 14px;
 }
 .actions > * {
-  font-size: 12px;
-  padding: 8px;
+  font-size: 13px;
+  padding: 10px 12px;
 }
 .details > div {
   padding: 12px 0;

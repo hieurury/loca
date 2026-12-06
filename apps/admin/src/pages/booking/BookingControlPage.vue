@@ -25,10 +25,16 @@ const ridePolicyGroups = [
 ]
 const policyGroups = computed(() => {
   if (policyModule.value === 'ride_hailing') return ridePolicyGroups
-  if (policyModule.value === 'order_food') return [{
-    title: 'Xác nhận đặt món',
-    fields: [['responseSeconds', 'Thời gian quán nhận hoặc từ chối đơn', 'giây']],
-  }]
+  if (policyModule.value === 'order_food') return [
+    {
+      title: 'Xác nhận đặt món',
+      fields: [['responseSeconds', 'Thời gian quán nhận hoặc từ chối đơn', 'giây']],
+    },
+    {
+      title: 'Sau khi món sẵn sàng',
+      fields: [['confirmHours', 'Thời gian chờ khách xác nhận đã lấy món', 'giờ']],
+    },
+  ]
   return [
     { title: 'Gửi yêu cầu giao hàng', fields: [
       ['directSeconds', 'Thời gian phản hồi yêu cầu trực tiếp', 'giây'],
@@ -109,7 +115,7 @@ watch(incidentMode, load, { immediate: true })
         @click="policyModule=module; notice=''">{{label}}</button>
     </nav>
     <form v-if="currentPolicy" :key="policyModule" class="policy-form" @submit.prevent="savePolicy">
-     <p v-if="policyModule==='order_food'">Thời hạn tính từ khi khách gửi đơn đặt món trực tiếp cho quán.</p>
+     <p v-if="policyModule==='order_food'">Thời hạn xác nhận tính từ khi khách gửi đơn; đơn món sẵn sàng tự hoàn tất khi hết hạn nếu khách chưa gửi phản ánh.</p>
      <p v-if="policyModule==='delivery'">Đơn tự hoàn tất khi hết hạn xác nhận nếu khách chưa gửi phản ánh.</p>
      <fieldset v-for="group in policyGroups" :key="group.title">
        <legend>{{ group.title }}</legend>

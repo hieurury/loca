@@ -232,6 +232,18 @@ export class TourCatalogSearchQueryDto {
   })
   kind?: 'all' | 'tourism' | 'service';
 
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => trimOptionalString(value))
+  @MaxLength(80)
+  categorySlug?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  includeUtility?: boolean;
+
   @ApiPropertyOptional({ minimum: -90, maximum: 90 })
   @IsOptional()
   @Type(() => Number)
@@ -319,7 +331,9 @@ export interface TourCatalogItem {
   id: string;
   name: string;
   address: string | null;
+  categorySlug?: string | null;
   categoryName: string | null;
+  serviceTypeName?: string | null;
   coordinates: [number, number] | null;
   thumbnailUrl: string | null;
   currentlyOnline?: boolean;

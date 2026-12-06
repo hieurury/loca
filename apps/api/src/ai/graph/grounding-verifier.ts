@@ -1,10 +1,12 @@
 import type { AiProviderId } from '../ai.config.js';
 import {
   type AiToolExecutionContext,
+  type FocusedEntityDetail,
   type GroundedEntity,
   type ItineraryDay,
   type ItineraryStop,
   type MissingDataItem,
+  type ProposedPublicRequestDraft,
   type ProposedTourDraft,
   type RetrievalMode,
   sanitizeUntrustedText,
@@ -28,6 +30,10 @@ export interface AiReferenceItem {
   thumbnailUrl?: string | null;
   distanceKm?: number | null;
   currentlyOnline?: boolean;
+  isOwnedByCurrentUser?: boolean;
+  hasRoute?: boolean;
+  ratingAverage?: number | null;
+  reviewCount?: number | null;
   sourceLabel: string;
 }
 
@@ -49,6 +55,11 @@ export type AiMapAction =
       label: string;
       entityType: 'tourism' | 'service';
       entityId: string;
+    }
+  | {
+      type: 'show_service_route';
+      label: string;
+      serviceId: string;
     };
 
 export interface AiStructuredPayload {
@@ -57,7 +68,10 @@ export interface AiStructuredPayload {
   missingData: MissingDataItem[];
   actions: AiMapAction[];
   tourDraft?: ProposedTourDraft;
+  publicRequestDraft?: ProposedPublicRequestDraft;
+  focusedEntity?: FocusedEntityDetail;
   appliedConstraints?: string[];
+  followUpSuggestions?: string[];
   verifiedAnswer?: string;
 }
 
@@ -146,12 +160,24 @@ function toReferenceItem(entity: GroundedEntity): AiReferenceItem {
     ...(entity.distanceKm !== undefined && entity.distanceKm !== null
       ? { distanceKm: entity.distanceKm }
       : {}),
+    ...(entity.ratingAverage !== undefined && entity.ratingAverage !== null
+      ? { ratingAverage: entity.ratingAverage }
+      : {}),
+    ...(entity.reviewCount !== undefined && entity.reviewCount !== null
+      ? { reviewCount: entity.reviewCount }
+      : {}),
     sourceLabel: entity.sourceLabel,
   };
   if (entity.entityType === 'service') {
     base.categorySlug = entity.categorySlugOrCode;
     if (entity.currentlyOnline !== undefined) {
       base.currentlyOnline = entity.currentlyOnline;
+    }
+    if (entity.isOwnedByCurrentUser) {
+      base.isOwnedByCurrentUser = true;
+    }
+    if (entity.hasRoute) {
+      base.hasRoute = true;
     }
   } else {
     base.categoryCode = entity.categorySlugOrCode;
@@ -235,11 +261,23 @@ function buildFallbackAnswer(
   return sections.join('\n');
 }
 
+function normalizeForMentionMatch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function verifyGrounding(params: {
   rawAnswer: string;
   ctx: AiToolExecutionContext;
+  userMessage?: string;
 }): { answer: string; structured: AiStructuredPayload } {
-  const { rawAnswer, ctx } = params;
+  const { rawAnswer, ctx, userMessage = '' } = params;
 
   const verifiedItinerary: ItineraryDay[] = [];
   const referencedKeysInOrder: string[] = [];
@@ -389,15 +427,199 @@ export function verifyGrounding(params: {
 
   const appliedConstraints = formatTripPlanConfigSummary(ctx.tripPlanConfig);
 
+  const isNegativeNoMatchAnswer =
+    missingData.length > 0 &&
+    verifiedItinerary.length === 0 &&
+    /(chưa có|không có|chưa ghi nhận|không tìm thấy)\s+(dữ liệu|dịch vụ|quán|địa điểm|thợ)/i.test(
+      answer,
+    );
+
+  // When there is no itinerary and the LLM produced a real answer, only attach
+  // references that the LLM actually mentioned in its response (or deeply inspected).
+  // This prevents dumping unmentioned search-tool candidates (like "Giao hộ 24h"
+  // or fruit stalls) when the LLM concluded nothing matched!
+  let finalReferences = references;
+  if (isNegativeNoMatchAnswer) {
+    finalReferences = [];
+  } else if (
+    verifiedItinerary.length === 0 &&
+    ctx.presentedRecommendations !== null
+  ) {
+    const refByKey = new Map<string, AiReferenceItem>();
+    for (const ref of references) {
+      refByKey.set(`${ref.entityType}:${ref.id}`, ref);
+    }
+    const curated: AiReferenceItem[] = [];
+    for (const item of ctx.presentedRecommendations) {
+      const matched = refByKey.get(`${item.entityType}:${item.id}`);
+      if (matched) curated.push(matched);
+    }
+    finalReferences = curated;
+  } else if (verifiedItinerary.length === 0 && rawAnswer.trim().length > 0) {
+    const normalizedAnswer = normalizeForMentionMatch(answer);
+    const exclusionPrefixRe =
+      /(?:^|[\s,.;:(])(?:ngoài|ngoại trừ|trừ|loại trừ|bỏ qua|không tính|không bao gồm|không lấy|thay vì|khác với|khác)\s+$/i;
+    const hasPositiveMention = (normalizedName: string): boolean => {
+      if (normalizedName.length < 2) return false;
+      let searchFrom = 0;
+      while (searchFrom < normalizedAnswer.length) {
+        const idx = normalizedAnswer.indexOf(normalizedName, searchFrom);
+        if (idx < 0) return false;
+        const prefix = normalizedAnswer.slice(Math.max(0, idx - 24), idx);
+        if (!exclusionPrefixRe.test(prefix)) {
+          return true;
+        }
+        searchFrom = idx + normalizedName.length;
+      }
+      return false;
+    };
+    finalReferences = references.filter((ref) => {
+      if (ctx.inspectedEntities.has(`${ref.entityType}:${ref.id}`)) {
+        return true;
+      }
+      return hasPositiveMention(normalizeForMentionMatch(ref.name));
+    });
+  }
+
+  const finalActions: AiMapAction[] = [];
+  const finalRefsWithCoords = finalReferences.filter((r) =>
+    hasValidCoordinates(r.coordinates),
+  );
+  if (finalRefsWithCoords.length > 0) {
+    finalActions.push({
+      type: 'focus_map',
+      label: 'Xem toàn bộ gợi ý trên bản đồ',
+      entityIds: finalRefsWithCoords.map((r) => r.id),
+    });
+  }
+  for (const ref of finalReferences.slice(0, 3)) {
+    if (hasValidCoordinates(ref.coordinates)) {
+      finalActions.push({
+        type: 'navigate',
+        label: `Chỉ đường tới ${ref.name}`,
+        entityType: ref.entityType,
+        entityId: ref.id,
+        coordinates: ref.coordinates,
+      });
+    } else {
+      finalActions.push({
+        type: 'open_detail',
+        label: `Xem chi tiết ${ref.name}`,
+        entityType: ref.entityType,
+        entityId: ref.id,
+      });
+    }
+  }
+  const finalPrimaryRef = finalReferences[0];
+  if (finalPrimaryRef && hasValidCoordinates(finalPrimaryRef.coordinates)) {
+    finalActions.push({
+      type: 'open_detail',
+      label: `Xem chi tiết ${finalPrimaryRef.name}`,
+      entityType: finalPrimaryRef.entityType,
+      entityId: finalPrimaryRef.id,
+    });
+  }
+  const routeServiceRef = finalReferences.find(
+    (r) => r.entityType === 'service' && r.hasRoute === true,
+  );
+  const userAskedToViewRoute =
+    /(?:xem\s+(?:tuyến|lộ\s*trình|trạm|đường\s*đi)|hiện\s+(?:tuyến|lộ\s*trình|trạm)|vẽ\s+(?:tuyến|lộ\s*trình|đường)|show\s+(?:tuyến|lộ\s*trình|trạm|route)|mở\s+(?:tuyến|lộ\s*trình)|đi\s+(?:qua\s+đâu|đâu|những\s+trạm|tới\s+đâu)|các\s+trạm\s+dừng|lộ\s*trình\s+(?:đi|của))/i.test(
+      userMessage ?? '',
+    );
+  if (routeServiceRef && userAskedToViewRoute) {
+    finalActions.unshift({
+      type: 'show_service_route',
+      label: `Hiển thị tuyến ${routeServiceRef.name}`,
+      serviceId: routeServiceRef.id,
+    });
+  }
+
+  const followUpSuggestions: string[] = [];
+  if (missingData.length > 0 && verifiedItinerary.length === 0) {
+    const candidateRadii: number[] = [];
+    if (typeof ctx.radarRadiusKm === 'number' && ctx.radarRadiusKm > 0) {
+      candidateRadii.push(ctx.radarRadiusKm);
+    }
+    if (typeof ctx.tripPlanConfig?.tourism?.maxDistanceKm === 'number') {
+      candidateRadii.push(ctx.tripPlanConfig.tourism.maxDistanceKm);
+    }
+    for (const s of ctx.tripPlanConfig?.services ?? []) {
+      if (typeof s.maxDistanceKm === 'number') {
+        candidateRadii.push(s.maxDistanceKm);
+      }
+    }
+    const searchedRadius =
+      candidateRadii.length > 0 ? Math.max(...candidateRadii) : 5;
+    const expandedKm =
+      searchedRadius < 5
+        ? 10
+        : searchedRadius < 15
+          ? 25
+          : searchedRadius < 30
+            ? 50
+            : null;
+    if (expandedKm !== null) {
+      followUpSuggestions.push(
+        `Mở rộng phạm vi tìm kiếm lên ${expandedKm} km quanh đây`,
+      );
+    }
+    if (ctx.currentProvince && !ctx.tripPlanConfig?.targetArea) {
+      followUpSuggestions.push(
+        `Tìm rộng hơn trong toàn ${ctx.currentProvince}`,
+      );
+    }
+    if (finalReferences.length === 0) {
+      followUpSuggestions.push(
+        'Xem các quán ăn hoặc điểm tham quan hiện có quanh đây',
+      );
+    }
+  }
+
+  let focusedEntity: FocusedEntityDetail | undefined;
+  if (verifiedItinerary.length === 0 && ctx.inspectedEntities.size === 1) {
+    const candidate = [...ctx.inspectedEntities.values()][0];
+    if (
+      candidate &&
+      ((Array.isArray(candidate.menu) && candidate.menu.length > 0) ||
+        Boolean(candidate.reviews))
+    ) {
+      focusedEntity = candidate;
+    }
+  }
+
+  const userExplicitlyRequestedPublicDraft =
+    /(yêu cầu công khai|soạn yêu cầu|tạo yêu cầu|phát yêu cầu|đăng yêu cầu|gửi yêu cầu công khai)/i.test(
+      userMessage,
+    );
+
+  // If AI produced a publicRequestDraft WHILE also returning service references,
+  // and the user did NOT explicitly ask to create a public request, demote the
+  // full form card into a 1-tap follow-up suggestion chip so the user stays in control.
+  let publicRequestDraft = ctx.proposedPublicRequestDraft ?? undefined;
+  if (
+    publicRequestDraft &&
+    !userExplicitlyRequestedPublicDraft &&
+    finalReferences.length > 0
+  ) {
+    const chipLabel = `Soạn yêu cầu công khai (${publicRequestDraft.categoryName})`;
+    if (!followUpSuggestions.includes(chipLabel)) {
+      followUpSuggestions.unshift(chipLabel);
+    }
+    publicRequestDraft = undefined;
+  }
+
   return {
     answer,
     structured: {
       itinerary: verifiedItinerary,
-      references,
+      references: finalReferences,
       missingData,
-      actions,
+      actions: finalActions,
       ...(tourDraft ? { tourDraft } : {}),
+      ...(publicRequestDraft ? { publicRequestDraft } : {}),
+      ...(focusedEntity ? { focusedEntity } : {}),
       ...(appliedConstraints.length > 0 ? { appliedConstraints } : {}),
+      ...(followUpSuggestions.length > 0 ? { followUpSuggestions } : {}),
       ...(answerChanged ? { verifiedAnswer: answer } : {}),
     },
   };

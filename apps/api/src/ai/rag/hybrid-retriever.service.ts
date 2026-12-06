@@ -516,10 +516,16 @@ export class HybridRetrieverService {
       }
     }
 
-    const vectorEntries = typedVectorRows.map((row: any) => ({
-      item: row,
-      vectorScore: Number(row.vectorScore ?? 0),
-    }));
+    const MIN_PURE_VECTOR_SCORE = 0.58;
+    const vectorEntries = typedVectorRows
+      .map((row: any) => ({
+        item: row,
+        vectorScore: Number(row.vectorScore ?? 0),
+      }))
+      .filter(
+        (entry) =>
+          lexicalItems.length > 0 || entry.vectorScore >= MIN_PURE_VECTOR_SCORE,
+      );
 
     const merged = mergeRankedItems(vectorEntries, lexicalItems, limit);
     return {

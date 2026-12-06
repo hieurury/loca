@@ -230,12 +230,14 @@ function findTool(tools: ReturnType<typeof buildAuthorizedTools>, name: string) 
 }
 
 describe('Phase 2 AI Tools RBAC & Grounding', () => {
-  it('binds 10 public tools for Guest and 12 tools for authenticated USER with session', () => {
+  it('binds 12 public tools for Guest and 14 tools for authenticated USER with session', () => {
     const deps = createMockDeps();
     const guestCtx = createToolExecutionContext(createGuestActor());
     const guestTools = buildAuthorizedTools(deps, guestCtx);
-    expect(guestTools.map((t) => t.name)).toHaveLength(10);
+    expect(guestTools.map((t) => t.name)).toHaveLength(12);
     expect(guestTools.map((t) => t.name)).toContain('configure_trip_constraints');
+    expect(guestTools.map((t) => t.name)).toContain('present_recommendations');
+    expect(guestTools.map((t) => t.name)).toContain('draft_public_service_request');
     expect(guestTools.map((t) => t.name)).not.toContain('get_my_saved_location');
     expect(guestTools.map((t) => t.name)).not.toContain(
       'get_my_recent_connections',
@@ -249,7 +251,7 @@ describe('Phase 2 AI Tools RBAC & Grounding', () => {
     });
     const userCtx = createToolExecutionContext(userActor);
     const userTools = buildAuthorizedTools(deps, userCtx);
-    expect(userTools.map((t) => t.name)).toHaveLength(12);
+    expect(userTools.map((t) => t.name)).toHaveLength(14);
     expect(userTools.map((t) => t.name)).toContain('configure_trip_constraints');
     expect(userTools.map((t) => t.name)).toContain('get_my_saved_location');
     expect(userTools.map((t) => t.name)).toContain('get_my_recent_connections');
@@ -284,7 +286,7 @@ describe('Phase 2 AI Tools RBAC & Grounding', () => {
       depsWithTours,
       createToolExecutionContext(userActor),
     );
-    expect(authToolsWithTours.map((t) => t.name)).toHaveLength(13);
+    expect(authToolsWithTours.map((t) => t.name)).toHaveLength(15);
     expect(authToolsWithTours.map((t) => t.name)).toContain('list_my_tours');
   });
 
@@ -1102,5 +1104,203 @@ describe('ServicesService & TourismService AI search SQL', () => {
     );
     expect(farFoodRes.accepted).toBe(false);
     expect(farFoodRes.outOfRangeStops?.[0]?.name).toBe('Quán Bò Nướng Tri Tôn');
+  });
+
+  it('returns full menu (>6 items), fair review analytics with discrepancy warning, and populates focusedEntity', async () => {
+    const bigMenu = Array.from({ length: 12 }, (_, i) => ({
+      name: `Bánh ngọt số ${i + 1}`,
+      price: 25000 + i * 5000,
+      unit: 'cái',
+      description: i === 10 ? 'Bánh kem bắp ít ngọt đặc biệt' : undefined,
+    }));
+    const deps = createMockDeps();
+    deps.servicesService.getServiceById = vi.fn().mockResolvedValue({
+      id: UUID_1,
+      name: 'Tiệm Bánh Mùa Thu',
+      description: 'Chuyên bánh kem và bánh ngọt thủ công.',
+      address: '12 Đường 3/2, Ninh Kiều, Cần Thơ',
+      approvalStatus: 'APPROVED',
+      online: true,
+      categorySlug: 'an-uong',
+      categoryName: 'Ăn uống',
+      serviceTypeName: 'Tiệm bánh',
+      location: { type: 'Point', coordinates: [105.77, 10.03] },
+      connectionDetails: {
+        hours: '07:00 - 21:00',
+        priceFrom: 25000,
+        priceTo: 80000,
+        priceUnit: 'VND',
+        menu: bigMenu,
+      },
+    });
+    deps.feedbackService.publicReviewsAnalytics = vi.fn().mockResolvedValue({
+      summary: {
+        count: 10,
+        average: 3.9,
+        verifiedCount: 6,
+        verifiedAverage: 4.8,
+        unverifiedCount: 4,
+        unverifiedAverage: 2.5,
+        distribution: { 5: 5, 4: 1, 3: 1, 2: 1, 1: 2 },
+        discrepancyWarning:
+          'Đánh giá đã xác thực từ kết nối thực tế (4.8★ / 6 lượt) cao hơn đáng kể so với đánh giá trực tiếp chưa qua kết nối (2.5★ / 4 lượt).',
+      },
+      samples: [
+        {
+          id: 'r-1',
+          rating: 5,
+          comment: 'Bánh kem bắp ngon, ít ngọt, giao đúng hẹn.',
+          verified: true,
+          reviewerName: 'Lan',
+          sentiment: 'positive',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        {
+          id: 'r-2',
+          rating: 1,
+          comment: 'Không thích.',
+          verified: false,
+          reviewerName: 'Ẩn danh',
+          sentiment: 'critical',
+          createdAt: '2026-12-02T09:00:00.000Z',
+        },
+      ],
+    });
+
+    const ctx = createToolExecutionContext(createGuestActor());
+    const tools = buildAuthorizedTools(deps, ctx);
+    const getDetail = tools.find((t) => t.name === 'get_service_detail')!;
+    const getReviews = tools.find(
+      (t) => t.name === 'get_service_reviews_summary',
+    )!;
+
+    const detailRes = JSON.parse(
+      String(await getDetail.invoke({ serviceId: UUID_1 })),
+    );
+    expect(detailRes.details.menu).toHaveLength(12);
+    expect(detailRes.details.menu[10].name).toBe('Bánh ngọt số 11');
+    expect(detailRes.details.menu[10].description).toContain('Bánh kem bắp');
+
+    const reviewsRes = JSON.parse(
+      String(await getReviews.invoke({ serviceId: UUID_1 })),
+    );
+    expect(reviewsRes.summary.verifiedAverage).toBe(4.8);
+    expect(reviewsRes.summary.discrepancyWarning).toContain('cao hơn đáng kể');
+
+    const inspected = ctx.inspectedEntities.get(`service:${UUID_1}`);
+    expect(inspected?.menu).toHaveLength(12);
+    expect(inspected?.reviews?.verifiedCount).toBe(6);
+    expect(inspected?.reviews?.samples).toHaveLength(2);
+  });
+
+  it('supports excludeOwned, excludeIds, soft matchLevel tagging, and present_recommendations curation', async () => {
+    const UUID_OWN = '00000000-0000-4000-8000-000000000101';
+    const UUID_EXACT = '00000000-0000-4000-8000-000000000102';
+    const UUID_SEMANTIC = '00000000-0000-4000-8000-000000000103';
+    const UUID_FAKE = '00000000-0000-4000-8000-000000000999';
+
+    const deps = createMockDeps();
+    (deps.servicesService.searchCatalogForPlanning as any).mockResolvedValue({
+      items: [
+        {
+          id: UUID_OWN,
+          ownerId: 'owner-user-1',
+          name: 'Tiệm trái cây tươi 68',
+          description: 'Trái cây cắt sẵn',
+          address: 'An Khánh, Cần Thơ',
+          latitude: 10.03,
+          longitude: 105.76,
+          currentlyOnline: true,
+          categorySlug: 'an-uong',
+          categoryName: 'Ăn uống',
+          serviceTypeName: 'Tiệm trái cây',
+        },
+        {
+          id: UUID_EXACT,
+          ownerId: 'other-user-2',
+          name: 'Tiệm bánh mì Ngọc Ngạn',
+          description: 'Bánh mì thịt chả nóng giòn',
+          address: 'Hưng Lợi, Cần Thơ',
+          latitude: 10.02,
+          longitude: 105.77,
+          currentlyOnline: false,
+          categorySlug: 'an-uong',
+          categoryName: 'Ăn uống',
+          serviceTypeName: 'Tiệm bánh',
+        },
+        {
+          id: UUID_SEMANTIC,
+          ownerId: 'other-user-3',
+          name: 'Xe cà phê Lộc',
+          description: 'Cà phê đá và trà tắc giải khát',
+          address: 'Xuân Khánh, Cần Thơ',
+          latitude: 10.025,
+          longitude: 105.772,
+          currentlyOnline: false,
+          categorySlug: 'an-uong',
+          categoryName: 'Ăn uống',
+          serviceTypeName: 'Quán cà phê',
+        },
+      ],
+      count: 3,
+      mode: 'planning',
+      retrievalMode: 'hybrid_pgvector',
+    });
+
+    const ownerActor = createActorFromUser({
+      id: 'owner-user-1',
+      role: 'USER' as any,
+      status: 'ACTIVE' as any,
+      sessionId: 'sess-owner-1',
+    });
+    const ctx = createToolExecutionContext(ownerActor);
+    const tools = buildAuthorizedTools(deps, ctx);
+    const searchServices = tools.find((t) => t.name === 'search_services_catalog')!;
+    const presentRecs = tools.find((t) => t.name === 'present_recommendations')!;
+
+    // 1. excludeOwned: true filters out owner's own shop; matchLevel tags exact vs semantic
+    const searchRes = JSON.parse(
+      String(
+        await searchServices.invoke({
+          keyword: 'bánh mì',
+          excludeOwned: true,
+        }),
+      ),
+    );
+    expect(searchRes.items.map((i: any) => i.id)).toEqual([
+      UUID_EXACT,
+      UUID_SEMANTIC,
+    ]);
+    expect(searchRes.items[0].matchLevel).toBe('exact');
+    expect(searchRes.items[1].matchLevel).toBe('semantic');
+
+    // 2. excludeIds filters out rejected service
+    const excludedRes = JSON.parse(
+      String(
+        await searchServices.invoke({
+          keyword: 'bánh mì',
+          excludeOwned: true,
+          excludeIds: [UUID_EXACT],
+        }),
+      ),
+    );
+    expect(excludedRes.items.map((i: any) => i.id)).toEqual([UUID_SEMANTIC]);
+
+    // 3. present_recommendations validates against evidenceRegistry and rejects hallucinated UUIDs
+    const recRes = JSON.parse(
+      String(
+        await presentRecs.invoke({
+          items: [
+            { entityType: 'service', id: UUID_EXACT, note: 'Khớp bánh mì' },
+            { entityType: 'service', id: UUID_FAKE },
+          ],
+        }),
+      ),
+    );
+    expect(recRes.ok).toBe(true);
+    expect(recRes.acceptedCount).toBe(1);
+    expect(recRes.rejectedIds).toEqual([UUID_FAKE]);
+    expect(ctx.presentedRecommendations).toHaveLength(1);
+    expect(ctx.presentedRecommendations![0]!.id).toBe(UUID_EXACT);
   });
 });

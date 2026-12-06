@@ -19,23 +19,23 @@ export interface AiRagStatusSnapshot {
   schemaReady: boolean
   hasPgVector: boolean
   hasDocumentsTable: boolean
+  reindexing?: boolean
   embedding: {
     configured: boolean
-    provider: string | null
-    model: string | null
+    providerId?: string | null
+    modelName?: string | null
     dimensions: number
   }
-  indexed: {
+  indexedCounts?: {
     tourism: number
     service: number
     total: number
   }
-  publicCatalog?: {
-    tourism: number
-    service: number
-    total: number
-  }
-  lastIndexedAt?: string | null
+  lastReindex?: {
+    completedAt?: string
+    scanned?: number
+    indexed?: number
+  } | null
 }
 
 export interface AiAdminStatusResponse {

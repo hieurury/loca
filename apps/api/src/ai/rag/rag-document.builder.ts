@@ -211,7 +211,7 @@ export function buildTourismRagDocument(row: TourismRagRow): BuiltRagDocument {
     lines.push(`Tình trạng vận hành: ${sanitizeUntrustedText(row.operation_status, 40)}`);
   }
 
-  const contentText = lines.join('\n').slice(0, 2_400);
+  const contentText = lines.join('\n').slice(0, 3_600);
   return {
     sourceType: 'tourism',
     sourceId: row.id,
@@ -267,17 +267,26 @@ export function buildServiceRagDocument(
   }
   if (Array.isArray(details.menu) && details.menu.length > 0) {
     const menuItems = details.menu
-      .slice(0, 8)
+      .slice(0, 25)
       .map((m: unknown) => {
         if (!m || typeof m !== 'object') return '';
         const item = m as Record<string, unknown>;
         const mName = sanitizeUntrustedText(item.name, 80);
         if (!mName) return '';
-        return typeof item.price === 'number' ? `${mName} (${item.price})` : mName;
+        const pricePart =
+          typeof item.price === 'number' && Number.isFinite(item.price)
+            ? `${item.price}${item.unit ? `/${sanitizeUntrustedText(item.unit, 20)}` : ''}`
+            : '';
+        const notePart = sanitizeUntrustedText(
+          item.description ?? item.note,
+          90,
+        );
+        const extras = [pricePart, notePart].filter(Boolean).join(' - ');
+        return extras ? `${mName} (${extras})` : mName;
       })
       .filter(Boolean);
     if (menuItems.length > 0) {
-      lines.push(`Thực đơn nổi bật: ${menuItems.join(', ')}`);
+      lines.push(`Thực đơn: ${menuItems.join(', ')}`);
     }
   }
   const vehicle = sanitizeUntrustedText(details.vehicle, 120);
@@ -307,7 +316,7 @@ export function buildServiceRagDocument(
     }
   }
 
-  const contentText = lines.join('\n').slice(0, 2_400);
+  const contentText = lines.join('\n').slice(0, 3_600);
   return {
     sourceType: 'service',
     sourceId: row.id,

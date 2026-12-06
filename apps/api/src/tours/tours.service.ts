@@ -760,6 +760,9 @@ export class ToursService {
     query: TourCatalogSearchQueryDto = {},
   ): Promise<{ items: TourCatalogItem[] }> {
     const kind = query.kind ?? 'all';
+    const categorySlug = sanitizeText(query.categorySlug ?? '', 80) || undefined;
+    const includeUtility = Boolean(query.includeUtility);
+    const utilitySlugs = new Set(['van-tai', 'sua-chua-cuu-ho', 'di-chuyen']);
     const limit = Math.max(1, Math.min(20, Math.round(query.limit ?? 12)));
     const keyword = sanitizeText(query.q ?? '', 120) || undefined;
     const hasCoords =
@@ -768,10 +771,10 @@ export class ToursService {
       Number.isFinite(query.lat) &&
       Number.isFinite(query.lng);
     const radiusKm = query.radiusKm ?? 30;
-    const perSourceLimit = kind === 'all' ? Math.ceil(limit / 2) + 2 : limit;
+    const perSourceLimit = kind === 'all' ? Math.ceil(limit / 2) + 4 : Math.min(30, limit + 8);
 
     const [tourismRes, servicesRes] = await Promise.all([
-      kind !== 'service'
+      kind !== 'service' && !includeUtility
         ? this.tourismService
             .searchPublicForAi({
               keyword,
@@ -784,6 +787,7 @@ export class ToursService {
         ? this.servicesService
             .searchCatalogForPlanning({
               keyword,
+              categorySlug,
               mode: 'planning',
               ...(hasCoords ? { lat: query.lat, lng: query.lng, radiusKm } : {}),
               limit: perSourceLimit,
@@ -816,6 +820,13 @@ export class ToursService {
     }
 
     for (const s of (servicesRes.items ?? []) as any[]) {
+      const catSlug = sanitizeText(s.categorySlug, 80) || null;
+      const isUtility = Boolean(catSlug && utilitySlugs.has(catSlug));
+      if (includeUtility) {
+        if (!categorySlug && !isUtility) continue;
+      } else if (!categorySlug && isUtility) {
+        continue;
+      }
       const coords =
         typeof s.longitude === 'number' &&
         typeof s.latitude === 'number' &&
@@ -828,9 +839,11 @@ export class ToursService {
         id: s.id,
         name: sanitizeText(s.name, 200) || 'Dịch vụ LOCA',
         address: sanitizeText(s.address, 250) || null,
+        categorySlug: catSlug,
         categoryName:
           sanitizeText(s.serviceTypeName || s.categoryName, 120) ||
           'Dịch vụ LOCA',
+        serviceTypeName: sanitizeText(s.serviceTypeName, 120) || null,
         coordinates: coords,
         thumbnailUrl:
           sanitizeThumbnailUrl(s.avatarUrl) ??

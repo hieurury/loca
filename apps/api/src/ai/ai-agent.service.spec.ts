@@ -896,7 +896,7 @@ describe('AiAgentService & Phase 3 LangGraph / Strict Grounding / Guard', () => 
         return;
       }
       yield new AIMessageChunk({
-        content: 'Quán Bò Nướng Tri Tôn ( OFFLINE ) tại Tri Tôn.',
+        content: 'Quán Bò Nướng Tri Tôn ( OFFLINE ) và Hồ Tà Pạ Tri Tôn.',
       });
     });
 

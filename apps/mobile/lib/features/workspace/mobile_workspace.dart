@@ -32,6 +32,10 @@ import 'connection_feedback.dart';
 import 'radar_results.dart';
 import 'service_reviews.dart';
 import 'service_detail_panel.dart';
+import '../ai/ai_models.dart';
+import '../ai/ai_api_service.dart';
+import '../ai/ai_assistant_sheet.dart';
+import '../ai/tour_plans_sheet.dart';
 
 String? extractReverseAddress(dynamic data) {
   if (data is! Map) return null;
@@ -63,6 +67,14 @@ class MobileWorkspace extends StatefulWidget {
 class _MobileWorkspaceState extends State<MobileWorkspace>
     with WidgetsBindingObserver {
   late final _api = widget.api ?? WorkspaceApi();
+  late final AiApiService _aiApi = AiApiService(_api);
+  final AiAssistantController _aiController = AiAssistantController();
+  bool _aiOpen = false;
+  bool _toursOpen = false;
+  bool _aiMapStageActive = false;
+  String? _aiMapStageLabel;
+  List<NearbyService> _aiStagedMarkers = [];
+  List<List<LatLng>> _aiTourRouteLegs = [];
   Map<String, String>? _pushLaunch;
   String? _notificationRequestId;
   bool _deliveryOpensChat = false;
@@ -279,9 +291,309 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     _onlinePoll?.cancel();
     _nearbyPoll?.cancel();
     _gpsStream?.cancel();
+    _aiController.dispose();
     _api.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  void _openAiAssistant() {
+    setState(() {
+      _aiOpen = true;
+      _toursOpen = false;
+      _exploreOpen = false;
+      _requests = false;
+      _place = null;
+      _selected = null;
+      _deliveryOpen = false;
+    });
+  }
+
+  void _openTourPlans() {
+    setState(() {
+      _toursOpen = true;
+      _aiOpen = false;
+      _exploreOpen = false;
+      _requests = false;
+      _place = null;
+      _selected = null;
+      _deliveryOpen = false;
+    });
+  }
+
+  void _exitAiMapStage() {
+    setState(() {
+      _aiMapStageActive = false;
+      _aiMapStageLabel = null;
+      _aiStagedMarkers = [];
+      _aiTourRouteLegs = [];
+      _visibleServingRouteId = null;
+    });
+  }
+
+  NearbyService? _resolveOrBuildMarker({
+    required String id,
+    required String entityType,
+    required String name,
+    LatLng? coordinates,
+    String? address,
+    String? categoryName,
+    String? thumbnailUrl,
+  }) {
+    if (entityType == 'tourism') {
+      final place = _places.where((p) => p.marker.id == id).firstOrNull;
+      if (place != null) return place.marker;
+    } else {
+      final svc = _services.where((s) => s.id == id).firstOrNull;
+      if (svc != null) return svc;
+    }
+    if (coordinates == null) return null;
+    return NearbyService(
+      id: id,
+      name: name,
+      address: address ?? '',
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      categoryName: categoryName ??
+          (entityType == 'tourism' ? 'Du lịch' : 'Dịch vụ'),
+      avatarUrl: _aiApi.resolveMediaUrl(thumbnailUrl),
+      operatingStatus: 'AVAILABLE',
+      isMobile: false,
+    );
+  }
+
+  Future<void> _handleAiCoordinateMap(AiStructuredPayload payload) async {
+    if (!mounted) return;
+    // 1. Tour itinerary takes priority
+    if (payload.tourDraft != null && payload.tourDraft!.totalStops > 0) {
+      _previewTourOnMap(payload.tourDraft!, fromAi: true);
+      return;
+    }
+
+    // 2. Explicit show_service_route action (only emitted when user asked)
+    final routeAction = payload.actions
+        .where(
+          (a) =>
+              a.type == 'show_service_route' &&
+              (a.serviceId ?? a.entityId) != null,
+        )
+        .firstOrNull;
+    if (routeAction != null) {
+      final targetId = routeAction.serviceId ?? routeAction.entityId!;
+      NearbyService? target = _services
+          .where((s) => s.id == targetId)
+          .firstOrNull;
+      if (target == null) {
+        try {
+          final raw = await _api.call('/services/$targetId');
+          if (raw is Map<String, dynamic>) {
+            target = NearbyService.fromJson(raw);
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      if (target != null && target.servingRoute.isNotEmpty) {
+        setState(() {
+          _clearDirections();
+          _selected = target;
+          _place = null;
+          _visibleServingRouteId = target!.id;
+          _aiMapStageActive = true;
+          _aiMapStageLabel = 'Tuyến ${target.name}';
+          _aiStagedMarkers = [target];
+          _aiTourRouteLegs = [];
+        });
+        _map.currentState?.fitRoute(
+          target.servingRoute,
+          frameEndpoints: true,
+        );
+        return;
+      }
+    }
+
+    // 3. Pin focused entity or references
+    final staged = <NearbyService>[];
+    final seenIds = <String>{};
+    if (payload.focusedEntity != null) {
+      final f = payload.focusedEntity!;
+      final m = _resolveOrBuildMarker(
+        id: f.id,
+        entityType: f.entityType,
+        name: f.name,
+        coordinates: f.coordinates,
+        address: f.address,
+        categoryName: f.categoryName,
+        thumbnailUrl: f.thumbnailUrl,
+      );
+      if (m != null && seenIds.add(m.id)) staged.add(m);
+    }
+    for (final ref in payload.references) {
+      if (seenIds.contains(ref.id)) continue;
+      final m = _resolveOrBuildMarker(
+        id: ref.id,
+        entityType: ref.entityType,
+        name: ref.name,
+        coordinates: ref.coordinates,
+        address: ref.address,
+        categoryName: ref.categoryName,
+        thumbnailUrl: ref.thumbnailUrl,
+      );
+      if (m != null && seenIds.add(m.id)) staged.add(m);
+    }
+
+    if (staged.isEmpty) return;
+    setState(() {
+      _aiMapStageActive = true;
+      _aiMapStageLabel = staged.length == 1
+          ? staged.first.name
+          : '${staged.length} điểm gợi ý';
+      _aiStagedMarkers = staged;
+      _aiTourRouteLegs = [];
+    });
+
+    final pts = staged.map((m) => LatLng(m.latitude, m.longitude)).toList();
+    if (pts.length == 1) {
+      _map.currentState?.animateTo(pts.first, 15.8);
+    } else {
+      _map.currentState?.fitRoute(pts, topInset: 136);
+    }
+  }
+
+  void _previewTourOnMap(
+    AiTourDraft draft, {
+    int? dayNumber,
+    String? period,
+    bool fromAi = false,
+  }) {
+    final stops = <AiItineraryStop>[];
+    for (final d in draft.days) {
+      if (dayNumber != null && dayNumber > 0 && d.day != dayNumber) continue;
+      for (final s in d.stops) {
+        if (period != null && period.isNotEmpty && s.period != period) continue;
+        if (s.coordinates != null) stops.add(s);
+      }
+    }
+
+    if (stops.isEmpty) return;
+    final markers = <NearbyService>[];
+    final seen = <String>{};
+    final pts = <LatLng>[];
+    for (final s in stops) {
+      pts.add(s.coordinates!);
+      if (seen.add(s.entityId)) {
+        final m = _resolveOrBuildMarker(
+          id: s.entityId,
+          entityType: s.entityType,
+          name: s.name,
+          coordinates: s.coordinates,
+          address: s.address,
+          categoryName: s.categoryName,
+          thumbnailUrl: s.thumbnailUrl,
+        );
+        if (m != null) markers.add(m);
+      }
+    }
+
+    final legs = <List<LatLng>>[];
+    for (var i = 0; i < pts.length - 1; i++) {
+      legs.add([pts[i], pts[i + 1]]);
+    }
+
+    setState(() {
+      _clearDirections();
+      _aiMapStageActive = true;
+      _aiMapStageLabel = dayNumber != null && dayNumber > 0
+          ? '${draft.title} · Ngày $dayNumber'
+          : draft.title;
+      _aiStagedMarkers = markers;
+      _aiTourRouteLegs = legs;
+    });
+
+    if (pts.length == 1) {
+      _map.currentState?.animateTo(pts.first, 15.5);
+    } else {
+      _map.currentState?.fitRoute(pts, topInset: 136);
+    }
+  }
+
+  Future<void> _openAiReferenceDetail(AiReferenceItem ref) async {
+    setState(() {
+      _aiOpen = false;
+      _toursOpen = false;
+    });
+    if (ref.entityType == 'tourism') {
+      final place = _places.where((p) => p.marker.id == ref.id).firstOrNull;
+      if (place != null) {
+        _selectPlace(place);
+        return;
+      }
+      if (ref.coordinates != null) {
+        _map.currentState?.animateTo(ref.coordinates!, 16);
+      }
+      return;
+    }
+
+    NearbyService? svc = _services.where((s) => s.id == ref.id).firstOrNull;
+    if (svc == null) {
+      try {
+        final raw = await _api.call('/services/${ref.id}');
+        if (raw is Map<String, dynamic>) {
+          svc = NearbyService.fromJson(raw);
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    if (svc != null) {
+      _selectService(svc);
+    } else if (ref.coordinates != null) {
+      _map.currentState?.animateTo(ref.coordinates!, 16);
+    }
+  }
+
+  Future<void> _navigateToAiReference(AiReferenceItem ref) async {
+    if (ref.isOwnedByCurrentUser || ref.coordinates == null) return;
+    setState(() {
+      _aiOpen = false;
+      _toursOpen = false;
+    });
+    if (!_hasLocation) await _locate();
+    if (!mounted || !_hasLocation) return;
+    final dest = ref.coordinates!;
+    final distMeters = const Distance().as(LengthUnit.Meter, _position, dest);
+    if (distMeters < 30) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bạn đang ở ngay vị trí này rồi.')),
+      );
+      return;
+    }
+    await _drawRoute(
+      _position,
+      dest,
+      vehicle: _navVehicle,
+      startsAtUser: true,
+      destinationLabel: ref.name,
+      serviceId: ref.entityType == 'service' ? ref.id : null,
+    );
+  }
+
+  Future<({LatLng point, String? address})?> _pickLocationForAiDraft(
+    LatLng initial,
+  ) async {
+    final picked = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => LocationPicker(
+          initial: initial,
+          api: _api,
+          title: 'Chọn vị trí cần hỗ trợ',
+          pointLabel: 'Vị trí cần hỗ trợ',
+          currentLocation: _hasLocation ? _position : null,
+          role: PickerPointRole.pickup,
+        ),
+      ),
+    );
+    if (picked == null) return null;
+    final addr = await _aiApi.reverseGeocode(picked);
+    return (point: picked, address: addr);
   }
 
   @override
@@ -2303,10 +2615,17 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                   .any((c) => c['name'] == _tourismCategory),
         )
         .toList();
-    final markers = <NearbyService>[
-      if (_layer != 'tourism') ...filtered,
-      if (_layer != 'services') ...filteredPlaces.map((p) => p.marker),
-    ];
+    final markers = _aiMapStageActive && _aiStagedMarkers.isNotEmpty
+        ? <NearbyService>[
+            ..._aiStagedMarkers,
+            if (_selected != null &&
+                !_aiStagedMarkers.any((m) => m.id == _selected!.id))
+              _selected!,
+          ]
+        : <NearbyService>[
+            if (_layer != 'tourism') ...filtered,
+            if (_layer != 'services') ...filteredPlaces.map((p) => p.marker),
+          ];
     final count =
         rows(_snapshot['requests']).where(liveRequest).length +
         _preorders
@@ -2618,9 +2937,16 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             onService: _selectService,
           );
     final focusMode =
-        _deliveryOpen || _requests || _place != null || _selected != null;
+        _deliveryOpen ||
+        _requests ||
+        _place != null ||
+        _selected != null ||
+        _aiOpen ||
+        _toursOpen;
     final panelOpen =
         !_deliveryOpen &&
+        !_aiOpen &&
+        !_toursOpen &&
         (_requests || _place != null || _selected != null || _exploreOpen);
     return Scaffold(
       key: _scaffold,
@@ -2643,7 +2969,17 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             _requests = false;
             _place = null;
             _selected = null;
+            _aiOpen = false;
+            _toursOpen = false;
           });
+        },
+        onAi: () {
+          Navigator.pop(context);
+          _openAiAssistant();
+        },
+        onTours: () {
+          Navigator.pop(context);
+          _openTourPlans();
         },
         onRequests: () {
           Navigator.pop(context);
@@ -2698,7 +3034,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                       _route == null &&
                       (_selected?.servingRoute.isNotEmpty ?? false) &&
                       _visibleServingRouteId == _selected?.id,
-                  routeLegs: _deliveryRoutes.map((r) => r.points).toList(),
+                  routeLegs: _deliveryRoutes.isNotEmpty
+                      ? _deliveryRoutes.map((r) => r.points).toList()
+                      : _aiTourRouteLegs,
                   routeSelected: _routeSelected,
                   selectedRoutePoints: _selectedRoutePoints,
                   onDraftDrag: (id, p) =>
@@ -2910,6 +3248,16 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                       ),
                     ),
                     Positioned(
+                      top: focusMode ? 12 : 124,
+                      left: 16,
+                      right: 16,
+                      child: AiMapDirectorBanner(
+                        visible: _aiMapStageActive && !_aiOpen && !_toursOpen,
+                        meta: _aiMapStageLabel,
+                        onClose: _exitAiMapStage,
+                      ),
+                    ),
+                    Positioned(
                       top: 154,
                       right: 16,
                       child: _MapPresence(
@@ -3112,13 +3460,126 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                       right: 16,
                       width: wide ? panelWidth : null,
                       child: _MapPresence(
-                        visible: !panelOpen && !_deliveryOpen,
+                        visible: !panelOpen && !_deliveryOpen && !_aiOpen && !_toursOpen,
                         child: WorkspaceRequestAction(
                           onCreate: _openRequestHub,
                           onLocate: () => _locate(),
+                          onAi: _openAiAssistant,
                         ),
                       ),
                     ),
+                    if (_aiOpen || _toursOpen)
+                      Positioned(
+                        left: wide ? null : 12,
+                        right: 12,
+                        bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
+                        width: wide ? 420 : null,
+                        child: MapFloatingSurface(
+                          radius: 28,
+                          child: SizedBox(
+                            height: (viewport.maxHeight -
+                                    MediaQuery.viewInsetsOf(context).bottom -
+                                    24)
+                                .clamp(260.0, viewport.maxHeight * .78)
+                                .toDouble(),
+                            child: _aiOpen
+                                ? AiAssistantSheet(
+                                    controller: _aiController,
+                                    aiApi: _aiApi,
+                                    isAuthenticated: _api.authenticated,
+                                    userLocation: _hasLocation
+                                        ? _position
+                                        : null,
+                                    radiusKm: _radius,
+                                    onClose: () =>
+                                        setState(() => _aiOpen = false),
+                                    onOpenTours: _openTourPlans,
+                                    onRequireAuth: () =>
+                                        _login(restoreRequests: false),
+                                    onCoordinateMap: (payload) => unawaited(
+                                      _handleAiCoordinateMap(payload),
+                                    ),
+                                    onOpenEntityDetail: (ref) => unawaited(
+                                      _openAiReferenceDetail(ref),
+                                    ),
+                                    onNavigateEntity: (ref) => unawaited(
+                                      _navigateToAiReference(ref),
+                                    ),
+                                    onPreviewTourOnMap: (
+                                      draft, {
+                                      dayNumber,
+                                      period,
+                                    }) =>
+                                        _previewTourOnMap(
+                                          draft,
+                                          dayNumber: dayNumber,
+                                          period: period,
+                                          fromAi: true,
+                                        ),
+                                    onNavigateStop: (stop) => unawaited(
+                                      _navigateToAiReference(
+                                        stop.toReference(),
+                                      ),
+                                    ),
+                                    onOpenStopDetail: (stop) => unawaited(
+                                      _openAiReferenceDetail(
+                                        stop.toReference(),
+                                      ),
+                                    ),
+                                    onPickLocationOnMap:
+                                        _pickLocationForAiDraft,
+                                    onPreviewLocation: (point, label) {
+                                      setState(() => _aiOpen = false);
+                                      _map.currentState?.animateTo(point, 16);
+                                    },
+                                    onPublicRequestSubmitted: () {
+                                      unawaited(_load());
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Đã phát yêu cầu công khai đến các dịch vụ gần bạn.',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  )
+                                : TourPlansSheet(
+                                    aiApi: _aiApi,
+                                    isAuthenticated: _api.authenticated,
+                                    onClose: () =>
+                                        setState(() => _toursOpen = false),
+                                    onRequireAuth: () =>
+                                        _login(restoreRequests: false),
+                                    onOpenAiAssistant: _openAiAssistant,
+                                    onPreviewTourOnMap: (
+                                      draft, {
+                                      dayNumber,
+                                      period,
+                                    }) =>
+                                        _previewTourOnMap(
+                                          draft,
+                                          dayNumber: dayNumber,
+                                          period: period,
+                                        ),
+                                    onNavigateStop: (stop) => unawaited(
+                                      _navigateToAiReference(
+                                        stop.toReference(),
+                                      ),
+                                    ),
+                                    onOpenStopDetail: (stop) => unawaited(
+                                      _openAiReferenceDetail(
+                                        stop.toReference(),
+                                      ),
+                                    ),
+                                    onPreviewPoint: (point, label) {
+                                      _map.currentState?.animateTo(point, 16);
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ),
                     if (_loadingRoute)
                       const Positioned(
                         top: 138,

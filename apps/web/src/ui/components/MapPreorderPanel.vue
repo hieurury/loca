@@ -106,6 +106,7 @@ watch([sessions, services], () => {
     customerId: s.customerId,
     providerOwned: s.providerId === auth.user?.id,
     status: localRequestStatus(s),
+    autoCompleted: s.details.completionMethod === "AUTO",
     title: services.value.find(v => v.id === s.serviceId)?.name || "Yêu cầu đặt món",
     summary: connectionTitle(s),
     createdAt: Date.parse(s.createdAt),
@@ -671,7 +672,13 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
         <template v-else-if="selected">
           <div class="request-summary">
             <span class="status" :class="selected.status.toLowerCase()">{{
-              selected.details.receivedAt ? "Đã lấy món" : selected.expiredAt ? "Đã hết hạn" : displayStatus(selected.status)
+              selected.details.completionMethod === "AUTO"
+                ? "Tự động hoàn tất"
+                : selected.details.receivedAt
+                ? "Đã lấy món"
+                : selected.expiredAt
+                ? "Đã hết hạn"
+                : displayStatus(selected.status)
             }}</span
             ><span class="request-code">#{{ selected.id.slice(0, 8) }}</span>
           </div>
@@ -710,9 +717,11 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
               <strong>Lý do:</strong> {{ terminationBanner.reason }}
             </p>
           </section>
-          <div v-if="selected.status === 'READY'" class="result">
+          <div v-if="selected.status === 'READY' || selected.status === 'COMPLETED'" class="result">
             <Check :size="18" /><span>{{
-              selected.details.receivedAt
+              selected.details.completionMethod === "AUTO"
+                ? "Đơn đặt món tự hoàn tất sau thời hạn xác nhận."
+                : selected.details.receivedAt
                 ? "Khách đã xác nhận lấy món."
                 : provider
                 ? "Món đã sẵn sàng. Đang chờ khách lấy món."

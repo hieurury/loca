@@ -318,35 +318,64 @@ function nextStep(){
 }
 let routeGeneration=0,routeTimer:ReturnType<typeof setTimeout>|undefined
 const routeCache=new Map<string,DirectionsResult>()
-watch(()=>{const d=creating.value?{pickup:pickup.value,dropoff:dropoff.value}:selected.value?.details;return JSON.stringify([opened.value,d?.pickup,d?.dropoff,pickupComplete.value,creating.value?serviceId.value:selected.value?.serviceId,available.value.map(s=>pickupComplete.value?[s.id,s.connectionDetails]:[s.id,s.connectionDetails,s.latitude,s.longitude]),selected.value?.acceptedTerms,pickupComplete.value?null:props.serviceLocations,offerService.value,previewService.value?.id])},()=>{
- const g=++routeGeneration;clearTimeout(routeTimer);routeData.value=null;approachData.value=null;reference.value=null;routeError.value='';routeLoading.value=false
+const approachCache=new Map<string,DirectionsResult>()
+let lastRoutePairKey=''
+function activeRouteService(){
+  return available.value.find(s=>s.id===(creating.value?serviceId.value:selected.value?.serviceId))
+    ||(!creating.value&&!selected.value?.serviceId?(customer.value?previewService.value:ownCouriers.value.find(s=>s.id===offerService.value)||ownCouriers.value[0]):undefined)
+}
+watch(()=>{
+  const d=creating.value?{pickup:pickup.value,dropoff:dropoff.value}:selected.value?.details
+  const service=activeRouteService()
+  const origin=pickupComplete.value?null:serviceLocation(service)
+  const originCoords=origin&&typeof origin.latitude==='number'&&typeof origin.longitude==='number'&&Number.isFinite(origin.latitude)&&Number.isFinite(origin.longitude)
+    ?[Number(origin.latitude.toFixed(5)),Number(origin.longitude.toFixed(5))]
+    :null
+  return JSON.stringify([
+    opened.value,
+    d?.pickup?[d.pickup.lat,d.pickup.lng]:null,
+    d?.dropoff?[d.dropoff.lat,d.dropoff.lng]:null,
+    pickupComplete.value,
+    service?.id??null,
+    service?.connectionDetails??null,
+    originCoords,
+    selected.value?.acceptedTerms??null,
+  ])
+},()=>{
+ const g=++routeGeneration;clearTimeout(routeTimer);routeError.value='';routeLoading.value=false
  const d=creating.value?{pickup:pickup.value,dropoff:dropoff.value}:selected.value?.details
  const a=d?.pickup,b=d?.dropoff
  if (!opened.value || !a || !b) {
+   lastRoutePairKey=''
+   routeData.value=null;approachData.value=null;reference.value=null
    emit('routes', [])
    emit('route-summary', null)
    return
  }
- const key=JSON.stringify([a,b])
+ const key=JSON.stringify([a.lat,a.lng,b.lat,b.lng])
+ const pairChanged=key!==lastRoutePairKey
  const includeApproach = !pickupComplete.value
- const updateRoute = async () => {try{let r=routeCache.get(key);if(!r){r=await mapService.getDirections([a.lng,a.lat],[b.lng,b.lat],'bike')||undefined;if(!r||r.coordinates.length<2)throw Error('Không tìm được tuyến phù hợp');routeCache.set(key,r)}if(g!==routeGeneration)return;routeData.value=r
- const service=available.value.find(s=>s.id===(creating.value?serviceId.value:selected.value?.serviceId))||(!creating.value&&!selected.value?.serviceId?(customer.value?previewService.value:ownCouriers.value.find(s=>s.id===offerService.value)||ownCouriers.value[0]):undefined);const snapshot=selected.value?.details.estimate as DeliveryEstimate|undefined
+ const updateRoute = async () => {try{let r=routeCache.get(key);if(!r){r=await mapService.getDirections([a.lng,a.lat],[b.lng,b.lat],'bike')||undefined;if(!r||r.coordinates.length<2)throw Error('Không tìm được tuyến phù hợp');routeCache.set(key,r)}if(g!==routeGeneration)return;routeData.value=r;lastRoutePairKey=key
+ const service=activeRouteService();const snapshot=selected.value?.details.estimate as DeliveryEstimate|undefined
  reference.value=service?.connectionDetails?deliveryEstimate(r.distanceMeters,r.durationSeconds,service.connectionDetails):(snapshot||deliveryEstimate(r.distanceMeters,r.durationSeconds,undefined))
- const origin=serviceLocation(service);let approach:DirectionsResult|null=null;if(includeApproach&&origin&&typeof origin.latitude==='number'&&typeof origin.longitude==='number'&&Number.isFinite(origin.latitude)&&Number.isFinite(origin.longitude)){try{approach=await mapService.getDirections([origin.longitude,origin.latitude],[a.lng,a.lat],'bike')}catch{approach=null}}if(g!==routeGeneration)return;approachData.value=approach;
+ const origin=serviceLocation(service);let approach:DirectionsResult|null=null;if(includeApproach&&origin&&typeof origin.latitude==='number'&&typeof origin.longitude==='number'&&Number.isFinite(origin.latitude)&&Number.isFinite(origin.longitude)){const aKey=JSON.stringify([Number(origin.latitude.toFixed(5)),Number(origin.longitude.toFixed(5)),a.lat,a.lng]);const cachedApproach=approachCache.get(aKey);if(cachedApproach){approach=cachedApproach}else{try{approach=await mapService.getDirections([origin.longitude,origin.latitude],[a.lng,a.lat],'bike');if(approach)approachCache.set(aKey,approach)}catch{approach=null}}}if(g!==routeGeneration)return;approachData.value=approach;
  if (includeApproach) {
    emit('routes',[...(approach?[{coordinates:approach.coordinates,role:'approach'}]:[]),{coordinates:r.coordinates,role:'cargo'}])
    emit('route-summary',{point:r.coordinates[Math.floor(r.coordinates.length/2)]!,text:`${(r.distanceMeters/1000).toFixed(1)} km · ${Math.ceil(r.durationSeconds/60)} phút · ${deliveryPrice(reference.value)}`})
  }
- }catch(e){if(g===routeGeneration)routeError.value=(e as Error).message}finally{if(g===routeGeneration)routeLoading.value=false}}
+ }catch(e){if(g===routeGeneration){routeData.value=null;approachData.value=null;reference.value=null;routeError.value=(e as Error).message}}finally{if(g===routeGeneration)routeLoading.value=false}}
  if (!includeApproach && routeCache.has(key)) {
    void updateRoute()
+ } else if (includeApproach && routeCache.has(key) && !pairChanged) {
+   void updateRoute()
  } else {
-   if (includeApproach) {
+   if (includeApproach && pairChanged) {
+     routeData.value=null;approachData.value=null;reference.value=null
      emit('routes', [])
      emit('route-summary', null)
    }
    routeLoading.value = true
-   routeTimer = setTimeout(updateRoute, 650)
+   routeTimer = setTimeout(updateRoute, pairChanged ? 650 : 250)
  }
 })
 const remainingRouteError = ref('')
@@ -370,9 +399,11 @@ watch(remainingRouteInput, (input, previous, onCleanup) => {
   const {origin, destination} = JSON.parse(input) as {
     origin:[number, number]|null; destination:[number, number]|null
   }
-  emit('routes', [])
-  emit('route-summary', null)
-  if (!origin || !destination) return
+  if (!origin || !destination) {
+    emit('routes', [])
+    emit('route-summary', null)
+    return
+  }
   if (origin[0] === destination[0] && origin[1] === destination[1]) return
 
   let stale = false

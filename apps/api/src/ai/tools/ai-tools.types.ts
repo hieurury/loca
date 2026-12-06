@@ -23,7 +23,69 @@ export interface GroundedEntity {
   thumbnailUrl?: string | null;
   distanceKm?: number | null;
   currentlyOnline?: boolean;
+  isOwnedByCurrentUser?: boolean;
+  hasRoute?: boolean;
+  ratingAverage?: number | null;
+  reviewCount?: number | null;
   sourceLabel: string;
+}
+
+export interface FocusedMenuItem {
+  name: string;
+  price: number | null;
+  unit?: string | null;
+  description?: string | null;
+}
+
+export interface FocusedReviewSample {
+  id: string;
+  rating: number;
+  comment: string | null;
+  verified: boolean;
+  reviewerName?: string | null;
+  sentiment: 'positive' | 'neutral' | 'critical';
+  createdAt: string;
+}
+
+export interface FocusedReviewsSummary {
+  count: number;
+  average: number;
+  verifiedCount: number;
+  verifiedAverage: number;
+  unverifiedCount: number;
+  unverifiedAverage: number;
+  distribution: {
+    5: number;
+    4: number;
+    3: number;
+    2: number;
+    1: number;
+  };
+  discrepancyWarning: string | null;
+  samples: FocusedReviewSample[];
+}
+
+export interface FocusedEntityDetail {
+  entityType: 'service' | 'tourism';
+  id: string;
+  name: string;
+  categoryName?: string | null;
+  serviceTypeName?: string | null;
+  address?: string | null;
+  coordinates: [number, number] | null;
+  thumbnailUrl?: string | null;
+  currentlyOnline?: boolean;
+  hours?: string | null;
+  priceRange?: {
+    from: number | null;
+    to: number | null;
+    unit: string;
+  } | null;
+  highlights?: string | null;
+  notes?: string | null;
+  menu?: FocusedMenuItem[];
+  totalMenuCount?: number;
+  reviews?: FocusedReviewsSummary;
 }
 
 export type MissingDataReasonCode =
@@ -66,6 +128,18 @@ export interface ProposedTourDraft {
   savedTourId?: string | null;
 }
 
+export interface ProposedPublicRequestDraft {
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  requirement: string;
+  pickup: { lat: number; lng: number };
+  pickupLabel: string | null;
+  durationSeconds: number;
+  urgencyNote?: string | null;
+  requiresConfirmation: true;
+}
+
 export interface ToolProgressEvent {
   stage: 'tool_start' | 'tool_end';
   tool: string;
@@ -77,16 +151,26 @@ export type RetrievalMode =
   | 'postgis_lexical'
   | 'postgis_lexical_fallback';
 
+export interface PresentedRecommendationItem {
+  entityType: 'tourism' | 'service';
+  id: string;
+  note?: string | null;
+}
+
 export interface AiToolExecutionContext {
   actor: ActorContext;
   evidenceRegistry: Map<string, GroundedEntity>;
+  inspectedEntities: Map<string, FocusedEntityDetail>;
   missingData: MissingDataItem[];
   proposedItinerary: ItineraryDay[] | null;
   proposedTourDraft: ProposedTourDraft | null;
+  proposedPublicRequestDraft: ProposedPublicRequestDraft | null;
+  presentedRecommendations: PresentedRecommendationItem[] | null;
   routeCallsCount: number;
   maxDirectionsCalls: number;
   retrievalMode: RetrievalMode;
   userLocation?: { lat: number; lng: number } | null;
+  radarRadiusKm?: number | null;
   currentProvince?: string | null;
   tripPlanConfig: LlmTripPlanConfig | null;
   onProgress?: (event: ToolProgressEvent) => void;
@@ -133,6 +217,7 @@ export function createToolExecutionContext(
     maxDirectionsCalls?: number;
     retrievalMode?: RetrievalMode;
     userLocation?: { lat: number; lng: number } | null;
+    radarRadiusKm?: number | null;
     currentProvince?: string | null;
     tripPlanConfig?: LlmTripPlanConfig | null;
     onProgress?: (event: ToolProgressEvent) => void;
@@ -141,13 +226,22 @@ export function createToolExecutionContext(
   return {
     actor,
     evidenceRegistry: new Map<string, GroundedEntity>(),
+    inspectedEntities: new Map<string, FocusedEntityDetail>(),
     missingData: [],
     proposedItinerary: null,
     proposedTourDraft: null,
+    proposedPublicRequestDraft: null,
+    presentedRecommendations: null,
     routeCallsCount: 0,
     maxDirectionsCalls: Math.max(0, options.maxDirectionsCalls ?? 3),
     retrievalMode: options.retrievalMode ?? 'postgis_lexical',
     userLocation: options.userLocation ?? null,
+    radarRadiusKm:
+      typeof options.radarRadiusKm === 'number' &&
+      Number.isFinite(options.radarRadiusKm) &&
+      options.radarRadiusKm > 0
+        ? options.radarRadiusKm
+        : null,
     currentProvince: options.currentProvince ?? null,
     tripPlanConfig: options.tripPlanConfig ?? null,
     onProgress: options.onProgress,
@@ -178,9 +272,65 @@ export function registerGroundedEntity(
         ? entity.distanceKm
         : (existing?.distanceKm ?? null),
     currentlyOnline: entity.currentlyOnline ?? existing?.currentlyOnline,
+    isOwnedByCurrentUser:
+      entity.isOwnedByCurrentUser ?? existing?.isOwnedByCurrentUser,
+    hasRoute: entity.hasRoute ?? existing?.hasRoute,
+    ratingAverage:
+      entity.ratingAverage !== undefined
+        ? entity.ratingAverage
+        : (existing?.ratingAverage ?? null),
+    reviewCount:
+      entity.reviewCount !== undefined
+        ? entity.reviewCount
+        : (existing?.reviewCount ?? null),
     sourceLabel: entity.sourceLabel,
   };
   ctx.evidenceRegistry.set(key, merged);
+  return merged;
+}
+
+export function upsertInspectedEntity(
+  ctx: AiToolExecutionContext,
+  patch: Partial<FocusedEntityDetail> & {
+    entityType: 'service' | 'tourism';
+    id: string;
+  },
+): FocusedEntityDetail {
+  const key = `${patch.entityType}:${patch.id}`;
+  const existing = ctx.inspectedEntities.get(key);
+  const grounded = ctx.evidenceRegistry.get(key);
+  const merged: FocusedEntityDetail = {
+    entityType: patch.entityType,
+    id: patch.id,
+    name: patch.name ?? existing?.name ?? grounded?.name ?? 'Dịch vụ',
+    categoryName:
+      patch.categoryName ?? existing?.categoryName ?? grounded?.categoryName ?? null,
+    serviceTypeName:
+      patch.serviceTypeName ??
+      existing?.serviceTypeName ??
+      grounded?.serviceTypeName ??
+      null,
+    address: patch.address ?? existing?.address ?? grounded?.address ?? null,
+    coordinates:
+      patch.coordinates ?? existing?.coordinates ?? grounded?.coordinates ?? null,
+    thumbnailUrl:
+      patch.thumbnailUrl ?? existing?.thumbnailUrl ?? grounded?.thumbnailUrl ?? null,
+    currentlyOnline:
+      patch.currentlyOnline ?? existing?.currentlyOnline ?? grounded?.currentlyOnline,
+    hours: patch.hours !== undefined ? patch.hours : existing?.hours,
+    priceRange:
+      patch.priceRange !== undefined ? patch.priceRange : existing?.priceRange,
+    highlights:
+      patch.highlights !== undefined ? patch.highlights : existing?.highlights,
+    notes: patch.notes !== undefined ? patch.notes : existing?.notes,
+    menu: patch.menu !== undefined ? patch.menu : existing?.menu,
+    totalMenuCount:
+      patch.totalMenuCount !== undefined
+        ? patch.totalMenuCount
+        : existing?.totalMenuCount,
+    reviews: patch.reviews !== undefined ? patch.reviews : existing?.reviews,
+  };
+  ctx.inspectedEntities.set(key, merged);
   return merged;
 }
 

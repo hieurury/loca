@@ -1,6 +1,6 @@
 import { verifyMedia } from '../feedback/feedback-media.js';
 import { completedConnection, reportSelection } from '../feedback/report-options.js';
-import {DEFAULT_CONNECTION_POLICIES, validConnectionPolicy, type ConnectionPolicies} from './connection-policy.js';
+import {DEFAULT_CONNECTION_POLICIES, normalizeConnectionPolicy, validConnectionPolicy, type ConnectionPolicies} from './connection-policy.js';
 import {chatOpen,visibleConnectionEvents} from './connection-chat.js';
 import {OnlinePresenceService} from '../tracking/online-presence.service.js';
 import {
@@ -42,7 +42,7 @@ import {
 export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
   private expirationTimer?: ReturnType<typeof setInterval>;
   private completionRunning=false;
-  onModuleInit(){this.expirationTimer=setInterval(()=>{if(!this.completionRunning){this.completionRunning=true;void this.run((m,now)=>this.completeDelivered(m,now)).then(ids=>ids.length?this.online?.publishOperatingStatus?.(ids):undefined).catch(()=>undefined).finally(()=>{this.completionRunning=false})}},1000);this.expirationTimer.unref?.()}
+  onModuleInit(){this.expirationTimer=setInterval(()=>{if(!this.completionRunning){this.completionRunning=true;void this.run(async (m,now)=>{const ids=await this.completeDelivered(m,now);await this.completeReadyPreorders(m,now);return ids}).then(ids=>ids.length?this.online?.publishOperatingStatus?.(ids):undefined).catch(()=>undefined).finally(()=>{this.completionRunning=false})}},1000);this.expirationTimer.unref?.()}
   onModuleDestroy(){clearInterval(this.expirationTimer)}
   private async expirePending(m:EntityManager,now:string){
     const rows = await m.query(`SELECT data FROM connection_workflows.sessions
@@ -97,6 +97,33 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return [...changed];
+  }
+  private async completeReadyPreorders(m: EntityManager, now: string) {
+    const rows = await m.query(`SELECT s.data FROM connection_workflows.sessions s
+      WHERE s.kind='PREORDER' AND s.status='READY'
+        AND COALESCE(s.data->'details'->>'receivedAt', '') = ''
+        AND COALESCE((s.data->'details'->>'confirmBy')::timestamptz, s.updated_at + interval '72 hours') <= $1::timestamptz
+        AND NOT EXISTS(SELECT 1 FROM connection_workflows.reports r WHERE r.session_id=s.id AND r.reporter_id=s.customer_id)
+      ORDER BY s.updated_at LIMIT 50 FOR UPDATE OF s SKIP LOCKED`, [now]);
+    for (const { data: s } of rows as { data: Session }[]) {
+      // Recheck in a fresh statement after acquiring the session lock used by reporting.
+      const [report] = await m.query('SELECT 1 FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 LIMIT 1', [s.id, s.customerId]);
+      if (report) continue;
+      const next: Session = {
+        ...s,
+        status: 'READY',
+        version: s.version + 1,
+        updatedAt: now,
+        details: { ...s.details, receivedAt: now, completionMethod: 'AUTO' },
+      };
+      await m.query("UPDATE connection_workflows.sessions SET status='READY',version=$2,data=$3::jsonb,updated_at=$4 WHERE id=$1", [s.id, next.version, JSON.stringify(next), now]);
+      await m.query("INSERT INTO connection_workflows.events(session_id,version,actor_id,type,data,created_at) VALUES($1,$2,$3,'autoComplete',$4::jsonb,$5)", [s.id, next.version, s.customerId, JSON.stringify({ automatic: true }), now]);
+      if (this.push) {
+        const recipients = [...new Set([s.customerId, s.providerId])].filter((id): id is string => !!id);
+        await this.push.enqueue(m, [], recipients.map(id =>
+          mobileNotice(id, s.id, 'preorder', 'Đơn đặt món đã tự hoàn tất', Date.parse(now))));
+      }
+    }
   }
   constructor(
     @Inject(DataSource) private readonly db: DataSource,
@@ -245,8 +272,8 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
     const [row] = await m.query("SELECT data FROM booking.policy WHERE module_code='ride_hailing'");
     const data = row?.data ?? {};
     return {
-      order_food: validConnectionPolicy('order_food', data.order_food) ? data.order_food : DEFAULT_CONNECTION_POLICIES.order_food,
-      delivery: validConnectionPolicy('delivery', data.delivery) ? data.delivery : DEFAULT_CONNECTION_POLICIES.delivery,
+      order_food: normalizeConnectionPolicy('order_food', data.order_food),
+      delivery: normalizeConnectionPolicy('delivery', data.delivery),
     };
   }
 
@@ -413,7 +440,7 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
           const sharedHandoffLocation = await this.sharedHandoffLocation(m, actorId, current, c);
           const [transitionClock]=await m.query('SELECT clock_timestamp() AS now');
           now=new Date(transitionClock.now).toISOString();
-          s = transition(current, c, { actor, now, service, sharedHandoffLocation, policies: c.type === 'delivered' ? await this.readPolicies(m) : undefined });
+          s = transition(current, c, { actor, now, service, sharedHandoffLocation, policies: (c.type === 'delivered' || c.type === 'ready') ? await this.readPolicies(m) : undefined });
           await this.syncCollectionPresence(m,current,s,now);
           await m.query(
             'UPDATE connection_workflows.sessions SET service_id=$2,provider_id=$3,status=$4,version=$5,data=$6::jsonb,updated_at=$7 WHERE id=$1',

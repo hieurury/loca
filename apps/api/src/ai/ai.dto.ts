@@ -66,6 +66,19 @@ export class AiChatContextDto {
   @IsOptional()
   @IsIn(['planning', 'realtime'])
   modeHint?: 'planning' | 'realtime';
+
+  @ApiPropertyOptional({
+    description: 'Bán kính radar hiện tại người dùng đang chọn trên bản đồ (km)',
+    minimum: 0.5,
+    maximum: 100,
+    example: 3,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({}, { message: 'radarRadiusKm phải là số hợp lệ.' })
+  @Min(0.5)
+  @Max(100)
+  radarRadiusKm?: number;
 }
 
 export class AiChatRequestDto {

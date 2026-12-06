@@ -18,5 +18,5 @@ it('hides and restores an existing tourism layer while map tiles are loading, an
  active.value=false;await flush();expect(map.setLayoutProperty).toHaveBeenLastCalledWith('tourism-landmarks','visibility','none')
  active.value=true;await flush();expect(map.setLayoutProperty).toHaveBeenLastCalledWith('tourism-landmarks','visibility','visible')
  await explorer.value.openPlace('place-a');await flush();expect(map.setFilter).toHaveBeenLastCalledWith('tourism-landmarks',['==',['get','place_id'],'place-a'])
- explorer.value.clearSelection();await flush();expect(map.setFilter).toHaveBeenLastCalledWith('tourism-landmarks',null)
+ explorer.value.clearSelection();await flush();expect(map.setFilter).toHaveBeenLastCalledWith('tourism-landmarks',['!',['has','point_count']])
 })

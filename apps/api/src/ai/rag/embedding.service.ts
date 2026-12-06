@@ -238,7 +238,7 @@ export class EmbeddingService {
     }
     const { profile, client } = this.getClient();
     const timeoutSignal = AbortSignal.timeout(
-      Math.min(this.config.timeoutMs, 10_000),
+      Math.min(this.config.timeoutMs, 2_500),
     );
 
     try {

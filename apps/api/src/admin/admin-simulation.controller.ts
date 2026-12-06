@@ -33,6 +33,10 @@ class StatusDto {
   @IsIn(['AVAILABLE', 'BUSY', 'PAUSED', 'OFFLINE', 'ACTIVE', 'LOCKED'])
   status: string;
 }
+class BulkServiceStatusDto {
+  @IsIn(['AVAILABLE', 'OFFLINE'])
+  status: 'AVAILABLE' | 'OFFLINE';
+}
 class MotionDto {
   @IsOptional() @IsIn(['configured', 'manual', 'published']) mode?:
     'configured' | 'manual' | 'published';
@@ -89,6 +93,12 @@ export class AdminSimulationController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.simulation.resetPoint(actor, 'service', id);
+  }
+  @Post('services/bulk-status') bulkServiceStatus(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() p: BulkServiceStatusDto,
+  ) {
+    return this.simulation.bulkServiceStatus(actor, p.status);
   }
   @Post('services/:id/status') serviceStatus(
     @CurrentUser() actor: AuthenticatedUser,

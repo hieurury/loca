@@ -1,0 +1,4470 @@
+[
+  {
+    "existing_id": "2d57e9a3-4312-4939-8e67-53f36d2373a9",
+    "slug": "ben-ninh-kieu",
+    "province": "Cần Thơ",
+    "name": "Bến Ninh Kiều",
+    "alternative_names": [
+      "Công viên Ninh Kiều"
+    ],
+    "longitude": 105.788129,
+    "latitude": 10.032077,
+    "address": "Đường Hai Bà Trưng, phường Tân An, quận Ninh Kiều, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Ninh Kiều"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa",
+      "khu-du-lich"
+    ],
+    "summary": "Biểu tượng du lịch ven sông Hậu nổi tiếng nhất Cần Thơ, nơi hội tụ công viên, bến tàu đi chợ nổi và không gian ẩm thực đêm sôi động.",
+    "description": "Bến Ninh Kiều nằm ngay ngã ba hợp lưu giữa sông Hậu và sông Cần Thơ, được hình thành từ thế kỷ XIX và trở thành biểu tượng văn hóa – du lịch đặc trưng của đất Tây Đô. Khu vực gồm công viên cây xanh rộng thoáng, tượng đài Chủ tịch Hồ Chí Minh, cầu đi bộ Ninh Kiều rực rỡ ánh đèn về đêm và bến tàu du lịch xuất phát đi chợ nổi Cái Răng hoặc du thuyền nghe đờn ca tài tử trên sông Hậu. Xung quanh bến có Chợ đêm Ninh Kiều và nhiều tuyến phố ẩm thực đặc sản miền Tây.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "00:00",
+        "closes_at": "23:59",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Không gian công cộng mở cửa cả ngày; nhộn nhịp nhất từ 17:00 – 22:00"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan công viên; du thuyền ăn tối trên sông khoảng 150.000 – 300.000 VNĐ/người",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 00:00–23:59 (nhộn nhịp nhất 17:00–22:00). Giá vé: Miễn phí vào công viên; gửi xe khoảng 5.000–10.000 VNĐ. Thời điểm đẹp nhất là lúc hoàng hôn và buổi tối khi cầu đi bộ lên đèn; có thể đặt tàu đi chợ nổi Cái Răng từ bến lúc 05:00 sáng.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Bến Ninh Kiều, Cần Thơ 02.jpg",
+        "Toàn cảnh bến tàu và không gian ven sông Hậu tại Bến Ninh Kiều"
+      ],
+      [
+        "File:Bến Ninh Kiều, Cần Thơ.JPG",
+        "Góc nhìn công viên Bến Ninh Kiều bên dòng sông Cần Thơ"
+      ],
+      [
+        "File:Công viên Bến Ninh Kiều, Cần Thơ (bến nước), ngày 23 tháng 5 năm 2014 (13).jpg",
+        "Khu vực bến nước và tàu du lịch neo đậu tại Bến Ninh Kiều"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/ben-ninh-kieu-1.jpg",
+        "caption": "Toàn cảnh bến tàu và không gian ven sông Hậu tại Bến Ninh Kiều",
+        "credit": "NDS at Vietnamese Wikipedia",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%BFn_Ninh_Ki%E1%BB%81u,_C%E1%BA%A7n_Th%C6%A1_02.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/ben-ninh-kieu-2.jpg",
+        "caption": "Góc nhìn công viên Bến Ninh Kiều bên dòng sông Cần Thơ",
+        "credit": "Phương Huy at Vietnamese Wikipedia",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%BFn_Ninh_Ki%E1%BB%81u,_C%E1%BA%A7n_Th%C6%A1.JPG",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/ben-ninh-kieu-3.jpg",
+        "caption": "Khu vực bến nước và tàu du lịch neo đậu tại Bến Ninh Kiều",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_vi%C3%AAn_B%E1%BA%BFn_Ninh_Ki%E1%BB%81u,_C%E1%BA%A7n_Th%C6%A1_(b%E1%BA%BFn_n%C6%B0%E1%BB%9Bc),_ng%C3%A0y_23_th%C3%A1ng_5_n%C4%83m_2014_(13).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "existing_id": "ef69d504-a79f-45a9-995c-83fafd630538",
+    "slug": "dinh-binh-thuy",
+    "province": "Cần Thơ",
+    "name": "Đình Bình Thủy",
+    "alternative_names": [
+      "Long Tuyền Cổ Miếu"
+    ],
+    "longitude": 105.752213,
+    "latitude": 10.072333,
+    "address": "46/11A đường Lê Hồng Phong, phường Bình Thủy, quận Bình Thủy, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Bình Thủy"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi đình cổ hơn 170 năm tuổi mang kiến trúc truyền thống Nam Bộ đặc sắc, được xếp hạng Di tích kiến trúc nghệ thuật cấp quốc gia.",
+    "description": "Đình Bình Thủy (Long Tuyền Cổ Miếu) được xây dựng năm 1844 và trùng tu quy mô lớn vào đầu thế kỷ XX, thờ Bổn Cảnh Thành Hoàng cùng các vị tiền hiền có công khai khẩn vùng đất Cần Thơ. Công trình nổi bật với kiểu nhà vuông mái chồng diêm lợp ngói vảy cá, hệ thống cột gỗ lim chạm trổ tinh xảo và các tượng gốm men xanh trang trí trên bờ nóc. Hằng năm, đình tổ chức hai lễ hội lớn là Lễ Thượng Điền (rằm tháng 4 âm lịch) và Lễ Hạ Điền (rằm tháng 12 âm lịch) thu hút đông đảo du khách.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; ngày lễ hội mở cửa đến tối"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan; du khách có thể tùy tâm công đức",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Lưu ý ăn mặc lịch sự, giữ trật tự khi vào khu vực chánh điện thờ tự; nên kết hợp tham quan Nhà cổ Bình Thủy và Chùa Nam Nhã ở gần đó.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích kiến trúc nghệ thuật cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1989",
+        "issued_on": "1989-09-05"
+      }
+    ],
+    "images": [
+      [
+        "File:Đình Bình Thủy, Cần Thơ.jpg",
+        "Mặt tiền và kiến trúc mái chồng diêm cổ kính của Đình Bình Thủy"
+      ],
+      [
+        "File:Long Tuyền Cổ Miếu.jpg",
+        "Cổng tam quan đề chữ Long Tuyền Cổ Miếu của Đình Bình Thủy"
+      ],
+      [
+        "File:Nội thất đình Bình Thủy.png",
+        "Không gian nội thất gỗ chạm khắc tinh xảo bên trong chánh điện"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-binh-thuy-1.jpg",
+        "caption": "Mặt tiền và kiến trúc mái chồng diêm cổ kính của Đình Bình Thủy",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%C3%ACnh_B%C3%ACnh_Th%E1%BB%A7y,_C%E1%BA%A7n_Th%C6%A1.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-binh-thuy-2.jpg",
+        "caption": "Cổng tam quan đề chữ Long Tuyền Cổ Miếu của Đình Bình Thủy",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Long_Tuy%E1%BB%81n_C%E1%BB%95_Mi%E1%BA%BFu.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-binh-thuy-3.png",
+        "caption": "Không gian nội thất gỗ chạm khắc tinh xảo bên trong chánh điện",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:N%E1%BB%99i_th%E1%BA%A5t_%C4%91%C3%ACnh_B%C3%ACnh_Th%E1%BB%A7y.png",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "existing_id": "80cdf5bd-9412-4ab9-8e6f-d2b5ad83f1da",
+    "slug": "chua-nam-nha",
+    "province": "Cần Thơ",
+    "name": "Chùa Nam Nhã",
+    "alternative_names": [
+      "Nam Nhã Đường"
+    ],
+    "longitude": 105.754024,
+    "latitude": 10.071716,
+    "address": "612 đường Cách Mạng Tháng Tám, phường Bùi Hữu Nghĩa, quận Bình Thủy, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Bình Thủy"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi chùa cổ theo đạo Minh Sư được xây dựng năm 1895, nổi tiếng với kiến trúc giao thoa Á – Âu và dấu ấn lịch sử cách mạng.",
+    "description": "Chùa Nam Nhã (Nam Nhã Đường) được xây dựng năm 1895 bên bờ sông Bình Thủy, ban đầu là tiệm thuốc Bắc Nam Nhã Đường và dần trở thành trung tâm sinh hoạt tín ngưỡng theo đạo Minh Sư. Trong đầu thế kỷ XX, chùa từng là điểm liên lạc quan trọng của phong trào Đông Du và các tổ chức cách mạng tại Tây Nam Bộ. Khuôn viên chùa yên tĩnh với vườn kiểng cổ, hòn non bộ và chánh điện rộng thoáng mang kiến trúc độc đáo.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:30",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:30 hằng ngày. Giá vé: Miễn phí. Du khách nên mặc trang phục kín đáo, trang nghiêm và giữ yên lặng khi tham quan khuôn viên chùa.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử cách mạng cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1991",
+        "issued_on": "1991-01-25"
+      }
+    ],
+    "images": [
+      [
+        "File:Chùa Nam Nhã.jpg",
+        "Mặt tiền kiến trúc cổ kính của Chùa Nam Nhã bên đường Cách Mạng Tháng Tám"
+      ],
+      [
+        "File:Chùa Nam Nhã 1.jpg",
+        "Khuôn viên sân vườn và mặt trước Nam Nhã Đường"
+      ],
+      [
+        "File:Chùa Nam Nhã 2.jpg",
+        "Chi tiết kiến trúc mái và không gian xanh trong khuôn viên chùa"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-nam-nha-1.jpg",
+        "caption": "Mặt tiền kiến trúc cổ kính của Chùa Nam Nhã bên đường Cách Mạng Tháng Tám",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Nam_Nh%C3%A3.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-nam-nha-2.jpg",
+        "caption": "Khuôn viên sân vườn và mặt trước Nam Nhã Đường",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Nam_Nh%C3%A3_1.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-nam-nha-3.jpg",
+        "caption": "Chi tiết kiến trúc mái và không gian xanh trong khuôn viên chùa",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Nam_Nh%C3%A3_2.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cho-noi-cai-rang",
+    "province": "Cần Thơ",
+    "name": "Chợ nổi Cái Răng",
+    "alternative_names": [
+      "Cai Rang Floating Market"
+    ],
+    "longitude": 105.7445,
+    "latitude": 10.0038,
+    "address": "46 đường Hai Bà Trưng (bến tàu) / Sông Cần Thơ, phường Lê Bình, quận Cái Răng, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Cái Răng"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa",
+      "khu-du-lich"
+    ],
+    "summary": "Chợ nổi lớn và nổi tiếng bậc nhất Đồng bằng sông Cửu Long, Di sản văn hóa phi vật thể quốc gia với nét giao thương cây bẹo độc đáo.",
+    "description": "Chợ nổi Cái Răng hình thành từ đầu thế kỷ XX trên sông Cần Thơ, cách trung tâm thành phố khoảng 6 km đường bộ hoặc 30 phút đi tàu từ Bến Ninh Kiều. Chợ chuyên mua bán sỉ trái cây, nông sản miệt vườn của cả vùng ĐBSCL, nổi bật với tập quán treo 'cây bẹo' trước mũi ghe để giới thiệu mặt hàng. Đến chợ vào sáng sớm, du khách được trải nghiệm ăn sáng hủ tiếu, bún riêu, uống cà phê ngay trên ghe giữa không khí sông nước nhộn nhịp.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "04:30",
+        "closes_at": "09:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Chợ họp sớm nhất từ 04:30, đông vui nhất 05:00 – 07:30 sáng"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Không thu vé vào chợ; chi phí thuê tàu nguyên chiếc 300.000 – 500.000 VNĐ/tàu hoặc vé ghép khoảng 100.000 VNĐ/người",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 04:30–09:00 (đẹp nhất 05:00–07:30). Giá vé: Miễn phí vào chợ, chỉ tốn phí thuê tàu từ Bến Ninh Kiều (100.000 VNĐ/khách ghép hoặc 300.000–500.000 VNĐ/tàu). Nên mặc áo phao đầy đủ và đi sớm để đón bình minh trên sông.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di sản văn hóa phi vật thể quốc gia",
+        "authority": "Bộ Văn hóa, Thể thao và Du lịch",
+        "reference": "Quyết định năm 2016",
+        "issued_on": "2016-03-10"
+      }
+    ],
+    "images": [
+      [
+        "File:Chợ nổi Cái Răng, ngày 23 tháng 5 năm 2014 (2).jpg",
+        "Cảnh ghe thuyền tấp nập mua bán nông sản trên Chợ nổi Cái Răng"
+      ],
+      [
+        "File:Chợ nổi Cái Răng, ngày 23 tháng 5 năm 2014 (5).jpg",
+        "Các ghe thương hồ treo cây bẹo đặc trưng giữa dòng sông Cần Thơ"
+      ],
+      [
+        "File:Chợ nổi Cái Răng, ngày 23 tháng 5 năm 2014 (6).jpg",
+        "Hoạt động giao thương sôi nổi buổi sáng sớm tại Chợ nổi Cái Răng"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-noi-cai-rang-1.jpg",
+        "caption": "Cảnh ghe thuyền tấp nập mua bán nông sản trên Chợ nổi Cái Răng",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_n%E1%BB%95i_C%C3%A1i_R%C4%83ng,_ng%C3%A0y_23_th%C3%A1ng_5_n%C4%83m_2014_(2).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-noi-cai-rang-2.jpg",
+        "caption": "Các ghe thương hồ treo cây bẹo đặc trưng giữa dòng sông Cần Thơ",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_n%E1%BB%95i_C%C3%A1i_R%C4%83ng,_ng%C3%A0y_23_th%C3%A1ng_5_n%C4%83m_2014_(5).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-noi-cai-rang-3.jpg",
+        "caption": "Hoạt động giao thương sôi nổi buổi sáng sớm tại Chợ nổi Cái Răng",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_n%E1%BB%95i_C%C3%A1i_R%C4%83ng,_ng%C3%A0y_23_th%C3%A1ng_5_n%C4%83m_2014_(6).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "nha-co-binh-thuy",
+    "province": "Cần Thơ",
+    "name": "Nhà cổ Bình Thủy",
+    "alternative_names": [
+      "Nhà cổ họ Dương",
+      "Phủ thờ họ Dương"
+    ],
+    "longitude": 105.7438,
+    "latitude": 10.0683,
+    "address": "142/144 đường Bùi Hữu Nghĩa, phường Bình Thủy, quận Bình Thủy, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Bình Thủy"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi nhà cổ năm gian hai mái xây dựng từ năm 1870, kiệt tác giao thoa kiến trúc Pháp bên ngoài và nội thất truyền thống Việt Nam.",
+    "description": "Nhà cổ Bình Thủy thuộc dòng họ Dương, khởi dựng năm 1870 và hoàn thiện diện mạo hiện tại vào đầu thế kỷ XX. Ngôi nhà gây ấn tượng mạnh với mặt tiền mang phong cách kiến trúc Pháp cổ điển, nền cao ráo tránh ngập, trong khi không gian bên trong giữ nguyên bố cục thờ cúng và bài trí gỗ quý thuần Việt. Nơi đây lưu giữ nhiều cổ vật quý giá như bộ bàn ghế đá cẩm thạch Vân Nam, đèn chùm Pháp cổ và từng là bối cảnh quay nhiều bộ phim nổi tiếng như 'Người tình' (L'Amant).",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "08:00",
+        "closes_at": "12:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Buổi sáng"
+      },
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "14:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Buổi chiều"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 15000,
+      "maximum_amount": 15000,
+      "currency": "VND",
+      "note": "Phụ thu tham quan và bảo tồn nhà cổ: 15.000 VNĐ/người",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 08:00–12:00 và 14:00–18:00 hằng ngày. Giá vé: 15.000 VNĐ/người. Không tự ý chạm vào cổ vật hoặc khu vực bàn thờ gia tiên; sân vườn có nhiều hoa lan và xương rồng quý rất đẹp để chụp ảnh.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích kiến trúc nghệ thuật cấp quốc gia",
+        "authority": "Bộ Văn hóa, Thể thao và Du lịch",
+        "reference": "Quyết định năm 2009",
+        "issued_on": "2009-03-30"
+      }
+    ],
+    "images": [
+      [
+        "File:Nhà cổ Bình Thủy.jpg",
+        "Mặt tiền phong cách Pháp cổ điển của Nhà cổ Bình Thủy"
+      ],
+      [
+        "File:Nhà cổ Bình Thủy 1.jpg",
+        "Lối vào cầu thang vòng cung và khoảng sân vườn phía trước nhà cổ"
+      ],
+      [
+        "File:Nhà cổ Bình Thủy 2.jpg",
+        "Khuôn viên sân vườn xanh mát bao quanh Nhà cổ Bình Thủy"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-binh-thuy-1.jpg",
+        "caption": "Mặt tiền phong cách Pháp cổ điển của Nhà cổ Bình Thủy",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_c%E1%BB%95_B%C3%ACnh_Th%E1%BB%A7y.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-binh-thuy-2.jpg",
+        "caption": "Lối vào cầu thang vòng cung và khoảng sân vườn phía trước nhà cổ",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_c%E1%BB%95_B%C3%ACnh_Th%E1%BB%A7y_1.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-binh-thuy-3.jpg",
+        "caption": "Khuôn viên sân vườn xanh mát bao quanh Nhà cổ Bình Thủy",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_c%E1%BB%95_B%C3%ACnh_Th%E1%BB%A7y_2.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "thien-vien-truc-lam-phuong-nam",
+    "province": "Cần Thơ",
+    "name": "Thiền viện Trúc Lâm Phương Nam",
+    "alternative_names": [],
+    "longitude": 105.7131,
+    "latitude": 10.0029,
+    "address": "Ấp Mỹ Nhơn, xã Mỹ Khánh, huyện Phong Điền, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Phong Điền"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Thiền viện lớn bậc nhất vùng Tây Nam Bộ với diện tích gần 4 ha, mang kiến trúc Phật giáo thời Lý – Trần trang nghiêm và thanh tịnh.",
+    "description": "Khánh thành năm 2014 tại huyện Phong Điền, cách trung tâm Cần Thơ khoảng 15 km, Thiền viện Trúc Lâm Phương Nam là công trình Phật giáo tiêu biểu thuộc Thiền phái Trúc Lâm Yên Tử tại miền Tây. Toàn bộ các hạng mục chính như Chánh điện, Nhà Tổ, Lầu Chuông, Lầu Trống và 18 vị La Hán được chế tác công phu bằng gỗ lim nhập khẩu và gỗ quý, kết hợp hồ sen và vườn cây cảnh rộng rãi, tạo nên không gian vãn cảnh và chiêm bái thanh bình.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày đón khách vãn cảnh và chiêm bái"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng; có bãi giữ xe phía trước cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Lưu ý mặc trang phục kín đáo (váy/quần qua gối, áo có tay); nằm ngay gần Làng du lịch Mỹ Khánh nên rất thuận tiện đi trong cùng một buổi.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Thiền Viện Trúc Lâm Phương Nam (2).jpg",
+        "Toàn cảnh Chánh điện mái ngói truyền thống tại Thiền viện Trúc Lâm Phương Nam"
+      ],
+      [
+        "File:Thiền viện Trúc Lâm Phương Nam (44905720034).jpg",
+        "Không gian sân trước rộng lớn và kiến trúc thời Lý – Trần của thiền viện"
+      ],
+      [
+        "File:Thiền viện Trúc Lâm Phương Nam (38667299740).jpg",
+        "Cảnh quan thanh tịnh và các công trình phụ trợ trong khuôn viên thiền viện"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/thien-vien-truc-lam-phuong-nam-1.jpg",
+        "caption": "Toàn cảnh Chánh điện mái ngói truyền thống tại Thiền viện Trúc Lâm Phương Nam",
+        "credit": "Drew Nguyen",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Thi%E1%BB%81n_Vi%E1%BB%87n_Tr%C3%BAc_L%C3%A2m_Ph%C6%B0%C6%A1ng_Nam_(2).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/thien-vien-truc-lam-phuong-nam-2.jpg",
+        "caption": "Không gian sân trước rộng lớn và kiến trúc thời Lý – Trần của thiền viện",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Thi%E1%BB%81n_vi%E1%BB%87n_Tr%C3%BAc_L%C3%A2m_Ph%C6%B0%C6%A1ng_Nam_(44905720034).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/thien-vien-truc-lam-phuong-nam-3.jpg",
+        "caption": "Cảnh quan thanh tịnh và các công trình phụ trợ trong khuôn viên thiền viện",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Thi%E1%BB%81n_vi%E1%BB%87n_Tr%C3%BAc_L%C3%A2m_Ph%C6%B0%C6%A1ng_Nam_(38667299740).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-ong-can-tho",
+    "province": "Cần Thơ",
+    "name": "Chùa Ông Cần Thơ",
+    "alternative_names": [
+      "Quảng Triệu Hội Quán"
+    ],
+    "longitude": 105.7875,
+    "latitude": 10.0315,
+    "address": "32 đường Hai Bà Trưng, phường Tân An, quận Ninh Kiều, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Ninh Kiều"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi chùa người Hoa hơn 120 năm tuổi nằm ngay đối diện Bến Ninh Kiều, nổi bật với kiến trúc Quảng Đông rực rỡ và các vòng nhang treo độc đáo.",
+    "description": "Chùa Ông (Quảng Triệu Hội Quán) được cộng đồng người Hoa gốc Quảng Đông xây dựng từ năm 1894–1896 để thờ Quan Thánh Đế Quân (Quan Công), Thiên Hậu Thánh Mẫu và Tài Bạch Tinh Quân. Trải qua hơn một thế kỷ, ngôi chùa vẫn giữ gần như nguyên vẹn kiến trúc chữ Quốc truyền thống với mái lợp ngói âm dương, tượng gốm sứ tinh xảo trên bờ nóc và không gian nội điện ấm áp mùi hương từ hàng trăm khoanh nhang vòng treo cao.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan và lễ bái",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–18:00 hằng ngày. Giá vé: Miễn phí. Nằm cách Bến Ninh Kiều vài bước chân; giữ yên lặng, ăn mặc lịch sự và xin phép trước khi chụp ảnh cận bàn thờ.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1993",
+        "issued_on": "1993-06-21"
+      }
+    ],
+    "images": [
+      [
+        "File:Chùa Ông Cần Thơ.jpg",
+        "Mặt tiền cổ kính và mái ngói âm dương của Chùa Ông Cần Thơ"
+      ],
+      [
+        "File:Chùa Ông (Quảng Triệu Hội Quán).jpg",
+        "Biển hiệu Quảng Triệu Hội Quán và chi tiết chạm trổ truyền thống"
+      ],
+      [
+        "File:Chùa Ông, đường hai Bà trưng-Tân An, Ninh Kiều, Cần Thơ, Việt Nam - panoramio.jpg",
+        "Góc nhìn toàn cảnh Chùa Ông trên đường Hai Bà Trưng đối diện Bến Ninh Kiều"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ong-can-tho-1.jpg",
+        "caption": "Mặt tiền cổ kính và mái ngói âm dương của Chùa Ông Cần Thơ",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_%C3%94ng_C%E1%BA%A7n_Th%C6%A1.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ong-can-tho-2.jpg",
+        "caption": "Biển hiệu Quảng Triệu Hội Quán và chi tiết chạm trổ truyền thống",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_%C3%94ng_(Qu%E1%BA%A3ng_Tri%E1%BB%87u_H%E1%BB%99i_Qu%C3%A1n).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ong-can-tho-3.jpg",
+        "caption": "Góc nhìn toàn cảnh Chùa Ông trên đường Hai Bà Trưng đối diện Bến Ninh Kiều",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_%C3%94ng,_%C4%91%C6%B0%E1%BB%9Dng_hai_B%C3%A0_tr%C6%B0ng-T%C3%A2n_An,_Ninh_Ki%E1%BB%81u,_C%E1%BA%A7n_Th%C6%A1,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "con-son",
+    "province": "Cần Thơ",
+    "name": "Cồn Sơn",
+    "alternative_names": [
+      "Làng du lịch cộng đồng Cồn Sơn"
+    ],
+    "longitude": 105.7536,
+    "latitude": 10.0897,
+    "address": "Khu vực 1, phường Bùi Hữu Nghĩa, quận Bình Thủy, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Bình Thủy"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Cù lao sinh thái xanh mát giữa sông Hậu nổi tiếng với mô hình du lịch cộng đồng, vườn cây ăn trái, làm bánh dân gian và trải nghiệm xem cá lóc bay.",
+    "description": "Cồn Sơn là một dải đất nổi rộng khoảng 70 ha nằm giữa dòng sông Hậu, tách biệt khỏi sự ồn ào đô thị nhưng chỉ cách bến đò Cô Bắc khoảng 5–10 phút đi đò. Điểm thu hút nhất tại Cồn Sơn là mô hình du lịch cộng đồng do chính người dân địa phương liên kết vận hành: tham quan bè cá sông Hậu với các loài cá quý, xem màn biểu diễn 'cá lóc bay' độc đáo, hái trái cây theo mùa (chôm chôm, nhãn, bưởi, vú sữa) và tự tay làm bánh dân gian Nam Bộ.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:30",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Hoạt động đón khách ban ngày; nên đi buổi sáng hoặc đầu giờ chiều"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 10000,
+      "maximum_amount": 350000,
+      "currency": "VND",
+      "note": "Đò qua cồn 10.000–15.000 VNĐ/lượt; vé trải nghiệm từng điểm 20.000–50.000 VNĐ hoặc tour trọn gói 260.000–350.000 VNĐ/khách",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:30–17:00 hằng ngày. Chi phí: Đò từ bến Cô Bắc 10.000–15.000 VNĐ/lượt; các dịch vụ vườn cây, xem cá lóc bay, làm bánh tính riêng hoặc combo 260.000–350.000 VNĐ. Nên mang giày bệt, nón và đặt trước nếu đi nhóm đông.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Cồn Sơn Cần Thơ ng23th4n2023 (vựa nuôi cá) (4).jpg",
+        "Khu vực nhà bè nuôi cá đặc sản sông Hậu tại Cồn Sơn"
+      ],
+      [
+        "File:Cồn Sơn Cần Thơ ng23th4n2023 (khô cá) (1).jpg",
+        "Đặc sản khô cá và nét sinh hoạt miệt vườn của người dân Cồn Sơn"
+      ],
+      [
+        "File:Cồn Sơn Cần Thơ ng23th4n2023 (cá hỏa tiễn) (1).jpg",
+        "Trải nghiệm tham quan các loài cá độc lạ tại bè cá Cồn Sơn"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/con-son-1.jpg",
+        "caption": "Khu vực nhà bè nuôi cá đặc sản sông Hậu tại Cồn Sơn",
+        "credit": "Phương Huy",
+        "usage_rights": "CC0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%93n_S%C6%A1n_C%E1%BA%A7n_Th%C6%A1_ng23th4n2023_(v%E1%BB%B1a_nu%C3%B4i_c%C3%A1)_(4).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/con-son-2.jpg",
+        "caption": "Đặc sản khô cá và nét sinh hoạt miệt vườn của người dân Cồn Sơn",
+        "credit": "Phương Huy",
+        "usage_rights": "CC0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%93n_S%C6%A1n_C%E1%BA%A7n_Th%C6%A1_ng23th4n2023_(kh%C3%B4_c%C3%A1)_(1).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/con-son-3.jpg",
+        "caption": "Trải nghiệm tham quan các loài cá độc lạ tại bè cá Cồn Sơn",
+        "credit": "Phương Huy",
+        "usage_rights": "CC0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%93n_S%C6%A1n_C%E1%BA%A7n_Th%C6%A1_ng23th4n2023_(c%C3%A1_h%E1%BB%8Fa_ti%E1%BB%85n)_(1).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cho-co-can-tho",
+    "province": "Cần Thơ",
+    "name": "Chợ cổ Cần Thơ",
+    "alternative_names": [
+      "Chợ Hàng Dương",
+      "Chợ Lục Tỉnh"
+    ],
+    "longitude": 105.7889,
+    "latitude": 10.0329,
+    "address": "Đường Hai Bà Trưng, phường Tân An, quận Ninh Kiều, TP. Cần Thơ",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Ninh Kiều"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi chợ cổ xây dựng từ đầu thế kỷ XX mang kiến trúc Pháp – Việt hài hòa bên bờ sông Hậu, nay là điểm mua sắm đặc sản và thủ công mỹ nghệ.",
+    "description": "Chợ cổ Cần Thơ được xây dựng vào khoảng năm 1915 cùng thời với chợ Bến Thành và chợ Bình Tây, từng là trung tâm giao thương sầm uất bậc nhất vùng Tây Nam Bộ. Công trình gây ấn tượng bởi không gian nhà lồng rộng thoáng, mái vòm cao lợp ngói âm dương cùng hệ thống khung thép cổ điển. Sau khi được trùng tu khang trang, chợ trở thành điểm tham quan văn hóa, mua sắm quà lưu niệm, sản phẩm thủ công mỹ nghệ và thưởng thức đặc sản miền Tây ngay cạnh Bến Ninh Kiều.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "22:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Các gian hàng lưu niệm và ẩm thực hoạt động từ sáng đến tối"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–22:00 hằng ngày. Giá vé: Miễn phí. Vị trí ngay Bến Ninh Kiều, rất phù hợp để kết hợp dạo bộ buổi tối, chụp ảnh kiến trúc cổ và mua đặc sản Cần Thơ làm quà.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Chợ Cần Thơ (cũ).jpg",
+        "Mặt tiền kiến trúc cổ điển đặc trưng của Chợ cổ Cần Thơ"
+      ],
+      [
+        "File:Chợ Cần Thơ.jpg",
+        "Toàn cảnh nhà lồng Chợ cổ Cần Thơ bên bờ sông Hậu"
+      ],
+      [
+        "File:Chợ Cần Thơ (CanThoMarket).jpg",
+        "Góc nhìn lịch sử mặt chính Chợ cổ Cần Thơ"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-co-can-tho-1.jpg",
+        "caption": "Mặt tiền kiến trúc cổ điển đặc trưng của Chợ cổ Cần Thơ",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_C%E1%BA%A7n_Th%C6%A1_(c%C5%A9).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-co-can-tho-2.jpg",
+        "caption": "Toàn cảnh nhà lồng Chợ cổ Cần Thơ bên bờ sông Hậu",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_C%E1%BA%A7n_Th%C6%A1.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-co-can-tho-3.jpg",
+        "caption": "Góc nhìn lịch sử mặt chính Chợ cổ Cần Thơ",
+        "credit": "Napolion at vi.wikipedia",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_C%E1%BA%A7n_Th%C6%A1_(CanThoMarket).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cau-can-tho",
+    "province": "Cần Thơ",
+    "name": "Cầu Cần Thơ",
+    "alternative_names": [
+      "Can Tho Bridge"
+    ],
+    "longitude": 105.813056,
+    "latitude": 10.034167,
+    "address": "Quốc lộ 1A, nối quận Cái Răng (TP. Cần Thơ) và thị xã Bình Minh (tỉnh Vĩnh Long)",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Thành phố Cần Thơ"
+        },
+        {
+          "level": "district",
+          "name": "Quận Cái Răng"
+        }
+      ]
+    },
+    "categories": [
+      "khu-du-lich",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Cây cầu dây văng có nhịp chính dài nhất Đông Nam Á khi khánh thành, biểu tượng hạ tầng hiện đại bắc qua dòng sông Hậu.",
+    "description": "Khánh thành ngày 24/4/2010, Cầu Cần Thơ là cây cầu dây văng quy mô lớn bắc qua sông Hậu với tổng chiều dài toàn tuyến 15,85 km và nhịp chính dài 550 m, hai trụ tháp chữ Y ngược cao 175 m. Không chỉ là công trình giao thông huyết mạch nối liền Vĩnh Long và Cần Thơ, Cầu Cần Thơ còn là điểm ngắm cảnh bình minh, hoàng hôn và chụp ảnh toàn cảnh sông Hậu tuyệt đẹp từ khu vực bờ kè Cồn Ấu hoặc công viên ven sông.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "00:00",
+        "closes_at": "23:59",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Công trình giao thông và cảnh quan mở cửa 24/7; hệ thống đèn nghệ thuật bật buổi tối"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan, ngắm cảnh từ khu vực công viên và bờ sông",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 24/7. Giá vé: Miễn phí. Lưu ý tuyệt đối không dừng đỗ xe trên mặt cầu để chụp ảnh; nên ngắm cầu từ bến phà cũ, khu vực Cồn Ấu hoặc đi du thuyền trên sông Hậu.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Cau-can-tho-tuonglamphotos.jpg",
+        "Toàn cảnh Cầu Cần Thơ vươn mình bắc qua dòng sông Hậu rộng lớn"
+      ],
+      [
+        "File:CẦu Cần Thơ (6298250440).jpg",
+        "Cầu Cần Thơ rực rỡ trong ánh nắng chiều trên sông Hậu"
+      ],
+      [
+        "File:Cầu Cần Thơ (6321757880).jpg",
+        "Hệ thống dây văng và trụ tháp chữ Y ngược biểu tượng của Cầu Cần Thơ"
+      ]
+    ],
+    "sources": "https://vi.wikipedia.org/wiki/C%E1%BA%A7u_C%E1%BA%A7n_Th%C6%A1; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-can-tho-1.jpg",
+        "caption": "Toàn cảnh Cầu Cần Thơ vươn mình bắc qua dòng sông Hậu rộng lớn",
+        "credit": "Tuong Lam Photos",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Cau-can-tho-tuonglamphotos.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-can-tho-2.jpg",
+        "caption": "Cầu Cần Thơ rực rỡ trong ánh nắng chiều trên sông Hậu",
+        "credit": "Quang Vũ Trương from Hochiminh City, Vietnam",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A6u_C%E1%BA%A7n_Th%C6%A1_(6298250440).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-can-tho-3.jpg",
+        "caption": "Hệ thống dây văng và trụ tháp chữ Y ngược biểu tượng của Cầu Cần Thơ",
+        "credit": "Quang Vũ Trương from Hochiminh City, Vietnam",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_C%E1%BA%A7n_Th%C6%A1_(6321757880).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "rung-tram-tra-su",
+    "province": "An Giang",
+    "name": "Rừng tràm Trà Sư",
+    "alternative_names": [
+      "Khu du lịch sinh thái Rừng tràm Trà Sư"
+    ],
+    "longitude": 105.0439,
+    "latitude": 10.5736,
+    "address": "Ấp Văn Trà, xã Văn Giáo, thị xã Tịnh Biên, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thị xã Tịnh Biên"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Khu rừng ngập nước tiêu biểu rộng 845 ha với thảm bèo xanh ngút ngàn, cầu tre vạn bước xuyên rừng và hệ sinh thái chim cò đa dạng.",
+    "description": "Rừng tràm Trà Sư nằm ở vùng Tây sông Hậu thuộc thị xã Tịnh Biên, là khu rừng ngập nước tiêu biểu của vùng Đồng bằng sông Cửu Long với diện tích khoảng 845 ha. Du khách đến đây được ngồi tắc ráng và xuồng chèo tay len lỏi qua những con rạch phủ kín bèo cám xanh mướt dưới tán tràm cổ thụ, dạo bộ trên Cầu tre vạn bước dài kỷ lục xuyên rừng, lên đài quan sát ngắm hàng chục loài chim nước quý hiếm và thưởng thức đặc sản mùa nước nổi như cá linh bông điên điển, gà đốt lá chúc.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:30",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; đẹp nhất vào sáng sớm 07:00–09:30 hoặc chiều 15:00–17:00"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 120000,
+      "maximum_amount": 270000,
+      "currency": "VND",
+      "note": "Vé vào cổng 120.000 VNĐ/người lớn (miễn phí trẻ <1m); tắc ráng 80.000 VNĐ/khách; xuồng chèo tay 70.000 VNĐ/khách",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": "https://trasu.vn",
+    "visit_notes": "Giờ mở cửa: 06:30–18:00 hằng ngày. Giá vé: Vào cổng 120.000 VNĐ, tắc ráng 80.000 VNĐ, xuồng chèo tay 70.000 VNĐ. Thời điểm đẹp nhất là mùa nước nổi (tháng 9 – tháng 11); nên mang theo kem chống muỗi, nón rộng vành và nước uống.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Rừng tràm Trà Sư.jpg",
+        "Con rạch phủ kín bèo xanh mướt dưới tán rừng tràm Trà Sư"
+      ],
+      [
+        "File:Rừng tràm Trà Sư (37001375653).jpg",
+        "Du khách ngồi xuồng chèo tay khám phá sâu bên trong rừng tràm"
+      ],
+      [
+        "File:Rừng tràm Trà Sư (37711316801).jpg",
+        "Hệ sinh thái ngập nước thanh bình và thảm thực vật xanh mát tại Trà Sư"
+      ]
+    ],
+    "sources": "https://trasu.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/rung-tram-tra-su-1.jpg",
+        "caption": "Con rạch phủ kín bèo xanh mướt dưới tán rừng tràm Trà Sư",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:R%E1%BB%ABng_tr%C3%A0m_Tr%C3%A0_S%C6%B0.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/rung-tram-tra-su-2.jpg",
+        "caption": "Du khách ngồi xuồng chèo tay khám phá sâu bên trong rừng tràm",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:R%E1%BB%ABng_tr%C3%A0m_Tr%C3%A0_S%C6%B0_(37001375653).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/rung-tram-tra-su-3.jpg",
+        "caption": "Hệ sinh thái ngập nước thanh bình và thảm thực vật xanh mát tại Trà Sư",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:R%E1%BB%ABng_tr%C3%A0m_Tr%C3%A0_S%C6%B0_(37711316801).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "mieu-ba-chua-xu-nui-sam",
+    "province": "An Giang",
+    "name": "Miếu Bà Chúa Xứ Núi Sam",
+    "alternative_names": [
+      "Chùa Bà Châu Đốc"
+    ],
+    "longitude": 105.0846,
+    "latitude": 10.6848,
+    "address": "Đường Châu Thị Tế, phường Núi Sam, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Trung tâm hành hương tâm linh lớn bậc nhất Nam Bộ dưới chân Núi Sam, nơi diễn ra Lễ hội Vía Bà Chúa Xứ Di sản văn hóa phi vật thể nhân loại.",
+    "description": "Miếu Bà Chúa Xứ Núi Sam tọa lạc ngay chân Núi Sam (TP. Châu Đốc), ban đầu được lập bằng tre lá vào khoảng năm 1820 và được kiến trúc sư Huỳnh Kim Mãng cùng Nguyễn Bá Lăng tái thiết quy mô lớn năm 1972 theo hình khối chữ Quốc, mái tháp hoa sen nở ba tầng lợp ngói đại ống xanh biếc. Hằng năm từ ngày 22 đến 27 tháng 4 âm lịch, Lễ hội Vía Bà Chúa Xứ Núi Sam (được UNESCO ghi danh năm 2024) thu hút hàng triệu lượt khách hành hương từ khắp cả nước.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "00:00",
+        "closes_at": "23:59",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Khu vực Miếu Bà mở cửa 24/7 quanh năm"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan và chiêm bái",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 24/7. Giá vé: Miễn phí. Lưu ý bảo quản tư trang cẩn thận vào mùa lễ hội đông người (tháng Giêng – tháng 4 âm lịch), ăn mặc trang nghiêm và hỏi giá trước khi mua đồ cúng bên ngoài.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1980",
+        "issued_on": "1980-07-10"
+      },
+      {
+        "title": "Di sản văn hóa phi vật thể đại diện của nhân loại (Lễ hội Vía Bà Chúa Xứ Núi Sam)",
+        "authority": "UNESCO",
+        "reference": "Ghi danh tháng 12/2024",
+        "issued_on": "2024-12-04"
+      }
+    ],
+    "images": [
+      [
+        "File:Miếu Bà Chúa Xứ Núi Sam.jpg",
+        "Mặt tiền uy nghiêm với kiến trúc mái tháp hoa sen xanh của Miếu Bà Chúa Xứ"
+      ],
+      [
+        "File:Miếu Bà Chúa Xứ (12816644963).jpg",
+        "Không gian sân trước đông đảo du khách hành hương viếng Miếu Bà"
+      ],
+      [
+        "File:Miếu Bà Chúa Xứ, bên trong.JPG",
+        "Không gian thờ tự trang nghiêm bên trong chánh điện Miếu Bà Chúa Xứ"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/mieu-ba-chua-xu-nui-sam-1.jpg",
+        "caption": "Mặt tiền uy nghiêm với kiến trúc mái tháp hoa sen xanh của Miếu Bà Chúa Xứ",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Mi%E1%BA%BFu_B%C3%A0_Ch%C3%BAa_X%E1%BB%A9_N%C3%BAi_Sam.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/mieu-ba-chua-xu-nui-sam-2.jpg",
+        "caption": "Không gian sân trước đông đảo du khách hành hương viếng Miếu Bà",
+        "credit": "Bem photography:",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Mi%E1%BA%BFu_B%C3%A0_Ch%C3%BAa_X%E1%BB%A9_(12816644963).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/mieu-ba-chua-xu-nui-sam-3.jpg",
+        "caption": "Không gian thờ tự trang nghiêm bên trong chánh điện Miếu Bà Chúa Xứ",
+        "credit": "Nguyễn Thanh Quang",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Mi%E1%BA%BFu_B%C3%A0_Ch%C3%BAa_X%E1%BB%A9,_b%C3%AAn_trong.JPG",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "nui-cam",
+    "province": "An Giang",
+    "name": "Núi Cấm (Thiên Cấm Sơn)",
+    "alternative_names": [
+      "Khu du lịch Lâm viên Núi Cấm",
+      "Thiên Cấm Sơn"
+    ],
+    "longitude": 105.002,
+    "latitude": 10.493,
+    "address": "Xã An Hảo, thị xã Tịnh Biên, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thị xã Tịnh Biên"
+        }
+      ]
+    },
+    "categories": [
+      "khu-du-lich",
+      "khu-sinh-thai"
+    ],
+    "summary": "Ngọn núi cao nhất vùng Thất Sơn (710 m) được mệnh danh là 'Đà Lạt miền Tây', nổi bật với tượng Phật Di Lặc khổng lồ, hồ Thủy Liêm và cáp treo.",
+    "description": "Núi Cấm (Thiên Cấm Sơn) là ngọn núi cao nhất trong dãy Thất Sơn và cả vùng Đồng bằng sông Cửu Long (cao khoảng 710 m so với mực nước biển), sở hữu khí hậu mát mẻ quanh năm cùng cảnh quan mây núi hùng vĩ. Trên đỉnh núi quy tụ nhiều điểm tham quan nổi tiếng như tượng Phật Di Lặc cao 33,6 m, Chùa Vạn Linh, Chùa Phật Lớn, Hồ Thủy Liêm thơ mộng và các vườn rau rừng, bánh xèo rau rừng đặc sản. Du khách có thể lên đỉnh bằng tuyến cáp treo hiện đại dài 3,5 km hoặc xe du lịch lữ hành.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:30",
+        "closes_at": "17:30",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Cáp treo và xe lữ hành hoạt động khoảng 07:00 – 17:00 hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 20000,
+      "maximum_amount": 350000,
+      "currency": "VND",
+      "note": "Vé vào cổng 20.000 VNĐ/người lớn; cáp treo khứ hồi khoảng 350.000 VNĐ/người lớn (đã gồm vé cổng); xe lữ hành khứ hồi 200.000 VNĐ",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:30–17:30 hằng ngày. Giá vé: Cổng 20.000 VNĐ; cáp treo khứ hồi ~350.000 VNĐ (trẻ em ~200.000 VNĐ). Nên mang áo khoác mỏng vì trên đỉnh mát lạnh và có sương mù buổi sáng sớm; nhớ thử bánh xèo rau rừng Núi Cấm.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Núi Cấm An Giang Việt Nam.jpg",
+        "Toàn cảnh Núi Cấm hùng vĩ giữa vùng Thất Sơn An Giang"
+      ],
+      [
+        "File:Chính điện chùa Vạn Linh trên núi Cấm (An Giang, Việt Nam).jpg",
+        "Chùa Vạn Linh uy nghiêm bên hồ Thủy Liêm trên đỉnh Núi Cấm"
+      ],
+      [
+        "File:Tượng Phật Di Lặc (núi Cấm).jpg",
+        "Tượng Phật Di Lặc khổng lồ cao 33,6 m – biểu tượng nổi bật của Núi Cấm"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/nui-cam-1.jpg",
+        "caption": "Toàn cảnh Núi Cấm hùng vĩ giữa vùng Thất Sơn An Giang",
+        "credit": "Tú Woody",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:N%C3%BAi_C%E1%BA%A5m_An_Giang_Vi%E1%BB%87t_Nam.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nui-cam-2.jpg",
+        "caption": "Chùa Vạn Linh uy nghiêm bên hồ Thủy Liêm trên đỉnh Núi Cấm",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%ADnh_%C4%91i%E1%BB%87n_ch%C3%B9a_V%E1%BA%A1n_Linh_tr%C3%AAn_n%C3%BAi_C%E1%BA%A5m_(An_Giang,_Vi%E1%BB%87t_Nam).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nui-cam-3.jpg",
+        "caption": "Tượng Phật Di Lặc khổng lồ cao 33,6 m – biểu tượng nổi bật của Núi Cấm",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:T%C6%B0%E1%BB%A3ng_Ph%E1%BA%ADt_Di_L%E1%BA%B7c_(n%C3%BAi_C%E1%BA%A5m).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-tay-an",
+    "province": "An Giang",
+    "name": "Chùa Tây An (Núi Sam)",
+    "alternative_names": [
+      "Tây An Cổ Tự"
+    ],
+    "longitude": 105.0858,
+    "latitude": 10.6841,
+    "address": "Ngã ba chân Núi Sam, phường Núi Sam, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi cổ tự xây dựng từ năm 1847 nổi tiếng với kiến trúc giao thoa độc đáo giữa phong cách Ấn Độ, Hồi giáo và truyền thống Việt Nam.",
+    "description": "Chùa Tây An (Tây An Cổ Tự) tọa lạc ngay ngã ba đường lên chân Núi Sam, cách Miếu Bà Chúa Xứ chỉ khoảng 100 m. Được Tổng đốc An Giang Doãn Uẩn khởi dựng năm 1847 và trùng tu lớn năm 1958, chùa nổi bật với ba ngôi cổ lầu nóc tròn hình củ hành mang âm hưởng kiến trúc Ấn Độ – Hồi giáo kết hợp cùng màu sắc rực rỡ và nghệ thuật điêu khắc gỗ truyền thống Nam Bộ. Bên trong chùa lưu giữ hơn 150 pho tượng Phật, Bồ Tát và La Hán bằng gỗ quý có giá trị nghệ thuật cao.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "21:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–21:00 hằng ngày. Giá vé: Miễn phí. Nằm trong cụm di tích Núi Sam, có thể đi bộ kết hợp tham quan Miếu Bà Chúa Xứ và Lăng Thoại Ngọc Hầu.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích kiến trúc nghệ thuật cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1980",
+        "issued_on": "1980-07-10"
+      }
+    ],
+    "images": [
+      [
+        "File:Chùa Tây An núi Sam.jpg",
+        "Mặt tiền ba lầu nóc tròn hình củ hành độc đáo của Chùa Tây An"
+      ],
+      [
+        "File:Tây An cổ tự ngày 01 tháng 4 năm 2014 (20).jpg",
+        "Cổng tam quan và khuôn viên sân trước Tây An Cổ Tự"
+      ],
+      [
+        "File:Tây An cổ tự (bên trong) ngày 01 tháng 4 năm 2014 (9).jpg",
+        "Không gian chánh điện trang nghiêm với nhiều pho tượng gỗ cổ quý giá"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tay-an-1.jpg",
+        "caption": "Mặt tiền ba lầu nóc tròn hình củ hành độc đáo của Chùa Tây An",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_T%C3%A2y_An_n%C3%BAi_Sam.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tay-an-2.jpg",
+        "caption": "Cổng tam quan và khuôn viên sân trước Tây An Cổ Tự",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:T%C3%A2y_An_c%E1%BB%95_t%E1%BB%B1_ng%C3%A0y_01_th%C3%A1ng_4_n%C4%83m_2014_(20).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tay-an-3.jpg",
+        "caption": "Không gian chánh điện trang nghiêm với nhiều pho tượng gỗ cổ quý giá",
+        "credit": "Phương Huy",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:T%C3%A2y_An_c%E1%BB%95_t%E1%BB%B1_(b%C3%AAn_trong)_ng%C3%A0y_01_th%C3%A1ng_4_n%C4%83m_2014_(9).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "lang-thoai-ngoc-hau",
+    "province": "An Giang",
+    "name": "Lăng Thoại Ngọc Hầu",
+    "alternative_names": [
+      "Sơn Lăng"
+    ],
+    "longitude": 105.0837,
+    "latitude": 10.6852,
+    "address": "Đường Tân Lộ Kiều Lương, phường Núi Sam, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Khu lăng mộ và đền thờ danh thần Nguyễn Văn Thoại (Thoại Ngọc Hầu) – người có công lớn đào kênh Vĩnh Tế và khai mở vùng đất An Giang.",
+    "description": "Lăng Thoại Ngọc Hầu (Sơn Lăng) nằm tựa lưng vào sườn Núi Sam, đối diện Miếu Bà Chúa Xứ, là công trình kiến trúc nguyên vẹn hiếm hoi còn sót lại từ thời nhà Nguyễn tại Nam Bộ. Được xây dựng từ những năm 1820 bằng đá ong và vôi ô dước kiên cố, khu di tích gồm phần mộ danh thần Thoại Ngọc Hầu cùng hai vị phu nhân, đền thờ trang nghiêm lưu giữ tấm bia 'Thoại Sơn' và 'Vĩnh Tế Sơn' quý giá ghi lại công cuộc đào kênh Vĩnh Tế lịch sử.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:30",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:30–18:00 hằng ngày. Giá vé: Miễn phí. Khuôn viên có bậc thang đá rộng dẫn lên đền thờ và khu mộ; nên mặc trang phục lịch sự và dành thời gian đọc bia đá lịch sử.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1997",
+        "issued_on": "1997-04-04"
+      }
+    ],
+    "images": [
+      [
+        "File:Lăng Thoại Ngọc Hầu (mới).jpg",
+        "Cổng vòm bán nguyệt cổ kính và bậc thang dẫn vào Lăng Thoại Ngọc Hầu"
+      ],
+      [
+        "File:Lăng Thoại Ngọc Hầu.jpg",
+        "Khu đền thờ và không gian tưởng niệm danh thần Nguyễn Văn Thoại"
+      ],
+      [
+        "File:Sơn lăng Thoại Ngọc Hầu.jpg",
+        "Khu vực Sơn Lăng tựa lưng vào sườn Núi Sam uy nghiêm"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-thoai-ngoc-hau-1.jpg",
+        "caption": "Cổng vòm bán nguyệt cổ kính và bậc thang dẫn vào Lăng Thoại Ngọc Hầu",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C4%83ng_Tho%E1%BA%A1i_Ng%E1%BB%8Dc_H%E1%BA%A7u_(m%E1%BB%9Bi).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-thoai-ngoc-hau-2.jpg",
+        "caption": "Khu đền thờ và không gian tưởng niệm danh thần Nguyễn Văn Thoại",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C4%83ng_Tho%E1%BA%A1i_Ng%E1%BB%8Dc_H%E1%BA%A7u.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-thoai-ngoc-hau-3.jpg",
+        "caption": "Khu vực Sơn Lăng tựa lưng vào sườn Núi Sam uy nghiêm",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:S%C6%A1n_l%C4%83ng_Tho%E1%BA%A1i_Ng%E1%BB%8Dc_H%E1%BA%A7u.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-hang-chau-doc",
+    "province": "An Giang",
+    "name": "Chùa Hang (Phước Điền Tự)",
+    "alternative_names": [
+      "Phước Điền Tự"
+    ],
+    "longitude": 105.0769,
+    "latitude": 10.6789,
+    "address": "Quốc lộ 91, sườn Tây Núi Sam, phường Núi Sam, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi cổ tự hơn 100 năm tuổi tọa lạc cheo leo trên sườn Núi Sam, nổi tiếng với hang đá huyền bí và tầm nhìn bao quát cánh đồng biên giới.",
+    "description": "Chùa Hang (tên chữ là Phước Điền Tự) được xây dựng vào giữa thế kỷ XIX trên triền dốc phía Tây Núi Sam, cách Miếu Bà Chúa Xứ khoảng 1 km. Từ chân núi, du khách leo qua hơn 200 bậc thang đá xanh rợp bóng cây để lên tới khuôn viên chùa tĩnh mịch, nơi có hang đá tự nhiên gắn liền với truyền thuyết đôi mãng xà quy y Phật pháp. Đứng từ sân chùa, du khách có thể phóng tầm mắt ngắm trọn cánh đồng lúa biên giới Châu Đốc bát ngát và hoàng hôn tuyệt đẹp.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "19:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày từ sáng sớm đến chiều tối"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng; chỉ tốn phí gửi xe dưới chân núi",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–19:00 hằng ngày. Giá vé: Miễn phí. Cần leo bộ khoảng 200 bậc thang nên ưu tiên mang giày thể thao hoặc dép quai hậu, mang theo nước uống và tránh nắng gắt giữa trưa.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1980",
+        "issued_on": "1980-07-10"
+      }
+    ],
+    "images": [
+      [
+        "File:Núi Sam, Chùa hang-Q L 91- Châu Đốc, An Giang, Việt Nam - panoramio.jpg",
+        "Toàn cảnh Chùa Hang tựa lưng vào vách đá trên sườn Núi Sam"
+      ],
+      [
+        "File:Chùa Phước Điền- Chùa hang- Vĩnh Tây 1, Núi Sam, Châu Đốc, An Giang, Việt Nam - panoramio.jpg",
+        "Kiến trúc cổ kính và sân ngắm cảnh rộng mở của Phước Điền Tự"
+      ],
+      [
+        "File:Chùa phước Điền- Chùa hang- Núi Sam , Châu Đốc, An giang, Vietnam - panoramio.jpg",
+        "Lối bậc thang đá và không gian thanh tịnh trên sườn núi"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-hang-chau-doc-1.jpg",
+        "caption": "Toàn cảnh Chùa Hang tựa lưng vào vách đá trên sườn Núi Sam",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:N%C3%BAi_Sam,_Ch%C3%B9a_hang-Q_L_91-_Ch%C3%A2u_%C4%90%E1%BB%91c,_An_Giang,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-hang-chau-doc-2.jpg",
+        "caption": "Kiến trúc cổ kính và sân ngắm cảnh rộng mở của Phước Điền Tự",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Ph%C6%B0%E1%BB%9Bc_%C4%90i%E1%BB%81n-_Ch%C3%B9a_hang-_V%C4%A9nh_T%C3%A2y_1,_N%C3%BAi_Sam,_Ch%C3%A2u_%C4%90%E1%BB%91c,_An_Giang,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-hang-chau-doc-3.jpg",
+        "caption": "Lối bậc thang đá và không gian thanh tịnh trên sườn núi",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_ph%C6%B0%E1%BB%9Bc_%C4%90i%E1%BB%81n-_Ch%C3%B9a_hang-_N%C3%BAi_Sam_,_Ch%C3%A2u_%C4%90%E1%BB%91c,_An_giang,_Vietnam_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "ho-ta-pa",
+    "province": "An Giang",
+    "name": "Hồ Tà Pạ",
+    "alternative_names": [
+      "Tuyệt Tình Cốc An Giang"
+    ],
+    "longitude": 105.0029,
+    "latitude": 10.4158,
+    "address": "Xã Núi Tô, huyện Tri Tôn, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Tri Tôn"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Hồ nước xanh ngọc bích nằm trên đồi Tà Pạ với vách đá tự nhiên kỳ vĩ, nhìn xuống cánh đồng Tà Pạ và hàng thốt nốt đặc trưng vùng Bảy Núi.",
+    "description": "Hồ Tà Pạ hình thành từ dấu tích khai thác đá lâu năm trên ngọn đồi Tà Pạ (huyện Tri Tôn), tạo nên một hồ nước sâu trong vắt có khả năng đổi màu từ xanh ngọc bích sang xanh thẫm tùy theo ánh nắng và mây trời. Bao quanh hồ là những vách đá dựng đứng soi bóng xuống mặt nước phẳng lặng. Từ khu vực hồ, du khách chỉ mất vài phút để ghé Chùa Tà Pạ mang kiến trúc Khmer uy nghi và ngắm cánh đồng Tà Pạ rộng lớn điểm xuyết những hàng cây thốt nốt.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Không gian tự nhiên mở cửa tự do ban ngày; đẹp nhất lúc 07:00–09:30 và 15:30–17:30"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan; chỉ tốn phí gửi xe khoảng 5.000–10.000 VNĐ",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–18:00. Giá vé: Miễn phí. Hồ nước rất sâu và vách đá trơn trượt, tuyệt đối không tắm hồ hay trèo sát mép vực; nên kết hợp thưởng thức nước thốt nốt tươi và gà đốt Ô Thum gần đó.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Hồ Tà Pạ (36862039684).jpg",
+        "Mặt nước xanh ngọc bích trong vắt giữa vách đá tại Hồ Tà Pạ"
+      ],
+      [
+        "File:Hồ Tà Pạ (37460499326).jpg",
+        "Góc nhìn toàn cảnh hồ nước và những khối đá tự nhiên kỳ vĩ trên đồi Tà Pạ"
+      ],
+      [
+        "File:Hồ Tà Pạ (37540039192).jpg",
+        "Khung cảnh thiên nhiên hoang sơ và bình yên của Hồ Tà Pạ vùng Bảy Núi"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/ho-ta-pa-1.jpg",
+        "caption": "Mặt nước xanh ngọc bích trong vắt giữa vách đá tại Hồ Tà Pạ",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%93_T%C3%A0_P%E1%BA%A1_(36862039684).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/ho-ta-pa-2.jpg",
+        "caption": "Góc nhìn toàn cảnh hồ nước và những khối đá tự nhiên kỳ vĩ trên đồi Tà Pạ",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%93_T%C3%A0_P%E1%BA%A1_(37460499326).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/ho-ta-pa-3.jpg",
+        "caption": "Khung cảnh thiên nhiên hoang sơ và bình yên của Hồ Tà Pạ vùng Bảy Núi",
+        "credit": "Tran Anh Khoa (zorrotran)",
+        "usage_rights": "CC BY-SA 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%93_T%C3%A0_P%E1%BA%A1_(37540039192).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "khu-luu-niem-ton-duc-thang",
+    "province": "An Giang",
+    "name": "Khu lưu niệm Chủ tịch Tôn Đức Thắng",
+    "alternative_names": [
+      "Khu di tích Cù lao Ông Hổ"
+    ],
+    "longitude": 105.4488,
+    "latitude": 10.3917,
+    "address": "Ấp Mỹ An 2, xã Mỹ Hòa Hưng, TP. Long Xuyên, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Long Xuyên"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Di tích quốc gia đặc biệt trên Cù lao Ông Hổ, nơi lưu giữ ngôi nhà thời niên thiếu, đền thờ và nhiều kỷ vật lịch sử của Chủ tịch Tôn Đức Thắng.",
+    "description": "Tọa lạc trên Cù lao Ông Hổ xanh mát giữa sông Hậu (cách trung tâm TP. Long Xuyên một chuyến phà ngắn khoảng 15 phút), Khu lưu niệm Chủ tịch Tôn Đức Thắng có diện tích hơn 6 ha được quy hoạch khang trang, yên bình. Nơi đây bảo tồn nguyên vẹn ngôi nhà sàn gỗ thời niên thiếu của Bác Tôn xây dựng năm 1887, đền tưởng niệm trang nghiêm, nhà trưng bày thân thế sự nghiệp và chiếc máy bay YAK-40 từng phục vụ Chủ tịch Tôn Đức Thắng.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa tất cả các ngày trong tuần"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan; chỉ tốn phí qua phà Ô Môi sang cù lao",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Di chuyển qua phà Ô Môi từ trung tâm Long Xuyên; có thể kết hợp đạp xe dạo quanh Cù lao Ông Hổ thăm vườn trái cây và homestay sinh thái.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích quốc gia đặc biệt",
+        "authority": "Thủ tướng Chính phủ",
+        "reference": "Quyết định năm 2012",
+        "issued_on": "2012-05-10"
+      }
+    ],
+    "images": [
+      [
+        "File:Đền thờ Chủ tịch Tôn Đức Thắng.jpg",
+        "Đền thờ Chủ tịch Tôn Đức Thắng uy nghiêm giữa khuôn viên xanh mát"
+      ],
+      [
+        "File:Máy bay Tôn Đức Thắng.jpg",
+        "Chiếc máy bay YAK-40 kỷ vật trưng bày tại Khu lưu niệm"
+      ],
+      [
+        "File:Ton Duc Thang Memorial @LongXuyen-2002.jpg",
+        "Toàn cảnh không gian xanh và các hạng mục tại Khu lưu niệm Bác Tôn"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-ton-duc-thang-1.jpg",
+        "caption": "Đền thờ Chủ tịch Tôn Đức Thắng uy nghiêm giữa khuôn viên xanh mát",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%E1%BB%81n_th%E1%BB%9D_Ch%E1%BB%A7_t%E1%BB%8Bch_T%C3%B4n_%C4%90%E1%BB%A9c_Th%E1%BA%AFng.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-ton-duc-thang-2.jpg",
+        "caption": "Chiếc máy bay YAK-40 kỷ vật trưng bày tại Khu lưu niệm",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:M%C3%A1y_bay_T%C3%B4n_%C4%90%E1%BB%A9c_Th%E1%BA%AFng.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-ton-duc-thang-3.jpg",
+        "caption": "Toàn cảnh không gian xanh và các hạng mục tại Khu lưu niệm Bác Tôn",
+        "credit": "BacLuong",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ton_Duc_Thang_Memorial_@LongXuyen-2002.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-huynh-dao",
+    "province": "An Giang",
+    "name": "Chùa Huỳnh Đạo",
+    "alternative_names": [],
+    "longitude": 105.0928,
+    "latitude": 10.6815,
+    "address": "Khóm Vĩnh Đông 2, phường Núi Sam, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi chùa lớn rộng hơn 12 ha gần chân Núi Sam, nổi tiếng với hồ sen lớn, tượng rồng dài 30 m và quần thể tượng Phật uy nghi.",
+    "description": "Chùa Huỳnh Đạo được khởi dựng từ năm 1928 và mở rộng quy mô lên hơn 12 ha, trở thành một trong những ngôi chùa có khuôn viên đẹp và rộng lớn bậc nhất TP. Châu Đốc. Kiến trúc chùa mang nét giao thoa hài hòa với chánh điện lợp ngói vàng rực rỡ, nhà thủy tạ giữa hồ sen rộng lớn, tượng 9 con rồng uốn lượn ấn tượng cùng tượng Quan Âm Các và điện thờ Phật Di Lặc trang nghiêm. Đây là điểm chiêm bái và chụp ảnh yên bình không thể bỏ qua khi đến Núi Sam.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "19:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày đón khách vãn cảnh"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–19:00 hằng ngày. Giá vé: Miễn phí. Cách Miếu Bà Chúa Xứ khoảng 1 km về phía đường Tân Lộ Kiều Lương; khuôn viên rất rộng nên mang giày thoải mái và nón che nắng.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Chùa Huỳnh Đạo.jpg",
+        "Cổng và toàn cảnh kiến trúc rực rỡ của Chùa Huỳnh Đạo tại Châu Đốc"
+      ],
+      [
+        "File:Chính điện chùa Huỳnh Đạo.jpg",
+        "Chánh điện uy nghiêm lợp ngói truyền thống tại Chùa Huỳnh Đạo"
+      ],
+      [
+        "File:Điện thờ Phật Di Lặc.jpg",
+        "Điện thờ Phật Di Lặc và không gian hành hương thanh tịnh trong chùa"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-huynh-dao-1.jpg",
+        "caption": "Cổng và toàn cảnh kiến trúc rực rỡ của Chùa Huỳnh Đạo tại Châu Đốc",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Hu%E1%BB%B3nh_%C4%90%E1%BA%A1o.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-huynh-dao-2.jpg",
+        "caption": "Chánh điện uy nghiêm lợp ngói truyền thống tại Chùa Huỳnh Đạo",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%ADnh_%C4%91i%E1%BB%87n_ch%C3%B9a_Hu%E1%BB%B3nh_%C4%90%E1%BA%A1o.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-huynh-dao-3.jpg",
+        "caption": "Điện thờ Phật Di Lặc và không gian hành hương thanh tịnh trong chùa",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90i%E1%BB%87n_th%E1%BB%9D_Ph%E1%BA%ADt_Di_L%E1%BA%B7c.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "dinh-chau-phu",
+    "province": "An Giang",
+    "name": "Đình Châu Phú",
+    "alternative_names": [
+      "Đình Thần Châu Phú"
+    ],
+    "longitude": 105.1257,
+    "latitude": 10.7069,
+    "address": "Giao lộ Trần Hưng Đạo – Nguyễn Văn Thoại, phường Châu Phú A, TP. Châu Đốc, tỉnh An Giang",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh An Giang"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Châu Đốc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi đình cổ đồ sộ ngay trung tâm TP. Châu Đốc, thờ Lễ Thành Hầu Nguyễn Hữu Cảnh và lưu giữ nhiều sắc phong quý triều Nguyễn.",
+    "description": "Đình Châu Phú được xây dựng từ năm 1926 trên nền ngôi đình cũ gần chợ Châu Đốc, thờ Lễ Thành Hầu Nguyễn Hữu Cảnh – vị danh tướng có công mở mang bờ cõi phương Nam. Ngôi đình gây ấn tượng với kiến trúc gỗ cổ truyền hoành tráng, hệ thống cột gỗ căm xe cỡ lớn, bao lam thành vọng sơn son thếp vàng lộng lẫy và mái lợp ngói đại ống mang đậm phong cách nghệ thuật Nam Bộ đầu thế kỷ XX. Hằng năm lễ Kỳ Yên vào tháng 5 âm lịch diễn ra rất trang trọng.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Nằm sát Chợ Châu Đốc (vương quốc mắm), rất tiện kết hợp tham quan di tích và mua đặc sản mắm, đường thốt nốt, khô cá.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích kiến trúc nghệ thuật cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1988",
+        "issued_on": "1988-03-22"
+      }
+    ],
+    "images": [
+      [
+        "File:Cổng đình thần Châu Phú.jpg",
+        "Cổng tam quan bề thế của Đình Thần Châu Phú ngay trung tâm Châu Đốc"
+      ],
+      [
+        "File:Đình Châu Phú.jpg",
+        "Mặt tiền kiến trúc cổ truyền Nam Bộ uy nghiêm của Đình Châu Phú"
+      ],
+      [
+        "File:Trong đình Châu Phú.jpg",
+        "Nội thất sơn son thếp vàng và hệ thống cột gỗ quý bên trong đình"
+      ]
+    ],
+    "sources": "https://csdl.vietnamtourism.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-chau-phu-1.jpg",
+        "caption": "Cổng tam quan bề thế của Đình Thần Châu Phú ngay trung tâm Châu Đốc",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%95ng_%C4%91%C3%ACnh_th%E1%BA%A7n_Ch%C3%A2u_Ph%C3%BA.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-chau-phu-2.jpg",
+        "caption": "Mặt tiền kiến trúc cổ truyền Nam Bộ uy nghiêm của Đình Châu Phú",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%C3%ACnh_Ch%C3%A2u_Ph%C3%BA.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/dinh-chau-phu-3.jpg",
+        "caption": "Nội thất sơn son thếp vàng và hệ thống cột gỗ quý bên trong đình",
+        "credit": "vi:User:Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Trong_%C4%91%C3%ACnh_Ch%C3%A2u_Ph%C3%BA.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "vuon-quoc-gia-tram-chim",
+    "province": "Đồng Tháp",
+    "name": "Vườn quốc gia Tràm Chim",
+    "alternative_names": [
+      "Khu Ramsar Tràm Chim"
+    ],
+    "longitude": 105.5122,
+    "latitude": 10.7275,
+    "address": "Khóm 4, thị trấn Tràm Chim, huyện Tam Nông, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Tam Nông"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Khu Ramsar tầm cỡ quốc tế rộng hơn 7.300 ha – hình ảnh thu nhỏ của Đồng Tháp Mười nguyên sơ và là nơi trú ngụ của sếu đầu đỏ quý hiếm.",
+    "description": "Vườn quốc gia Tràm Chim có diện tích hơn 7.313 ha, được công nhận là khu Ramsar thứ 2.000 của thế giới và thứ 4 của Việt Nam nhờ hệ sinh thái đất ngập nước đặc trưng vô cùng phong phú. Nơi đây quy tụ hơn 130 loài thực vật và 230 loài chim nước, trong đó nổi tiếng nhất là loài sếu đầu đỏ nằm trong Sách Đỏ thế giới. Du khách đến Tràm Chim có thể đi tắc ráng xuyên đồng cỏ năng, rừng tràm ngập nước, ngắm hoa hoàng đầu ấn vàng rực mùa khô hoặc trải nghiệm giăng lưới, thưởng thức đặc sản mùa nước nổi.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; đi ngắm chim đẹp nhất lúc 07:00–09:00 hoặc 15:30–17:30"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 40000,
+      "maximum_amount": 800000,
+      "currency": "VND",
+      "note": "Vé vào cổng 40.000 VNĐ/người; thuê xuồng/tắc ráng tham quan tuyến rừng tràm từ 500.000 – 800.000 VNĐ/chuyến (chia theo nhóm)",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": "https://tramchim.net.vn",
+    "visit_notes": "Giờ mở cửa: 07:00–18:00 hằng ngày. Giá vé: Vào cổng 40.000 VNĐ/người; tàu tham quan tuyến tính riêng theo nhóm. Mùa nước nổi (tháng 9–11) rực rỡ sen súng và cá linh; mùa khô (tháng 1–4) là thời điểm quan sát chim nước và hoa hoàng đầu ấn.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Khu Ramsar thứ 2.000 của thế giới",
+        "authority": "Công ước Ramsar",
+        "reference": "Công nhận năm 2012",
+        "issued_on": "2012-05-22"
+      }
+    ],
+    "images": [
+      [
+        "File:Tràm Chim, Vườn Quốc Gia, Tam Nông , Đồng Tháp, Vietnam - panoramio.jpg",
+        "Cảnh quan đất ngập nước và rừng tràm bạt ngàn tại Vườn quốc gia Tràm Chim"
+      ],
+      [
+        "File:Chim Hạc ở Vườn Quốc Gia Tràm Chim.jpg",
+        "Các loài chim nước quý hiếm sinh sống tự nhiên trong khu bảo tồn Tràm Chim"
+      ],
+      [
+        "File:Vườn Quốc Gia Tràm Chim, Phú Hiệp,Tam Nong, Đồng tháp, Vietnam - panoramio.jpg",
+        "Tuyến kênh xanh mát đưa du khách khám phá hệ sinh thái Đồng Tháp Mười"
+      ]
+    ],
+    "sources": "https://tramchim.net.vn; https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/vuon-quoc-gia-tram-chim-1.jpg",
+        "caption": "Cảnh quan đất ngập nước và rừng tràm bạt ngàn tại Vườn quốc gia Tràm Chim",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Tr%C3%A0m_Chim,_V%C6%B0%E1%BB%9Dn_Qu%E1%BB%91c_Gia,_Tam_N%C3%B4ng_,_%C4%90%E1%BB%93ng_Th%C3%A1p,_Vietnam_-_panoramio.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/vuon-quoc-gia-tram-chim-2.jpg",
+        "caption": "Các loài chim nước quý hiếm sinh sống tự nhiên trong khu bảo tồn Tràm Chim",
+        "credit": "Nhthien",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Chim_H%E1%BA%A1c_%E1%BB%9F_V%C6%B0%E1%BB%9Dn_Qu%E1%BB%91c_Gia_Tr%C3%A0m_Chim.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/vuon-quoc-gia-tram-chim-3.jpg",
+        "caption": "Tuyến kênh xanh mát đưa du khách khám phá hệ sinh thái Đồng Tháp Mười",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%C6%B0%E1%BB%9Dn_Qu%E1%BB%91c_Gia_Tr%C3%A0m_Chim,_Ph%C3%BA_Hi%E1%BB%87p,Tam_Nong,_%C4%90%E1%BB%93ng_th%C3%A1p,_Vietnam_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "lang-hoa-sa-dec",
+    "province": "Đồng Tháp",
+    "name": "Làng hoa kiểng Sa Đéc",
+    "alternative_names": [
+      "Làng hoa Tân Quy Đông"
+    ],
+    "longitude": 105.7365,
+    "latitude": 10.3125,
+    "address": "Đường Hoa Sa Đéc, phường Tân Quy Đông, TP. Sa Đéc, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Sa Đéc"
+        }
+      ]
+    },
+    "categories": [
+      "khu-du-lich",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Thủ phủ hoa kiểng hơn 100 năm tuổi lớn nhất miền Tây với hàng nghìn loài hoa trồng trên giàn cao độc đáo bên kênh rạch.",
+    "description": "Làng hoa kiểng Sa Đéc (phường Tân Quy Đông) có lịch sử hình thành hơn một thế kỷ với diện tích trồng hoa trên 900 ha và hơn 2.000 chủng loại hoa, cây kiểng, bonsai quý. Nét độc đáo hiếm có của làng hoa là tập quán trồng hoa trên các giàn tre cao khỏi mặt nước, người nông dân lội nước hoặc chèo xuồng chăm sóc hoa. Ngoài tham quan tự do dọc tuyến đường hoa, du khách có thể ghé các khu du lịch nhà vườn nổi tiếng như Cánh đồng hoa hồng, Vườn hồng Tư Tôn hay Đài ngắm hoa.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Khu làng hoa mở cửa cả ngày; các khu vườn có tiểu cảnh thường mở 07:00–17:30"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan tuyến đường làng hoa; một số khu vườn có tiểu cảnh riêng thu vé 20.000 – 30.000 VNĐ/người",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–18:00 hằng ngày. Giá vé: Miễn phí đường hoa chung; các điểm check-in nhà vườn thu 20.000–30.000 VNĐ. Đẹp rực rỡ nhất vào dịp cận Tết Nguyên Đán (tháng 12 âm lịch) và Festival Hoa – Kiểng Sa Đéc; nên đi sáng sớm cho mát và ánh sáng đẹp.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di sản văn hóa phi vật thể quốc gia (Nghề trồng hoa kiểng Sa Đéc)",
+        "authority": "Bộ Văn hóa, Thể thao và Du lịch",
+        "reference": "Quyết định năm 2025",
+        "issued_on": "2025-12-01"
+      }
+    ],
+    "images": [
+      [
+        "File:Làng hoa Tân Quy Đông.jpg",
+        "Những luống hoa rực rỡ sắc màu tại Làng hoa kiểng Tân Quy Đông – Sa Đéc"
+      ],
+      [
+        "File:Vườn hoa ở Tân Quy Đông.jpg",
+        "Nét độc đáo trồng hoa trên giàn cao đặc trưng của nghệ nhân Sa Đéc"
+      ],
+      [
+        "File:Hoa ở Tân Quy Đông.jpg",
+        "Không gian ngập tràn hoa tươi và cây kiểng tại thủ phủ hoa miền Tây"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-hoa-sa-dec-1.jpg",
+        "caption": "Những luống hoa rực rỡ sắc màu tại Làng hoa kiểng Tân Quy Đông – Sa Đéc",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C3%A0ng_hoa_T%C3%A2n_Quy_%C4%90%C3%B4ng.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-hoa-sa-dec-2.jpg",
+        "caption": "Nét độc đáo trồng hoa trên giàn cao đặc trưng của nghệ nhân Sa Đéc",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%C6%B0%E1%BB%9Dn_hoa_%E1%BB%9F_T%C3%A2n_Quy_%C4%90%C3%B4ng.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-hoa-sa-dec-3.jpg",
+        "caption": "Không gian ngập tràn hoa tươi và cây kiểng tại thủ phủ hoa miền Tây",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Hoa_%E1%BB%9F_T%C3%A2n_Quy_%C4%90%C3%B4ng.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "khu-di-tich-nguyen-sinh-sac",
+    "province": "Đồng Tháp",
+    "name": "Khu di tích Nguyễn Sinh Sắc",
+    "alternative_names": [
+      "Lăng Cụ Phó bảng Nguyễn Sinh Sắc"
+    ],
+    "longitude": 105.6279,
+    "latitude": 10.4596,
+    "address": "123/1 đường Phạm Hữu Lầu, phường 4, TP. Cao Lãnh, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Cao Lãnh"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Quần thể di tích lịch sử – văn hóa trang nghiêm tại TP. Cao Lãnh, nơi an nghỉ của Cụ Phó bảng Nguyễn Sinh Sắc – thân sinh Chủ tịch Hồ Chí Minh.",
+    "description": "Khu di tích Nguyễn Sinh Sắc rộng gần 10 ha tại trung tâm TP. Cao Lãnh là công trình văn hóa lịch sử đặc biệt của tỉnh Đồng Tháp. Khu di tích gồm khu lăng mộ Cụ Phó bảng với vòm mộ cách điệu cánh hoa sen, hồ sen hình ngôi sao năm cánh, nhà trưng bày cuộc đời và sự nghiệp của Cụ, mô hình Nhà sàn Bác Hồ và không gian tái hiện Làng Hòa An xưa yên bình rợp bóng cây cổ thụ. Nơi đây vừa là điểm giáo dục truyền thống vừa là không gian xanh thanh tĩnh để du khách vãn cảnh.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa tất cả các ngày trong tuần"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng cho mọi đối tượng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Lưu ý ăn mặc chỉnh tề, giữ trật tự khi viếng lăng mộ; khuôn viên có nhiều cây xanh, ao sen và góc tái hiện Làng Hòa An xưa rất đáng ghé thăm.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1992",
+        "issued_on": "1992-04-09"
+      }
+    ],
+    "images": [
+      [
+        "File:Mộ Nguyễn Sinh Sắc ở Cao Lãnh.jpg",
+        "Khu lăng mộ Cụ Phó bảng Nguyễn Sinh Sắc với mái vòm cách điệu cánh sen"
+      ],
+      [
+        "File:Tượng Nguyễn Sinh Sắc trong khu di tích.jpg",
+        "Tượng đài và không gian tưởng niệm Cụ Phó bảng trong khu di tích"
+      ],
+      [
+        "File:Mộ Nguyễn Sinh Sắc (1862–1929).jpg",
+        "Góc nhìn trang nghiêm khu vực phần mộ Cụ Nguyễn Sinh Sắc tại Cao Lãnh"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-nguyen-sinh-sac-1.jpg",
+        "caption": "Khu lăng mộ Cụ Phó bảng Nguyễn Sinh Sắc với mái vòm cách điệu cánh sen",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:M%E1%BB%99_Nguy%E1%BB%85n_Sinh_S%E1%BA%AFc_%E1%BB%9F_Cao_L%C3%A3nh.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-nguyen-sinh-sac-2.jpg",
+        "caption": "Tượng đài và không gian tưởng niệm Cụ Phó bảng trong khu di tích",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:T%C6%B0%E1%BB%A3ng_Nguy%E1%BB%85n_Sinh_S%E1%BA%AFc_trong_khu_di_t%C3%ADch.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-nguyen-sinh-sac-3.jpg",
+        "caption": "Góc nhìn trang nghiêm khu vực phần mộ Cụ Nguyễn Sinh Sắc tại Cao Lãnh",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:M%E1%BB%99_Nguy%E1%BB%85n_Sinh_S%E1%BA%AFc_(1862%E2%80%931929).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "nha-co-huynh-thuy-le",
+    "province": "Đồng Tháp",
+    "name": "Nhà cổ Huỳnh Thủy Lê",
+    "alternative_names": [
+      "Nhà cổ Sa Đéc"
+    ],
+    "longitude": 105.7568,
+    "latitude": 10.2929,
+    "address": "255A đường Nguyễn Huệ, phường 2, TP. Sa Đéc, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Sa Đéc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi nhà cổ xây năm 1895 kết hợp kiến trúc Đông – Tây tinh tế, gắn liền với chuyện tình nổi tiếng trong tiểu thuyết 'Người tình' (L'Amant).",
+    "description": "Nhà cổ Huỳnh Thủy Lê tọa lạc ven bờ sông Sa Đéc, được ông Huỳnh Cẩm Thuận xây dựng năm 1895 và trùng tu năm 1917. Ngôi nhà là biểu tượng giao thoa kiến trúc độc đáo: mặt tiền mang dáng dấp biệt thự Pháp cổ với vòm cửa cong và phù điêu, trong khi nội thất giữ nguyên kiểu nhà truyền thống ba gian của người Hoa – Việt với gỗ quý chạm khắc tinh xảo, sơn son thếp vàng và nền gạch bông Pháp đặt chéo. Nơi đây nổi tiếng toàn thế giới qua mối tình giữa ông Huỳnh Thủy Lê và nữ văn sĩ Pháp Marguerite Duras trong tác phẩm 'L'Amant'.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:30",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày, có thuyết minh viên tiếng Việt/Anh/Pháp"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 20000,
+      "maximum_amount": 30000,
+      "currency": "VND",
+      "note": "Khách Việt Nam 20.000 VNĐ/người; khách nước ngoài 25.000–30.000 VNĐ/người (thường kèm trà và mứt gừng)",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:30–17:00 hằng ngày. Giá vé: 20.000 VNĐ (khách Việt) / 25.000–30.000 VNĐ (khách quốc tế). Nằm ngay gần Chùa Kiến An Cung và Chợ Sa Đéc, rất thuận tiện kết hợp tham quan đi bộ.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích kiến trúc nghệ thuật cấp quốc gia",
+        "authority": "Bộ Văn hóa, Thể thao và Du lịch",
+        "reference": "Quyết định năm 2009",
+        "issued_on": "2009-10-08"
+      }
+    ],
+    "images": [
+      [
+        "File:Nhà cổ Huỳnh Thủy Lê.jpg",
+        "Mặt tiền kiến trúc Pháp cổ điển của Nhà cổ Huỳnh Thủy Lê tại TP. Sa Đéc"
+      ],
+      [
+        "File:Vật dụng trong Nhà Cổ Huỳnh Thủy Lê.jpg",
+        "Nội thất gỗ quý sơn son thếp vàng và hiện vật cổ bên trong nhà"
+      ],
+      [
+        "File:Vật dụng trong Nhà Cổ Huỳnh Thủy Lê (2).jpg",
+        "Các cổ vật và không gian sinh hoạt xưa được bảo tồn nguyên vẹn"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-huynh-thuy-le-1.jpg",
+        "caption": "Mặt tiền kiến trúc Pháp cổ điển của Nhà cổ Huỳnh Thủy Lê tại TP. Sa Đéc",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_c%E1%BB%95_Hu%E1%BB%B3nh_Th%E1%BB%A7y_L%C3%AA.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-huynh-thuy-le-2.jpg",
+        "caption": "Nội thất gỗ quý sơn son thếp vàng và hiện vật cổ bên trong nhà",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%E1%BA%ADt_d%E1%BB%A5ng_trong_Nh%C3%A0_C%E1%BB%95_Hu%E1%BB%B3nh_Th%E1%BB%A7y_L%C3%AA.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-co-huynh-thuy-le-3.jpg",
+        "caption": "Các cổ vật và không gian sinh hoạt xưa được bảo tồn nguyên vẹn",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%E1%BA%ADt_d%E1%BB%A5ng_trong_Nh%C3%A0_C%E1%BB%95_Hu%E1%BB%B3nh_Th%E1%BB%A7y_L%C3%AA_(2).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-kien-an-cung",
+    "province": "Đồng Tháp",
+    "name": "Chùa Kiến An Cung",
+    "alternative_names": [
+      "Chùa Ông Quách"
+    ],
+    "longitude": 105.7549,
+    "latitude": 10.2921,
+    "address": "Số 39 đường Phan Bội Châu, phường 2, TP. Sa Đéc, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Sa Đéc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi chùa cổ trăm năm của cộng đồng người Hoa Phúc Kiến tại Sa Đéc, kiệt tác nghệ thuật chạm khắc gỗ và kiến trúc mái ngói cong uyển chuyển.",
+    "description": "Chùa Kiến An Cung (còn gọi là Chùa Ông Quách) được cộng đồng người Hoa gốc Phúc Kiến xây dựng từ năm 1924 đến 1927 ngay trung tâm TP. Sa Đéc để thờ Quảng Trạch Tôn Vương. Toàn bộ công trình thiết kế theo hình chữ Công với ba gian rộng, nổi bật với bộ mái lợp ngói âm dương uốn lượn như sóng nước, các tiểu cảnh gốm sứ rực rỡ trên bờ nóc và hệ thống bao lam, hoành phi, câu đối chạm khắc tinh vi bằng gỗ quý thếp vàng lộng lẫy.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Chỉ cách Nhà cổ Huỳnh Thủy Lê khoảng 250 m; nên ghé thưởng thức hủ tiếu Sa Đéc nổi tiếng ở các quán ngay quanh chùa.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1990",
+        "issued_on": "1990-04-27"
+      }
+    ],
+    "images": [
+      [
+        "File:Kiến An Cung 1.jpg",
+        "Mặt tiền kiến trúc Phúc Kiến rực rỡ và tinh xảo của Chùa Kiến An Cung"
+      ],
+      [
+        "File:Kiến An Cung 3.jpg",
+        "Chi tiết nghệ thuật trang trí mái ngói và tiểu cảnh gốm sứ cổ"
+      ],
+      [
+        "File:Kiến An Cung 4.jpg",
+        "Không gian kiến trúc cổ kính bên trong sân và chánh điện Kiến An Cung"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-kien-an-cung-1.jpg",
+        "caption": "Mặt tiền kiến trúc Phúc Kiến rực rỡ và tinh xảo của Chùa Kiến An Cung",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ki%E1%BA%BFn_An_Cung_1.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-kien-an-cung-2.jpg",
+        "caption": "Chi tiết nghệ thuật trang trí mái ngói và tiểu cảnh gốm sứ cổ",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ki%E1%BA%BFn_An_Cung_3.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-kien-an-cung-3.jpg",
+        "caption": "Không gian kiến trúc cổ kính bên trong sân và chánh điện Kiến An Cung",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ki%E1%BA%BFn_An_Cung_4.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "khu-du-lich-gao-giong",
+    "province": "Đồng Tháp",
+    "name": "Khu du lịch sinh thái Gáo Giồng",
+    "alternative_names": [
+      "Vườn cò Gáo Giồng",
+      "Rừng tràm Gáo Giồng"
+    ],
+    "longitude": 105.6611,
+    "latitude": 10.5697,
+    "address": "Ấp 6, xã Gáo Giồng, huyện Cao Lãnh, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Cao Lãnh"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Ốc đảo xanh rộng hơn 1.600 ha rừng tràm ngập nước với sân chim trắng hàng chục nghìn cá thể và ẩm thực đồng quê đặc sắc.",
+    "description": "Khu du lịch sinh thái Gáo Giồng được ví như 'lá phổi xanh' của vùng Đồng Tháp Mười với hơn 1.600 ha rừng tràm và khoảng 40 ha sân chim tự nhiên. Du khách đến đây sẽ được leo đài quan sát cao 18 m ngắm rừng tràm bạt ngàn và hàng đàn cò trắng, diệc, trích cồ bay lượn; ngồi xuồng ba lá do các cô gái mặc áo bà ba chèo len lỏi qua kênh rạch đầy bông súng, sen hồng; và thưởng thức bữa trưa miệt vườn với cá lóc nướng trui cuốn lá sen non, cơm gạo huyết rồng gói lá sen.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; nên đến buổi sáng để đi xuồng và ăn trưa đặc sản"
+      }
+    ],
+    "admission": {
+      "kind": "PAID",
+      "minimum_amount": 20000,
+      "maximum_amount": 150000,
+      "currency": "VND",
+      "note": "Vé vào cổng 20.000 VNĐ/người; dịch vụ xuồng ba lá vào sân chim khoảng 150.000 VNĐ/nhóm",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Cổng 20.000 VNĐ/người; xuồng ba lá ~150.000 VNĐ/nhóm. Cách TP. Cao Lãnh khoảng 17 km; đặc sản nhất định phải thử là cá lóc nướng trui cuốn lá sen non và trà tim sen.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Rừng tràm Gáo Giồng, Đồng Tháp - panoramio.jpg",
+        "Không gian xanh mướt của rừng tràm và kênh rạch tại Gáo Giồng"
+      ],
+      [
+        "File:Gao Giong lors de la crue de septembre.JPG",
+        "Cảnh sắc mùa nước nổi mênh mông đặc trưng ở Khu sinh thái Gáo Giồng"
+      ],
+      [
+        "File:Oiseaux de Gao Giong.JPG",
+        "Đàn chim nước tụ hội đông đảo tại sân chim tự nhiên Gáo Giồng"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-du-lich-gao-giong-1.jpg",
+        "caption": "Không gian xanh mướt của rừng tràm và kênh rạch tại Gáo Giồng",
+        "credit": "Dinh Ngoc Binh",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:R%E1%BB%ABng_tr%C3%A0m_G%C3%A1o_Gi%E1%BB%93ng,_%C4%90%E1%BB%93ng_Th%C3%A1p_-_panoramio.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-du-lich-gao-giong-2.jpg",
+        "caption": "Cảnh sắc mùa nước nổi mênh mông đặc trưng ở Khu sinh thái Gáo Giồng",
+        "credit": "HTVietnam",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Gao_Giong_lors_de_la_crue_de_septembre.JPG",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-du-lich-gao-giong-3.jpg",
+        "caption": "Đàn chim nước tụ hội đông đảo tại sân chim tự nhiên Gáo Giồng",
+        "credit": "HTVietnam",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Oiseaux_de_Gao_Giong.JPG",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "khu-di-tich-go-thap",
+    "province": "Đồng Tháp",
+    "name": "Khu di tích Gò Tháp",
+    "alternative_names": [
+      "Khu di tích quốc gia đặc biệt Gò Tháp"
+    ],
+    "longitude": 105.8147,
+    "latitude": 10.5872,
+    "address": "Xã Tân Kiều và xã Mỹ Hòa, huyện Tháp Mười, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Tháp Mười"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Di tích khảo cổ và kiến trúc nghệ thuật quốc gia đặc biệt lưu giữ dấu tích văn hóa Óc Eo cổ đại cùng đền thờ Thiên Hộ Dương và Đốc Binh Kiều.",
+    "description": "Khu di tích Gò Tháp rộng khoảng 300 ha nằm giữa vùng Đồng Tháp Mười, hội tụ nhiều giá trị lịch sử – văn hóa – khảo cổ đặc sắc xuyên suốt hơn 1.500 năm. Nơi đây bảo tồn các phế tích kiến trúc gạch cổ thuộc nền văn hóa Óc Eo – Vương quốc Phù Nam (Gò Tháp Mười, Gò Minh Sư), Chùa Tháp Linh cổ kính cùng Miếu Bà Chúa Xứ và khu đền thờ hai vị anh hùng chống Pháp Thiên Hộ Võ Duy Dương và Đốc Binh Nguyễn Tấn Kiều. Hai kỳ lễ hội lớn rằm tháng 3 và rằm tháng 11 âm lịch thu hút hàng trăm nghìn lượt khách.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; các dịp lễ hội lớn mở cửa cả buổi tối"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan khu di tích",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Khu di tích rất rộng, nên mang nón và nước uống; trên đường vào có nhiều đồng sen Tháp Mười rất đẹp để chụp ảnh.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích quốc gia đặc biệt",
+        "authority": "Thủ tướng Chính phủ",
+        "reference": "Quyết định năm 2012",
+        "issued_on": "2012-09-27"
+      }
+    ],
+    "images": [
+      [
+        "File:Cong vao khu di tich go thap.xa My hoa, huyen Tháp Mười, Đồng Tháp, Việt Nam - panoramio.jpg",
+        "Cổng chào uy nghiêm dẫn vào Khu di tích quốc gia đặc biệt Gò Tháp"
+      ],
+      [
+        "File:Duong go thap, xa My hoa, huyen Tháp Mười, Đồng Tháp, Việt Nam - panoramio.jpg",
+        "Tuyến đường xanh rợp bóng cây dẫn vào các điểm di tích Gò Tháp"
+      ],
+      [
+        "File:Chua Tan Kieu, duong Go thap,Tháp Mười, Đồng Tháp, Việt Nam - panoramio.jpg",
+        "Cảnh quan không gian tâm linh và đường vào Gò Tháp tại Tháp Mười"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-go-thap-1.jpg",
+        "caption": "Cổng chào uy nghiêm dẫn vào Khu di tích quốc gia đặc biệt Gò Tháp",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Cong_vao_khu_di_tich_go_thap.xa_My_hoa,_huyen_Th%C3%A1p_M%C6%B0%E1%BB%9Di,_%C4%90%E1%BB%93ng_Th%C3%A1p,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-go-thap-2.jpg",
+        "caption": "Tuyến đường xanh rợp bóng cây dẫn vào các điểm di tích Gò Tháp",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Duong_go_thap,_xa_My_hoa,_huyen_Th%C3%A1p_M%C6%B0%E1%BB%9Di,_%C4%90%E1%BB%93ng_Th%C3%A1p,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-di-tich-go-thap-3.jpg",
+        "caption": "Cảnh quan không gian tâm linh và đường vào Gò Tháp tại Tháp Mười",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Tan_Kieu,_duong_Go_thap,Th%C3%A1p_M%C6%B0%E1%BB%9Di,_%C4%90%E1%BB%93ng_Th%C3%A1p,_Vi%E1%BB%87t_Nam_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "van-mieu-cao-lanh",
+    "province": "Đồng Tháp",
+    "name": "Văn Thánh Miếu Cao Lãnh",
+    "alternative_names": [
+      "Công viên Văn Miếu Cao Lãnh"
+    ],
+    "longitude": 105.6353,
+    "latitude": 10.4561,
+    "address": "Đường Lý Thường Kiệt, phường 1, TP. Cao Lãnh, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Cao Lãnh"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Biểu tượng truyền thống hiếu học của đất Sen Hồng xây dựng từ năm 1857, nằm giữa công viên xanh mát và hồ nước thơ mộng ngay trung tâm Cao Lãnh.",
+    "description": "Văn Thánh Miếu Cao Lãnh được xây dựng năm 1857 để tôn vinh đạo học và thờ Đức Khổng Tử cùng các bậc hiền triết. Trải qua nhiều biến cố lịch sử, công trình được phục dựng trang trọng với cổng tam quan truyền thống, mái ngói cong uy nghi nằm hài hòa giữa Công viên Văn Miếu rộng lớn có hồ sen, cầu đá và hàng cây cổ thụ rợp bóng. Đây là điểm sinh hoạt văn hóa, dạo mát, ngắm cảnh đêm và tổ chức các hội xuân, phố ông đồ của người dân Cao Lãnh.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "05:00",
+        "closes_at": "22:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Công viên mở cửa tự do từ sáng sớm đến tối; khu điện thờ mở giờ hành chính"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 05:00–22:00 hằng ngày. Giá vé: Miễn phí. Buổi tối hệ thống đèn chiếu sáng lung linh phản chiếu xuống mặt hồ rất đẹp; gần đó có nhiều quán cà phê và ẩm thực trung tâm Cao Lãnh.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Văn miếu Cao Lãnh.jpg",
+        "Kiến trúc cổ truyền uy nghiêm của Văn Thánh Miếu Cao Lãnh"
+      ],
+      [
+        "File:Văn miếu Cao Lãnh về đêm.jpg",
+        "Văn Miếu Cao Lãnh lung linh ánh đèn vào buổi tối"
+      ],
+      [
+        "File:Công viên Văn Thánh Miếu Cao Lãnh.jpg",
+        "Không gian công viên xanh mát và hồ nước bao quanh Văn Thánh Miếu"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-mieu-cao-lanh-1.jpg",
+        "caption": "Kiến trúc cổ truyền uy nghiêm của Văn Thánh Miếu Cao Lãnh",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%C4%83n_mi%E1%BA%BFu_Cao_L%C3%A3nh.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-mieu-cao-lanh-2.jpg",
+        "caption": "Văn Miếu Cao Lãnh lung linh ánh đèn vào buổi tối",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%C4%83n_mi%E1%BA%BFu_Cao_L%C3%A3nh_v%E1%BB%81_%C4%91%C3%AAm.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-mieu-cao-lanh-3.jpg",
+        "caption": "Không gian công viên xanh mát và hồ nước bao quanh Văn Thánh Miếu",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_vi%C3%AAn_V%C4%83n_Th%C3%A1nh_Mi%E1%BA%BFu_Cao_L%C3%A3nh.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-ba-thien-hau-sa-dec",
+    "province": "Đồng Tháp",
+    "name": "Chùa Bà Thiên Hậu Sa Đéc",
+    "alternative_names": [
+      "Thiên Hậu Cung Sa Đéc",
+      "Thất Phủ Thiên Hậu Cung"
+    ],
+    "longitude": 105.756,
+    "latitude": 10.2935,
+    "address": "Đường Trần Hưng Đạo, phường 1, TP. Sa Đéc, tỉnh Đồng Tháp",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Sa Đéc"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi miếu cổ của cộng đồng người Hoa xây dựng từ năm 1867 ngay trung tâm Sa Đéc, nổi bật với kiến trúc truyền thống và lễ hội vía Bà sôi nổi.",
+    "description": "Chùa Bà Thiên Hậu (Thất Phủ Thiên Hậu Cung) tọa lạc trên đường Trần Hưng Đạo, TP. Sa Đéc, được cộng đồng người Hoa bảy phủ chung tay xây dựng từ năm 1867 để thờ Thiên Hậu Thánh Mẫu – vị thần bảo hộ người đi biển và thương nhân sông nước. Chùa có không gian cổ kính với mái lợp ngói âm dương, hệ thống cột gỗ lim vững chãi, nhiều bức hoành phi, liễn đối cổ có niên đại hơn trăm năm cùng kiến trúc chạm trổ tinh tế.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:30",
+        "closes_at": "17:30",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:30–17:30 hằng ngày. Giá vé: Miễn phí. Nằm ngay khu phố cổ Sa Đéc, cách Nhà cổ Huỳnh Thủy Lê và Chùa Kiến An Cung chỉ vài phút đi bộ.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Chua Thien Hau sadec, Dong thap - panoramio.jpg",
+        "Mặt tiền cổ kính của Chùa Bà Thiên Hậu trên đường Trần Hưng Đạo, Sa Đéc"
+      ],
+      [
+        "File:Chua Thien Hau, TpSadec, Dongthap, Vietnam - panoramio.jpg",
+        "Kiến trúc mái ngói truyền thống và khuôn viên Chùa Bà Thiên Hậu Sa Đéc"
+      ],
+      [
+        "File:Chua Thien Hau, tp Sadec, Dong thap, Vietnam, duong tran hung dao - panoramio.jpg",
+        "Góc nhìn toàn cảnh di tích kiến trúc người Hoa tại trung tâm Sa Đéc"
+      ]
+    ],
+    "sources": "https://dongthap.gov.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ba-thien-hau-sa-dec-1.jpg",
+        "caption": "Mặt tiền cổ kính của Chùa Bà Thiên Hậu trên đường Trần Hưng Đạo, Sa Đéc",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Thien_Hau_sadec,_Dong_thap_-_panoramio.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ba-thien-hau-sa-dec-2.jpg",
+        "caption": "Kiến trúc mái ngói truyền thống và khuôn viên Chùa Bà Thiên Hậu Sa Đéc",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Thien_Hau,_TpSadec,_Dongthap,_Vietnam_-_panoramio.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-ba-thien-hau-sa-dec-3.jpg",
+        "caption": "Góc nhìn toàn cảnh di tích kiến trúc người Hoa tại trung tâm Sa Đéc",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Thien_Hau,_tp_Sadec,_Dong_thap,_Vietnam,_duong_tran_hung_dao_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cau-vam-cong",
+    "province": "Đồng Tháp",
+    "name": "Cầu Vàm Cống",
+    "alternative_names": [
+      "Vam Cong Bridge"
+    ],
+    "longitude": 105.505,
+    "latitude": 10.3183,
+    "address": "Tuyến N2B, nối huyện Lấp Vò (tỉnh Đồng Tháp) và quận Thốt Nốt (TP. Cần Thơ)",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Đồng Tháp"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Lấp Vò"
+        }
+      ]
+    },
+    "categories": [
+      "khu-du-lich",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Cây cầu dây văng hiện đại quy mô lớn bắc qua sông Hậu với hai trụ tháp chữ H vươn cao, điểm ngắm hoàng hôn sông nước ấn tượng của Đồng Tháp.",
+    "description": "Khánh thành năm 2019, Cầu Vàm Cống là cây cầu dây văng thứ hai bắc qua dòng sông Hậu với chiều dài gần 3 km, nhịp chính dài 450 m và hai trụ tháp hình chữ H cao 143,9 m. Cầu kết nối huyện Lấp Vò (Đồng Tháp) với quận Thốt Nốt (Cần Thơ), thay thế bến phà Vàm Cống lịch sử hơn một thế kỷ. Khu vực bờ sông phía Lấp Vò và bến phà cũ là điểm dừng chân ngắm cảnh hoàng hôn tuyệt đẹp, cảm nhận vẻ hùng vĩ của sông Hậu.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "00:00",
+        "closes_at": "23:59",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa 24/7; khung cảnh đẹp nhất lúc bình minh và hoàng hôn"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan, ngắm cảnh từ khu vực ven sông",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 24/7. Giá vé: Miễn phí. Lưu ý không dừng đỗ xe trên mặt cầu; nên ngắm cảnh và chụp ảnh từ khu vực bờ kè bến phà Vàm Cống cũ phía Lấp Vò.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Vam Cong Bridge.jpg",
+        "Toàn cảnh Cầu Vàm Cống dây văng hiện đại bắc ngang sông Hậu"
+      ],
+      [
+        "File:Vam Cong Bridge SunSet.jpg",
+        "Khung cảnh hoàng hôn rực rỡ bên trụ tháp Cầu Vàm Cống"
+      ],
+      [
+        "File:Cầu Vàm Cống trong chiều.png",
+        "Góc nhìn Cầu Vàm Cống soi bóng xuống dòng sông Hậu lúc chiều tà"
+      ]
+    ],
+    "sources": "https://vi.wikipedia.org/wiki/C%E1%BA%A7u_V%C3%A0m_C%E1%BB%91ng; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-vam-cong-1.jpg",
+        "caption": "Toàn cảnh Cầu Vàm Cống dây văng hiện đại bắc ngang sông Hậu",
+        "credit": "Duong Dang Khoi",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Vam_Cong_Bridge.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-vam-cong-2.jpg",
+        "caption": "Khung cảnh hoàng hôn rực rỡ bên trụ tháp Cầu Vàm Cống",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Vam_Cong_Bridge_SunSet.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-vam-cong-3.png",
+        "caption": "Góc nhìn Cầu Vàm Cống soi bóng xuống dòng sông Hậu lúc chiều tà",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_V%C3%A0m_C%E1%BB%91ng_trong_chi%E1%BB%81u.png",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "van-thanh-mieu-vinh-long",
+    "province": "Vĩnh Long",
+    "name": "Văn Thánh Miếu Vĩnh Long",
+    "alternative_names": [
+      "Văn Thánh Miếu Làng Hồ"
+    ],
+    "longitude": 105.9754,
+    "latitude": 10.2448,
+    "address": "Đường Trần Phú, phường 4, TP. Vĩnh Long, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Một trong ba Văn Thánh Miếu cổ nhất Nam Bộ xây dựng năm 1864 dưới tán sao dầu cổ thụ bên bờ sông Long Hồ, biểu tượng đất học Vĩnh Long.",
+    "description": "Văn Thánh Miếu Vĩnh Long được Kinh lược sứ Phan Thanh Giản cùng Đốc học Nguyễn Thông khởi công xây dựng năm 1864 trên khu đất rộng rợp bóng hàng cây sao dầu trăm tuổi ven sông Long Hồ. Quần thể di tích gồm cổng tam quan uy nghi, Thần Đạo thẳng tắp, Tụy Văn Lâu hai tầng cổ kính và Điện Đại Thành thờ Đức Khổng Tử cùng các bậc tiên hiền. Đây là công trình lưu giữ nguyên vẹn tinh thần tôn sư trọng đạo và kiến trúc Nho học hiếm có tại vùng Đồng bằng sông Cửu Long.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa tất cả các ngày trong tuần"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Không gian rất mát mẻ và thanh tĩnh với hàng cây sao dầu cổ thụ; ăn mặc lịch sự khi vào Điện Đại Thành và Tụy Văn Lâu.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1991",
+        "issued_on": "1991-03-25"
+      }
+    ],
+    "images": [
+      [
+        "File:Văn Thánh Miếu Vĩnh Long.jpg",
+        "Cổng tam quan và hàng cây sao dầu cổ thụ tại Văn Thánh Miếu Vĩnh Long"
+      ],
+      [
+        "File:Điện Đại Thành (Văn Thánh Miếu Vĩnh Long).jpg",
+        "Kiến trúc cổ kính của Điện Đại Thành bên trong khuôn viên Văn Thánh Miếu"
+      ],
+      [
+        "File:Tụy Văn Lâu (Văn Thánh Miếu Vĩnh Long).jpg",
+        "Tụy Văn Lâu – điểm nhấn kiến trúc văn chương đặc sắc của Văn Thánh Miếu"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-thanh-mieu-vinh-long-1.jpg",
+        "caption": "Cổng tam quan và hàng cây sao dầu cổ thụ tại Văn Thánh Miếu Vĩnh Long",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:V%C4%83n_Th%C3%A1nh_Mi%E1%BA%BFu_V%C4%A9nh_Long.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-thanh-mieu-vinh-long-2.jpg",
+        "caption": "Kiến trúc cổ kính của Điện Đại Thành bên trong khuôn viên Văn Thánh Miếu",
+        "credit": "Bùi Thụy Đào Nguyên at Vietnamese Wikipedia",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90i%E1%BB%87n_%C4%90%E1%BA%A1i_Th%C3%A0nh_(V%C4%83n_Th%C3%A1nh_Mi%E1%BA%BFu_V%C4%A9nh_Long).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/van-thanh-mieu-vinh-long-3.jpg",
+        "caption": "Tụy Văn Lâu – điểm nhấn kiến trúc văn chương đặc sắc của Văn Thánh Miếu",
+        "credit": "Bùi Thụy Đào Nguyên at Vietnamese Wikipedia",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:T%E1%BB%A5y_V%C4%83n_L%C3%A2u_(V%C4%83n_Th%C3%A1nh_Mi%E1%BA%BFu_V%C4%A9nh_Long).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "chua-tien-chau",
+    "province": "Vĩnh Long",
+    "name": "Chùa Tiên Châu",
+    "alternative_names": [
+      "Tiên Châu Tự",
+      "Chùa Di Đà"
+    ],
+    "longitude": 105.9736,
+    "latitude": 10.2647,
+    "address": "Ấp Bình Lương, xã An Bình, huyện Long Hồ, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Long Hồ"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi cổ tự hơn 250 năm tuổi lâu đời nhất tỉnh Vĩnh Long nằm trên Cù lao An Bình, nổi tiếng với kiến trúc gỗ tứ trụ chạm khắc tinh xảo.",
+    "description": "Chùa Tiên Châu (Tiên Châu Tự) tọa lạc trên bãi Tiên thuộc Cù lao An Bình, ngay bên bờ sông Cổ Chiên, được Hòa thượng Giác Nguyên khai sơn từ khoảng năm 1750. Ngôi chùa mang đậm dấu ấn kiến trúc chùa cổ Nam Bộ với bốn hàng cột gỗ quý, chánh điện 96 cột, nhiều bức bao lam, hoành phi, liễn đối thếp vàng và bộ tượng Thập Bát La Hán bằng đất sét cổ quý hiếm. Không gian chùa thanh tịnh rợp bóng cây xanh, rất phù hợp để kết hợp khi du ngoạn Cù lao An Bình.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày đón khách hành hương và tham quan"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–18:00 hằng ngày. Giá vé: Miễn phí. Đi phà An Bình từ trung tâm TP. Vĩnh Long sang cù lao chỉ mất khoảng 10 phút; lưu ý mặc trang phục kín đáo khi vào chánh điện.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1994",
+        "issued_on": "1994-12-12"
+      }
+    ],
+    "images": [
+      [
+        "File:Chùa Tiên Châu.jpg",
+        "Mặt tiền cổ kính rợp bóng cây xanh của Chùa Tiên Châu trên Cù lao An Bình"
+      ],
+      [
+        "File:Cổng chùa Tiên Châu.jpg",
+        "Cổng tam quan truyền thống dẫn vào khuôn viên Tiên Châu Tự"
+      ],
+      [
+        "File:Trong chánh điện chùa Tiên Châu.jpg",
+        "Không gian chánh điện trang nghiêm với hệ thống cột gỗ cổ và hoành phi thếp vàng"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tien-chau-1.jpg",
+        "caption": "Mặt tiền cổ kính rợp bóng cây xanh của Chùa Tiên Châu trên Cù lao An Bình",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Ti%C3%AAn_Ch%C3%A2u.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tien-chau-2.jpg",
+        "caption": "Cổng tam quan truyền thống dẫn vào khuôn viên Tiên Châu Tự",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%95ng_ch%C3%B9a_Ti%C3%AAn_Ch%C3%A2u.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/chua-tien-chau-3.jpg",
+        "caption": "Không gian chánh điện trang nghiêm với hệ thống cột gỗ cổ và hoành phi thếp vàng",
+        "credit": "Thuydaonguyen",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Trong_ch%C3%A1nh_%C4%91i%E1%BB%87n_ch%C3%B9a_Ti%C3%AAn_Ch%C3%A2u.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cong-than-mieu-vinh-long",
+    "province": "Vĩnh Long",
+    "name": "Công Thần Miếu Vĩnh Long",
+    "alternative_names": [],
+    "longitude": 105.9839,
+    "latitude": 10.2564,
+    "address": "Đường 14 Tháng 9, phường 5, TP. Vĩnh Long, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi miếu cổ xây dựng từ năm 1838 lưu giữ hơn 80 đạo sắc phong quý hiếm triều Nguyễn cùng hai khẩu thần công cổ độc đáo.",
+    "description": "Công Thần Miếu Vĩnh Long nằm bên bờ sông Long Hồ (phường 5, TP. Vĩnh Long), được xây dựng từ thời vua Minh Mạng năm 1838 để thờ các vị công thần khai quốc triều Nguyễn. Đây là ngôi miếu duy nhất ở Nam Bộ còn lưu giữ được bộ sưu tập đồ sộ gồm 85 đạo sắc phong thần quý giá của nhiều đình miếu trong tỉnh, cùng hai khẩu súng thần công cổ đặt trang trọng trước sân. Công trình mang đậm kiến trúc gỗ cổ truyền Nam Bộ và giá trị lịch sử – Hán Nôm to lớn.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Cách trung tâm TP. Vĩnh Long qua cầu Thiền Đức khoảng 1,5 km; không gian yên tĩnh, thích hợp cho khách yêu thích lịch sử và kiến trúc cổ.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử - văn hóa cấp quốc gia",
+        "authority": "Bộ Văn hóa - Thông tin",
+        "reference": "Quyết định năm 1998",
+        "issued_on": "1998-03-19"
+      }
+    ],
+    "images": [
+      [
+        "File:Công Thần Miếu.jpg",
+        "Mặt tiền cổ kính và khuôn viên trang nghiêm của Công Thần Miếu Vĩnh Long"
+      ],
+      [
+        "File:Công thần miếu Vĩnh Long..jpg",
+        "Kiến trúc mái ngói âm dương truyền thống của Công Thần Miếu"
+      ],
+      [
+        "File:Đại bác Công Thần Miếu 2.jpg",
+        "Khẩu thần công cổ lịch sử trưng bày trong khuôn viên Công Thần Miếu"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cong-than-mieu-vinh-long-1.jpg",
+        "caption": "Mặt tiền cổ kính và khuôn viên trang nghiêm của Công Thần Miếu Vĩnh Long",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_Th%E1%BA%A7n_Mi%E1%BA%BFu.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cong-than-mieu-vinh-long-2.jpg",
+        "caption": "Kiến trúc mái ngói âm dương truyền thống của Công Thần Miếu",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_th%E1%BA%A7n_mi%E1%BA%BFu_V%C4%A9nh_Long..jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cong-than-mieu-vinh-long-3.jpg",
+        "caption": "Khẩu thần công cổ lịch sử trưng bày trong khuôn viên Công Thần Miếu",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%E1%BA%A1i_b%C3%A1c_C%C3%B4ng_Th%E1%BA%A7n_Mi%E1%BA%BFu_2.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "khu-luu-niem-pham-hung",
+    "province": "Vĩnh Long",
+    "name": "Khu lưu niệm Chủ tịch Hội đồng Bộ trưởng Phạm Hùng",
+    "alternative_names": [
+      "Khu tưởng niệm Phạm Hùng"
+    ],
+    "longitude": 105.9519,
+    "latitude": 10.2036,
+    "address": "Ấp Long Thuận A, xã Long Phước, huyện Long Hồ, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Long Hồ"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Công trình văn hóa – lịch sử trang trọng rộng 3,2 ha tưởng niệm cố Chủ tịch Hội đồng Bộ trưởng Phạm Hùng tại quê hương Long Hồ.",
+    "description": "Khu lưu niệm Chủ tịch Hội đồng Bộ trưởng Phạm Hùng được khánh thành năm 2004 trên diện tích 3,2 ha ngay tại quê hương xã Long Phước, huyện Long Hồ (cách trung tâm TP. Vĩnh Long khoảng 8 km). Quần thể được quy hoạch hài hòa như một công viên văn hóa gồm nhà lễ tân, đền tưởng niệm kiến trúc truyền thống, nhà trưng bày nhiều hình ảnh và hiện vật quý về cuộc đời hoạt động cách mạng của ông, cùng khuôn viên vườn cây, ao cá rợp bóng mát.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:00",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa tất cả các ngày trong tuần"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan và dâng hương",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 07:00–17:00 hằng ngày. Giá vé: Miễn phí. Có thuyết minh viên hỗ trợ cho đoàn khách đăng ký trước; khuôn viên rộng và nhiều cây xanh rất dễ chịu.",
+    "operation_status": "OPEN",
+    "recognition": [
+      {
+        "title": "Di tích lịch sử cấp quốc gia",
+        "authority": "Bộ Văn hóa, Thể thao và Du lịch",
+        "reference": "Quyết định năm 2012",
+        "issued_on": "2012-06-08"
+      }
+    ],
+    "images": [
+      [
+        "File:Khu tưởng niệm Phạm Hùng.jpg",
+        "Toàn cảnh khuôn viên xanh mát và kiến trúc trang trọng tại Khu lưu niệm Phạm Hùng"
+      ],
+      [
+        "File:Đền thờ Phạm Hùng.jpg",
+        "Đền tưởng niệm cố Chủ tịch Hội đồng Bộ trưởng Phạm Hùng"
+      ],
+      [
+        "File:Khu tuong niem Pham Hung - Vinh Long - 4800.jpg",
+        "Không gian sân lễ và cảnh quan thanh bình của khu di tích"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-pham-hung-1.jpg",
+        "caption": "Toàn cảnh khuôn viên xanh mát và kiến trúc trang trọng tại Khu lưu niệm Phạm Hùng",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Khu_t%C6%B0%E1%BB%9Fng_ni%E1%BB%87m_Ph%E1%BA%A1m_H%C3%B9ng.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-pham-hung-2.jpg",
+        "caption": "Đền tưởng niệm cố Chủ tịch Hội đồng Bộ trưởng Phạm Hùng",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%E1%BB%81n_th%E1%BB%9D_Ph%E1%BA%A1m_H%C3%B9ng.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/khu-luu-niem-pham-hung-3.jpg",
+        "caption": "Không gian sân lễ và cảnh quan thanh bình của khu di tích",
+        "credit": "vi:User:Học Trò",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Khu_tuong_niem_Pham_Hung_-_Vinh_Long_-_4800.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "bao-tang-vinh-long",
+    "province": "Vĩnh Long",
+    "name": "Bảo tàng tỉnh Vĩnh Long",
+    "alternative_names": [],
+    "longitude": 105.9722,
+    "latitude": 10.2547,
+    "address": "Số 01 đường Phan Bội Châu, phường 1, TP. Vĩnh Long, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "di-tich-lich-su",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Bảo tàng nằm trong tòa dinh thự kiến trúc Pháp cổ tuyệt đẹp bên bờ sông Cổ Chiên, lưu giữ hơn 26.000 hiện vật văn hóa – lịch sử miền Tây.",
+    "description": "Bảo tàng tỉnh Vĩnh Long tọa lạc ngay vị trí trung tâm bên bờ sông Cổ Chiên (cạnh bến phà An Bình), trong khuôn viên rộng 1,4 ha có nhiều cây cổ thụ rợp bóng. Tòa nhà trưng bày chính nguyên là dinh Tỉnh trưởng Vĩnh Long xây dựng từ cuối thế kỷ XIX theo phong cách kiến trúc Pháp cổ điển. Hiện bảo tàng lưu giữ và trưng bày hơn 26.000 tài liệu, hiện vật về văn hóa Óc Eo, quá trình khai phá vùng đất Vĩnh Long, nghề gốm đỏ truyền thống và văn hóa các dân tộc Kinh – Khmer – Hoa.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "07:30",
+        "closes_at": "11:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Buổi sáng"
+      },
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "13:30",
+        "closes_at": "17:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Buổi chiều"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng tham quan",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": "https://baotangvinhlong.vn",
+    "visit_notes": "Giờ mở cửa: 07:30–11:00 và 13:30–17:00 hằng ngày. Giá vé: Miễn phí. Nằm sát bến phà An Bình và Chợ Vĩnh Long, rất tiện ghé tham quan trước khi sang Cù lao An Bình.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Nhà bảo tàng Vĩnh Long.jpg",
+        "Tòa nhà kiến trúc Pháp cổ điển của Bảo tàng tỉnh Vĩnh Long"
+      ],
+      [
+        "File:Nhà bảo tàng Vĩnh Long 2.jpg",
+        "Mặt tiền thanh lịch và hàng cây xanh rợp bóng tại khuôn viên bảo tàng"
+      ],
+      [
+        "File:Nhà bảo tàng Vĩnh Long (cropped).jpg",
+        "Góc nhìn cận cảnh kiến trúc mái và ban công cổ kính của bảo tàng"
+      ]
+    ],
+    "sources": "https://baotangvinhlong.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/bao-tang-vinh-long-1.jpg",
+        "caption": "Tòa nhà kiến trúc Pháp cổ điển của Bảo tàng tỉnh Vĩnh Long",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_b%E1%BA%A3o_t%C3%A0ng_V%C4%A9nh_Long.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/bao-tang-vinh-long-2.jpg",
+        "caption": "Mặt tiền thanh lịch và hàng cây xanh rợp bóng tại khuôn viên bảo tàng",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_b%E1%BA%A3o_t%C3%A0ng_V%C4%A9nh_Long_2.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/bao-tang-vinh-long-3.jpg",
+        "caption": "Góc nhìn cận cảnh kiến trúc mái và ban công cổ kính của bảo tàng",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_b%E1%BA%A3o_t%C3%A0ng_V%C4%A9nh_Long_(cropped).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "lang-gom-mang-thit",
+    "province": "Vĩnh Long",
+    "name": "Làng gạch gốm Mang Thít",
+    "alternative_names": [
+      "Vương quốc đỏ Mang Thít",
+      "Làng nghề gạch gốm kênh Thầy Cai"
+    ],
+    "longitude": 106.0772,
+    "latitude": 10.2039,
+    "address": "Dọc sông Cổ Chiên và kênh Thầy Cai, các xã Mỹ An, Mỹ Phước, Nhơn Phú, huyện Mang Thít, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Mang Thít"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa",
+      "khu-du-lich"
+    ],
+    "summary": "'Vương quốc đỏ' nổi tiếng nhất ĐBSCL với hàng trăm lò gạch hình tháp tròn cổ kính nối tiếp nhau dọc sông Cổ Chiên và kênh Thầy Cai.",
+    "description": "Làng gạch gốm Mang Thít có lịch sử hơn 100 năm, trải dài khoảng 30 km dọc sông Cổ Chiên và kênh Thầy Cai, từng được mệnh danh là 'Vương quốc đỏ' lớn nhất Đồng bằng sông Cửu Long. Hàng trăm lò gạch xây bằng đất nung hình tròn chóp nhọn cao 10–15 m đứng san sát nhau bên bờ sông tạo nên khung cảnh kiến trúc công nghiệp dân gian cực kỳ độc đáo và giàu chất điện ảnh. Du khách có thể tham quan quy trình làm gốm đỏ thủ công, đi thuyền dọc kênh Thầy Cai và chụp ảnh tuyệt đẹp lúc bình minh hoặc hoàng hôn.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Làng nghề mở cửa cả ngày; ánh sáng chụp ảnh đẹp nhất lúc 06:30–08:30 và 15:30–17:30"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan làng nghề; nên xin phép chủ lò trước khi vào bên trong xưởng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–18:00. Giá vé: Miễn phí. Nên thuê thuyền đi dọc kênh Thầy Cai để ngắm trọn vẹn quần thể lò gạch từ mặt sông; lưu ý giữ an toàn và không làm ảnh hưởng đến công việc của công nhân tại lò đang hoạt động.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Lò gạch Mang Thít Vĩnh Long.jpg",
+        "Quần thể lò gạch hình tháp tròn đặc trưng của 'Vương quốc đỏ' Mang Thít"
+      ],
+      [
+        "File:Lò gạch Mang Thít.jpg",
+        "Những lò gạch cổ kính nằm dọc tuyến sông nước huyện Mang Thít"
+      ],
+      [
+        "File:Lò gạch kênh thầy cai- Mang Thít.jpg",
+        "Cảnh sắc thanh bình của cụm lò gạch ven kênh Thầy Cai, Vĩnh Long"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-gom-mang-thit-1.jpg",
+        "caption": "Quần thể lò gạch hình tháp tròn đặc trưng của 'Vương quốc đỏ' Mang Thít",
+        "credit": "Tuong Lam Photos",
+        "usage_rights": "CC0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C3%B2_g%E1%BA%A1ch_Mang_Th%C3%ADt_V%C4%A9nh_Long.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-gom-mang-thit-2.jpg",
+        "caption": "Những lò gạch cổ kính nằm dọc tuyến sông nước huyện Mang Thít",
+        "credit": "TruongVienNinh",
+        "usage_rights": "CC0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C3%B2_g%E1%BA%A1ch_Mang_Th%C3%ADt.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/lang-gom-mang-thit-3.jpg",
+        "caption": "Cảnh sắc thanh bình của cụm lò gạch ven kênh Thầy Cai, Vĩnh Long",
+        "credit": "Thanhquyenmt",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:L%C3%B2_g%E1%BA%A1ch_k%C3%AAnh_th%E1%BA%A7y_cai-_Mang_Th%C3%ADt.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cu-lao-an-binh",
+    "province": "Vĩnh Long",
+    "name": "Cù lao An Bình",
+    "alternative_names": [
+      "Khu du lịch sinh thái miệt vườn Cù lao An Bình"
+    ],
+    "longitude": 105.983,
+    "latitude": 10.276,
+    "address": "Các xã An Bình, Bình Hòa Phước, Hòa Ninh, Đồng Phú, huyện Long Hồ, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Huyện Long Hồ"
+        }
+      ]
+    },
+    "categories": [
+      "khu-sinh-thai",
+      "khu-du-lich"
+    ],
+    "summary": "Viên ngọc xanh miệt vườn rộng hơn 60 km² giữa sông Tiền và sông Cổ Chiên, nổi tiếng với vườn chôm chôm, nhãn, homestay sông nước và đờn ca tài tử.",
+    "description": "Cù lao An Bình là vùng đất phù sa màu mỡ gồm 4 xã nằm nổi giữa sông Tiền và sông Cổ Chiên, đối diện trung tâm TP. Vĩnh Long chỉ cách một chuyến phà 10 phút. Nơi đây được xem là cái nôi của du lịch miệt vườn và homestay cộng đồng miền Tây với hệ thống kênh rạch chằng chịt, những vườn cây ăn trái trĩu quả quanh năm (chôm chôm, nhãn tiêu da bò, sầu riêng, măng cụt), các cơ sở làm cốm kẹo thủ công, Nhà cổ Cai Cường, Chùa Tiên Châu và những bữa cơm đồng quê đậm chất Nam Bộ.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "06:00",
+        "closes_at": "18:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Phà An Bình chạy liên tục từ sáng sớm đến tối; các nhà vườn đón khách 07:30–17:00"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vào cù lao; phí qua phà vài nghìn đồng; vào vườn ăn trái cây khoảng 30.000–50.000 VNĐ/người",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 06:00–18:00 (phà chạy liên tục). Giá vé: Phà vài nghìn đồng; vé vườn trái cây 30.000–50.000 VNĐ. Mùa trái cây rộ nhất từ tháng 5 đến tháng 8; có thể thuê xe đạp chạy dọc các con đường đan rợp bóng vườn cây.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Phà An Bình.jpg",
+        "Chuyến phà An Bình đưa du khách băng qua sông Cổ Chiên sang vùng miệt vườn"
+      ],
+      [
+        "File:Phà An Bình bên bờ xã An Bình.jpg",
+        "Bến phà An Bình rợp bóng cây xanh phía bờ Cù lao An Bình"
+      ],
+      [
+        "File:Vinh long City, An Binh, Long ho, Vinh long, vietnam - panoramio.jpg",
+        "Khung cảnh sông nước miệt vườn thanh bình tại Cù lao An Bình, Vĩnh Long"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cu-lao-an-binh-1.jpg",
+        "caption": "Chuyến phà An Bình đưa du khách băng qua sông Cổ Chiên sang vùng miệt vườn",
+        "credit": "ZuckPham",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ph%C3%A0_An_B%C3%ACnh.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cu-lao-an-binh-2.jpg",
+        "caption": "Bến phà An Bình rợp bóng cây xanh phía bờ Cù lao An Bình",
+        "credit": "ZuckPham",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ph%C3%A0_An_B%C3%ACnh_b%C3%AAn_b%E1%BB%9D_x%C3%A3_An_B%C3%ACnh.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cu-lao-an-binh-3.jpg",
+        "caption": "Khung cảnh sông nước miệt vườn thanh bình tại Cù lao An Bình, Vĩnh Long",
+        "credit": "trungydang",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Vinh_long_City,_An_Binh,_Long_ho,_Vinh_long,_vietnam_-_panoramio.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "nha-tho-chanh-toa-vinh-long",
+    "province": "Vĩnh Long",
+    "name": "Nhà thờ Chánh tòa Vĩnh Long",
+    "alternative_names": [
+      "Nhà thờ Thánh Anna Vĩnh Long"
+    ],
+    "longitude": 105.9739,
+    "latitude": 10.2529,
+    "address": "Số 141 đường Lý Thái Tổ, phường 2, TP. Vĩnh Long, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Ngôi nhà thờ công giáo quy mô lớn và nổi bật bậc nhất TP. Vĩnh Long với kiến trúc hiện đại pha nét cổ điển và không gian cung thánh trang nghiêm.",
+    "description": "Nhà thờ Chánh tòa Vĩnh Long (nhà thờ Thánh Anna) được xây dựng từ năm 1964 và hoàn thành năm 1967 theo thiết kế của kiến trúc sư Ngô Viết Thụ – tác giả Dinh Độc Lập. Công trình gây ấn tượng mạnh với mặt tiền hình khối vươn cao thanh thoát, hệ thống mái vòm rộng không cột che khuất tầm nhìn và ánh sáng tự nhiên chiếu rọi hài hòa vào khu cung thánh. Đây không chỉ là trung tâm sinh hoạt tôn giáo của Giáo phận Vĩnh Long mà còn là công trình kiến trúc hiện đại tiêu biểu đáng tham quan tại thành phố.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "05:00",
+        "closes_at": "19:30",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Mở cửa hằng ngày; lưu ý tránh giờ cử hành Thánh lễ nếu chỉ tham quan chụp ảnh"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí vé vào cổng",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 05:00–19:30 hằng ngày. Giá vé: Miễn phí. Giữ trật tự, ăn mặc lịch sự và không quay phim/chụp ảnh gây ảnh hưởng khi đang có Thánh lễ.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Nhà thờ chính tòa Vĩnh Long.jpg",
+        "Mặt tiền kiến trúc thanh thoát do KTS Ngô Viết Thụ thiết kế tại TP. Vĩnh Long"
+      ],
+      [
+        "File:NhaThoChanhToaVinhLong Bentrong.jpg",
+        "Không gian nội thất rộng thoáng và trang nghiêm bên trong Nhà thờ Chánh tòa"
+      ],
+      [
+        "File:CungThanhNhaTho.jpg",
+        "Khu vực Cung Thánh trang trọng của Nhà thờ Chánh tòa Vĩnh Long"
+      ]
+    ],
+    "sources": "https://vi.wikipedia.org/wiki/Nh%C3%A0_th%E1%BB%9D_ch%C3%ADnh_t%C3%B2a_V%C4%A9nh_Long; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-tho-chanh-toa-vinh-long-1.jpg",
+        "caption": "Mặt tiền kiến trúc thanh thoát do KTS Ngô Viết Thụ thiết kế tại TP. Vĩnh Long",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "Public domain",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Nh%C3%A0_th%E1%BB%9D_ch%C3%ADnh_t%C3%B2a_V%C4%A9nh_Long.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-tho-chanh-toa-vinh-long-2.jpg",
+        "caption": "Không gian nội thất rộng thoáng và trang nghiêm bên trong Nhà thờ Chánh tòa",
+        "credit": "Philiplam990",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:NhaThoChanhToaVinhLong_Bentrong.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/nha-tho-chanh-toa-vinh-long-3.jpg",
+        "caption": "Khu vực Cung Thánh trang trọng của Nhà thờ Chánh tòa Vĩnh Long",
+        "credit": "Philiplam990",
+        "usage_rights": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:CungThanhNhaTho.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cau-my-thuan",
+    "province": "Vĩnh Long",
+    "name": "Cầu Mỹ Thuận",
+    "alternative_names": [
+      "My Thuan Bridge"
+    ],
+    "longitude": 105.9011,
+    "latitude": 10.2719,
+    "address": "Quốc lộ 1A, phường Tân Hòa, TP. Vĩnh Long (nối tỉnh Vĩnh Long và tỉnh Tiền Giang)",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "khu-du-lich",
+      "khu-vuc-van-hoa"
+    ],
+    "summary": "Cây cầu dây văng đầu tiên của Việt Nam bắc qua sông Tiền, biểu tượng lịch sử mở cửa giao thương cho vùng Đồng bằng sông Cửu Long.",
+    "description": "Khánh thành ngày 21/5/2000, Cầu Mỹ Thuận là cây cầu dây văng quy mô lớn đầu tiên tại Việt Nam do các chuyên gia Australia và Việt Nam hợp tác xây dựng bắc qua dòng sông Tiền, nối liền tỉnh Tiền Giang và tỉnh Vĩnh Long. Với chiều dài 1.535 m và hai trụ tháp hình chữ H cao 123,5 m nổi bật trên nền trời sông nước (nay đứng song song cùng Cầu Mỹ Thuận 2 hiện đại), khu vực công viên và bờ kè dưới chân cầu phía Vĩnh Long là điểm dừng chân ngắm sông Tiền và chụp ảnh lưu niệm quen thuộc của du khách.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "00:00",
+        "closes_at": "23:59",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Công trình mở cửa 24/7; khu vực bờ sông đẹp nhất lúc sáng sớm và chiều tà"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan, ngắm cảnh từ khu vực công viên dưới chân cầu",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 24/7. Giá vé: Miễn phí. Không dừng xe trên cầu; nên ngắm cầu từ khu vực bờ sông Tân Hòa hoặc thưởng thức đặc sản trái cây, bánh tráng nem ở các trạm dừng chân gần đó.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Cầu Mỹ Thuận (6297673871).jpg",
+        "Toàn cảnh Cầu Mỹ Thuận dây văng đầu tiên của Việt Nam bắc qua sông Tiền"
+      ],
+      [
+        "File:Cầu Mỹ Thuận (6297698159).jpg",
+        "Trụ tháp chữ H và hệ thống dây văng uy nghi trên dòng sông Tiền"
+      ],
+      [
+        "File:Cầu Mỹ Thuận (6321774972).jpg",
+        "Góc nhìn cận cảnh kiến trúc dây văng ấn tượng của Cầu Mỹ Thuận"
+      ]
+    ],
+    "sources": "https://vi.wikipedia.org/wiki/C%E1%BA%A7u_M%E1%BB%B9_Thu%E1%BA%ADn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-my-thuan-1.jpg",
+        "caption": "Toàn cảnh Cầu Mỹ Thuận dây văng đầu tiên của Việt Nam bắc qua sông Tiền",
+        "credit": "Quang Vũ Trương from Hochiminh City, Vietnam",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_M%E1%BB%B9_Thu%E1%BA%ADn_(6297673871).jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-my-thuan-2.jpg",
+        "caption": "Trụ tháp chữ H và hệ thống dây văng uy nghi trên dòng sông Tiền",
+        "credit": "Quang Vũ Trương from Hochiminh City, Vietnam",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_M%E1%BB%B9_Thu%E1%BA%ADn_(6297698159).jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cau-my-thuan-3.jpg",
+        "caption": "Góc nhìn cận cảnh kiến trúc dây văng ấn tượng của Cầu Mỹ Thuận",
+        "credit": "Quang Vũ Trương from Hochiminh City, Vietnam",
+        "usage_rights": "CC BY 2.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_M%E1%BB%B9_Thu%E1%BA%ADn_(6321774972).jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  },
+  {
+    "slug": "cho-vinh-long",
+    "province": "Vĩnh Long",
+    "name": "Chợ Vĩnh Long & Bến sông Long Hồ",
+    "alternative_names": [
+      "Chợ Vĩnh Long"
+    ],
+    "longitude": 105.9731,
+    "latitude": 10.2569,
+    "address": "Đường 1 Tháng 5, phường 1, TP. Vĩnh Long, tỉnh Vĩnh Long",
+    "administrative_area": {
+      "country_code": "VN",
+      "units": [
+        {
+          "level": "province",
+          "name": "Tỉnh Vĩnh Long"
+        },
+        {
+          "level": "district",
+          "name": "Thành phố Vĩnh Long"
+        }
+      ]
+    },
+    "categories": [
+      "khu-vuc-van-hoa",
+      "khu-du-lich"
+    ],
+    "summary": "Khu chợ trung tâm sầm uất bậc nhất Vĩnh Long nằm ngay ngã ba sông Cổ Chiên – Long Hồ, thiên đường trái cây miệt vườn và ẩm thực dân dã.",
+    "description": "Chợ Vĩnh Long tọa lạc ngay bên bờ sông Cổ Chiên và cửa sông Long Hồ, từ lâu đã là đầu mối giao thương nông sản, thủy sản và trái cây lớn nhất của tỉnh Vĩnh Long. Dạo bước qua khu nhà lồng chợ và khu vực bến sông, du khách dễ dàng cảm nhận trọn vẹn nhịp sống miền Tây chân chất, chọn mua đủ loại trái cây đặc sản như bưởi Năm Roi, chôm chôm, thanh trà, sầu riêng cùng các món ngon địa phương như bánh xèo, bánh tét ba nhân và hủ tiếu.",
+    "opening_hours": [
+      {
+        "timezone": "Asia/Ho_Chi_Minh",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "opens_at": "04:30",
+        "closes_at": "19:00",
+        "is_closed": false,
+        "valid_from": null,
+        "valid_to": null,
+        "note": "Nhộn nhịp nhất vào buổi sáng 05:30 – 10:00; khu ẩm thực đêm gần chợ hoạt động đến 22:00"
+      }
+    ],
+    "admission": {
+      "kind": "FREE",
+      "minimum_amount": 0,
+      "maximum_amount": 0,
+      "currency": "VND",
+      "note": "Miễn phí tham quan",
+      "verified_at": "2026-12-04T00:00:00.000Z"
+    },
+    "phone": null,
+    "website": null,
+    "visit_notes": "Giờ mở cửa: 04:30–19:00 hằng ngày. Giá vé: Miễn phí. Nằm sát Bảo tàng tỉnh Vĩnh Long và bến phà An Bình; nên đi vào buổi sáng để thấy cảnh ghe xuồng chở trái cây cập bến sông Long Hồ rất sinh động.",
+    "operation_status": "OPEN",
+    "recognition": [],
+    "images": [
+      [
+        "File:Chợ Vĩnh Long.jpg",
+        "Mặt tiền nhà lồng Chợ Vĩnh Long sầm uất ngay trung tâm thành phố"
+      ],
+      [
+        "File:Sông Long Hồ.jpg",
+        "Dòng sông Long Hồ nhộn nhịp ghe thuyền ngay sát khu vực Chợ Vĩnh Long"
+      ],
+      [
+        "File:Sông Long Hồ VL.jpg",
+        "Cảnh quan sông nước và nhịp sống thương hồ đặc trưng tại bến sông Long Hồ"
+      ]
+    ],
+    "sources": "https://vinhlongtourist.vn; https://commons.wikimedia.org",
+    "media": [
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-vinh-long-1.jpg",
+        "caption": "Mặt tiền nhà lồng Chợ Vĩnh Long sầm uất ngay trung tâm thành phố",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_V%C4%A9nh_Long.jpg",
+        "sort_order": 0,
+        "is_cover": true
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-vinh-long-2.jpg",
+        "caption": "Dòng sông Long Hồ nhộn nhịp ghe thuyền ngay sát khu vực Chợ Vĩnh Long",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:S%C3%B4ng_Long_H%E1%BB%93.jpg",
+        "sort_order": 1,
+        "is_cover": false
+      },
+      {
+        "url": "http://localhost:3000/uploads/tourism/cho-vinh-long-3.jpg",
+        "caption": "Cảnh quan sông nước và nhịp sống thương hồ đặc trưng tại bến sông Long Hồ",
+        "credit": "Bùi Thụy Đào Nguyên",
+        "usage_rights": "CC BY-SA 3.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:S%C3%B4ng_Long_H%E1%BB%93_VL.jpg",
+        "sort_order": 2,
+        "is_cover": false
+      }
+    ]
+  }
+]

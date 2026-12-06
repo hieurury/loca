@@ -387,6 +387,40 @@ export class AdminSimulationService implements OnModuleInit, OnModuleDestroy {
       return this.list();
     });
   }
+  async bulkServiceStatus(actor: Actor, status: 'AVAILABLE' | 'OFFLINE') {
+    return this.serial(async () => {
+      this.state.require(actor.id, actor.sessionId);
+      if (!['AVAILABLE', 'OFFLINE'].includes(status))
+        throw new BadRequestException('Trạng thái không hợp lệ');
+      const rows: { id: string }[] = await this.db.query(
+        `SELECT id FROM services
+         WHERE deleted_at IS NULL
+           AND approval_status = 'APPROVED'
+           AND is_active = true`,
+      );
+      const ids = rows.map((r) => r.id);
+      for (const id of ids) {
+        await this.admin.updateOperatingStatus(id, actor.id, status as any);
+      }
+      if (status === 'OFFLINE') {
+        for (const id of ids) {
+          this.state.managed.delete(id);
+          this.motion.delete(id);
+        }
+        if (ids.length) await this.presence.stop(ids);
+      } else {
+        for (const id of ids) {
+          this.state.managed.add(id);
+        }
+        if (ids.length) await this.presence.simulationHeartbeat(ids);
+      }
+      await this.audit(actor, 'simulation_services_bulk_status', null, {
+        status,
+        count: ids.length,
+      });
+      return this.list();
+    });
+  }
   async accountStatus(actor: Actor, id: string, status: string) {
     this.state.require(actor.id, actor.sessionId);
     if (status === 'LOCKED') await this.admin.lockUser(id, actor.id);

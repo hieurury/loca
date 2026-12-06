@@ -321,7 +321,7 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
         </button>
         <button
           type="button"
-          class="admin-button ai-primary-btn"
+          class="admin-button primary"
           :disabled="loading"
           @click="load"
         >
@@ -332,12 +332,12 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
     </header>
 
     <p v-if="error" class="admin-notice admin-error" role="alert">{{ error }}</p>
-    <p v-if="reindexNotice" class="admin-notice ai-success-notice" role="status">
+    <p v-if="reindexNotice" class="admin-notice admin-notice--success" role="status">
       {{ reindexNotice }}
     </p>
     <p
       v-if="analytics && !analytics.schemaReady"
-      class="admin-notice ai-warn-notice"
+      class="admin-notice admin-notice--warning"
       role="status"
     >
       Bảng <code>ai_usage_logs</code> chưa được khởi tạo trong cơ sở dữ liệu. Hãy áp dụng migration
@@ -378,14 +378,17 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
       <article class="ai-kpi" data-tone="rag">
         <span class="ai-kpi-label"><Sparkles :size="16" />Chỉ mục RAG & Trạng thái</span>
         <strong class="ai-kpi-value">
-          {{ status?.rag ? `${status.rag.indexed.total}` : '—' }}
-          <span v-if="status?.rag?.publicCatalog" class="ai-kpi-denom">
-            / {{ status.rag.publicCatalog.total }}
+          {{ status?.rag?.indexedCounts ? fmtInt(status.rag.indexedCounts.total) : '—' }}
+          <span v-if="status?.rag?.indexedCounts" class="ai-kpi-denom">
+            bản ghi
           </span>
         </strong>
         <small class="ai-kpi-sub">
           {{ status?.enabled ? 'AI đang bật' : 'AI đang tắt' }} ·
           {{ status?.ragMode === 'hybrid_vector' ? 'Hybrid pgvector' : 'PostGIS + Từ khóa' }}
+          <template v-if="status?.rag?.indexedCounts">
+            · DL {{ status.rag.indexedCounts.tourism }} / DV {{ status.rag.indexedCounts.service }}
+          </template>
           <template v-if="updatedAt"> · {{ updatedAt }}</template>
         </small>
       </article>
@@ -638,24 +641,28 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
   gap: 12px;
 }
 .ai-kpi {
-  --tone: #437a69;
+  --tone: var(--chart-1);
   padding: 15px 16px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--tone) 12%, var(--bg-surface));
-  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--border-subtle));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--bg-surface));
+  border: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.ai-kpi[data-tone='tokens'] { --tone: #668bb4; }
-.ai-kpi[data-tone='latency'] { --tone: #b48b40; }
-.ai-kpi[data-tone='rag'] { --tone: #567c72; }
+.ai-kpi[data-tone='tokens'] { --tone: var(--chart-3); }
+.ai-kpi[data-tone='latency'] { --tone: var(--chart-2); }
+.ai-kpi[data-tone='rag'] { --tone: var(--chart-6); }
 .ai-kpi-label {
   display: flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
   color: var(--text-muted);
+}
+.ai-kpi-label svg {
+  color: var(--tone);
+  flex-shrink: 0;
 }
 .ai-kpi-value {
   font-size: 27px;
@@ -691,8 +698,8 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
 .ai-card {
   padding: 16px;
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: var(--bg-surface-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface);
   min-width: 0;
 }
 .ai-card-head {

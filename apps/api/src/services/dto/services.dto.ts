@@ -344,6 +344,15 @@ export class SearchServicesDto {
   @IsNumber()
   @IsOptional()
   @Type(() => Number)
+  radius?: number;
+
+  @IsString()
+  @IsOptional()
+  includeOffline?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
   page?: number = 1;
 
   @IsNumber()

@@ -8,7 +8,7 @@ import {
   watch,
 } from "vue";
 import { storeToRefs } from "pinia";
-import { MapPin, Pause, Play, RefreshCw, Square, Users } from "lucide-vue-next";
+import { MapPin, Pause, Play, RefreshCw, Search, Square, Users, X } from "lucide-vue-next";
 import { simulationPointFromFields } from "../services/simulation-point";
 import { useAdminAuthStore } from "../store/auth";
 import {
@@ -200,6 +200,126 @@ async function reset() {
     `${kind.value}/${id.value}/reset`,
     {},
     "Đã trả về nguồn vị trí thật",
+  );
+}
+const onlineServiceCount = computed(
+  () => state.value?.services.filter((s) => s.online).length ?? 0,
+);
+const totalServiceCount = computed(() => state.value?.services.length ?? 0);
+
+// Thanh tìm kiếm địa điểm / địa chỉ trên bản đồ giả lập
+const mapSearchQuery = ref("");
+const mapSearchLoading = ref(false);
+const mapSearchError = ref("");
+const mapSearchResults = ref<Array<{ place_id?: string; description: string }>>([]);
+let mapSearchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function handleMapSearchInput() {
+  clearTimeout(mapSearchTimer);
+  mapSearchError.value = "";
+  const q = mapSearchQuery.value.trim();
+  if (q.length < 2) {
+    mapSearchResults.value = [];
+    return;
+  }
+  mapSearchTimer = setTimeout(async () => {
+    mapSearchLoading.value = true;
+    try {
+      const res = await adminApi.get<any>(
+        `/places/autocomplete?input=${encodeURIComponent(q)}`,
+        { adminPrefix: false },
+      );
+      const list = Array.isArray(res) ? res : res?.predictions || [];
+      mapSearchResults.value = list.slice(0, 6).map((item: any) => ({
+        place_id: item.place_id,
+        description: item.description || item.structured_formatting?.main_text || q,
+      }));
+    } catch {
+      mapSearchResults.value = [];
+    } finally {
+      mapSearchLoading.value = false;
+    }
+  }, 300);
+}
+
+function jumpMapToPoint(point: Point, label?: string) {
+  lat.value = point.lat.toFixed(6);
+  lng.value = point.lng.toFixed(6);
+  if (label) mapSearchQuery.value = label;
+  mapSearchResults.value = [];
+  mapSearchError.value = "";
+  if (map) {
+    map.flyTo({ center: [point.lng, point.lat], zoom: 14.5, duration: 550 });
+  }
+}
+
+async function pickMapSearchResult(item: { place_id?: string; description: string }) {
+  mapSearchLoading.value = true;
+  mapSearchError.value = "";
+  try {
+    if (item.place_id) {
+      const detail = await adminApi.get<any>(
+        `/places/detail?place_id=${encodeURIComponent(item.place_id)}`,
+        { adminPrefix: false },
+      );
+      const loc =
+        detail?.result?.geometry?.location ||
+        detail?.geometry?.location ||
+        detail;
+      const pLat = Number(loc?.lat ?? loc?.latitude);
+      const pLng = Number(loc?.lng ?? loc?.longitude);
+      if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+        jumpMapToPoint({ lat: pLat, lng: pLng }, item.description);
+        return;
+      }
+    }
+    await submitMapSearch(item.description);
+  } catch {
+    mapSearchError.value = "Chưa lấy được tọa độ địa điểm này.";
+  } finally {
+    mapSearchLoading.value = false;
+  }
+}
+
+async function submitMapSearch(overrideQuery?: string) {
+  const q = (overrideQuery ?? mapSearchQuery.value).trim();
+  if (!q) return;
+  clearTimeout(mapSearchTimer);
+  mapSearchLoading.value = true;
+  mapSearchError.value = "";
+  try {
+    const res = await adminApi.get<any>(
+      `/geocode/forward?address=${encodeURIComponent(q)}`,
+      { adminPrefix: false },
+    );
+    const pLat = Number(res?.latitude ?? res?.lat);
+    const pLng = Number(res?.longitude ?? res?.lng);
+    if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+      jumpMapToPoint({ lat: pLat, lng: pLng }, res?.formattedAddress || q);
+    } else {
+      mapSearchError.value = "Không tìm thấy tọa độ cho địa chỉ này.";
+    }
+  } catch {
+    mapSearchError.value = "Không tìm được địa điểm. Thử tên khu vực hoặc tỉnh/thành cụ thể hơn.";
+  } finally {
+    mapSearchLoading.value = false;
+  }
+}
+
+function clearMapSearch() {
+  clearTimeout(mapSearchTimer);
+  mapSearchQuery.value = "";
+  mapSearchResults.value = [];
+  mapSearchError.value = "";
+}
+
+async function bulkServiceStatus(value: "AVAILABLE" | "OFFLINE") {
+  await command(
+    "services/bulk-status",
+    { status: value },
+    value === "AVAILABLE"
+      ? "Đã bật trực tuyến tất cả dịch vụ"
+      : "Đã tắt trực tuyến tất cả dịch vụ",
   );
 }
 async function status(value: string) {
@@ -463,23 +583,65 @@ onBeforeUnmount(() => {
         :class="{ 'mobile-collapsed': selected && !pickerOpen }"
         aria-label="Tài khoản và dịch vụ"
       >
-        <div class="simulation-list-header">
-          <h2>Tài khoản & dịch vụ</h2>
-          <button
-            aria-label="Tải lại danh sách"
-            :disabled="busy || loading"
-            @click="load"
+        <div class="simulation-roster-sticky">
+          <div class="simulation-list-header">
+            <h2>Tài khoản & dịch vụ</h2>
+            <button
+              aria-label="Tải lại danh sách"
+              :disabled="busy || loading"
+              @click="load"
+            >
+              <RefreshCw :size="17" />
+            </button>
+          </div>
+          <label class="simulation-search">
+            <span>Tìm tài khoản hoặc dịch vụ</span>
+            <div class="simulation-search-box">
+              <Search :size="15" class="simulation-search-icon" aria-hidden="true" />
+              <input
+                v-model="search"
+                type="search"
+                placeholder="Tên tài khoản, dịch vụ..."
+              />
+              <button
+                v-if="search.trim()"
+                type="button"
+                class="simulation-search-clear"
+                aria-label="Xóa tìm kiếm"
+                @click="search = ''"
+              >
+                <X :size="14" />
+              </button>
+            </div>
+          </label>
+          <div
+            v-if="!loading && totalServiceCount > 0"
+            class="simulation-bulk-bar"
+            aria-label="Điều khiển nhanh tất cả dịch vụ"
           >
-            <RefreshCw :size="17" />
-          </button>
+            <span class="simulation-bulk-count">
+              Trực tuyến: {{ onlineServiceCount }}/{{ totalServiceCount }} dịch vụ
+            </span>
+            <div class="simulation-bulk-actions">
+              <button
+                type="button"
+                class="simulation-bulk-btn is-on"
+                :disabled="!control || busy || loading"
+                @click="bulkServiceStatus('AVAILABLE')"
+              >
+                Bật tất cả dịch vụ
+              </button>
+              <button
+                type="button"
+                class="simulation-bulk-btn is-off"
+                :disabled="!control || busy || loading"
+                @click="bulkServiceStatus('OFFLINE')"
+              >
+                Tắt tất cả dịch vụ
+              </button>
+            </div>
+          </div>
         </div>
-        <label class="simulation-search"
-          ><span>Tìm tài khoản hoặc dịch vụ</span
-          ><input
-            v-model="search"
-            type="search"
-            placeholder="Tên tài khoản, dịch vụ"
-        /></label>
         <p v-if="loading" class="simulation-muted">
           Đang đọc dữ liệu hệ thống…
         </p>
@@ -528,6 +690,39 @@ onBeforeUnmount(() => {
         </div>
       </aside>
       <main class="simulation-stage">
+        <form class="simulation-map-search" @submit.prevent="submitMapSearch()">
+          <div class="simulation-search-box">
+            <Search :size="15" class="simulation-search-icon" aria-hidden="true" />
+            <input
+              v-model="mapSearchQuery"
+              type="search"
+              placeholder="Tìm nhanh địa điểm, địa chỉ trên bản đồ (VD: Châu Đốc, Sa Đéc, Bến Ninh Kiều)..."
+              aria-label="Tìm địa điểm trên bản đồ giả lập"
+              @input="handleMapSearchInput"
+            />
+            <button
+              v-if="mapSearchQuery.trim()"
+              type="button"
+              class="simulation-search-clear"
+              aria-label="Xóa từ khóa bản đồ"
+              @click="clearMapSearch"
+            >
+              <X :size="14" />
+            </button>
+          </div>
+          <button type="submit" class="simulation-map-search-btn" :disabled="mapSearchLoading">
+            {{ mapSearchLoading ? "Đang tìm…" : "Đi tới" }}
+          </button>
+          <ul v-if="mapSearchResults.length" class="simulation-map-suggestions" role="listbox">
+            <li v-for="(item, idx) in mapSearchResults" :key="item.place_id || idx">
+              <button type="button" @click="pickMapSearchResult(item)">
+                <MapPin :size="14" aria-hidden="true" />
+                <span>{{ item.description }}</span>
+              </button>
+            </li>
+          </ul>
+        </form>
+        <p v-if="mapSearchError" class="simulation-muted">{{ mapSearchError }}</p>
         <div
           ref="container"
           class="simulation-map"
@@ -1029,6 +1224,140 @@ onBeforeUnmount(() => {
 .simulation-configured-points li {
   padding: 4px 0;
 }
+.simulation-roster-sticky {
+  position: sticky;
+  top: -16px;
+  z-index: 4;
+  background: var(--bg-surface);
+  padding: 16px 0 12px;
+  margin-top: -16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.simulation-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.simulation-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.simulation-search-box input {
+  margin-top: 0 !important;
+  padding-left: 32px !important;
+  padding-right: 30px !important;
+}
+.simulation-search-clear {
+  position: absolute;
+  right: 6px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text-muted);
+  padding: 4px !important;
+  cursor: pointer;
+}
+.simulation-map-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.simulation-map-search .simulation-search-box {
+  flex: 1;
+  margin-top: 0;
+}
+.simulation-map-search-btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 0;
+  background: #0f6e56;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.simulation-map-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+}
+.simulation-map-suggestions button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.simulation-map-suggestions button:hover {
+  background: var(--bg-surface-subtle);
+}
+.simulation-bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+.simulation-bulk-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.simulation-bulk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.simulation-bulk-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.simulation-bulk-btn.is-on {
+  background: #0f6e56;
+  color: #ffffff;
+  border-color: transparent;
+}
+.simulation-bulk-btn.is-off {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.simulation-bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 @media (max-width: 760px) {
   .simulation-mode-options {
     grid-template-columns: 1fr;
@@ -1135,6 +1464,140 @@ onBeforeUnmount(() => {
     max-width: none;
   }
 }
+.simulation-roster-sticky {
+  position: sticky;
+  top: -16px;
+  z-index: 4;
+  background: var(--bg-surface);
+  padding: 16px 0 12px;
+  margin-top: -16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.simulation-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.simulation-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.simulation-search-box input {
+  margin-top: 0 !important;
+  padding-left: 32px !important;
+  padding-right: 30px !important;
+}
+.simulation-search-clear {
+  position: absolute;
+  right: 6px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text-muted);
+  padding: 4px !important;
+  cursor: pointer;
+}
+.simulation-map-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.simulation-map-search .simulation-search-box {
+  flex: 1;
+  margin-top: 0;
+}
+.simulation-map-search-btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 0;
+  background: #0f6e56;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.simulation-map-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+}
+.simulation-map-suggestions button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.simulation-map-suggestions button:hover {
+  background: var(--bg-surface-subtle);
+}
+.simulation-bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+.simulation-bulk-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.simulation-bulk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.simulation-bulk-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.simulation-bulk-btn.is-on {
+  background: #0f6e56;
+  color: #ffffff;
+  border-color: transparent;
+}
+.simulation-bulk-btn.is-off {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.simulation-bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 @media (max-width: 760px) {
   .simulation-page {
     padding: 16px;
@@ -1199,6 +1662,140 @@ onBeforeUnmount(() => {
 .simulation-status-actions button[aria-pressed="true"] {
   color: var(--text-main);
   font-weight: 600;
+}
+.simulation-roster-sticky {
+  position: sticky;
+  top: -16px;
+  z-index: 4;
+  background: var(--bg-surface);
+  padding: 16px 0 12px;
+  margin-top: -16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.simulation-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.simulation-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.simulation-search-box input {
+  margin-top: 0 !important;
+  padding-left: 32px !important;
+  padding-right: 30px !important;
+}
+.simulation-search-clear {
+  position: absolute;
+  right: 6px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text-muted);
+  padding: 4px !important;
+  cursor: pointer;
+}
+.simulation-map-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.simulation-map-search .simulation-search-box {
+  flex: 1;
+  margin-top: 0;
+}
+.simulation-map-search-btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 0;
+  background: #0f6e56;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.simulation-map-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+}
+.simulation-map-suggestions button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.simulation-map-suggestions button:hover {
+  background: var(--bg-surface-subtle);
+}
+.simulation-bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+.simulation-bulk-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.simulation-bulk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.simulation-bulk-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.simulation-bulk-btn.is-on {
+  background: #0f6e56;
+  color: #ffffff;
+  border-color: transparent;
+}
+.simulation-bulk-btn.is-off {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.simulation-bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 @media (max-width: 760px) {
   .simulation-page .simulation-mobile-picker {

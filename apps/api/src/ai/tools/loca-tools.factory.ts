@@ -21,12 +21,15 @@ import {
 } from '../graph/constraints.util.js';
 import {
   type AiToolExecutionContext,
+  type FocusedMenuItem,
+  type FocusedReviewsSummary,
   haversineKm,
   type ItineraryDay,
   recordMissingData,
   registerGroundedEntity,
   type RetrievalMode,
   sanitizeUntrustedText,
+  upsertInspectedEntity,
 } from './ai-tools.types.js';
 import type { GeocodeCacheService } from './geocode-cache.service.js';
 
@@ -42,7 +45,13 @@ export interface AiToolsDeps {
     ServicesService,
     'getCategories' | 'getServiceById' | 'searchCatalogForPlanning'
   >;
-  feedbackService: Pick<FeedbackService, 'publicReviews'>;
+  feedbackService: Pick<FeedbackService, 'publicReviews'> &
+    Partial<
+      Pick<
+        FeedbackService,
+        'publicReviewsAnalytics' | 'publicReviewSummariesByServiceIds'
+      >
+    >;
   hybridRetriever?: Pick<
     HybridRetrieverService,
     'searchTourism' | 'searchServices'
@@ -278,7 +287,20 @@ function resolveAiSearchScope(
   let appliedRadiusKm: number | undefined;
 
   if (!effective) {
-    return { lat, lng, radiusKm, province };
+    if (
+      radiusKm === undefined &&
+      userLoc &&
+      typeof ctx.radarRadiusKm === 'number' &&
+      Number.isFinite(ctx.radarRadiusKm) &&
+      ctx.radarRadiusKm > 0 &&
+      typeof lat === 'number' &&
+      typeof lng === 'number' &&
+      haversineKm(lat, lng, userLoc.lat, userLoc.lng) <= 0.2
+    ) {
+      radiusKm = ctx.radarRadiusKm;
+      appliedRadiusKm = ctx.radarRadiusKm;
+    }
+    return { lat, lng, radiusKm, province, appliedRadiusKm };
   }
 
   if (effective.anchor === 'user_location' && userLoc) {
@@ -299,6 +321,22 @@ function resolveAiSearchScope(
       (effective.areaName || ctx.tripPlanConfig?.targetArea) ?? undefined;
   }
 
+  // Nếu tìm theo khu vực/tỉnh cụ thể (target_area hoặc province khác tỉnh hiện tại),
+  // tuyệt đối không để tọa độ userLocation cũ bám theo làm tâm lọc bán kính.
+  if (
+    userLoc &&
+    (effective.anchor === 'target_area' ||
+      (province &&
+        currentProv &&
+        province.toLowerCase() !== currentProv.toLowerCase())) &&
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    haversineKm(lat, lng, userLoc.lat, userLoc.lng) <= 0.2
+  ) {
+    lat = undefined;
+    lng = undefined;
+  }
+
   if (
     typeof effective.maxDistanceKm === 'number' &&
     Number.isFinite(effective.maxDistanceKm)
@@ -309,6 +347,15 @@ function resolveAiSearchScope(
         : effective.maxDistanceKm;
     radiusKm = Math.max(0.1, Math.min(requested, effective.maxDistanceKm));
     appliedRadiusKm = effective.maxDistanceKm;
+  } else if (
+    effective.anchor === 'user_location' &&
+    radiusKm === undefined &&
+    typeof ctx.radarRadiusKm === 'number' &&
+    Number.isFinite(ctx.radarRadiusKm) &&
+    ctx.radarRadiusKm > 0
+  ) {
+    radiusKm = ctx.radarRadiusKm;
+    appliedRadiusKm = ctx.radarRadiusKm;
   }
 
   return { lat, lng, radiusKm, province, appliedRadiusKm };
@@ -358,6 +405,104 @@ function extractServiceThumbnail(item: any): string | null {
   );
 }
 
+function extractServiceRouteSummary(details: unknown): {
+  hasRoute: boolean;
+  movementPattern: string | null;
+  stopsCount: number;
+  stops: Array<{ order: number; label: string; description: string | null }>;
+} {
+  if (!details || typeof details !== 'object') {
+    return { hasRoute: false, movementPattern: null, stopsCount: 0, stops: [] };
+  }
+  const d = details as Record<string, any>;
+  const r = d.serviceRoute;
+  const coords = r?.geometry?.coordinates;
+  const hasGeoRoute =
+    d.serviceAreaMode === 'route' &&
+    r?.geometry?.type === 'LineString' &&
+    Array.isArray(coords) &&
+    coords.length >= 2;
+
+  const rawStops = Array.isArray(r?.stops)
+    ? r.stops
+    : Array.isArray(d.stops)
+      ? d.stops
+      : [];
+  const stops: Array<{ order: number; label: string; description: string | null }> = [];
+  for (let i = 0; i < rawStops.length && stops.length < 30; i += 1) {
+    const st = rawStops[i];
+    if (!st || typeof st !== 'object') continue;
+    const label = sanitizeUntrustedText(st.label ?? st.name, 120);
+    const description = sanitizeUntrustedText(st.description, 160) || null;
+    if (!label && !description && typeof st.waypointIndex !== 'number') continue;
+    stops.push({
+      order: typeof st.waypointIndex === 'number' ? st.waypointIndex + 1 : i + 1,
+      label: label || `Trạm ${i + 1}`,
+      description,
+    });
+  }
+
+  return {
+    hasRoute: hasGeoRoute || stops.length >= 2,
+    movementPattern:
+      typeof d.movementPattern === 'string' && d.movementPattern.trim()
+        ? d.movementPattern.trim()
+        : null,
+    stopsCount: stops.length,
+    stops,
+  };
+}
+
+function normalizeMatchTokens(text: string): string {
+  return text
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyServiceMatchLevel(
+  service: any,
+  keyword?: string | null,
+  retrievalMode?: string,
+): 'exact' | 'semantic' | 'category_only' | undefined {
+  const kw = keyword?.trim();
+  if (!kw) return undefined;
+  const kwNorm = normalizeMatchTokens(kw);
+  if (!kwNorm) return undefined;
+
+  const haystack = normalizeMatchTokens(
+    [
+      service?.name,
+      service?.serviceTypeName,
+      service?.description,
+      typeof service?.connectionDetails === 'object'
+        ? JSON.stringify(service.connectionDetails)
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+
+  if (haystack.includes(kwNorm)) return 'exact';
+
+  const tokens = kwNorm.split(' ').filter((t) => t.length >= 2);
+  if (tokens.length > 0) {
+    const matchedCount = tokens.filter((t) => haystack.includes(t)).length;
+    if (matchedCount / tokens.length >= 0.6) {
+      return 'exact';
+    }
+  }
+
+  if (retrievalMode === 'hybrid_pgvector' || retrievalMode === 'vector_only') {
+    return 'semantic';
+  }
+  return 'category_only';
+}
+
 function formatServiceStatusVi(
   currentlyOnline: boolean,
   operatingStatus?: unknown,
@@ -383,6 +528,85 @@ function formatTourismStatusVi(operationStatus?: unknown): string {
   if (state === 'TEMPORARILY_CLOSED') return 'Tạm đóng cửa';
   if (state === 'PERMANENTLY_CLOSED') return 'Ngừng hoạt động';
   return 'Chưa rõ giờ mở cửa';
+}
+
+function stripViAccentsForMenu(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+function extractFullMenu(
+  details: any,
+  menuKeyword?: string,
+): { items: FocusedMenuItem[]; totalCount: number } {
+  if (!details || typeof details !== 'object' || !Array.isArray(details.menu)) {
+    return { items: [], totalCount: 0 };
+  }
+  const all: FocusedMenuItem[] = [];
+  for (const raw of details.menu) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = sanitizeUntrustedText(raw.name, 100);
+    if (!name) continue;
+    const price =
+      typeof raw.price === 'number' && Number.isFinite(raw.price)
+        ? raw.price
+        : null;
+    const unit = sanitizeUntrustedText(raw.unit, 30) || null;
+    const description =
+      sanitizeUntrustedText(raw.description ?? raw.note, 160) || null;
+    all.push({ name, price, unit, description });
+  }
+  const kw = menuKeyword?.trim();
+  if (kw) {
+    const needle = stripViAccentsForMenu(kw);
+    const filtered = all.filter((m) =>
+      stripViAccentsForMenu(`${m.name} ${m.description ?? ''}`).includes(needle),
+    );
+    if (filtered.length > 0) {
+      return { items: filtered.slice(0, 50), totalCount: all.length };
+    }
+  }
+  return { items: all.slice(0, 50), totalCount: all.length };
+}
+
+function formatScheduleHours(details: any): string | null {
+  if (!details || typeof details !== 'object') return null;
+  const direct = sanitizeUntrustedText(details.hours, 120);
+  if (direct) return direct;
+  const sch = details.schedule;
+  if (!sch || typeof sch !== 'object') return null;
+  const opensAt = sanitizeUntrustedText(sch.opensAt ?? sch.open ?? sch.from, 20);
+  const closesAt = sanitizeUntrustedText(sch.closesAt ?? sch.close ?? sch.to, 20);
+  if (!opensAt || !closesAt) return null;
+  const days = Array.isArray(sch.days) ? sch.days : [];
+  const suffix = days.length >= 7 ? ' (hằng ngày)' : '';
+  return `${opensAt} – ${closesAt}${suffix}`;
+}
+
+function extractPriceRange(details: any): {
+  from: number | null;
+  to: number | null;
+  unit: string;
+} | null {
+  if (!details || typeof details !== 'object') return null;
+  const from =
+    typeof details.priceFrom === 'number' && Number.isFinite(details.priceFrom)
+      ? details.priceFrom
+      : null;
+  const to =
+    typeof details.priceTo === 'number' && Number.isFinite(details.priceTo)
+      ? details.priceTo
+      : null;
+  if (from === null && to === null) return null;
+  return {
+    from,
+    to,
+    unit: sanitizeUntrustedText(details.priceUnit ?? 'VND', 30) || 'VND',
+  };
 }
 
 function compactConnectionDetails(details: any): Record<string, unknown> {
@@ -486,6 +710,33 @@ export function buildAuthorizedTools(
           }
 
           const normalized = normalizeTripPlanConfig(rawConfig, resolvedProvince);
+          // Nếu người dùng đã chỉ định targetArea cụ thể khác với tỉnh hiện tại,
+          // không cho phép anchor bị gắn nhầm 'current_province' làm sai phạm vi hiển thị.
+          const explicitTarget = normalized.targetArea?.trim();
+          const hasDistinctTarget =
+            Boolean(explicitTarget) &&
+            (!resolvedProvince ||
+              !explicitTarget!.toLowerCase().includes(resolvedProvince.toLowerCase()));
+          if (hasDistinctTarget && explicitTarget) {
+            if (normalized.overallAreaScope === 'current_province') {
+              normalized.overallAreaScope = 'other_province';
+            }
+            if (
+              normalized.tourism &&
+              normalized.tourism.anchor === 'current_province'
+            ) {
+              normalized.tourism = {
+                ...normalized.tourism,
+                anchor: 'target_area',
+                areaName: explicitTarget,
+              };
+            }
+            normalized.services = normalized.services.map((svc) =>
+              svc.anchor === 'current_province'
+                ? { ...svc, anchor: 'target_area', areaName: explicitTarget }
+                : svc,
+            );
+          }
           ctx.tripPlanConfig = normalized;
 
           const needsUserLocation =
@@ -658,9 +909,12 @@ export function buildAuthorizedTools(
             ? await deps.hybridRetriever.searchTourism(searchParams)
             : await deps.tourismService.searchPublicForAi(searchParams);
           applyRetrievalMode(ctx, result?.retrievalMode);
-          const features = Array.isArray(result?.features)
-            ? result.features
-            : [];
+          const excludeIdSet = new Set(
+            (input.excludeIds ?? []).map((id) => id.trim()).filter(Boolean),
+          );
+          const features = (
+            Array.isArray(result?.features) ? result.features : []
+          ).filter((f: any) => !excludeIdSet.has(f?.id));
           if (features.length === 0) {
             const scopeDetails: string[] = [];
             if (resolvedScope.appliedRadiusKm !== undefined) {
@@ -747,6 +1001,11 @@ export function buildAuthorizedTools(
           .max(100)
           .optional()
           .describe('Lọc cứng theo tên tỉnh/thành phố hoặc khu vực hành chính, ví dụ: Cần Thơ, An Giang'),
+        excludeIds: z
+          .array(z.string().uuid())
+          .max(20)
+          .optional()
+          .describe('Loại bỏ cứng các địa điểm người dùng đã từ chối hoặc yêu cầu bỏ qua'),
         limit: z.number().int().min(1).max(30).optional(),
       }),
     },
@@ -866,6 +1125,10 @@ export function buildAuthorizedTools(
             matchedSvcConstraint,
             input,
           );
+          const effectiveLimit = Math.min(
+            input.keyword ? 12 : 10,
+            Math.max(1, input.limit ?? 8),
+          );
           const serviceSearchParams = {
             lat: resolvedScope.lat,
             lng: resolvedScope.lng,
@@ -875,15 +1138,56 @@ export function buildAuthorizedTools(
             province: resolvedScope.province,
             maxPrice: input.maxPrice,
             mode: effectiveMode,
-            limit: input.limit,
+            limit: effectiveLimit,
           };
-          const res = deps.hybridRetriever
+          let res = deps.hybridRetriever
             ? await deps.hybridRetriever.searchServices(serviceSearchParams)
             : await deps.servicesService.searchCatalogForPlanning(
                 serviceSearchParams,
               );
           applyRetrievalMode(ctx, res?.retrievalMode);
-          const rawItems = Array.isArray(res?.items) ? res.items : [];
+          const excludeIdSet = new Set(
+            (input.excludeIds ?? []).map((id) => id.trim()).filter(Boolean),
+          );
+          const filterHardExclusions = (list: any[]): any[] =>
+            list.filter((s: any) => {
+              if (excludeIdSet.has(s?.id)) return false;
+              if (
+                input.excludeOwned &&
+                ctx.actor.isAuthenticated &&
+                ctx.actor.userId &&
+                (s?.ownerId === ctx.actor.userId || s?.owner?.id === ctx.actor.userId)
+              ) {
+                return false;
+              }
+              return true;
+            });
+
+          let rawItems = filterHardExclusions(
+            Array.isArray(res?.items) ? res.items : [],
+          );
+          let offlineFallback = false;
+
+          if (rawItems.length === 0 && effectiveMode === 'realtime') {
+            const planningParams = {
+              ...serviceSearchParams,
+              mode: 'planning' as const,
+            };
+            const planningRes = deps.hybridRetriever
+              ? await deps.hybridRetriever.searchServices(planningParams)
+              : await deps.servicesService.searchCatalogForPlanning(
+                  planningParams,
+                );
+            const planningItems = filterHardExclusions(
+              Array.isArray(planningRes?.items) ? planningRes.items : [],
+            );
+            if (planningItems.length > 0) {
+              res = planningRes;
+              rawItems = planningItems;
+              offlineFallback = true;
+            }
+          }
+
           if (rawItems.length === 0) {
             const scopeDetails: string[] = [];
             if (resolvedScope.appliedRadiusKm !== undefined) {
@@ -912,6 +1216,23 @@ export function buildAuthorizedTools(
             });
           }
 
+          let ratingMap: Record<
+            string,
+            { count: number; average: number; verifiedCount: number; verifiedAverage: number }
+          > = {};
+          if (
+            rawItems.length > 0 &&
+            typeof deps.feedbackService.publicReviewSummariesByServiceIds === 'function'
+          ) {
+            try {
+              ratingMap = await deps.feedbackService.publicReviewSummariesByServiceIds(
+                rawItems.map((s: any) => s.id),
+              );
+            } catch {
+              ratingMap = {};
+            }
+          }
+
           const items = rawItems.map((s: any) => {
             const coords = extractServiceCoords(s);
             const thumbnailUrl = extractServiceThumbnail(s);
@@ -920,6 +1241,22 @@ export function buildAuthorizedTools(
                 ? s.distanceKm
                 : null;
             const currentlyOnline = Boolean(s.currentlyOnline);
+            const isOwnedByCurrentUser = Boolean(
+              ctx.actor.isAuthenticated &&
+                ctx.actor.userId &&
+                (s.ownerId === ctx.actor.userId || s.owner?.id === ctx.actor.userId),
+            );
+            const matchLevel = classifyServiceMatchLevel(
+              s,
+              input.keyword,
+              res?.retrievalMode ?? ctx.retrievalMode,
+            );
+            const routeInfo = extractServiceRouteSummary(s.connectionDetails);
+            const hasRoute = routeInfo.hasRoute;
+            const ratingInfo = ratingMap[s.id];
+            const ratingAverage =
+              ratingInfo && ratingInfo.count > 0 ? ratingInfo.average : null;
+            const reviewCount = ratingInfo ? ratingInfo.count : null;
             registerGroundedEntity(ctx, {
               entityType: 'service',
               id: s.id,
@@ -932,32 +1269,73 @@ export function buildAuthorizedTools(
               thumbnailUrl,
               distanceKm,
               currentlyOnline,
+              ...(isOwnedByCurrentUser ? { isOwnedByCurrentUser: true } : {}),
+              ...(hasRoute ? { hasRoute: true } : {}),
+              ratingAverage,
+              reviewCount,
               sourceLabel: 'Dịch vụ LOCA',
             });
+            const priceRange = extractPriceRange(s.connectionDetails);
             return {
               id: s.id,
-              name: sanitizeUntrustedText(s.name, 200),
-              description: sanitizeUntrustedText(s.description, 320),
-              address: sanitizeUntrustedText(s.address, 250),
+              name: sanitizeUntrustedText(s.name, 140),
+              description: sanitizeUntrustedText(s.description, 140),
+              address: sanitizeUntrustedText(s.address, 140),
               locationType: s.locationType === 'mobile' ? 'lưu động' : 'cố định',
               coordinates: coords,
               distanceKm,
               categoryName: s.categoryName,
               serviceTypeName: s.serviceTypeName,
               currentlyOnline,
+              ...(isOwnedByCurrentUser ? { isOwnedByCurrentUser: true } : {}),
+              ...(hasRoute
+                ? {
+                    hasRoute: true,
+                    ...(routeInfo.stops.length > 0
+                      ? {
+                          routeStops: routeInfo.stops
+                            .slice(0, 12)
+                            .map((st) => st.label),
+                        }
+                      : {}),
+                  }
+                : {}),
+              ...(matchLevel ? { matchLevel } : {}),
               trangThaiHoatDong: formatServiceStatusVi(
                 currentlyOnline,
                 s.operatingStatus,
               ),
-              details: compactConnectionDetails(s.connectionDetails),
+              ...(ratingInfo && ratingInfo.count > 0
+                ? {
+                    ratingAverage: ratingInfo.average,
+                    reviewCount: ratingInfo.count,
+                    verifiedReviewCount: ratingInfo.verifiedCount,
+                  }
+                : {}),
+              ...(priceRange ? { priceRange } : {}),
               hasThumbnail: Boolean(thumbnailUrl),
             };
           });
 
+          const totalMatched =
+            typeof (res as any)?.totalCount === 'number' &&
+            (res as any).totalCount >= items.length
+              ? (res as any).totalCount
+              : items.length;
+          const truncated = totalMatched > items.length;
+
           return {
             items,
             count: items.length,
-            mode,
+            totalMatched,
+            truncated,
+            mode: offlineFallback ? 'planning' : effectiveMode,
+            ...(offlineFallback
+              ? {
+                  offlineFallback: true,
+                  note: `Hiện chưa có dịch vụ đang mở trực tuyến, nhưng LOCA có ${items.length} dịch vụ đã duyệt phù hợp trong khu vực (hiện chưa mở trực tuyến). Hãy giới thiệu các dịch vụ này và ghi rõ là hiện chưa mở trực tuyến.`,
+                }
+              : {}),
             retrievalMode: res?.retrievalMode ?? ctx.retrievalMode,
             untrustedUserContent: true,
           };
@@ -984,13 +1362,22 @@ export function buildAuthorizedTools(
           .describe('Lọc cứng theo tên tỉnh/thành phố hoặc khu vực hành chính, ví dụ: Cần Thơ, An Giang'),
         maxPrice: z.number().nonnegative().optional(),
         mode: z.enum(['planning', 'realtime']).optional(),
+        excludeOwned: z
+          .boolean()
+          .optional()
+          .describe('Đặt true khi chủ dịch vụ yêu cầu tìm các quán/dịch vụ KHÁC không phải của chính họ'),
+        excludeIds: z
+          .array(z.string().uuid())
+          .max(20)
+          .optional()
+          .describe('Loại bỏ cứng các dịch vụ người dùng đã từ chối hoặc yêu cầu bỏ qua'),
         limit: z.number().int().min(1).max(30).optional(),
       }),
     },
   );
 
   const getServiceDetail = tool(
-    async ({ serviceId }) =>
+    async ({ serviceId, menuKeyword }) =>
       runToolWithProgress(
         ctx,
         'get_service_detail',
@@ -1014,6 +1401,19 @@ export function buildAuthorizedTools(
           const coords = extractServiceCoords(s);
           const thumbnailUrl = extractServiceThumbnail(s);
           const currentlyOnline = Boolean(s.online);
+          const routeInfo = extractServiceRouteSummary(s.connectionDetails);
+          const hasRoute = routeInfo.hasRoute;
+          const fullMenu = extractFullMenu(s.connectionDetails, menuKeyword);
+          const compactDetails = compactConnectionDetails(s.connectionDetails);
+          const hours = formatScheduleHours(s.connectionDetails);
+          const highlights =
+            typeof compactDetails.highlights === 'string'
+              ? compactDetails.highlights
+              : null;
+          const notes =
+            typeof compactDetails.notes === 'string' ? compactDetails.notes : null;
+          const priceRange = extractPriceRange(s.connectionDetails);
+
           registerGroundedEntity(ctx, {
             entityType: 'service',
             id: s.id,
@@ -1025,26 +1425,62 @@ export function buildAuthorizedTools(
             coordinates: coords,
             thumbnailUrl,
             currentlyOnline,
+            ...(hasRoute ? { hasRoute: true } : {}),
             sourceLabel: 'Dịch vụ LOCA',
           });
+
+          upsertInspectedEntity(ctx, {
+            entityType: 'service',
+            id: s.id,
+            name: sanitizeUntrustedText(s.name, 200),
+            categoryName: s.categoryName ?? null,
+            serviceTypeName: s.serviceTypeName ?? null,
+            address: sanitizeUntrustedText(s.address, 250) || null,
+            coordinates: coords,
+            thumbnailUrl,
+            currentlyOnline,
+            hours,
+            priceRange,
+            highlights,
+            notes,
+            ...(fullMenu.items.length > 0
+              ? { menu: fullMenu.items, totalMenuCount: fullMenu.totalCount }
+              : {}),
+          });
+
           return {
             found: true,
             id: s.id,
             name: sanitizeUntrustedText(s.name, 200),
-            description: sanitizeUntrustedText(s.description, 700),
+            description: sanitizeUntrustedText(s.description, 1000),
             address: sanitizeUntrustedText(s.address, 250),
             phone: sanitizeUntrustedText(s.phone, 30) || null,
             website: sanitizeUntrustedText(s.website, 200) || null,
             locationType: s.locationType === 'mobile' ? 'lưu động' : 'cố định',
             coordinates: coords,
             currentlyOnline,
+            ...(hasRoute
+              ? {
+                  hasRoute: true,
+                  routeStopsCount: routeInfo.stopsCount,
+                  routeStops: routeInfo.stops,
+                }
+              : {}),
             trangThaiHoatDong: formatServiceStatusVi(
               currentlyOnline,
               s.operatingStatus,
             ),
             categoryName: s.categoryName,
             serviceTypeName: s.serviceTypeName,
-            details: compactConnectionDetails(s.connectionDetails),
+            details: {
+              ...compactDetails,
+              ...(fullMenu.items.length > 0
+                ? {
+                    menu: fullMenu.items,
+                    totalMenuCount: fullMenu.totalCount,
+                  }
+                : {}),
+            },
             hasThumbnail: Boolean(thumbnailUrl),
             untrustedUserContent: true,
           };
@@ -1053,9 +1489,14 @@ export function buildAuthorizedTools(
     {
       name: 'get_service_detail',
       description:
-        'Xem thông tin công khai chi tiết của một dịch vụ đã được duyệt (giờ phục vụ, thực đơn/giá tham khảo, mô tả, trạng thái trực tuyến).',
+        'Đọc đầy đủ thông tin công khai của một dịch vụ cụ thể (toàn bộ thực đơn/sản phẩm kèm giá, giờ phục vụ, khoảng giá, mô tả, ghi chú, trạng thái trực tuyến). Gọi công cụ này khi người dùng hỏi đích danh một cửa hàng/dịch vụ hoặc hỏi cửa hàng đó bán những món gì.',
       schema: z.object({
         serviceId: z.string().uuid().describe('UUID dịch vụ'),
+        menuKeyword: z
+          .string()
+          .max(80)
+          .optional()
+          .describe('Từ khóa lọc nhanh trong thực đơn nếu người dùng chỉ hỏi một nhóm món cụ thể'),
       }),
     },
   );
@@ -1065,31 +1506,129 @@ export function buildAuthorizedTools(
       runToolWithProgress(
         ctx,
         'get_service_reviews_summary',
-        'Đang tổng hợp đánh giá công khai của khách hàng...',
-        'Đã đọc đánh giá công khai.',
+        'Đang phân tích đánh giá công khai đa chiều...',
+        'Đã tổng hợp thống kê và mẫu đánh giá công khai.',
         async () => {
           if (!UUID_REGEX.test(serviceId)) {
             return { found: false, error: 'serviceId không hợp lệ' };
           }
-          const cappedLimit = Math.max(1, Math.min(5, limit ?? 5));
+          if (typeof deps.feedbackService.publicReviewsAnalytics === 'function') {
+            const analytics =
+              await deps.feedbackService.publicReviewsAnalytics(serviceId);
+            const samples = analytics.samples.map((r) => ({
+              id: r.id,
+              rating: r.rating,
+              comment: sanitizeUntrustedText(r.comment, 200) || null,
+              verified: r.verified,
+              reviewerName: sanitizeUntrustedText(r.reviewerName, 80) || null,
+              sentiment: r.sentiment,
+              createdAt: r.createdAt,
+            }));
+            const reviewsSummary: FocusedReviewsSummary = {
+              count: analytics.summary.count,
+              average: analytics.summary.average,
+              verifiedCount: analytics.summary.verifiedCount,
+              verifiedAverage: analytics.summary.verifiedAverage,
+              unverifiedCount: analytics.summary.unverifiedCount,
+              unverifiedAverage: analytics.summary.unverifiedAverage,
+              distribution: analytics.summary.distribution,
+              discrepancyWarning: analytics.summary.discrepancyWarning,
+              samples,
+            };
+
+            const existing = ctx.evidenceRegistry.get(`service:${serviceId}`);
+            if (existing) {
+              registerGroundedEntity(ctx, {
+                ...existing,
+                ratingAverage: reviewsSummary.average,
+                reviewCount: reviewsSummary.count,
+              });
+            }
+            upsertInspectedEntity(ctx, {
+              entityType: 'service',
+              id: serviceId,
+              reviews: reviewsSummary,
+            });
+
+            return {
+              serviceId,
+              summary: analytics.summary,
+              snippets: samples.map((r) => ({
+                rating: r.rating,
+                comment: r.comment,
+                verified: r.verified,
+                sentiment: r.sentiment,
+                createdAt: r.createdAt,
+              })),
+              untrustedUserContent: true,
+            };
+          }
+
+          const cappedLimit = Math.max(1, Math.min(12, limit ?? 10));
           const res = await deps.feedbackService.publicReviews(serviceId, {
             page: 1,
             limit: cappedLimit,
           });
+          const samples = (Array.isArray(res?.reviews) ? res.reviews : [])
+            .slice(0, cappedLimit)
+            .map((r: any, idx: number) => {
+              const rating = Number(r.rating ?? 0);
+              return {
+                id: String(r.id ?? `rev-${idx}`),
+                rating,
+                comment: sanitizeUntrustedText(r.comment, 200) || null,
+                verified: Boolean(r.verified),
+                reviewerName: sanitizeUntrustedText(r.reviewerName, 80) || null,
+                sentiment: (rating >= 4
+                  ? 'positive'
+                  : rating === 3
+                    ? 'neutral'
+                    : 'critical') as 'positive' | 'neutral' | 'critical',
+                createdAt: r.createdAt ? String(r.createdAt) : '',
+              };
+            });
+          const count = Number(res?.summary?.count ?? 0);
+          const average = Number(res?.summary?.average ?? 0);
+          const verifiedSamples = samples.filter((s) => s.verified);
+          const unverifiedSamples = samples.filter((s) => !s.verified);
+          const avgOf = (list: typeof samples) =>
+            list.length
+              ? Math.round(
+                  (list.reduce((sum, x) => sum + x.rating, 0) / list.length) *
+                    10,
+                ) / 10
+              : 0;
+          const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+          for (const s of samples) {
+            if (s.rating >= 1 && s.rating <= 5) {
+              dist[s.rating as 1 | 2 | 3 | 4 | 5] += 1;
+            }
+          }
+          upsertInspectedEntity(ctx, {
+            entityType: 'service',
+            id: serviceId,
+            reviews: {
+              count,
+              average,
+              verifiedCount: verifiedSamples.length,
+              verifiedAverage: avgOf(verifiedSamples),
+              unverifiedCount: unverifiedSamples.length,
+              unverifiedAverage: avgOf(unverifiedSamples),
+              distribution: dist,
+              discrepancyWarning: null,
+              samples,
+            },
+          });
+
           return {
             serviceId,
-            summary: {
-              count: Number(res?.summary?.count ?? 0),
-              average: Number(res?.summary?.average ?? 0),
-            },
-            snippets: (Array.isArray(res?.reviews) ? res.reviews : [])
-              .slice(0, cappedLimit)
-              .map((r: any) => ({
-                rating: Number(r.rating ?? 0),
-                comment: sanitizeUntrustedText(r.comment, 200),
-                verified: Boolean(r.verified),
-                createdAt: r.createdAt ?? null,
-              })),
+            summary: { count, average },
+            snippets: samples.map((r) => ({
+              rating: r.rating,
+              comment: r.comment,
+              verified: r.verified,
+              createdAt: r.createdAt || null,
+            })),
             untrustedUserContent: true,
           };
         },
@@ -1097,10 +1636,10 @@ export function buildAuthorizedTools(
     {
       name: 'get_service_reviews_summary',
       description:
-        'Đọc điểm đánh giá trung bình và tối đa 5 bình luận công khai gần nhất của một dịch vụ.',
+        'Phân tích toàn bộ đánh giá công khai của một dịch vụ: điểm trung bình, phân bố 5 sao đến 1 sao, tách bạch đánh giá đã xác thực từ kết nối thực tế với đánh giá trực tiếp, cảnh báo chênh lệch bất thường và tối đa 12 nhận xét mẫu phân tầng (tích cực, trung tính, góp ý).',
       schema: z.object({
         serviceId: z.string().uuid(),
-        limit: z.number().int().min(1).max(5).optional(),
+        limit: z.number().int().min(1).max(12).optional(),
       }),
     },
   );
@@ -1503,6 +2042,185 @@ export function buildAuthorizedTools(
     },
   );
 
+  const draftPublicServiceRequest = tool(
+    async (input) =>
+      runToolWithProgress(
+        ctx,
+        'draft_public_service_request',
+        'Đang soạn sẵn mẫu yêu cầu công khai để bạn xác nhận...',
+        'Đã soạn xong bản nháp yêu cầu công khai.',
+        async () => {
+          const allowedSlugs = new Set([
+            'sua-chua-cuu-ho',
+            'di-chuyen',
+            'van-tai',
+          ]);
+          const slug = input.categorySlug.trim().toLowerCase();
+          if (!allowedSlugs.has(slug)) {
+            return {
+              accepted: false,
+              error:
+                'Chỉ hỗ trợ soạn yêu cầu công khai cho các danh mục: sua-chua-cuu-ho, di-chuyen, van-tai.',
+            };
+          }
+
+          const pickupLat =
+            typeof input.pickupLat === 'number' &&
+            Number.isFinite(input.pickupLat)
+              ? input.pickupLat
+              : ctx.userLocation?.lat;
+          const pickupLng =
+            typeof input.pickupLng === 'number' &&
+            Number.isFinite(input.pickupLng)
+              ? input.pickupLng
+              : ctx.userLocation?.lng;
+
+          if (
+            typeof pickupLat !== 'number' ||
+            typeof pickupLng !== 'number' ||
+            !Number.isFinite(pickupLat) ||
+            !Number.isFinite(pickupLng)
+          ) {
+            return {
+              accepted: false,
+              error:
+                'Chưa có tọa độ vị trí hiện tại của người dùng để điền vào yêu cầu công khai. Hãy nhắc người dùng bật định vị hoặc chọn vị trí trên bản đồ.',
+            };
+          }
+
+          const cats = await deps.servicesService.getCategories();
+          const matched = (Array.isArray(cats) ? cats : []).find(
+            (c: any) => c.isActive !== false && c.slug === slug,
+          );
+          if (!matched?.id) {
+            return {
+              accepted: false,
+              error: `Không tìm thấy danh mục hoạt động '${slug}' trên hệ thống.`,
+            };
+          }
+
+          const rawDuration = Number(input.durationSeconds ?? 600);
+          const durationSeconds =
+            rawDuration <= 300 ? 300 : rawDuration <= 600 ? 600 : 900;
+          const requirement = sanitizeUntrustedText(input.requirement, 500);
+          if (!requirement) {
+            return {
+              accepted: false,
+              error: 'Cần mô tả ngắn gọn tình huống hoặc nhu cầu của người dùng.',
+            };
+          }
+
+          const draft = {
+            categoryId: String(matched.id),
+            categorySlug: slug,
+            categoryName: sanitizeUntrustedText(matched.name, 100) || slug,
+            requirement,
+            pickup: { lat: pickupLat, lng: pickupLng },
+            pickupLabel:
+              sanitizeUntrustedText(input.pickupLabel, 180) ||
+              (ctx.currentProvince
+                ? `Vị trí hiện tại của bạn (${ctx.currentProvince})`
+                : 'Vị trí hiện tại của bạn'),
+            durationSeconds,
+            urgencyNote: sanitizeUntrustedText(input.urgencyNote, 180) || null,
+            requiresConfirmation: true as const,
+          };
+
+          ctx.proposedPublicRequestDraft = draft;
+          return {
+            accepted: true,
+            draft,
+            note: 'Đây mới chỉ là bản nháp yêu cầu công khai, CHƯA gửi lên hệ thống. Hãy mời người dùng kiểm tra và bấm nút "Xác nhận gửi yêu cầu công khai" ngay bên dưới.',
+          };
+        },
+      ),
+    {
+      name: 'draft_public_service_request',
+      description:
+        'Soạn sẵn bản nháp Yêu cầu công khai (chỉ soạn nháp, KHÔNG tự gửi vào hệ thống) cho tình huống khẩn cấp hoặc khi chưa có dịch vụ trực tuyến (hỗ trợ sua-chua-cuu-ho, di-chuyen, van-tai). Người dùng sẽ xem lại và bấm xác nhận gửi trực tiếp.',
+      schema: z.object({
+        categorySlug: z
+          .enum(['sua-chua-cuu-ho', 'di-chuyen', 'van-tai'])
+          .describe('Danh mục yêu cầu công khai phù hợp nhất'),
+        requirement: z
+          .string()
+          .min(4)
+          .max(500)
+          .describe(
+            'Nội dung yêu cầu viết ở ngôi thứ nhất tự nhiên như chính khách hàng nhắn cho thợ/tài xế (VD: "Xe mình bị hỏng trên cao tốc buổi tối, cần cứu hộ gấp." hoặc "Điều hòa nhà mình bị hỏng, cần thợ đến kiểm tra tại chỗ."). KHÔNG dùng các cụm "của bạn", "người dùng", "quanh khu vực của bạn".',
+          ),
+        durationSeconds: z
+          .number()
+          .int()
+          .min(300)
+          .max(900)
+          .optional()
+          .describe('Thời hạn chờ nhận đề nghị (300=5 phút, 600=10 phút, 900=15 phút)'),
+        pickupLat: z.number().min(-90).max(90).optional(),
+        pickupLng: z.number().min(-180).max(180).optional(),
+        pickupLabel: z.string().max(180).optional(),
+        urgencyNote: z.string().max(180).optional(),
+      }),
+    },
+  );
+
+  const presentRecommendations = tool(
+    async (input) =>
+      runToolWithProgress(
+        ctx,
+        'present_recommendations',
+        'Đang chọn lọc danh sách gợi ý phù hợp...',
+        'Đã chốt danh sách gợi ý.',
+        async () => {
+          const accepted: Array<{
+            entityType: 'tourism' | 'service';
+            id: string;
+            note?: string | null;
+          }> = [];
+          const rejectedIds: string[] = [];
+          const seen = new Set<string>();
+
+          for (const raw of input.items ?? []) {
+            const key = `${raw.entityType}:${raw.id}`;
+            if (seen.has(key)) continue;
+            if (!ctx.evidenceRegistry.has(key)) {
+              rejectedIds.push(raw.id);
+              continue;
+            }
+            seen.add(key);
+            accepted.push({
+              entityType: raw.entityType,
+              id: raw.id,
+              note: raw.note ? sanitizeUntrustedText(raw.note, 260) : null,
+            });
+          }
+
+          ctx.presentedRecommendations = accepted;
+          return {
+            ok: true,
+            acceptedCount: accepted.length,
+            rejectedIds,
+          };
+        },
+      ),
+    {
+      name: 'present_recommendations',
+      description:
+        'Chốt tường minh danh sách địa điểm/dịch vụ bạn THỰC SỰ muốn hiển thị thẻ gợi ý cho người dùng (không dùng cho lịch trình nhiều chặng). Chỉ đưa vào các ID phù hợp nhất từ kết quả tìm kiếm vừa gọi — TUYỆT ĐỐI không đưa dịch vụ đã bị loại trừ, bị người dùng từ chối, hoặc dịch vụ của chính người dùng khi họ tìm quán khác. Nếu không có mục nào phù hợp, truyền items: [].',
+      schema: z.object({
+        items: z
+          .array(
+            z.object({
+              entityType: z.enum(['tourism', 'service']),
+              id: z.string().uuid(),
+              note: z.string().max(260).optional(),
+            }),
+          )
+          .max(12),
+      }),
+    },
+  );
+
   const publicTools: StructuredToolInterface[] = [
     configureTripConstraints,
     listCatalogTaxonomies,
@@ -1514,6 +2232,8 @@ export function buildAuthorizedTools(
     getServiceReviewsSummary,
     estimateRoute,
     proposeItinerary,
+    presentRecommendations,
+    draftPublicServiceRequest,
   ];
 
   const hasAuthUser = Boolean(ctx.actor.isAuthenticated && ctx.actor.userId);

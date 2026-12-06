@@ -861,20 +861,20 @@ const scopeIsAudit = computed(() => card.value?.key === "audit");
 }
 .analytics-filters select,
 .analytics-filters input[type="date"] {
-  height: 38px;
+  min-height: 40px;
   max-width: 240px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   border-radius: 6px;
   background: var(--bg-surface);
   color: var(--text-main);
-  padding: 7px;
+  padding: 8px 12px;
   font: inherit;
 }
 .analytics-filters .analytics-check {
   min-width: auto;
   flex-direction: row;
   align-items: center;
-  min-height: 38px;
+  min-height: 40px;
 }
 
 .analytics-legend {

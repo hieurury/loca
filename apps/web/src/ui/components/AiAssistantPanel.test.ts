@@ -410,4 +410,217 @@ describe('Trợ lý LOCA UI component, safe markdown & right-sidebar map offset'
     expect(html).not.toContain('Lưu chuyến tham quan')
     expect(html).toContain('is-active ai-entity-card')
   })
+
+  it('renders focused spotlight Menu and transparent Reviews cards when focusedEntity is returned', async () => {
+    const html = await renderPanel({
+      isOpen: true,
+      initialMessages: [
+        {
+          id: 'u-focus',
+          role: 'user',
+          content: 'Tiệm bánh Mùa Thu bán gì và đánh giá thế nào?',
+        },
+        {
+          id: 'a-focus',
+          role: 'assistant',
+          content: '**Tiệm Bánh Mùa Thu** có thực đơn đa dạng và đánh giá đã xác thực rất tốt.',
+          structured: {
+            itinerary: [],
+            references: [
+              {
+                entityType: 'service',
+                id: 'svc-bakery-1',
+                name: 'Tiệm Bánh Mùa Thu',
+                categoryName: 'Ăn uống',
+                address: '12 Đường 3/2, Ninh Kiều, Cần Thơ',
+                coordinates: [105.77, 10.03],
+                currentlyOnline: true,
+                ratingAverage: 4.5,
+                reviewCount: 10,
+                sourceLabel: 'Dịch vụ LOCA',
+              },
+            ],
+            focusedEntity: {
+              entityType: 'service',
+              id: 'svc-bakery-1',
+              name: 'Tiệm Bánh Mùa Thu',
+              categoryName: 'Ăn uống',
+              serviceTypeName: 'Tiệm bánh',
+              address: '12 Đường 3/2, Ninh Kiều, Cần Thơ',
+              coordinates: [105.77, 10.03],
+              currentlyOnline: true,
+              hours: '07:00 - 21:00',
+              priceRange: { from: 25000, to: 80000, unit: 'VND' },
+              totalMenuCount: 10,
+              menu: Array.from({ length: 10 }, (_, i) => ({
+                name: `Bánh số ${i + 1}`,
+                price: 25000 + i * 5000,
+                unit: 'cái',
+                description: i === 0 ? 'Bánh kem bắp ít ngọt' : null,
+              })),
+              reviews: {
+                count: 10,
+                average: 4.2,
+                verifiedCount: 7,
+                verifiedAverage: 4.8,
+                unverifiedCount: 3,
+                unverifiedAverage: 2.7,
+                distribution: { 5: 6, 4: 1, 3: 1, 2: 1, 1: 1 },
+                discrepancyWarning:
+                  'Đánh giá đã xác thực từ kết nối thực tế (4.8★ / 7 lượt) cao hơn đáng kể so với đánh giá trực tiếp.',
+                samples: [
+                  {
+                    id: 'rev-1',
+                    rating: 5,
+                    comment: 'Bánh rất ngon, giao nhanh.',
+                    verified: true,
+                    sentiment: 'positive',
+                    createdAt: '2026-12-01T10:00:00.000Z',
+                  },
+                  {
+                    id: 'rev-2',
+                    rating: 1,
+                    comment: 'Chê chung chung.',
+                    verified: false,
+                    sentiment: 'critical',
+                    createdAt: '2026-12-02T08:00:00.000Z',
+                  },
+                ],
+              },
+            },
+            missingData: [],
+            actions: [],
+          },
+        },
+      ],
+    })
+
+    expect(html).toContain('Tiệm Bánh Mùa Thu')
+    expect(html).toContain('Thực đơn')
+    expect(html).toContain('10 món')
+    expect(html).toContain('Bánh số 1')
+    expect(html).toContain('Xem tất cả 10 món')
+    expect(html).toContain('Đánh giá công khai')
+    expect(html).toContain('Đã xác thực qua kết nối: 7 lượt')
+    expect(html).toContain('cao hơn đáng kể')
+    expect(html).toContain('Bánh rất ngon, giao nhanh.')
+    expect(html).toContain('Xem trang chi tiết')
+  })
+
+  it('embeds mentioned entity cards inline below each intro and omits the duplicate bottom list', async () => {
+    const html = await renderPanel({
+      isOpen: true,
+      initialMessages: [
+        { id: 'u-inline', role: 'user', content: 'Quán ăn quanh đây?' },
+        {
+          id: 'a-inline',
+          role: 'assistant',
+          content: [
+            'Dưới đây là một số địa điểm gần bạn:',
+            '1. **Tiệm trái cây tươi 68** (cách 350 m)',
+            '- Chuyên trái cây cắt sẵn.',
+            '2. **Xe cà phê Lộc** (cách 570 m)',
+            '- Cà phê mang đi.',
+          ].join('\n'),
+          structured: {
+            itinerary: [],
+            references: [
+              {
+                entityType: 'service',
+                id: 'svc-fruit',
+                name: 'Tiệm trái cây tươi 68',
+                categoryName: 'Ăn uống',
+                address: 'An Khánh, Cần Thơ',
+                coordinates: [105.76, 10.03],
+                currentlyOnline: false,
+                distanceKm: 0.35,
+                sourceLabel: 'Dịch vụ LOCA',
+              },
+              {
+                entityType: 'service',
+                id: 'svc-coffee',
+                name: 'Xe cà phê Lộc',
+                categoryName: 'Ăn uống',
+                address: 'Xuân Khánh, Cần Thơ',
+                coordinates: [105.77, 10.02],
+                currentlyOnline: false,
+                distanceKm: 0.57,
+                sourceLabel: 'Dịch vụ LOCA',
+              },
+            ],
+            missingData: [],
+            actions: [],
+          },
+        },
+      ],
+    })
+
+    // Both cards are embedded inline right after their description bullets
+    expect(html).toContain('ai-entity-card is-inline')
+    expect(html.indexOf('Chuyên trái cây cắt sẵn.')).toBeLessThan(
+      html.indexOf('An Khánh, Cần Thơ'),
+    )
+    expect(html.indexOf('An Khánh, Cần Thơ')).toBeLessThan(
+      html.indexOf('Cà phê mang đi.'),
+    )
+    expect(html.indexOf('Cà phê mang đi.')).toBeLessThan(
+      html.indexOf('Xuân Khánh, Cần Thơ'),
+    )
+    // Duplicate bottom "2 kết quả trên LOCA" list is NOT rendered
+    expect(html).not.toContain('2 kết quả trên LOCA')
+  })
+
+  it('suppresses cards for entities mentioned only in exclusion phrases like "Ngoài X..."', async () => {
+    const html = await renderPanel({
+      isOpen: true,
+      ownServiceIds: ['svc-fruit'],
+      initialMessages: [
+        { id: 'u-excl', role: 'user', content: 'quán khác của tôi nhé' },
+        {
+          id: 'a-excl',
+          role: 'assistant',
+          content: [
+            'Ngoài **Tiệm trái cây tươi 68** của bạn, khu vực này còn có:',
+            '1. **Tiệm bánh mì Ngọc Ngạn** (cách 90 m)',
+            '- Chuyên bánh mì sáng.',
+          ].join('\n'),
+          structured: {
+            itinerary: [],
+            references: [
+              {
+                entityType: 'service',
+                id: 'svc-fruit',
+                name: 'Tiệm trái cây tươi 68',
+                categoryName: 'Ăn uống',
+                address: 'An Khánh, Cần Thơ',
+                coordinates: [105.76, 10.03],
+                currentlyOnline: true,
+                isOwnedByCurrentUser: true,
+                sourceLabel: 'Dịch vụ LOCA',
+              },
+              {
+                entityType: 'service',
+                id: 'svc-bread',
+                name: 'Tiệm bánh mì Ngọc Ngạn',
+                categoryName: 'Ăn uống',
+                address: 'Hưng Lợi, Cần Thơ',
+                coordinates: [105.77, 10.02],
+                currentlyOnline: false,
+                distanceKm: 0.09,
+                sourceLabel: 'Dịch vụ LOCA',
+              },
+            ],
+            missingData: [],
+            actions: [],
+          },
+        },
+      ],
+    })
+
+    // Tiệm bánh mì Ngọc Ngạn IS embedded inline
+    expect(html).toContain('Hưng Lợi, Cần Thơ')
+    // Tiệm trái cây tươi 68 (mentioned only after "Ngoài") is NOT rendered as a card anywhere
+    expect(html).not.toContain('An Khánh, Cần Thơ')
+    expect(html).not.toContain('1 kết quả trên LOCA')
+  })
 })

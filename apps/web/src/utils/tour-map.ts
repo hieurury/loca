@@ -63,6 +63,7 @@ export interface ActiveTourOverlay {
   title: string
   areaName: string | null
   selectedDay: number | 'all'
+  selectedPeriod?: 'all' | TourStopPeriod
   days: TourDayItem[]
 }
 
@@ -99,6 +100,7 @@ export function flattenTourStopsForMap(
       ? overlay.days
       : overlay.days.filter((d) => d.day === overlay.selectedDay)
 
+  const selectedPeriod = overlay.selectedPeriod ?? 'all'
   const stops: TourMapStop[] = []
   let seq = 0
 
@@ -107,12 +109,14 @@ export function flattenTourStopsForMap(
       const s = day.stops[idx]!
       if (!isValidTourCoords(s.coordinates)) continue
       seq += 1
+      const stopPeriod = s.period ?? 'any'
+      if (selectedPeriod !== 'all' && stopPeriod !== selectedPeriod) continue
       stops.push({
         key: `${day.day}:${idx}:${s.entityType}:${s.entityId}`,
         order: seq,
         day: day.day,
         dayTitle: day.title,
-        period: s.period ?? 'any',
+        period: stopPeriod,
         entityType: s.entityType,
         entityId: s.entityId,
         name: s.name,
@@ -140,12 +144,27 @@ export function buildTourPolylineCoordinates(
     .map((s) => [s.coordinates[0], s.coordinates[1]])
 }
 
+// Bảng màu theo đề mục (Ngày) — tách biệt hoàn toàn với màu xanh lục (#0F6E56) của marker người dùng ("Bạn")
+export const TOUR_DAY_COLORS = [
+  '#2563EB', // Ngày 1: Xanh dương Cobalt
+  '#7C3AED', // Ngày 2: Tím Violet
+  '#EA580C', // Ngày 3: Cam đất
+  '#DB2777', // Ngày 4: Hồng Rose
+  '#0284C7', // Ngày 5: Xanh lam đậm
+  '#B45309', // Ngày 6: Hổ phách đậm
+] as const
+
+export function tourDayColor(day?: number | null): string {
+  const index = Math.max(0, Math.floor((day ?? 1) - 1)) % TOUR_DAY_COLORS.length
+  return TOUR_DAY_COLORS[index]!
+}
+
 export function tourStopColor(
-  stop: Pick<TourMapStop, 'entityType' | 'currentlyOnline' | 'available'>,
+  stop: Pick<TourMapStop, 'entityType' | 'currentlyOnline' | 'available'> & { day?: number | null },
 ): string {
   if (stop.available === false) return '#6B7280'
-  if (stop.entityType === 'tourism') return '#0F6E56'
-  return stop.currentlyOnline === false ? '#6B7280' : '#D97706'
+  if (stop.entityType === 'service' && stop.currentlyOnline === false) return '#6B7280'
+  return tourDayColor(stop.day)
 }
 
 function enrichAiDayWithRefs(

@@ -131,3 +131,179 @@ export function parseAiMarkdown(markdown: string): AiMarkdownBlock[] {
   flushList()
   return blocks
 }
+
+export type AiRenderedFlowItem<TRef = unknown> =
+  | { kind: 'block'; block: AiMarkdownBlock }
+  | { kind: 'entity'; ref: TRef }
+
+function normalizeForEntityMatch(text: string): string {
+  return text.toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim()
+}
+
+function spansToMatchText(spans: AiMarkdownSpan[]): string {
+  return normalizeForEntityMatch(spans.map((s) => s.text).join(''))
+}
+
+function blockToMatchText(block: AiMarkdownBlock): string {
+  if (block.type === 'list') {
+    return normalizeForEntityMatch(
+      block.items.map((item) => item.map((s) => s.text).join('')).join(' '),
+    )
+  }
+  return spansToMatchText(block.spans)
+}
+
+function findUnembeddedRefsInText<TRef extends { id: string; name: string }>(
+  normalizedText: string,
+  sortedRefs: TRef[],
+  embeddedIds: Set<string>,
+): TRef[] {
+  if (!normalizedText) return []
+  const matched: TRef[] = []
+  for (const ref of sortedRefs) {
+    if (embeddedIds.has(ref.id)) continue
+    const normalizedName = normalizeForEntityMatch(ref.name)
+    if (normalizedName.length < 2) continue
+    if (normalizedText.includes(normalizedName)) {
+      matched.push(ref)
+    }
+  }
+  return matched
+}
+
+function isNegativeExclusionNote(block: AiMarkdownBlock, normalizedText: string): boolean {
+  if (block.type !== 'paragraph') return false
+  return /(?:không bán|không phục vụ|không chuyên|không liên quan|chuyên về .{2,40},?\s*không)/i.test(
+    normalizedText,
+  )
+}
+
+const EXCLUSION_PREFIX_RE =
+  /(?:^|[\s,.;:(])(?:ngoài|ngoại trừ|trừ|loại trừ|bỏ qua|không tính|không bao gồm|không lấy|thay vì|khác với|khác)\s+$/i
+
+function isExcludedMentionInText(normalizedText: string, normalizedName: string): boolean {
+  const idx = normalizedText.indexOf(normalizedName)
+  if (idx < 0) return false
+  const prefix = normalizedText.slice(Math.max(0, idx - 24), idx)
+  return EXCLUSION_PREFIX_RE.test(prefix)
+}
+
+/**
+ * Interleaves parsed markdown blocks with interactive entity cards right where
+ * each entity is introduced, so the user never sees a duplicated list at the bottom.
+ * Entities only mentioned in exclusion/negative clauses ("Ngoài X...", "không bán...")
+ * are suppressed from both inline cards and the bottom list.
+ */
+export function interleaveMarkdownWithEntities<
+  TRef extends { id: string; name: string },
+>(
+  blocks: AiMarkdownBlock[],
+  refs: TRef[],
+): {
+  items: AiRenderedFlowItem<TRef>[]
+  embeddedIds: Set<string>
+  suppressedIds: Set<string>
+} {
+  const embeddedIds = new Set<string>()
+  const suppressedIds = new Set<string>()
+  if (!refs.length || !blocks.length) {
+    return {
+      items: blocks.map((block) => ({ kind: 'block', block })),
+      embeddedIds,
+      suppressedIds,
+    }
+  }
+
+  // Match longer entity names first to prevent substring shadowing
+  const sortedRefs = [...refs].sort(
+    (a, b) => b.name.trim().length - a.name.trim().length,
+  )
+  const items: AiRenderedFlowItem<TRef>[] = []
+
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]!
+
+    // Multi-item list: split item-by-item if individual items introduce entities
+    if (block.type === 'list' && block.items.length > 1) {
+      const anyItemMatches = block.items.some((itemSpans) => {
+        const txt = spansToMatchText(itemSpans)
+        return findUnembeddedRefsInText(txt, sortedRefs, embeddedIds).some(
+          (r) => !isExcludedMentionInText(txt, normalizeForEntityMatch(r.name)),
+        )
+      })
+      if (anyItemMatches) {
+        const baseStart = block.ordered ? (block.start ?? 1) : 1
+        for (let idx = 0; idx < block.items.length; idx += 1) {
+          const itemSpans = block.items[idx]!
+          const singleBlock: AiMarkdownBlock = {
+            type: 'list',
+            ordered: block.ordered,
+            ...(block.ordered ? { start: baseStart + idx } : {}),
+            items: [itemSpans],
+          }
+          items.push({ kind: 'block', block: singleBlock })
+          const itemText = spansToMatchText(itemSpans)
+          const rawMatched = findUnembeddedRefsInText(
+            itemText,
+            sortedRefs,
+            embeddedIds,
+          )
+          for (const ref of rawMatched) {
+            if (isExcludedMentionInText(itemText, normalizeForEntityMatch(ref.name))) {
+              suppressedIds.add(ref.id)
+              continue
+            }
+            embeddedIds.add(ref.id)
+            suppressedIds.add(ref.id)
+            items.push({ kind: 'entity', ref })
+          }
+        }
+        continue
+      }
+    }
+
+    const blockText = blockToMatchText(block)
+    const rawMatched = findUnembeddedRefsInText(blockText, sortedRefs, embeddedIds)
+    const isNegativeBlock = isNegativeExclusionNote(block, blockText)
+    const matched: TRef[] = []
+    for (const ref of rawMatched) {
+      if (
+        isNegativeBlock ||
+        isExcludedMentionInText(blockText, normalizeForEntityMatch(ref.name))
+      ) {
+        suppressedIds.add(ref.id)
+        continue
+      }
+      matched.push(ref)
+    }
+
+    items.push({ kind: 'block', block })
+
+    if (matched.length > 0) {
+      for (const ref of matched) {
+        embeddedIds.add(ref.id)
+        suppressedIds.add(ref.id)
+      }
+      // If the immediately following block is an unordered detail bullet list describing
+      // this entity (and does NOT introduce another new entity), keep those bullets above the card
+      const nextBlock = blocks[i + 1]
+      if (nextBlock && nextBlock.type === 'list' && !nextBlock.ordered) {
+        const nextText = blockToMatchText(nextBlock)
+        const nextMentionsOther = findUnembeddedRefsInText(
+          nextText,
+          sortedRefs,
+          embeddedIds,
+        ).some((r) => !isExcludedMentionInText(nextText, normalizeForEntityMatch(r.name)))
+        if (!nextMentionsOther) {
+          items.push({ kind: 'block', block: nextBlock })
+          i += 1
+        }
+      }
+      for (const ref of matched) {
+        items.push({ kind: 'entity', ref })
+      }
+    }
+  }
+
+  return { items, embeddedIds, suppressedIds }
+}

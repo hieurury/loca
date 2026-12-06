@@ -290,10 +290,12 @@ class WorkspaceExplorePeek extends StatelessWidget {
 
 class WorkspaceRequestAction extends StatelessWidget {
   final VoidCallback onCreate, onLocate;
+  final VoidCallback? onAi;
   const WorkspaceRequestAction({
     super.key,
     required this.onCreate,
     required this.onLocate,
+    this.onAi,
   });
   @override
   Widget build(BuildContext context) {
@@ -312,7 +314,45 @@ class WorkspaceRequestAction extends StatelessWidget {
             icon: const Icon(LucideIcons.locate_fixed),
           ),
         ),
-        const SizedBox(width: 12),
+        if (onAi != null) ...[
+          const SizedBox(width: 10),
+          MapFloatingSurface(
+            radius: 20,
+            child: Tooltip(
+              message: 'Trợ lý LOCA',
+              child: InkWell(
+                onTap: onAi,
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  height: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.sparkles,
+                          color: c.primary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Trợ lý AI',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: c.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(width: 10),
         Expanded(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -340,6 +380,7 @@ class WorkspaceRequestAction extends StatelessWidget {
               label: const Text(
                 'Yêu cầu dịch vụ',
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
@@ -350,11 +391,107 @@ class WorkspaceRequestAction extends StatelessWidget {
   }
 }
 
+/// Animated pill banner shown below WorkspaceMapHeader when AI Map Director
+/// is actively staging markers, routes, or tour itineraries on the map.
+class AiMapDirectorBanner extends StatelessWidget {
+  final bool visible;
+  final String? meta;
+  final VoidCallback onClose;
+
+  const AiMapDirectorBanner({
+    super.key,
+    required this.visible,
+    this.meta,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedSlide(
+        offset: visible ? Offset.zero : const Offset(0, -0.5),
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: duration,
+          child: Center(
+            child: MapFloatingSurface(
+              radius: 999,
+              padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: c.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Bản đồ được điều phối bởi Trợ lý LOCA',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.onSurface,
+                            ),
+                          ),
+                          if (meta != null && meta!.trim().isNotEmpty)
+                            TextSpan(
+                              text: '  ·  ${meta!.trim()}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: onClose,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.x,
+                        size: 15,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class WorkspaceSidebar extends StatelessWidget {
   final String? name;
   final int pending;
   final bool dark;
   final VoidCallback onExplore, onList, onRequests, onAccount, onTheme;
+  final VoidCallback? onAi, onTours;
   const WorkspaceSidebar({
     super.key,
     this.name,
@@ -365,6 +502,8 @@ class WorkspaceSidebar extends StatelessWidget {
     required this.onRequests,
     required this.onAccount,
     required this.onTheme,
+    this.onAi,
+    this.onTours,
   });
   @override
   Widget build(BuildContext context) {
@@ -420,6 +559,20 @@ class WorkspaceSidebar extends StatelessWidget {
                 'Địa điểm & dịch vụ',
                 onList,
               ),
+              if (onAi != null)
+                _entry(
+                  context,
+                  LucideIcons.sparkles,
+                  'Trợ lý LOCA',
+                  onAi!,
+                ),
+              if (onTours != null)
+                _entry(
+                  context,
+                  LucideIcons.route,
+                  'Chuyến tham quan',
+                  onTours!,
+                ),
               _entry(
                 context,
                 LucideIcons.inbox,

@@ -21,6 +21,7 @@ import {
   Search,
   Square,
   Store,
+  Tag,
   X,
 } from 'lucide-vue-next'
 import { API_BASE_URL } from '../../services/api.js'
@@ -36,8 +37,19 @@ import {
   type AiTourDraft,
   streamAiChat,
 } from '../../services/ai.service.js'
-import { parseAiMarkdown } from '../../utils/ai-markdown.js'
+import {
+  interleaveMarkdownWithEntities,
+  parseAiMarkdown,
+  type AiRenderedFlowItem,
+} from '../../utils/ai-markdown.js'
 import { buildTourDraftFromAi } from '../../utils/tour-map.js'
+import AiFocusedEntityCard from './AiFocusedEntityCard.vue'
+import AiPublicRequestDraftCard from './AiPublicRequestDraftCard.vue'
+import TourItineraryTimeline, {
+  type PeriodFilterValue,
+  type TimelineDayItem,
+  type TimelineStopItem,
+} from './TourItineraryTimeline.vue'
 
 export interface AiPanelMessage {
   id: string
@@ -57,9 +69,12 @@ interface AiConversationTurn {
 }
 
 type RefFilterKind = 'all' | 'tourism' | 'service' | 'online'
+type PeriodFilterKind = 'all' | AiItineraryStop['period']
 
 interface MessageUiState {
   day: number
+  periodFilter: PeriodFilterKind
+  selectedStopIdx: number | null
   filter: RefFilterKind
   search: string
   page: number
@@ -75,17 +90,10 @@ const QUICK_PROMPTS = [
   'Quán ăn hoặc dịch vụ nào đang mở quanh đây?',
 ] as const
 
-const PERIOD_LABELS: Record<AiItineraryStop['period'], string> = {
-  morning: 'Sáng',
-  noon: 'Trưa',
-  afternoon: 'Chiều',
-  evening: 'Tối',
-  any: 'Linh hoạt',
-}
-
 interface Props {
   isOpen: boolean
   userLocation?: [number, number] | null
+  radarRadiusKm?: number | null
   discoveryMode?: 'tourism' | 'services' | 'both'
   activeEntityId?: string | null
   activeTourStopKey?: string | null
@@ -94,6 +102,7 @@ interface Props {
   activeTourMsgId?: string | null
   savedTourByMsgId?: Record<string, string>
   savingTourMsgId?: string | null
+  ownServiceIds?: string[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -106,18 +115,45 @@ const props = withDefaults(defineProps<Props>(), {
   activeTourMsgId: null,
   savedTourByMsgId: () => ({}),
   savingTourMsgId: null,
+  ownServiceIds: () => [],
 })
+
+const ownServiceIdSet = computed(() => new Set(props.ownServiceIds))
+
+function isOwnServiceRef(refItem: AiReferenceItem): boolean {
+  return (
+    refItem.entityType === 'service' &&
+    (refItem.isOwnedByCurrentUser === true || ownServiceIdSet.value.has(refItem.id))
+  )
+}
 
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'focus-entity', refItem: AiReferenceItem): void
   (e: 'auto-target-entity', refItem: AiReferenceItem): void
   (e: 'focus-all-entities', refs: AiReferenceItem[]): void
+  (
+    e: 'coordinate-map',
+    payload: {
+      msgId: string
+      structured: AiStructuredPayload
+      tourDraft: AiTourDraft | null
+    },
+  ): void
   (e: 'detail-entity', refItem: AiReferenceItem): void
   (e: 'navigate-entity', refItem: AiReferenceItem): void
   (e: 'reset'): void
   (e: 'preview-tour', payload: { msgId: string; draft: AiTourDraft; autoFit?: boolean }): void
   (e: 'select-tour-day', payload: { msgId: string; draft: AiTourDraft; day: number | 'all' }): void
+  (
+    e: 'select-tour-period',
+    payload: {
+      msgId: string
+      draft: AiTourDraft
+      day: number
+      period: PeriodFilterKind
+    },
+  ): void
   (
     e: 'focus-tour-stop',
     payload: {
@@ -133,6 +169,13 @@ const emit = defineEmits<{
   (e: 'clear-tour-preview'): void
   (e: 'open-saved-tour', tourId: string): void
   (e: 'open-tours-list'): void
+  (e: 'open-login'): void
+  (e: 'open-requests-hub'): void
+  (e: 'preview-request-location', point: { lat: number; lng: number }): void
+  (
+    e: 'pick-request-location',
+    onPicked: (point: { lat: number; lng: number }, label?: string | null) => void,
+  ): void
 }>()
 
 const messages = ref<AiPanelMessage[]>([...props.initialMessages])
@@ -189,6 +232,8 @@ function getMsgUi(msgId: string, defaultDay = 1): MessageUiState {
   if (existing) return existing
   return {
     day: defaultDay,
+    periodFilter: 'all',
+    selectedStopIdx: null,
     filter: 'all',
     search: '',
     page: 1,
@@ -344,8 +389,41 @@ function filterOptionsForRefs(refs: AiReferenceItem[]): Array<{
   return opts
 }
 
-function filteredRefsForMsg(msg: AiPanelMessage): AiReferenceItem[] {
+function renderedMarkdownFlow(msg: AiPanelMessage): {
+  items: AiRenderedFlowItem<AiReferenceItem>[]
+  embeddedIds: Set<string>
+  suppressedIds: Set<string>
+} {
+  const blocks = parseAiMarkdown(cleanDisplayMarkdown(msg.content))
   const refs = msg.structured?.references ?? []
+  const shouldInterleave =
+    refs.length > 0 &&
+    refs.length <= 3 &&
+    !msg.structured?.itinerary?.length &&
+    !msg.structured?.focusedEntity
+  if (!shouldInterleave) {
+    return {
+      items: blocks.map((block) => ({ kind: 'block', block })),
+      embeddedIds: new Set<string>(),
+      suppressedIds: new Set<string>(),
+    }
+  }
+  return interleaveMarkdownWithEntities(blocks, refs)
+}
+
+function remainingRefsForMsg(msg: AiPanelMessage): AiReferenceItem[] {
+  const refs = msg.structured?.references ?? []
+  if (refs.length === 0) return []
+  if (msg.structured?.itinerary?.length || msg.structured?.focusedEntity) {
+    return refs
+  }
+  const { suppressedIds } = renderedMarkdownFlow(msg)
+  if (suppressedIds.size === 0) return refs
+  return refs.filter((item) => !suppressedIds.has(item.id))
+}
+
+function filteredRefsForMsg(msg: AiPanelMessage): AiReferenceItem[] {
+  const refs = remainingRefsForMsg(msg)
   if (refs.length === 0) return []
   const ui = getMsgUi(msg.id)
   const keyword = ui.search.trim().toLowerCase()
@@ -400,7 +478,7 @@ function activeItineraryDay(msg: AiPanelMessage): AiItineraryDay | null {
 function isRefsExpanded(msg: AiPanelMessage): boolean {
   const ui = getMsgUi(msg.id)
   if (ui.refsExpanded !== undefined) return ui.refsExpanded
-  return !(msg.structured?.itinerary?.length)
+  return !(msg.structured?.itinerary?.length || msg.structured?.focusedEntity)
 }
 
 function tourDraftForMsg(msg: AiPanelMessage): AiTourDraft | null {
@@ -419,22 +497,84 @@ function tourTotalStopsCount(days: AiItineraryDay[] | undefined): number {
   return days.reduce((sum, d) => sum + (d.stops?.length ?? 0), 0)
 }
 
-function isItineraryStopActive(
+function timelineDaysForMsg(msg: AiPanelMessage): TimelineDayItem[] {
+  const days = msg.structured?.itinerary ?? []
+  return days.map((d) => ({
+    day: d.day,
+    title: d.title,
+    stops: (d.stops ?? []).map((stop) => {
+      const refItem = stopToReferenceItem(stop, msg.structured)
+      return {
+        entityType: stop.entityType,
+        entityId: stop.entityId,
+        name: stop.name,
+        period: stop.period,
+        note: stop.note,
+        address: refItem.address ?? null,
+        thumbnailUrl: refItem.thumbnailUrl ?? null,
+        ...(stop.entityType === 'service' && refItem.currentlyOnline !== undefined
+          ? { currentlyOnline: refItem.currentlyOnline }
+          : {}),
+      }
+    }),
+  }))
+}
+
+function handleTimelineSelectPeriod(
+  msg: AiPanelMessage,
+  payload: { day: number; period: PeriodFilterValue },
+): void {
+  updateMsgUi(msg.id, { day: payload.day, periodFilter: payload.period, selectedStopIdx: null })
+  const tourDraft = tourDraftForMsg(msg)
+  if (tourDraft) {
+    emit('select-tour-period', {
+      msgId: msg.id,
+      draft: tourDraft,
+      day: payload.day,
+      period: payload.period,
+    })
+  }
+}
+
+function findOriginalStop(
+  msg: AiPanelMessage,
   dayNum: number,
   stopIndex: number,
-  stop: AiItineraryStop,
-): boolean {
-  if (props.activeTourStopKey) {
-    return (
-      props.activeTourStopKey ===
-      `${dayNum}:${stopIndex}:${stop.entityType}:${stop.entityId}`
-    )
-  }
-  return props.activeEntityId === stop.entityId
+): AiItineraryStop | null {
+  const day = msg.structured?.itinerary?.find((d) => d.day === dayNum)
+  return day?.stops?.[stopIndex] ?? null
+}
+
+function handleTimelineFocusStop(
+  msg: AiPanelMessage,
+  payload: { day: number; stop: TimelineStopItem; stopIndex: number },
+): void {
+  const original = findOriginalStop(msg, payload.day, payload.stopIndex)
+  if (!original) return
+  updateMsgUi(msg.id, { day: payload.day, selectedStopIdx: payload.stopIndex })
+  handleClickItineraryStop(msg, payload.day, original, payload.stopIndex)
+}
+
+function handleTimelineNavigateStop(
+  msg: AiPanelMessage,
+  payload: { day: number; stop: TimelineStopItem; stopIndex: number },
+): void {
+  const original = findOriginalStop(msg, payload.day, payload.stopIndex)
+  if (!original) return
+  emit('navigate-entity', stopToReferenceItem(original, msg.structured))
+}
+
+function handleTimelineDetailStop(
+  msg: AiPanelMessage,
+  payload: { day: number; stop: TimelineStopItem; stopIndex: number },
+): void {
+  const original = findOriginalStop(msg, payload.day, payload.stopIndex)
+  if (!original) return
+  emit('detail-entity', stopToReferenceItem(original, msg.structured))
 }
 
 function selectItineraryDay(msg: AiPanelMessage, day: number): void {
-  updateMsgUi(msg.id, { day })
+  updateMsgUi(msg.id, { day, periodFilter: 'all', selectedStopIdx: null })
   const tourDraft = tourDraftForMsg(msg)
   if (tourDraft) {
     emit('select-tour-day', { msgId: msg.id, draft: tourDraft, day })
@@ -466,22 +606,6 @@ function handleClickItineraryStop(
     return
   }
   emit('focus-entity', stopToReferenceItem(stop, msg.structured))
-}
-
-function stopGlobalNumber(
-  msg: AiPanelMessage,
-  dayNum: number,
-  stopIndex: number,
-): number {
-  const days = msg.structured?.itinerary ?? []
-  let offset = 0
-  for (const d of days) {
-    if (d.day === dayNum) {
-      return offset + stopIndex + 1
-    }
-    offset += d.stops?.length ?? 0
-  }
-  return stopIndex + 1
 }
 
 function errorTone(error?: AiStreamErrorPayload): 'cooldown' | 'danger' {
@@ -640,6 +764,11 @@ async function submitPrompt(rawText: string): Promise<void> {
           },
         }
       : {}),
+    ...(typeof props.radarRadiusKm === 'number' &&
+    Number.isFinite(props.radarRadiusKm) &&
+    props.radarRadiusKm > 0
+      ? { radarRadiusKm: props.radarRadiusKm }
+      : {}),
     discoveryMode: props.discoveryMode ?? 'both',
     modeHint: 'planning' as const,
   }
@@ -676,14 +805,16 @@ async function submitPrompt(rawText: string): Promise<void> {
             }
           }
           const tourDraft = buildTourDraftFromAi(structured)
-          if (tourDraft) {
-            emit('preview-tour', {
+          if (
+            tourDraft ||
+            structured.references.length > 0 ||
+            structured.actions?.some((a) => a.type === 'show_service_route')
+          ) {
+            emit('coordinate-map', {
               msgId: assistantMessage.id,
-              draft: tourDraft,
-              autoFit: true,
+              structured,
+              tourDraft,
             })
-          } else if (structured.references.length === 1 && structured.references[0]) {
-            emit('auto-target-entity', structured.references[0])
           }
         },
         onDone: ({ meta }) => {
@@ -739,7 +870,126 @@ function handleKeyDown(e: KeyboardEvent): void {
   }
 }
 
+const SIDEBAR_WIDTH_STORAGE_KEY = 'loca_ai_sidebar_width'
+const DEFAULT_SIDEBAR_WIDTH = 384
+const MIN_SIDEBAR_WIDTH = 360
+const MAX_SIDEBAR_WIDTH = 680
+
+function clampSidebarWidth(raw: number): number {
+  const viewportCap =
+    typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
+      ? Math.max(MIN_SIDEBAR_WIDTH, window.innerWidth - 160)
+      : MAX_SIDEBAR_WIDTH
+  const maxW = Math.min(MAX_SIDEBAR_WIDTH, viewportCap)
+  return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(maxW, raw)))
+}
+
+function readStoredSidebarWidth(): number | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = Number(raw)
+    return Number.isFinite(parsed) ? clampSidebarWidth(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+const sidebarWidth = ref<number | null>(readStoredSidebarWidth())
+const isResizingSidebar = ref(false)
+let resizeStartX = 0
+let resizeStartWidth = DEFAULT_SIDEBAR_WIDTH
+
+const sidebarInlineStyle = computed(() =>
+  sidebarWidth.value !== null
+    ? { '--ai-sidebar-width': `${sidebarWidth.value}px` }
+    : undefined,
+)
+
+function syncWorkspaceSidebarWidth() {
+  if (typeof document === 'undefined') return
+  const workspace = document.querySelector<HTMLElement>('[data-map-workspace]')
+  if (!workspace) return
+  if (props.isOpen && sidebarWidth.value !== null) {
+    workspace.style.setProperty('--ai-sidebar-width', `${sidebarWidth.value}px`)
+  } else {
+    workspace.style.removeProperty('--ai-sidebar-width')
+  }
+}
+
+watch(
+  [sidebarWidth, () => props.isOpen],
+  () => {
+    syncWorkspaceSidebarWidth()
+  },
+  { immediate: true },
+)
+
+function onResizePointerMove(ev: PointerEvent) {
+  if (!isResizingSidebar.value) return
+  const deltaX = resizeStartX - ev.clientX
+  sidebarWidth.value = clampSidebarWidth(resizeStartWidth + deltaX)
+}
+
+function stopSidebarResize() {
+  if (!isResizingSidebar.value) return
+  isResizingSidebar.value = false
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pointermove', onResizePointerMove)
+    window.removeEventListener('pointerup', stopSidebarResize)
+    window.removeEventListener('pointercancel', stopSidebarResize)
+    document.body.style.userSelect = ''
+    document.body.style.cursor = ''
+    if (sidebarWidth.value !== null) {
+      try {
+        window.localStorage.setItem(
+          SIDEBAR_WIDTH_STORAGE_KEY,
+          String(sidebarWidth.value),
+        )
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
+}
+
+function startSidebarResize(ev: PointerEvent) {
+  if (ev.button !== 0 && ev.pointerType === 'mouse') return
+  ev.preventDefault()
+  const aside = (ev.currentTarget as HTMLElement | null)?.closest(
+    '.ai-sidebar',
+  ) as HTMLElement | null
+  resizeStartX = ev.clientX
+  resizeStartWidth = aside
+    ? aside.getBoundingClientRect().width
+    : (sidebarWidth.value ?? DEFAULT_SIDEBAR_WIDTH)
+  isResizingSidebar.value = true
+  if (typeof window !== 'undefined') {
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', onResizePointerMove)
+    window.addEventListener('pointerup', stopSidebarResize)
+    window.addEventListener('pointercancel', stopSidebarResize)
+  }
+}
+
+function resetSidebarWidth() {
+  sidebarWidth.value = null
+  try {
+    window.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY)
+  } catch {
+    // Ignore
+  }
+}
+
 onUnmounted(() => {
+  stopSidebarResize()
+  if (typeof document !== 'undefined') {
+    document
+      .querySelector<HTMLElement>('[data-map-workspace]')
+      ?.style.removeProperty('--ai-sidebar-width')
+  }
   stopStreaming()
   bodyResizeObserver?.disconnect()
   bodyResizeObserver = null
@@ -751,8 +1001,21 @@ onUnmounted(() => {
   <aside
     v-show="isOpen"
     class="ai-sidebar"
+    :class="{ 'is-resizing': isResizingSidebar }"
+    :style="sidebarInlineStyle"
     aria-label="Trợ lý LOCA"
   >
+    <div
+      class="ai-resize-handle"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Kéo để thay đổi chiều rộng Trợ lý LOCA (nhấn đúp để đặt lại)"
+      title="Kéo để mở rộng / thu gọn (nhấn đúp để đặt lại)"
+      @pointerdown="startSidebarResize"
+      @dblclick="resetSidebarWidth"
+    >
+      <span class="ai-resize-grip" aria-hidden="true" />
+    </div>
     <header class="ai-sidebar-header">
       <div class="ai-sidebar-brand">
         <span class="ai-sidebar-icon" aria-hidden="true">
@@ -862,41 +1125,139 @@ onUnmounted(() => {
 
               <div v-if="turn.assistantMsg.content" class="ai-markdown-body">
                 <template
-                  v-for="(block, bIdx) in parseAiMarkdown(cleanDisplayMarkdown(turn.assistantMsg.content))"
-                  :key="bIdx"
+                  v-for="(flowItem, bIdx) in renderedMarkdownFlow(turn.assistantMsg).items"
+                  :key="flowItem.kind === 'entity' ? `inline-${flowItem.ref.entityType}-${flowItem.ref.id}` : `blk-${bIdx}`"
                 >
-                  <h3 v-if="block.type === 'heading'" class="ai-md-heading">
-                    <template v-for="(span, sIdx) in block.spans" :key="sIdx">
-                      <strong v-if="span.kind === 'bold'">{{ span.text }}</strong>
-                      <em v-else-if="span.kind === 'italic'">{{ span.text }}</em>
-                      <code v-else-if="span.kind === 'code'">{{ span.text }}</code>
-                      <template v-else>{{ span.text }}</template>
-                    </template>
-                  </h3>
-                  <p v-else-if="block.type === 'paragraph'" class="ai-md-para">
-                    <template v-for="(span, sIdx) in block.spans" :key="sIdx">
-                      <strong v-if="span.kind === 'bold'">{{ span.text }}</strong>
-                      <em v-else-if="span.kind === 'italic'">{{ span.text }}</em>
-                      <code v-else-if="span.kind === 'code'">{{ span.text }}</code>
-                      <template v-else>{{ span.text }}</template>
-                    </template>
-                  </p>
-                  <component
-                    :is="block.ordered ? 'ol' : 'ul'"
-                    v-else
-                    class="ai-md-list"
-                    :class="block.ordered ? 'is-ordered' : 'is-unordered'"
-                    :start="block.ordered && block.start && block.start > 1 ? block.start : undefined"
-                  >
-                    <li v-for="(itemSpans, iIdx) in block.items" :key="iIdx">
-                      <template v-for="(span, sIdx) in itemSpans" :key="sIdx">
+                  <template v-if="flowItem.kind === 'block'">
+                    <h3 v-if="flowItem.block.type === 'heading'" class="ai-md-heading">
+                      <template v-for="(span, sIdx) in flowItem.block.spans" :key="sIdx">
                         <strong v-if="span.kind === 'bold'">{{ span.text }}</strong>
                         <em v-else-if="span.kind === 'italic'">{{ span.text }}</em>
                         <code v-else-if="span.kind === 'code'">{{ span.text }}</code>
                         <template v-else>{{ span.text }}</template>
                       </template>
-                    </li>
-                  </component>
+                    </h3>
+                    <p v-else-if="flowItem.block.type === 'paragraph'" class="ai-md-para">
+                      <template v-for="(span, sIdx) in flowItem.block.spans" :key="sIdx">
+                        <strong v-if="span.kind === 'bold'">{{ span.text }}</strong>
+                        <em v-else-if="span.kind === 'italic'">{{ span.text }}</em>
+                        <code v-else-if="span.kind === 'code'">{{ span.text }}</code>
+                        <template v-else>{{ span.text }}</template>
+                      </template>
+                    </p>
+                    <component
+                      :is="flowItem.block.ordered ? 'ol' : 'ul'"
+                      v-else
+                      class="ai-md-list"
+                      :class="flowItem.block.ordered ? 'is-ordered' : 'is-unordered'"
+                      :start="flowItem.block.ordered && flowItem.block.start && flowItem.block.start > 1 ? flowItem.block.start : undefined"
+                    >
+                      <li v-for="(itemSpans, iIdx) in flowItem.block.items" :key="iIdx">
+                        <template v-for="(span, sIdx) in itemSpans" :key="sIdx">
+                          <strong v-if="span.kind === 'bold'">{{ span.text }}</strong>
+                          <em v-else-if="span.kind === 'italic'">{{ span.text }}</em>
+                          <code v-else-if="span.kind === 'code'">{{ span.text }}</code>
+                          <template v-else>{{ span.text }}</template>
+                        </template>
+                      </li>
+                    </component>
+                  </template>
+
+                  <div
+                    v-else
+                    class="ai-entity-card is-inline"
+                    :class="{ 'is-active': activeEntityId === flowItem.ref.id }"
+                  >
+                    <button
+                      type="button"
+                      class="ai-entity-main"
+                      @click="emit('focus-entity', flowItem.ref)"
+                    >
+                      <div class="ai-card-row">
+                        <div class="ai-card-thumb" :data-kind="flowItem.ref.entityType">
+                          <img
+                            v-if="activeThumbnailSrc(`inline:${turn.assistantMsg.id}:${flowItem.ref.id}`, flowItem.ref.thumbnailUrl)"
+                            :src="activeThumbnailSrc(`inline:${turn.assistantMsg.id}:${flowItem.ref.id}`, flowItem.ref.thumbnailUrl)!"
+                            :alt="flowItem.ref.name"
+                            loading="lazy"
+                            @error="markThumbBroken(`inline:${turn.assistantMsg.id}:${flowItem.ref.id}`)"
+                          />
+                          <Compass v-else-if="flowItem.ref.entityType === 'tourism'" :size="20" aria-hidden="true" />
+                          <Store v-else :size="20" aria-hidden="true" />
+                        </div>
+                        <div class="ai-card-info">
+                          <span class="ai-stop-meta">
+                            <span
+                              v-if="isOwnServiceRef(flowItem.ref)"
+                              class="ai-own-service-tag"
+                            >
+                              Dịch vụ của bạn
+                            </span>
+                            <span
+                              class="ai-status-pill"
+                              :data-tone="entityBadgeTone(flowItem.ref)"
+                            >
+                              <Compass
+                                v-if="flowItem.ref.entityType === 'tourism'"
+                                :size="10"
+                                aria-hidden="true"
+                              />
+                              <span
+                                v-else
+                                class="ai-pill-dot"
+                                aria-hidden="true"
+                              />
+                              {{ entityBadgeLabel(flowItem.ref) }}
+                            </span>
+                            <span
+                              v-if="flowItem.ref.entityType === 'service' && flowItem.ref.categoryName"
+                              class="ai-type-tag"
+                            >
+                              <Tag :size="10" aria-hidden="true" />
+                              {{ flowItem.ref.categoryName }}
+                            </span>
+                            <span
+                              v-if="!isOwnServiceRef(flowItem.ref) && formatDistanceLabel(flowItem.ref.distanceKm)"
+                              class="ai-distance-tag"
+                            >
+                              {{ formatDistanceLabel(flowItem.ref.distanceKm) }}
+                            </span>
+                            <span
+                              v-if="typeof flowItem.ref.ratingAverage === 'number' && flowItem.ref.ratingAverage > 0 && (flowItem.ref.reviewCount ?? 0) > 0"
+                              class="ai-rating-tag"
+                            >
+                              ★ {{ flowItem.ref.ratingAverage.toFixed(1) }} ({{ flowItem.ref.reviewCount }})
+                            </span>
+                          </span>
+                          <strong class="ai-entity-name">{{ flowItem.ref.name }}</strong>
+                          <span v-if="flowItem.ref.address" class="ai-entity-address">
+                            {{ flowItem.ref.address }}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                    <div class="ai-entity-actions">
+                      <button
+                        v-if="!isOwnServiceRef(flowItem.ref)"
+                        type="button"
+                        class="ai-card-action"
+                        title="Chỉ đường tới điểm này"
+                        @click="emit('navigate-entity', flowItem.ref)"
+                      >
+                        <Navigation :size="13" />
+                        <span>Chỉ đường</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="ai-card-action"
+                        title="Xem chi tiết"
+                        @click="emit('detail-entity', flowItem.ref)"
+                      >
+                        <Info :size="13" />
+                        <span>Chi tiết</span>
+                      </button>
+                    </div>
+                  </div>
                 </template>
               </div>
 
@@ -914,118 +1275,61 @@ onUnmounted(() => {
                 </p>
               </div>
 
+              <div
+                v-if="turn.assistantMsg.structured?.followUpSuggestions?.length"
+                class="ai-followup-chips"
+                role="group"
+                aria-label="Gợi ý bước tiếp theo"
+              >
+                <button
+                  v-for="(chip, cIdx) in turn.assistantMsg.structured.followUpSuggestions"
+                  :key="cIdx"
+                  type="button"
+                  class="ai-followup-btn"
+                  :disabled="isStreaming"
+                  @click="submitPrompt(chip)"
+                >
+                  {{ chip }}
+                </button>
+              </div>
+
+              <AiPublicRequestDraftCard
+                v-if="turn.assistantMsg.structured?.publicRequestDraft"
+                :draft="turn.assistantMsg.structured.publicRequestDraft"
+                :user-location="userLocation"
+                @open-login="emit('open-login')"
+                @open-requests-hub="emit('open-requests-hub')"
+                @preview-location="emit('preview-request-location', $event)"
+                @pick-location="emit('pick-request-location', $event)"
+              />
+
+              <AiFocusedEntityCard
+                v-if="turn.assistantMsg.structured?.focusedEntity"
+                :entity="turn.assistantMsg.structured.focusedEntity"
+                @focus-entity="emit('focus-entity', $event)"
+                @navigate-entity="emit('navigate-entity', $event)"
+                @detail-entity="emit('detail-entity', $event)"
+              />
+
               <section
                 v-if="turn.assistantMsg.structured?.itinerary?.length"
                 class="ai-itinerary-section"
                 aria-label="Lịch trình gợi ý"
               >
-                <div
-                  v-if="turn.assistantMsg.structured.itinerary.length > 1"
-                  class="ai-day-tabs"
-                  role="tablist"
-                  aria-label="Chọn ngày trong lịch trình"
-                >
-                  <button
-                    v-for="d in turn.assistantMsg.structured.itinerary"
-                    :key="d.day"
-                    type="button"
-                    role="tab"
-                    class="ai-day-tab"
-                    :aria-selected="activeItineraryDay(turn.assistantMsg)?.day === d.day"
-                    @click="selectItineraryDay(turn.assistantMsg, d.day)"
-                  >
-                    Ngày {{ d.day }} ({{ d.stops.length }})
-                  </button>
-                  <button
-                    type="button"
-                    class="ai-day-tab is-all-link"
-                    title="Hiển thị toàn bộ các ngày trên bản đồ"
-                    @click="showAllDaysOnMap(turn.assistantMsg)"
-                  >
-                    Cả tuyến
-                  </button>
-                </div>
-
-                <div
-                  v-if="activeItineraryDay(turn.assistantMsg)"
-                  class="ai-itinerary-day"
-                >
-                  <h4 class="ai-day-title">{{ activeItineraryDay(turn.assistantMsg)!.title }}</h4>
-                  <div class="ai-day-stops">
-                    <div
-                      v-for="(stop, stIdx) in activeItineraryDay(turn.assistantMsg)!.stops"
-                      :key="`${activeItineraryDay(turn.assistantMsg)!.day}-${stop.entityId}-${stIdx}`"
-                      class="ai-entity-card"
-                      :class="{ 'is-active': isItineraryStopActive(activeItineraryDay(turn.assistantMsg)!.day, stIdx, stop) }"
-                    >
-                      <button
-                        type="button"
-                        class="ai-entity-main"
-                        @click="handleClickItineraryStop(turn.assistantMsg, activeItineraryDay(turn.assistantMsg)!.day, stop, stIdx)"
-                      >
-                        <div class="ai-card-row">
-                          <div class="ai-card-thumb" :data-kind="stop.entityType">
-                            <img
-                              v-if="activeThumbnailSrc(`stop:${turn.assistantMsg.id}:${stop.entityId}:${stIdx}`, stopToReferenceItem(stop, turn.assistantMsg.structured).thumbnailUrl)"
-                              :src="activeThumbnailSrc(`stop:${turn.assistantMsg.id}:${stop.entityId}:${stIdx}`, stopToReferenceItem(stop, turn.assistantMsg.structured).thumbnailUrl)!"
-                              :alt="stop.name"
-                              loading="lazy"
-                              @error="markThumbBroken(`stop:${turn.assistantMsg.id}:${stop.entityId}:${stIdx}`)"
-                            />
-                            <Compass v-else-if="stop.entityType === 'tourism'" :size="20" aria-hidden="true" />
-                            <Store v-else :size="20" aria-hidden="true" />
-                          </div>
-                          <div class="ai-card-info">
-                            <span class="ai-stop-meta">
-                              <span class="ai-stop-order-badge">
-                                {{ stopGlobalNumber(turn.assistantMsg, activeItineraryDay(turn.assistantMsg)!.day, stIdx) }}
-                              </span>
-                              <span class="ai-period-tag">{{ PERIOD_LABELS[stop.period] || stop.period }}</span>
-                              <span class="ai-type-tag">
-                                {{ stop.entityType === 'tourism' ? 'Điểm du lịch' : 'Dịch vụ' }}
-                              </span>
-                              <span
-                                v-if="stop.entityType === 'service' && stopToReferenceItem(stop, turn.assistantMsg.structured).currentlyOnline !== undefined"
-                                class="ai-status-pill"
-                                :data-tone="stopToReferenceItem(stop, turn.assistantMsg.structured).currentlyOnline ? 'online' : 'offline'"
-                              >
-                                {{ stopToReferenceItem(stop, turn.assistantMsg.structured).currentlyOnline ? 'Đang mở' : 'Chưa trực tuyến' }}
-                              </span>
-                            </span>
-                            <strong class="ai-entity-name">{{ stop.name }}</strong>
-                            <span
-                              v-if="stopToReferenceItem(stop, turn.assistantMsg.structured).address"
-                              class="ai-entity-address"
-                            >
-                              {{ stopToReferenceItem(stop, turn.assistantMsg.structured).address }}
-                            </span>
-                            <span v-if="stop.note" class="ai-entity-note">{{ stop.note }}</span>
-                          </div>
-                        </div>
-                      </button>
-                      <div class="ai-entity-actions">
-                        <button
-                          type="button"
-                          class="ai-card-action"
-                          title="Chỉ đường tới điểm này"
-                          @click="emit('navigate-entity', stopToReferenceItem(stop, turn.assistantMsg.structured))"
-                        >
-                          <Navigation :size="13" />
-                          <span>Chỉ đường</span>
-                        </button>
-                        <button
-                          type="button"
-                          class="ai-card-action"
-                          title="Xem chi tiết"
-                          @click="emit('detail-entity', stopToReferenceItem(stop, turn.assistantMsg.structured))"
-                        >
-                          <Info :size="13" />
-                          <span>Chi tiết</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <TourItineraryTimeline
+                  :days="timelineDaysForMsg(turn.assistantMsg)"
+                  :selected-day="activeItineraryDay(turn.assistantMsg)?.day ?? 1"
+                  :selected-period="getMsgUi(turn.assistantMsg.id, activeItineraryDay(turn.assistantMsg)?.day ?? 1).periodFilter"
+                  :active-stop-key="activeTourStopKey"
+                  :active-entity-id="activeEntityId"
+                  :resolve-thumbnail="(stop) => resolveSafeThumbnail(stop.thumbnailUrl)"
+                  @select-day="selectItineraryDay(turn.assistantMsg, $event)"
+                  @select-all-days="showAllDaysOnMap(turn.assistantMsg)"
+                  @select-period="handleTimelineSelectPeriod(turn.assistantMsg, $event)"
+                  @focus-stop="handleTimelineFocusStop(turn.assistantMsg, $event)"
+                  @navigate-stop="handleTimelineNavigateStop(turn.assistantMsg, $event)"
+                  @detail-stop="handleTimelineDetailStop(turn.assistantMsg, $event)"
+                />
 
                 <div
                   v-if="tourDraftForMsg(turn.assistantMsg)"
@@ -1086,20 +1390,38 @@ onUnmounted(() => {
                 </div>
               </section>
 
+              <div
+                v-if="
+                  remainingRefsForMsg(turn.assistantMsg).length === 0 &&
+                  renderedMarkdownFlow(turn.assistantMsg).embeddedIds.size > 1 &&
+                  getMapVisibleRefsWithCoords(turn.assistantMsg.structured).length > 1
+                "
+                class="ai-inline-map-bar"
+              >
+                <button
+                  type="button"
+                  class="ai-focus-all-btn"
+                  @click="emit('focus-all-entities', getMapVisibleRefsWithCoords(turn.assistantMsg.structured))"
+                >
+                  <MapIcon :size="13" />
+                  <span>Xem trên bản đồ ({{ getMapVisibleRefsWithCoords(turn.assistantMsg.structured).length }})</span>
+                </button>
+              </div>
+
               <section
-                v-if="turn.assistantMsg.structured?.references?.length"
+                v-if="remainingRefsForMsg(turn.assistantMsg).length"
                 class="ai-references-section"
                 aria-label="Địa điểm và dịch vụ được gợi ý"
               >
                 <button
-                  v-if="turn.assistantMsg.structured.itinerary?.length"
+                  v-if="turn.assistantMsg.structured?.itinerary?.length"
                   type="button"
                   class="ai-refs-collapse-btn"
                   :aria-expanded="isRefsExpanded(turn.assistantMsg)"
                   @click="updateMsgUi(turn.assistantMsg.id, { refsExpanded: !isRefsExpanded(turn.assistantMsg) })"
                 >
                   <span>
-                    {{ isRefsExpanded(turn.assistantMsg) ? 'Thu gọn danh sách điểm gợi ý' : `Xem toàn bộ điểm gợi ý (${turn.assistantMsg.structured.references.length})` }}
+                    {{ isRefsExpanded(turn.assistantMsg) ? 'Thu gọn danh sách điểm gợi ý' : `Xem toàn bộ điểm gợi ý (${remainingRefsForMsg(turn.assistantMsg).length})` }}
                   </span>
                   <ChevronUp v-if="isRefsExpanded(turn.assistantMsg)" :size="15" aria-hidden="true" />
                   <ChevronDown v-else :size="15" aria-hidden="true" />
@@ -1108,7 +1430,7 @@ onUnmounted(() => {
                 <template v-if="isRefsExpanded(turn.assistantMsg)">
                   <div class="ai-ref-toolbar">
                     <span class="ai-ref-heading">
-                      {{ turn.assistantMsg.structured.references.length }} kết quả trên LOCA
+                      {{ remainingRefsForMsg(turn.assistantMsg).length }} kết quả trên LOCA
                     </span>
                     <button
                       v-if="getMapVisibleRefsWithCoords(turn.assistantMsg.structured).length > 1"
@@ -1122,13 +1444,13 @@ onUnmounted(() => {
                   </div>
 
                   <div
-                    v-if="turn.assistantMsg.structured.references.length > 4 && filterOptionsForRefs(turn.assistantMsg.structured.references).length > 2"
+                    v-if="remainingRefsForMsg(turn.assistantMsg).length > 4 && filterOptionsForRefs(remainingRefsForMsg(turn.assistantMsg)).length > 2"
                     class="ai-ref-filters"
                     role="group"
                     aria-label="Lọc nhanh kết quả"
                   >
                     <button
-                      v-for="opt in filterOptionsForRefs(turn.assistantMsg.structured.references)"
+                      v-for="opt in filterOptionsForRefs(remainingRefsForMsg(turn.assistantMsg))"
                       :key="opt.id"
                       type="button"
                       class="ai-filter-chip"
@@ -1140,7 +1462,7 @@ onUnmounted(() => {
                   </div>
 
                   <div
-                    v-if="turn.assistantMsg.structured.references.length > 6"
+                    v-if="remainingRefsForMsg(turn.assistantMsg).length > 6"
                     class="ai-ref-search"
                   >
                     <Search :size="14" aria-hidden="true" />
@@ -1187,22 +1509,45 @@ onUnmounted(() => {
                           <div class="ai-card-info">
                             <span class="ai-stop-meta">
                               <span
+                                v-if="isOwnServiceRef(refItem)"
+                                class="ai-own-service-tag"
+                              >
+                                Dịch vụ của bạn
+                              </span>
+                              <span
                                 class="ai-status-pill"
                                 :data-tone="entityBadgeTone(refItem)"
                               >
+                                <Compass
+                                  v-if="refItem.entityType === 'tourism'"
+                                  :size="10"
+                                  aria-hidden="true"
+                                />
+                                <span
+                                  v-else
+                                  class="ai-pill-dot"
+                                  aria-hidden="true"
+                                />
                                 {{ entityBadgeLabel(refItem) }}
                               </span>
                               <span
                                 v-if="refItem.entityType === 'service' && refItem.categoryName"
                                 class="ai-type-tag"
                               >
+                                <Tag :size="10" aria-hidden="true" />
                                 {{ refItem.categoryName }}
                               </span>
                               <span
-                                v-if="formatDistanceLabel(refItem.distanceKm)"
+                                v-if="!isOwnServiceRef(refItem) && formatDistanceLabel(refItem.distanceKm)"
                                 class="ai-distance-tag"
                               >
                                 {{ formatDistanceLabel(refItem.distanceKm) }}
+                              </span>
+                              <span
+                                v-if="refItem.reviewCount && refItem.reviewCount > 0 && refItem.ratingAverage"
+                                class="ai-rating-tag"
+                              >
+                                ★ {{ refItem.ratingAverage.toFixed(1) }} ({{ refItem.reviewCount }})
                               </span>
                             </span>
                             <strong class="ai-entity-name">{{ refItem.name }}</strong>
@@ -1214,6 +1559,7 @@ onUnmounted(() => {
                       </button>
                       <div class="ai-entity-actions">
                         <button
+                          v-if="!isOwnServiceRef(refItem)"
                           type="button"
                           class="ai-card-action"
                           @click="emit('navigate-entity', refItem)"
@@ -1344,6 +1690,7 @@ onUnmounted(() => {
   right: 16px;
   bottom: 16px;
   width: var(--ai-sidebar-width, min(384px, calc(100vw - 120px)));
+  max-width: calc(100vw - 32px);
   z-index: 44;
   display: flex;
   flex-direction: column;
@@ -1354,6 +1701,40 @@ onUnmounted(() => {
   box-shadow: var(--map-elevation);
   overflow: hidden;
   pointer-events: auto;
+}
+
+.ai-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  z-index: 5;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.ai-resize-grip {
+  width: 3px;
+  height: 36px;
+  border-radius: 99px;
+  background: transparent;
+  transition: background-color 140ms ease, height 140ms ease;
+}
+
+.ai-resize-handle:hover .ai-resize-grip,
+.ai-sidebar.is-resizing .ai-resize-grip {
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--border-hover));
+  height: 48px;
+}
+
+@media (max-width: 768px) {
+  .ai-resize-handle {
+    display: none;
+  }
 }
 
 .ai-sidebar-header {
@@ -1836,7 +2217,8 @@ onUnmounted(() => {
 .ai-period-tag,
 .ai-type-tag,
 .ai-status-pill,
-.ai-distance-tag {
+.ai-distance-tag,
+.ai-rating-tag {
   display: inline-flex;
   align-items: center;
   height: 20px;
@@ -1863,9 +2245,61 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+.ai-rating-tag {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex: none;
+}
+
 .ai-status-pill[data-tone='online'] {
-  background: #dcfae5;
-  color: #04250e;
+  background: #ecfdf5;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #065f46;
+}
+
+.ai-status-pill[data-tone='online'] .ai-pill-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+}
+
+.ai-status-pill[data-tone='offline'] {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.ai-status-pill[data-tone='tourism'] {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+}
+
+.ai-type-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.2);
+  color: #0f766e;
 }
 
 :global(.dark) .ai-status-pill[data-tone='online'] {
@@ -2048,7 +2482,8 @@ onUnmounted(() => {
 }
 
 .ai-composer:focus-within {
-  border-color: var(--map-primary-text);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 16%, transparent);
 }
 
 .ai-composer textarea {
@@ -2064,6 +2499,13 @@ onUnmounted(() => {
   line-height: 1.4;
   resize: none;
   outline: none;
+  box-shadow: none;
+}
+
+.ai-composer textarea:focus,
+.ai-composer textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .ai-composer textarea::placeholder {
@@ -2210,5 +2652,281 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.ai-followup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ai-followup-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, var(--border-subtle));
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--bg-surface));
+  color: var(--map-primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ai-followup-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-surface));
+  border-color: var(--color-primary);
+}
+
+.ai-followup-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-day-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-day-stop-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ai-period-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ai-period-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ai-period-tab small {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.ai-period-tab[aria-selected='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.ai-period-tab[aria-selected='true'] small {
+  opacity: 0.92;
+}
+
+.ai-progress-timeline {
+  overflow-x: auto;
+  padding: 10px 6px 8px;
+  margin: 2px 0;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  scrollbar-width: thin;
+}
+
+.ai-timeline-track {
+  display: flex;
+  align-items: flex-start;
+  min-width: max-content;
+  padding: 0 4px;
+}
+
+.ai-timeline-connector {
+  width: 24px;
+  height: 2.5px;
+  margin-top: 13px;
+  flex: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border-subtle) 85%, var(--text-muted));
+  transition: background-color 160ms ease;
+}
+
+.ai-timeline-connector.is-passed {
+  background: var(--color-primary);
+}
+
+.ai-timeline-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 78px;
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: center;
+}
+
+.ai-timeline-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ai-timeline-node[data-period='morning'] .ai-timeline-dot {
+  border-color: rgba(217, 119, 6, 0.55);
+  color: #b45309;
+}
+
+.ai-timeline-node[data-period='noon'] .ai-timeline-dot {
+  border-color: rgba(234, 88, 12, 0.55);
+  color: #c2410c;
+}
+
+.ai-timeline-node[data-period='afternoon'] .ai-timeline-dot {
+  border-color: rgba(15, 110, 86, 0.55);
+  color: #0f6e56;
+}
+
+.ai-timeline-node[data-period='evening'] .ai-timeline-dot {
+  border-color: rgba(79, 70, 229, 0.55);
+  color: #4338ca;
+}
+
+.ai-timeline-node.is-offline .ai-timeline-dot {
+  border-style: dashed;
+}
+
+.ai-timeline-node:hover .ai-timeline-dot {
+  transform: scale(1.08);
+}
+
+.ai-timeline-node.is-selected .ai-timeline-dot {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  border-style: solid;
+  color: #ffffff;
+  transform: scale(1.1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 24%, transparent);
+}
+
+.ai-timeline-period {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  line-height: 1.1;
+}
+
+.ai-timeline-node.is-selected .ai-timeline-period {
+  color: var(--map-primary-text);
+}
+
+.ai-timeline-name {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 74px;
+}
+
+.ai-timeline-node.is-selected .ai-timeline-name {
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.ai-timeline-focus-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.ai-timeline-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+.ai-timeline-steppers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-stepper-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.ai-stepper-btn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--map-primary-text);
+}
+
+.ai-stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ai-entity-card.is-inline {
+  margin: 6px 0 12px;
+}
+
+.ai-inline-map-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.ai-own-service-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--map-primary-text);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, transparent);
+  font-size: 10.5px;
+  font-weight: 700;
 }
 </style>

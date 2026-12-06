@@ -336,6 +336,11 @@ export function transition(
       if (s.kind !== 'PREORDER' || s.status !== 'ACCEPTED')
         return fail('CONFLICT', 'Chỉ phiếu đặt trước đã nhận mới báo sẵn sàng');
       provider(ctx, s);
+      s.details.readyMarkedAt = ctx.now;
+      s.details.confirmBy = new Date(
+        Date.parse(ctx.now) +
+          (ctx.policies ?? DEFAULT_CONNECTION_POLICIES).order_food.confirmHours * 3_600_000,
+      ).toISOString();
       s.status = 'READY';
       break;
     case 'endConnection':
@@ -472,6 +477,7 @@ export function transition(
         if (s.status !== 'READY' || s.details.receivedAt)
           return fail('CONFLICT', 'Yêu cầu chưa sẵn sàng hoặc đã xác nhận lấy món');
         s.details.receivedAt = ctx.now;
+        s.details.completionMethod = 'CUSTOMER';
         break;
       }
       collection();

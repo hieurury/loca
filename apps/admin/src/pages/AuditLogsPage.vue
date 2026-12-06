@@ -80,6 +80,7 @@ async function load() {
         "/connections/configuration", { adminPrefix: false },
       );
       bookingRows.value = result.audit;
+      updatedAt.value = new Date().toLocaleTimeString("vi-VN");
       return;
     }
     const q = new URLSearchParams({ page: String(page.value), limit: "25" });
@@ -116,7 +117,7 @@ onMounted(load);
     </nav>
     <template v-if="scope==='general'">
     <form
-      class="admin-toolbar admin-filterbar"
+      class="admin-filterbar"
       @submit.prevent="
         page = 1;
         load();
@@ -187,32 +188,36 @@ onMounted(load);
         </tbody>
       </table>
     </div>
-    <div class="admin-toolbar audit-pages">
-      <button
-        class="admin-button"
-        :disabled="loading || page === 1"
-        @click="
-          page--;
-          load();
-        "
-      >
-        Trước</button
-      ><span
-        >{{ total ? (page - 1) * 25 + 1 : 0 }}–{{
+    <footer class="admin-pagination audit-pages">
+      <span>
+        {{ total ? (page - 1) * 25 + 1 : 0 }}–{{
           Math.min(page * 25, total)
         }}
-        / {{ total }}</span
-      ><button
-        class="admin-button"
-        :disabled="loading || page * 25 >= total"
-        @click="
-          page++;
-          load();
-        "
-      >
-        Tiếp</button
-      >
-    </div>
+        / {{ total }} sự kiện
+      </span>
+      <div class="admin-pagination-actions">
+        <button
+          class="admin-button"
+          :disabled="loading || page === 1"
+          @click="
+            page--;
+            load();
+          "
+        >
+          Trước
+        </button>
+        <button
+          class="admin-button"
+          :disabled="loading || page * 25 >= total"
+          @click="
+            page++;
+            load();
+          "
+        >
+          Tiếp
+        </button>
+      </div>
+    </footer>
     </template>
     <section v-else aria-label="Nhật ký đặt xe">
       <p v-if="error" class="admin-notice admin-error" role="alert">{{error}}</p>

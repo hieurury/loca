@@ -626,7 +626,7 @@ async function estimatePreview() {
     previewTargetKey = targetKey;
     driverRoute.value = customerRoute.value = reviewRoute.value = null;
     previewRoutes.value = [];
-    emit("preview-routes", []);
+    if (!detailPreviewOwned) emit("preview-routes", []);
   }
   routeError.value = "";
   estimating.value = false;
@@ -671,22 +671,44 @@ const detailRoute=ref<DirectionsResult|null>(null),detailRouting=ref(false),deta
 const detailMapPoints=ref<any[]>([]),detailRouteServiceId=ref('');
 const detailRouteServices=computed(()=>{const r=detailRequest.value || active.value;return r?.serviceId ? mine.value.filter((s:any)=>s.id===r.serviceId) : r ? eligibleServices(r) : [];});
 const detailProviderPosition=computed(()=>{const r=detailRequest.value || active.value;return r?.status==='ACCEPTED'?(Object.entries(positions.value).find(([id])=>id!==r.customerId)?.[1] as any)?.point:null;});
-let detailRouteGeneration=0,detailPreviewOwned=false;
-async function loadDetailRoute(){
+let detailRouteGeneration=0,detailPreviewOwned=false,lastDetailRouteRequestId='';
+let detailRouteDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+async function loadDetailRoute(immediate = false){
+ const currentReq=detailRequest.value || active.value;
+ if(!immediate && currentReq && currentReq.id===lastDetailRouteRequestId && detailRoute.value){
+  clearTimeout(detailRouteDebounceTimer);
+  detailRouteDebounceTimer=setTimeout(()=>void loadDetailRoute(true), 350);
+  return;
+ }
+ clearTimeout(detailRouteDebounceTimer);
  const g=++detailRouteGeneration,r=detailRequest.value || active.value;
- if(detailPreviewOwned){emit('preview-routes',[]);detailPreviewOwned=false;}
- detailRoute.value=null;detailRouting.value=false;detailRouteError.value='';detailAddress.value='';detailRouteOrigin.value='';detailMapPoints.value=[];
- if(!opened.value || !r || (!props.embedded && active.value && !r.categoryId))return;
+ const isSameRequest=Boolean(r && r.id===lastDetailRouteRequestId && opened.value);
+ if(!isSameRequest){
+  if(detailPreviewOwned){emit('preview-routes',[]);detailPreviewOwned=false;}
+  detailRoute.value=null;detailRouteError.value='';detailAddress.value='';detailRouteOrigin.value='';detailMapPoints.value=[];
+ }
+ detailRouting.value=false;
+ if(!opened.value || !r || (!props.embedded && active.value && !r.categoryId)){
+  lastDetailRouteRequestId='';
+  if(detailPreviewOwned){emit('preview-routes',[]);detailPreviewOwned=false;}
+  detailMapPoints.value=[];
+  return;
+ }
  const target={...r.pickup};
  detailMapPoints.value=[
   {id:'request-detail-'+r.id,name:r.requestKind==='ASSISTANCE'?'Điểm đến hỗ trợ':'Vị trí yêu cầu',latitude:target.lat,longitude:target.lng,role:'customer',markerKind:r.requestKind==='ASSISTANCE'?'destination':'pickup'},
   ...(Number.isFinite(r.destination?.lat)&&Number.isFinite(r.destination?.lng)?[{id:'request-detail-dest-'+r.id,name:'Điểm đến',latitude:r.destination.lat,longitude:r.destination.lng,role:'customer',markerKind:'destination'}]:[]),
  ];
- emit('focus-meeting',target);
- void reverseMapAddress([target.lng,target.lat]).then(address=>{if(g===detailRouteGeneration&&!closed)detailAddress.value=address}).catch(()=>{});
+ if(!isSameRequest){
+  emit('focus-meeting',target);
+  void reverseMapAddress([target.lng,target.lat]).then(address=>{if(g===detailRouteGeneration&&!closed)detailAddress.value=address}).catch(()=>{});
+ }
  if(waitingCard.value)return;
- if(r.status!=='ACCEPTED' && (!pending(r) || !seconds(r.expiresAt) || r.customerId===me.value)){emit('preview-routes',[]);return;}
- emit('preview-routes',[]);detailPreviewOwned=true;detailRouting.value=true;
+ if(r.status!=='ACCEPTED' && (!pending(r) || !seconds(r.expiresAt) || r.customerId===me.value)){lastDetailRouteRequestId='';emit('preview-routes',[]);detailPreviewOwned=false;return;}
+ if(!isSameRequest) emit('preview-routes',[]);
+ lastDetailRouteRequestId=r.id;
+ detailPreviewOwned=true;
+ if(!detailRoute.value) detailRouting.value=true;
  const service=detailRouteServices.value.find((s:any)=>s.id===detailRouteServiceId.value) || detailRouteServices.value[0] || (r.status==='ACCEPTED'?snapshot.value?.services.find((s:any)=>s.id===r.serviceId):null);
  let source:any=service && (props.serviceLocations?.find(s=>s.id===service.id) || auth.user?.services?.find((s:any)=>s.id===service.id));
  try{
@@ -751,7 +773,7 @@ async function loadDetailRoute(){
  finally{if(g===detailRouteGeneration)detailRouting.value=false;}
 }
 watch(()=>detailRouteServices.value.map((s:any)=>s.id).join('|'),()=>{if(!detailRouteServices.value.some((s:any)=>s.id===detailRouteServiceId.value))detailRouteServiceId.value=detailRouteServices.value[0]?.id || '';},{flush:'sync'});
-watch(()=>{const r=detailRequest.value || active.value;return JSON.stringify([opened.value,view.value,r?.id,r?.status,r?.pickup?.lat,r?.pickup?.lng,r?.destination?.lat,r?.destination?.lng,r ? seconds(r.expiresAt)>0 : false,detailRouteServiceId.value,detailProviderPosition.value?.lat.toFixed(4),detailProviderPosition.value?.lng.toFixed(4),props.currentLocation?.lat.toFixed(4),props.currentLocation?.lng.toFixed(4),props.serviceLocations?.filter(s=>detailRouteServices.value.some((own:any)=>own.id===s.id)).map(s=>`${s.id}:${s.latitude.toFixed(4)}:${s.longitude.toFixed(4)}`).join('|')]);},loadDetailRoute);
+watch(()=>{const r=detailRequest.value || active.value;const acceptedSvc=r?.serviceId?props.serviceLocations?.find(s=>s.id===r.serviceId):null;return JSON.stringify([opened.value,view.value,r?.id,r?.status,r?.pickup?.lat,r?.pickup?.lng,r?.destination?.lat,r?.destination?.lng,r ? seconds(r.expiresAt)>0 : false,detailRouteServiceId.value,detailProviderPosition.value?.lat.toFixed(4),detailProviderPosition.value?.lng.toFixed(4),acceptedSvc?`${acceptedSvc.latitude.toFixed(4)}:${acceptedSvc.longitude.toFixed(4)}`:'',props.currentLocation?.lat.toFixed(4),props.currentLocation?.lng.toFixed(4),props.serviceLocations?.filter(s=>detailRouteServices.value.some((own:any)=>own.id===s.id)).map(s=>`${s.id}:${s.latitude.toFixed(4)}:${s.longitude.toFixed(4)}`).join('|')]);},()=>void loadDetailRoute());
 function scheduleLiveEstimate() {
   if (!opened.value || view.value !== 'booking' || liveEstimateTimer) return;
   liveEstimateTimer = setTimeout(() => {
@@ -843,7 +865,8 @@ function closePanel() {
   detailGeneration++;
   detailRouteGeneration++;
   locationGeneration++;
-  clearTimeout(liveEstimateTimer);liveEstimateTimer=undefined;
+  clearTimeout(liveEstimateTimer);
+  clearTimeout(detailRouteDebounceTimer);liveEstimateTimer=undefined;
 }
 function openActivity() {
   opened.value = locked.value ? true : !opened.value;
@@ -1048,6 +1071,7 @@ onUnmounted(() => {
   closed = true;
   inFlightRefresh = null;
   clearTimeout(liveEstimateTimer);
+  clearTimeout(detailRouteDebounceTimer);
   generation++;
   estimateGeneration++;
   socket?.disconnect();
@@ -1240,7 +1264,7 @@ defineExpose({ pointPickLabel:computed(()=>picking.value==='destination'?'Điể
             <div v-else-if="detailRoute" class="detail-route-facts"><strong>{{detailRoute.durationText}}</strong><span>{{detailRoute.distanceText}} · {{detailRouteOrigin}}</span></div>
             <p>{{detailAddress || 'Vị trí khách đã chọn trên bản đồ'}}</p>
             <p v-if="detailRouteError" role="status" class="muted">{{detailRouteError}}</p>
-            <button v-if="pending(r) && r.customerId!==me" type="button" class="text-button" :disabled="detailRouting" @click="loadDetailRoute">Tính lại đường đi</button>
+            <button v-if="pending(r) && r.customerId!==me" type="button" class="text-button" :disabled="detailRouting" @click="() => void loadDetailRoute(true)">Tính lại đường đi</button>
           </section>
           <button class="request-location text-button" @click="emit('focus-meeting', r.pickup)"><MapPin :size="18" />{{ r.requestKind==='ASSISTANCE' ? 'Xem điểm đến hỗ trợ' : r.serviceId ? 'Xem điểm đón' : 'Xem vị trí yêu cầu' }}</button>
           <p v-if="pending(r) && !seconds(r.expiresAt)" class="muted" role="status">Đang kiểm tra kết quả yêu cầu…</p>

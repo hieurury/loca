@@ -59,7 +59,8 @@ export interface LocaRunOptions {
   toolCtx: AiToolExecutionContext;
   tools: StructuredToolInterface[];
   config: Pick<AiConfig, 'maxToolSteps'>;
-  llmRouter: Pick<LlmRouterService, 'stream'>;
+  llmRouter: Pick<LlmRouterService, 'stream'> &
+    Partial<Pick<LlmRouterService, 'getToolExecutorProvider'>>;
   signal?: AbortSignal;
   onStatus?: (payload: AiStreamStatusPayload) => void;
   onDelta?: (payload: AiStreamDeltaPayload) => void;
@@ -223,6 +224,7 @@ export async function runLocaAgentGraph(
   const systemPrompt = buildLocaSystemPrompt({
     actor: toolCtx.actor,
     userLocation: options.userLocation ?? null,
+    radarRadiusKm: toolCtx.radarRadiusKm ?? null,
     discoveryMode: options.discoveryMode ?? 'both',
     modeHint: options.modeHint ?? 'planning',
     currentProvince: options.currentProvince ?? null,
@@ -272,9 +274,19 @@ export async function runLocaAgentGraph(
     let providerUsed: AiProviderId | null = state.providerUsed;
     let failoverOccurred = state.failoverOccurred;
 
+    const executorProvider =
+      typeof llmRouter.getToolExecutorProvider === 'function'
+        ? llmRouter.getToolExecutorProvider()
+        : null;
+    const isToolDispatchStep =
+      !reachedStepLimit && tools.length > 0 && state.stepCount === 0;
+    const preferredProvider =
+      isToolDispatchStep && executorProvider ? executorProvider : undefined;
+
     for await (const ev of llmRouter.stream(messagesForModel, {
       tools: reachedStepLimit || tools.length === 0 ? undefined : tools,
       signal,
+      preferredProvider,
     })) {
       throwIfAborted(signal);
       if (ev.type === 'delta') {
@@ -407,6 +419,7 @@ export async function runLocaAgentGraph(
     const verified = verifyGrounding({
       rawAnswer,
       ctx: toolCtx,
+      userMessage: options.message,
     });
 
     return {

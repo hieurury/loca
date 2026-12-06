@@ -335,6 +335,7 @@ export class TourismService {
       args.push(v);
       return `$${args.length}`;
     };
+    const hasCoords = typeof q.lat === 'number' && typeof q.lng === 'number';
     if (publicOnly) where.push("p.publication_status='PUBLISHED'");
     else if (q.publication_status)
       where.push(`p.publication_status=${bind(q.publication_status)}`);
@@ -346,6 +347,16 @@ export class TourismService {
       where.push(
         `EXISTS(SELECT 1 FROM tourism_place_categories c WHERE c.place_id=p.id AND c.category_id=${bind(q.category_id)})`,
       );
+    let originExpr = '';
+    if (hasCoords && typeof q.radius_km === 'number') {
+      const lngParam = bind(q.lng);
+      const latParam = bind(q.lat);
+      originExpr = `ST_SetSRID(ST_MakePoint(${lngParam}::float8, ${latParam}::float8), 4326)::geography`;
+      where.push('f.location IS NOT NULL');
+      where.push(
+        `ST_DWithin(f.location::geography, ${originExpr}, ${bind(q.radius_km * 1000)}::float8)`,
+      );
+    }
     if (q.bbox) {
       const b = q.bbox as number[];
       where.push(
@@ -357,9 +368,28 @@ export class TourismService {
       `SELECT count(*)::int AS total FROM tourism_places p JOIN tourism_place_profiles f ON f.place_id=p.id ${clause}`,
       args,
     );
+    const itemArgs = [...args];
+    const bindItem = (v: unknown) => {
+      itemArgs.push(v);
+      return `$${itemArgs.length}`;
+    };
+    if (hasCoords && !originExpr) {
+      const lngParam = bindItem(q.lng);
+      const latParam = bindItem(q.lat);
+      originExpr = `ST_SetSRID(ST_MakePoint(${lngParam}::float8, ${latParam}::float8), 4326)::geography`;
+    }
+    const distanceSelect = hasCoords
+      ? `, ROUND(ST_Distance(f.location::geography, ${originExpr})::numeric, 1)::float8 AS distance_meters`
+      : '';
+    const orderBy = hasCoords
+      ? `ST_Distance(f.location::geography, ${originExpr}) ASC NULLS LAST, lower(f.name), p.id`
+      : 'lower(f.name), p.id';
     const items = await m.query(
-      `${placeSelect} ${clause} ORDER BY lower(f.name),p.id LIMIT ${bind(q.limit)} OFFSET ${bind((Number(q.page) - 1) * Number(q.limit))}`,
-      args,
+      `SELECT p.*, ${profileSelect} AS profile,
+      COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.code) FROM tourism_categories c JOIN tourism_place_categories pc ON pc.category_id=c.id WHERE pc.place_id=p.id),'[]'::jsonb) AS categories,
+      COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sort_order,a.id) FROM tourism_media a WHERE a.place_id=p.id),'[]'::jsonb) AS media${distanceSelect}
+      FROM tourism_places p JOIN tourism_place_profiles f ON f.place_id=p.id ${clause} ORDER BY ${orderBy} LIMIT ${bindItem(q.limit)} OFFSET ${bindItem((Number(q.page) - 1) * Number(q.limit))}`,
+      itemArgs,
     );
     return { items, total: count.total, page: q.page, limit: q.limit };
   }
@@ -908,12 +938,22 @@ export function publicFeature(row: any) {
     evidence_reference: v.evidence_reference,
     note: v.note,
   }));
+  const distanceMeters =
+    typeof row.distance_meters === 'number' && Number.isFinite(row.distance_meters)
+      ? row.distance_meters
+      : null;
   return {
     type: 'Feature',
     id: row.id,
     geometry: location,
     properties: {
       ...p,
+      ...(distanceMeters !== null
+        ? {
+            distance_meters: distanceMeters,
+            distance_km: Math.round((distanceMeters / 1000) * 100) / 100,
+          }
+        : {}),
       categories: row.categories.map((c: any) => ({
         id: c.id,
         code: c.code,

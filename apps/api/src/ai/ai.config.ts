@@ -24,6 +24,7 @@ export interface AiFallbackConfig {
 export interface AiConfig {
   enabled: boolean;
   providerOrder: AiProviderId[];
+  toolExecutorProvider: AiProviderId | null;
   timeoutMs: number;
   maxToolSteps: number;
   maxDirectionsCalls: number;
@@ -156,18 +157,38 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const geminiConfigured =
     !isPlaceholderSecret(geminiApiKey) && geminiModel.length > 0;
 
+  const effectiveFallbackApiKey =
+    fallbackType === 'gemini' &&
+    isPlaceholderSecret(fallbackApiKey) &&
+    !isPlaceholderSecret(geminiApiKey)
+      ? geminiApiKey
+      : fallbackApiKey;
+
   const fallbackUrlOk =
     fallbackType === 'gemini' ||
     fallbackBaseUrl === '' ||
     isValidHttpUrl(fallbackBaseUrl);
   const fallbackConfigured =
-    !isPlaceholderSecret(fallbackApiKey) &&
+    !isPlaceholderSecret(effectiveFallbackApiKey) &&
     fallbackModel.length > 0 &&
     fallbackUrlOk;
+
+  const rawExecutorProvider = (env.AI_TOOL_EXECUTOR_PROVIDER ?? '')
+    .trim()
+    .toLowerCase();
+  const toolExecutorProvider: AiProviderId | null =
+    rawExecutorProvider === 'none' || rawExecutorProvider === 'off'
+      ? null
+      : VALID_PROVIDERS.has(rawExecutorProvider as AiProviderId)
+        ? (rawExecutorProvider as AiProviderId)
+        : fallbackConfigured && fallbackType === 'gemini'
+          ? 'fallback'
+          : null;
 
   return {
     enabled: parseBoolean(env.AI_ENABLED, false),
     providerOrder: parseProviderOrder(env.AI_PROVIDER_ORDER),
+    toolExecutorProvider,
     timeoutMs: parseBoundedInt(env.AI_TIMEOUT_MS, 25_000, 1_000, 120_000),
     maxToolSteps: parseBoundedInt(env.AI_MAX_TOOL_STEPS, 6, 1, 15),
     maxDirectionsCalls: parseBoundedInt(env.AI_MAX_DIRECTIONS_CALLS, 3, 0, 10),
@@ -201,7 +222,7 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
       type: fallbackType,
       wireApi: fallbackWireApi,
       baseUrl: fallbackBaseUrl,
-      apiKey: fallbackApiKey,
+      apiKey: effectiveFallbackApiKey,
       model: fallbackModel,
       store: fallbackStore,
       extraHeaders: fallbackExtraHeaders,

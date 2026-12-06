@@ -44,3 +44,27 @@ it('automatically completes due deliveries and leaves a newly reported delivery 
  expect(query.mock.calls[4]![0]).toContain("'autoComplete'");
  expect(query).toHaveBeenCalledTimes(6);
 });
+
+it('automatically completes due ready preorders and leaves a newly reported preorder open for review', async () => {
+ const first = { id: 'due-food', kind: 'PREORDER', customerId: 'customer', providerId: 'shop', version: 3, status: 'READY', details: {} };
+ const second = { ...first, id: 'reported-food' };
+ const query = vi.fn()
+  .mockResolvedValueOnce([{ data: first }, { data: second }])
+  .mockResolvedValueOnce([])
+  .mockResolvedValueOnce([])
+  .mockResolvedValueOnce([])
+  .mockResolvedValueOnce([{ exists: 1 }]);
+ const service = Object.create(ConnectionsService.prototype);
+ const now = '2026-12-03T04:00:00.000Z';
+ await service.completeReadyPreorders({ query }, now);
+ expect(query.mock.calls[0]![0]).toContain("s.kind='PREORDER' AND s.status='READY'");
+ expect(query.mock.calls[0]![0]).toContain("interval '72 hours'");
+ expect(query.mock.calls[0]![0]).toContain('FOR UPDATE OF s SKIP LOCKED');
+ expect(JSON.parse(query.mock.calls[2]![1][2])).toMatchObject({
+  status: 'READY',
+  version: 4,
+  details: { receivedAt: now, completionMethod: 'AUTO' },
+ });
+ expect(query.mock.calls[3]![0]).toContain("'autoComplete'");
+ expect(query).toHaveBeenCalledTimes(5);
+});

@@ -54,6 +54,8 @@ export interface NearbyServiceItem {
   categorySlug?: string
   distanceMeters?: number
   distanceKm?: number
+  outOfRadar?: boolean
+  serviceTypeName?: string | null
   bearing?: number
   speedKmH?: number
   locationSampleAt?: number
@@ -160,6 +162,8 @@ export const serviceApiService = {
     category?: string
     lat?: number
     lng?: number
+    radius?: number
+    includeOffline?: boolean
     page?: number
     limit?: number
     sortBy?: string
@@ -169,6 +173,8 @@ export const serviceApiService = {
     if (params.category && params.category !== 'all') query.set('category', params.category)
     if (params.lat !== undefined) query.set('lat', String(params.lat))
     if (params.lng !== undefined) query.set('lng', String(params.lng))
+    if (params.radius !== undefined) query.set('radius', String(params.radius))
+    if (params.includeOffline) query.set('includeOffline', 'true')
     if (params.page) query.set('page', String(params.page))
     if (params.limit) query.set('limit', String(params.limit))
     if (params.sortBy) query.set('sortBy', params.sortBy)

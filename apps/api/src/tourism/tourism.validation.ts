@@ -386,7 +386,11 @@ export function queryInput(v: unknown): Obj {
     'q',
     'publication_status',
     'category_id',
-      'bbox',
+    'bbox',
+    'lat',
+    'lng',
+    'radius_km',
+    'radius',
   ]);
   for (const [k, def, max] of [
     ['page', 1, 10000],
@@ -428,5 +432,32 @@ export function queryInput(v: unknown): Obj {
       return invalid('bbox cần west,south,east,north hợp lệ');
     o.bbox = a;
   }
+  if (o.lat !== undefined || o.lng !== undefined) {
+    if (o.lat === undefined || o.lng === undefined)
+      return invalid('Cần truyền đủ lat và lng');
+    const lat = Number(o.lat);
+    const lng = Number(o.lng);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    )
+      return invalid('Tọa độ lat/lng không hợp lệ');
+    o.lat = lat;
+    o.lng = lng;
+  }
+  const rawRadius = o.radius_km ?? o.radius;
+  if (rawRadius !== undefined) {
+    const radiusKm = Number(rawRadius);
+    if (!Number.isFinite(radiusKm) || radiusKm < 0.1 || radiusKm > 500)
+      return invalid('Bán kính lọc cần từ 0.1 đến 500 km');
+    if (o.lat === undefined || o.lng === undefined)
+      return invalid('Lọc theo bán kính cần kèm lat và lng');
+    o.radius_km = radiusKm;
+  }
+  delete o.radius;
   return o;
 }

@@ -96,18 +96,19 @@ describe('tour-map utilities', () => {
     expect(day2Only[0]).toMatchObject({ order: 1, name: 'Đình Bình Thủy', day: 2 })
   })
 
-  it('colors tourism teal, online service amber, and offline or unavailable grey', () => {
+  it('colors tour stops distinctly by day (never matching user teal) and keeps offline or unavailable grey', () => {
+    const day1 = tourStopColor({ entityType: 'tourism', available: true, day: 1 })
+    const day2 = tourStopColor({ entityType: 'tourism', available: true, day: 2 })
+    const day3 = tourStopColor({ entityType: 'service', currentlyOnline: true, available: true, day: 3 })
+    expect(day1).toBe('#2563EB')
+    expect(day2).toBe('#7C3AED')
+    expect(day3).toBe('#EA580C')
+    expect([day1, day2, day3]).not.toContain('#0F6E56')
     expect(
-      tourStopColor({ entityType: 'tourism', available: true }),
-    ).toBe('#0F6E56')
-    expect(
-      tourStopColor({ entityType: 'service', currentlyOnline: true, available: true }),
-    ).toBe('#D97706')
-    expect(
-      tourStopColor({ entityType: 'service', currentlyOnline: false, available: true }),
+      tourStopColor({ entityType: 'service', currentlyOnline: false, available: true, day: 1 }),
     ).toBe('#6B7280')
     expect(
-      tourStopColor({ entityType: 'tourism', available: false }),
+      tourStopColor({ entityType: 'tourism', available: false, day: 2 }),
     ).toBe('#6B7280')
   })
 

@@ -32,6 +32,7 @@ export interface RouterInvokeOptions {
   tools?: ChatToolDefinition[];
   temperature?: number;
   signal?: AbortSignal;
+  preferredProvider?: AiProviderId;
 }
 
 export interface LlmTokenUsage {
@@ -264,6 +265,22 @@ export class LlmRouterService {
     return redactAiSecrets(rawMessage, this.config).slice(0, 240);
   }
 
+  getToolExecutorProvider(): AiProviderId | null {
+    const target = this.config.toolExecutorProvider;
+    if (!target || !this.providers.has(target)) return null;
+    return target;
+  }
+
+  private resolveAttemptOrder(preferred?: AiProviderId): AiProviderId[] {
+    if (!preferred || !this.config.providerOrder.includes(preferred)) {
+      return this.config.providerOrder;
+    }
+    return [
+      preferred,
+      ...this.config.providerOrder.filter((id) => id !== preferred),
+    ];
+  }
+
   async invoke(
     messages: BaseMessage[],
     options?: RouterInvokeOptions,
@@ -275,7 +292,7 @@ export class LlmRouterService {
     const attempts: ProviderAttemptFailure[] = [];
     let attemptIndex = 0;
 
-    for (const providerId of this.config.providerOrder) {
+    for (const providerId of this.resolveAttemptOrder(options?.preferredProvider)) {
       const entry = this.providers.get(providerId);
       if (!entry) continue;
 
@@ -359,7 +376,7 @@ export class LlmRouterService {
     const attempts: ProviderAttemptFailure[] = [];
     let attemptIndex = 0;
 
-    for (const providerId of this.config.providerOrder) {
+    for (const providerId of this.resolveAttemptOrder(options?.preferredProvider)) {
       const entry = this.providers.get(providerId);
       if (!entry) continue;
 

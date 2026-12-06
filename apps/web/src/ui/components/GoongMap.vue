@@ -4,6 +4,7 @@ import { api, API_BASE_URL } from "../../services/api";
 import {deliveryLegColor,deliveryMarkerColor} from '../../utils/delivery-presentation'
 import { hideBasemapPois } from '../../utils/basemap'
 import {serviceStatus} from '../../utils/service-status'
+import { clusterByPixelRadius, computeSpiderOffsets } from '../../utils/marker-spiderfy'
 import { ref, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { bookingMapPadding,detailMapOffset } from '../../utils/map-layout'
 import {requestBubbleHtml} from '../../utils/request-bubble'
@@ -155,6 +156,7 @@ const emit = defineEmits<{
   (e: 'toggle-own-service', serviceId: string): void
   (e: 'open-profile'): void
   (e: 'select-tour-stop', stop: TourMapStop): void
+  (e: 'select-tour-leg', leg: TourRenderedLeg): void
   (e: 'detail-tour-stop', stop: TourMapStop): void
   (e: 'navigate-tour-stop', stop: TourMapStop): void
   (e: 'tour-route-summary', summary: TourRouteSummaryPayload | null): void
@@ -1208,6 +1210,7 @@ function setNavigationDestinationMarker(
       const hidden =
         entry.el.classList.contains('is-nav-hidden') ||
         entry.el.classList.contains('is-focus-hidden') ||
+        entry.el.classList.contains('is-tour-hidden') ||
         entry.el.classList.contains('is-self-represented')
       if (hidden) continue
       const p = entry.marker.getLngLat()
@@ -1224,7 +1227,12 @@ function setNavigationDestinationMarker(
     wrap.append(flag)
   } else {
     const pin = document.createElement('span')
-    pin.className = 'loca-nav-dest-dot'
+    pin.className = 'loca-nav-dest-pin'
+    pin.innerHTML = renderLocaTeardropPinSvg(
+      target.color || '#0F6E56',
+      '<circle cx="17" cy="15.5" r="4.5" fill="var(--marker-on-color)" />',
+      true,
+    )
     wrap.append(pin)
   }
   if (target.label) {
@@ -1428,9 +1436,11 @@ function syncTourBaseMarkerVisibility() {
   const tourActive = Boolean(!props.hideTourOverlay && validStops.length > 0)
   const tourStopIds = new Set(validStops.map((s) => s.entityId))
   const selectedId = activeSelectedServiceId.value ?? props.selectedServiceId
+  const navId = props.navigatingServiceId
   for (const [id, entry] of serviceMarkersMap.entries()) {
+    const keepForNav = Boolean(navId && id === navId)
     const keepNonTourSelection = Boolean(selectedId && id === selectedId && !tourStopIds.has(id))
-    const hide = tourActive && !keepNonTourSelection
+    const hide = tourActive && !keepForNav && !keepNonTourSelection
     entry.el.classList.toggle('is-tour-hidden', hide)
     if (hide) {
       closeServicePopup(entry.popup)
@@ -1483,7 +1493,25 @@ function initTourRouteLayers(map: any) {
       type: 'line',
       source: TOUR_ROUTE_SOURCE_ID,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#ffffff', 'line-width': 7.5, 'line-opacity': 0.92 },
+      paint: {
+        'line-color': '#ffffff',
+        'line-width': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          9,
+          ['==', ['get', 'hasFocus'], true],
+          5.5,
+          7.5,
+        ],
+        'line-opacity': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          0.96,
+          ['==', ['get', 'hasFocus'], true],
+          0.32,
+          0.88,
+        ],
+      },
     })
   }
   if (!map.getLayer(TOUR_ROUTE_LINE_ID)) {
@@ -1494,9 +1522,23 @@ function initTourRouteLayers(map: any) {
       filter: ['!=', ['get', 'isFallback'], true],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#0F6E56',
-        'line-width': 4,
-        'line-opacity': 0.95,
+        'line-color': ['coalesce', ['get', 'legColor'], '#0F6E56'],
+        'line-width': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          5.5,
+          ['==', ['get', 'hasFocus'], true],
+          3,
+          4.2,
+        ],
+        'line-opacity': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          0.98,
+          ['==', ['get', 'hasFocus'], true],
+          0.22,
+          0.86,
+        ],
       },
     })
   }
@@ -1508,10 +1550,24 @@ function initTourRouteLayers(map: any) {
       filter: ['==', ['get', 'isFallback'], true],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#0F6E56',
-        'line-width': 3.5,
+        'line-color': ['coalesce', ['get', 'legColor'], '#0F6E56'],
+        'line-width': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          4.5,
+          ['==', ['get', 'hasFocus'], true],
+          2.6,
+          3.5,
+        ],
         'line-dasharray': [2, 1.4],
-        'line-opacity': 0.85,
+        'line-opacity': [
+          'case',
+          ['==', ['get', 'isHighlighted'], true],
+          0.94,
+          ['==', ['get', 'hasFocus'], true],
+          0.22,
+          0.82,
+        ],
       },
     })
   }
@@ -1618,6 +1674,7 @@ function openTourLegPopup(leg: TourRenderedLeg, lngLat?: [number, number]) {
   card.append(kicker, titleEl, metricsRow, actions)
 
   const anchorPoint = lngLat ?? leg.midpoint
+  emit('select-tour-leg', leg)
   const popup = new goongjs.Popup({
     className: 'loca-tour-popup',
     offset: [0, -14],
@@ -1717,7 +1774,7 @@ function openTourStopPopup(entry: TourMarkerEntry, focusCamera = true) {
   if (stop.note) {
     const noteEl = document.createElement('p')
     noteEl.className = 'loca-tour-card-note'
-    noteEl.textContent = stop.note
+    noteEl.textContent = stop.note.replace(/\*\*/g, '').trim()
     card.append(noteEl)
   }
 
@@ -1749,7 +1806,7 @@ function openTourStopPopup(entry: TourMarkerEntry, focusCamera = true) {
 
   const popup = new goongjs.Popup({
     className: 'loca-tour-popup',
-    offset: [0, -44],
+    offset: [0, -48],
     closeButton: true,
     closeOnClick: true,
     maxWidth: '300px',
@@ -1923,6 +1980,75 @@ function scheduleTourVisualLayout() {
   })
 }
 
+const TOUR_DAY_COLORS = ['#0F6E56', '#2563EB', '#D97706', '#7C3AED', '#0891B2'] as const
+
+const TOUR_PERIOD_LEG_COLORS: Record<TourMapStop['period'], string> = {
+  morning: '#D97706',
+  noon: '#EA580C',
+  afternoon: '#0F6E56',
+  evening: '#4F46E5',
+  any: '#0F6E56',
+}
+
+function getTourLegColor(leg: TourRenderedLeg, allTourLegs: TourRenderedLeg[]): string {
+  if (leg.kind === 'approach') return '#2563EB'
+  // 1. Multi-day overview: one consistent semantic color per Day
+  const distinctDays = new Set(allTourLegs.map((l) => l.toStop.day))
+  if (distinctDays.size > 1) {
+    const dayIndex = Math.max(0, leg.toStop.day - 1)
+    return TOUR_DAY_COLORS[dayIndex % TOUR_DAY_COLORS.length]!
+  }
+  // 2. Single-day view: one consistent semantic color per Period (Sáng / Trưa / Chiều / Tối)
+  const period = leg.toStop.period ?? 'any'
+  return TOUR_PERIOD_LEG_COLORS[period] ?? '#0F6E56'
+}
+
+function isTourLegRelatedToActiveStop(leg: TourRenderedLeg, activeKey: string | null): boolean {
+  if (!activeKey) return false
+  if (leg.toStop.key === activeKey) return true
+  const activeStop = tourMarkers.find((m) => m.key === activeKey)?.stop
+  return Boolean(activeStop && leg.fromOrder === activeStop.order)
+}
+
+function buildTourRouteFeatures(legs: TourRenderedLeg[], activeKey: string | null) {
+  const tourLegs = legs.filter((l) => l.kind === 'tour' && l.coordinates.length >= 2)
+  const hasFocus = Boolean(activeKey && tourLegs.some((l) => isTourLegRelatedToActiveStop(l, activeKey)))
+  // Sort highlighted leg last so Mapbox renders it on top of dimmed legs
+  const features = tourLegs.map((l) => {
+    const isHighlighted = hasFocus && isTourLegRelatedToActiveStop(l, activeKey)
+    const legColor = getTourLegColor(l, tourLegs)
+    return {
+      type: 'Feature',
+      properties: {
+        legId: l.id,
+        isFallback: l.isFallback,
+        legColor,
+        hasFocus,
+        isHighlighted,
+      },
+      geometry: { type: 'LineString', coordinates: l.coordinates },
+    }
+  })
+  features.sort((a, b) => Number(a.properties.isHighlighted) - Number(b.properties.isHighlighted))
+  return { features, hasFocus }
+}
+
+function syncTourRouteHighlight() {
+  const map = mapInstance.value
+  if (!map || !tourRenderedLegs.length) return
+  const activeKey = props.activeTourStopKey ?? null
+  const { features, hasFocus } = buildTourRouteFeatures(tourRenderedLegs, activeKey)
+  map.getSource(TOUR_ROUTE_SOURCE_ID)?.setData({
+    type: 'FeatureCollection',
+    features,
+  })
+  for (const badge of tourLegBadgeEntries) {
+    const isRelated = !hasFocus || isTourLegRelatedToActiveStop(badge.leg, activeKey)
+    badge.btnEl.classList.toggle('is-dimmed', hasFocus && !isRelated)
+    badge.btnEl.classList.toggle('is-highlighted', hasFocus && isRelated)
+  }
+}
+
 function applyTourLegsToMap(legs: TourRenderedLeg[]) {
   const map = mapInstance.value
   if (!map) return
@@ -1935,13 +2061,9 @@ function applyTourLegsToMap(legs: TourRenderedLeg[]) {
       properties: { legId: l.id, isFallback: l.isFallback },
       geometry: { type: 'LineString', coordinates: l.coordinates },
     }))
-  const tourFeatures = legs
-    .filter((l) => l.kind === 'tour' && l.coordinates.length >= 2)
-    .map((l) => ({
-      type: 'Feature',
-      properties: { legId: l.id, isFallback: l.isFallback },
-      geometry: { type: 'LineString', coordinates: l.coordinates },
-    }))
+  const tourLegsOnly = legs.filter((l) => l.kind === 'tour' && l.coordinates.length >= 2)
+  const activeKey = props.activeTourStopKey ?? null
+  const { features: tourFeatures, hasFocus } = buildTourRouteFeatures(legs, activeKey)
 
   map.getSource(TOUR_APPROACH_SOURCE_ID)?.setData({
     type: 'FeatureCollection',
@@ -1955,22 +2077,30 @@ function applyTourLegsToMap(legs: TourRenderedLeg[]) {
   clearTourLegBadges()
   for (const leg of legs) {
     if (leg.distanceMeters < 15) continue
+    const legColor =
+      leg.kind === 'approach'
+        ? '#2563EB'
+        : getTourLegColor(leg, tourLegsOnly)
     const root = document.createElement('div')
     root.className = 'loca-tour-leg-marker-root'
 
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = `loca-tour-leg-badge ${leg.kind === 'approach' ? 'is-approach' : 'is-tour'}`
+    btn.style.setProperty('--leg-badge-color', legColor)
+    const isRelated = !hasFocus || isTourLegRelatedToActiveStop(leg, activeKey)
+    if (hasFocus && !isRelated) btn.classList.add('is-dimmed')
+    if (hasFocus && isRelated) btn.classList.add('is-highlighted')
     if (leg.isFallback) btn.classList.add('is-fallback')
 
-    if (leg.kind === 'approach') {
-      const dot = document.createElement('span')
-      dot.className = 'loca-tour-leg-dot'
-      btn.append(dot)
-    }
+    const dot = document.createElement('span')
+    dot.className = 'loca-tour-leg-dot'
+    dot.style.background = legColor
+    btn.append(dot)
 
     const tagEl = document.createElement('span')
     tagEl.className = 'loca-tour-leg-tag'
+    tagEl.style.color = legColor
     tagEl.textContent =
       leg.kind === 'approach'
         ? `Bạn → ${leg.toOrder}`
@@ -2140,31 +2270,24 @@ function renderTourOverlay(fit = false, forceRoute = false) {
       if (props.activeTourStopKey === stop.key) {
         innerBtn.classList.add('is-active-tour-stop')
       }
-      innerBtn.style.setProperty('--tour-pin-color', tourStopColor(stop))
-      innerBtn.title = `${stop.order}. ${stop.name}`
+      const pinColor = tourStopColor(stop)
+      innerBtn.style.setProperty('--tour-pin-color', pinColor)
+      innerBtn.title = `${stop.order}. ${stop.name} · ${buildTourPinKindTitle(stop)}`
       innerBtn.setAttribute('aria-label', `Chặng ${stop.order}: ${stop.name}`)
 
-      const drop = document.createElement('span')
-      drop.className = 'loca-tour-pin-drop'
-
-      const numSpan = document.createElement('span')
-      numSpan.className = 'loca-tour-pin-num'
-      numSpan.textContent = String(stop.order)
-
-      const kindDot = document.createElement('span')
-      kindDot.className = 'loca-tour-pin-kind'
-      kindDot.title = buildTourPinKindTitle(stop)
-
-      drop.append(numSpan, kindDot)
-
-      const tip = document.createElement('span')
-      tip.className = 'loca-tour-pin-tip'
+      const pinWrap = document.createElement('span')
+      pinWrap.className = 'loca-tour-pin-svg-wrap'
+      pinWrap.innerHTML = renderLocaTeardropPinSvg(
+        pinColor,
+        `<text x="17" y="20" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="800" font-family="inherit">${escapeHtml(String(stop.order))}</text>`,
+        props.activeTourStopKey === stop.key,
+      )
 
       const labelEl = document.createElement('span')
       labelEl.className = 'loca-tour-pin-label'
       labelEl.textContent = stop.name
 
-      innerBtn.append(drop, tip, labelEl)
+      innerBtn.append(pinWrap, labelEl)
       root.append(innerBtn)
 
       const entry: TourMarkerEntry = {
@@ -2229,6 +2352,7 @@ watch(
     for (const entry of tourMarkers) {
       entry.innerEl.classList.toggle('is-active-tour-stop', activeKey === entry.key)
     }
+    syncTourRouteHighlight()
     scheduleTourVisualLayout()
   },
 )
@@ -2799,13 +2923,33 @@ function layoutMarkerLabels() {
     boxes.push({id:'self',x:p.x,y:p.y+34,width:160,priority:100})
   }
   const entries = [...serviceMarkersMap.values()].filter(e=>!e.el.classList.contains('is-self-represented')&&!e.el.classList.contains('is-focus-hidden')&&!e.el.classList.contains('is-tour-hidden'))
+  const spiderOffsetById = new Map<string, { dx: number; dy: number }>()
+  if (map.getZoom() >= 14.5) {
+    const spiderGroups = clusterByPixelRadius(entries, e => map.project(e.marker.getLngLat()), 34)
+    for (const group of spiderGroups) {
+      if (group.items.length < 2) {
+        spiderOffsetById.set(group.items[0]!.service.id, { dx: 0, dy: 0 })
+        continue
+      }
+      const sorted = [...group.items].sort((a, b) => a.service.id.localeCompare(b.service.id))
+      const offsets = computeSpiderOffsets(sorted.length, 38)
+      sorted.forEach((item, idx) => {
+        spiderOffsetById.set(item.service.id, offsets[idx] || { dx: 0, dy: 0 })
+      })
+    }
+  }
   for (const entry of entries) {
     const prioritized = activeSelectedServiceId.value === entry.service.id || props.navigatingServiceId === entry.service.id
     const p = map.project(entry.marker.getLngLat())
-    boxes.push({id:entry.service.id,x:p.x,y:p.y+(prioritized?-34:32),width:Math.min(160,entry.service.name.length*7+16),priority:prioritized?90:0})
-    const count = nearbyMarkerEntries(entry.service.id).length
+    const offset = spiderOffsetById.get(entry.service.id) || { dx: 0, dy: 0 }
+    const inner = entry.el.querySelector<HTMLElement>('.loca-svc-marker-inner')
+    if (inner) {
+      inner.style.setProperty('--spider-x', `${offset.dx}px`)
+      inner.style.setProperty('--spider-y', `${offset.dy}px`)
+    }
+    boxes.push({id:entry.service.id,x:p.x+offset.dx,y:p.y+offset.dy+(prioritized?-34:32),width:Math.min(160,entry.service.name.length*7+16),priority:prioritized?90:0})
     const badge=entry.el.querySelector<HTMLElement>('.loca-marker-count')
-    if(badge) {badge.hidden=count<2;badge.textContent=String(count)}
+    if(badge) {badge.hidden=true}
   }
   for (const entry of otherUserMarkersMap.values()) {
     positionRequestBubble(entry.el,[entry.marker.getLngLat().lng,entry.marker.getLngLat().lat])
@@ -2858,13 +3002,26 @@ function servicePinColor(service: NearbyServiceItem): string {
     : getCategoryConfig(service.categorySlug).color
 }
 
+/** Shared LOCA fixed-location teardrop pin SVG so fixed places, tour stops, pickups, and destinations share one consistent visual language. */
+function renderLocaTeardropPinSvg(
+  pinColor: string,
+  innerSvgOrText: string,
+  isSelected = false,
+): string {
+  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${pinColor}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/>${innerSvgOrText}</svg>`
+}
+
 /** Dịch vụ cố định dùng pin; dịch vụ live/mobile dùng đĩa và hướng riêng. */
 function renderServicePinSvg(service: NearbyServiceItem, isSelected: boolean): string {
   const category = getCategoryConfig(service.categorySlug)
   const pinColor = servicePinColor(service)
   const icon = serviceMarkerIconPath(service) ?? category.svgInnerPath
   if (service.isLiveLocation || service.locationType === 'mobile') return `<span class="loca-mobile-disc" style="--marker-color:${pinColor}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>`
-  return `<svg width="34" height="44" viewBox="0 0 34 44" fill="none" class="loca-svc-pin-svg"><path d="M17 42.5S2.5 26.5 2.5 15.5a14.5 14.5 0 1 1 29 0c0 11-14.5 27-14.5 27Z" fill="${pinColor}" stroke="var(--marker-outline)" stroke-width="${isSelected ? 3 : 2.4}"/><g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></g></svg>`
+  return renderLocaTeardropPinSvg(
+    pinColor,
+    `<g transform="translate(8 7)" style="color:var(--marker-on-color)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></g>`,
+    isSelected,
+  )
 }
 
 /**
@@ -2990,8 +3147,8 @@ function renderOtherUserPinSvg(_user: NearbyUserItem): string {
   }
   if (_user.markerKind === 'request') return `<span class="loca-mobile-disc loca-person-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></span>`
   if (_user.markerKind === 'vehicle' || _user.markerKind === 'provider') return renderServicePinSvg({id:_user.id,name:_user.name,serviceTypeSlug:_user.serviceTypeSlug,categorySlug:_user.categorySlug || 'di-chuyen',isLiveLocation:true} as NearbyServiceItem,false)
-  if (_user.markerKind === 'pickup') return `<span class="loca-mobile-disc loca-pickup-point-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>`
-  if (_user.markerKind === 'destination') return `<span class="loca-mobile-disc loca-dest-point-disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4m0 1h13l-3 4 3 4H5"/></svg></span>`
+  if (_user.markerKind === 'pickup') return `<span class="loca-fixed-pin-wrap">${renderLocaTeardropPinSvg('#0F6E56', '<circle cx="17" cy="15.5" r="4.5" fill="var(--marker-on-color)" />', true)}</span>`
+  if (_user.markerKind === 'destination') return `<span class="loca-fixed-pin-wrap">${renderLocaTeardropPinSvg('#B44D40', '<g transform="translate(9 8)" style="color:var(--marker-on-color)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4m0 1h13l-3 4 3 4H5"/></svg></g>', true)}</span>`
   return `<span class="loca-mobile-disc loca-person-disc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>`
 }
 
@@ -3534,7 +3691,12 @@ function applyNavigationMarkerVisibility(navigatingId: string | null) {
       entry.el.classList.remove('is-nav-hidden')
     } else {
       if (id === navigatingId) {
-        entry.el.classList.remove('is-nav-hidden', 'is-focus-hidden', 'is-self-represented')
+        entry.el.classList.remove(
+          'is-nav-hidden',
+          'is-focus-hidden',
+          'is-tour-hidden',
+          'is-self-represented',
+        )
         entry.el.setAttribute('aria-hidden', 'false')
         entry.el.tabIndex = 0
       } else {
@@ -3563,6 +3725,7 @@ function applyNavigationMarkerVisibility(navigatingId: string | null) {
 
   if (!navigatingId) {
     syncServiceFocus()
+    syncTourBaseMarkerVisibility()
   }
   scheduleMarkerLayout()
 }
@@ -4014,6 +4177,7 @@ defineExpose({
   clearSelectedService,
   focusServingStop,
   focusTourStop,
+  clearTourPopup,
   fitTourStops,
   setNavigationDestinationMarker,
   getServiceMarkersCount: () => serviceMarkersMap.size,
@@ -4240,6 +4404,7 @@ defineExpose({
 .loca-map-marker-anchor:focus-visible { outline:2px solid var(--color-primary);outline-offset:4px;border-radius:var(--radius-sm); }
 .loca-user-marker-root { z-index:var(--marker-z-self)!important; }
 .loca-user-marker-inner,.loca-svc-marker-inner { position:relative;display:flex;align-items:center;justify-content:center;width:var(--marker-hit);height:var(--marker-hit); }
+.loca-svc-marker-inner { translate:var(--spider-x, 0px) var(--spider-y, 0px); transition:translate 220ms cubic-bezier(0.22,1,0.36,1); }
 .loca-self-disc { position:relative;display:grid;place-items:center;width:var(--marker-self);height:var(--marker-self);border-radius:var(--radius-full);background:var(--color-primary);border:3px solid var(--marker-outline);box-shadow:0 0 0 2px var(--color-primary),var(--shadow-card); }
 .loca-self-dot { width:12px;height:12px;border:3px solid var(--marker-on-color);border-radius:var(--radius-full); }
 .loca-user-badge,.loca-svc-label-pill { position:absolute;top:calc(100% + var(--marker-gap));left:50%;transform:translateX(-50%);max-width:200px;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;border-radius:var(--radius-sm);white-space:nowrap;font-size:var(--marker-label);font-weight:600;background:var(--bg-surface);color:var(--text-main);box-shadow:var(--shadow-card);pointer-events:none; }
@@ -4298,8 +4463,19 @@ defineExpose({
   filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.45));
   z-index: 6;
 }
+/* Any open map popup is the active user target and must always sit above all markers */
+.mapboxgl-popup,
+.goongjs-popup,
+.loca-tour-popup,
+.loca-service-popup,
+.loca-stop-popup,
+.loca-route-action-popup,
+.loca-user-popup,
+.loca-other-user-popup {
+  z-index: 86 !important;
+}
 .loca-stop-popup {
-  z-index: 82;
+  z-index: 86 !important;
 }
 .loca-stop-popup .mapboxgl-popup-content,
 .loca-stop-popup .goongjs-popup-content {
@@ -4620,9 +4796,11 @@ defineExpose({
 .loca-svc-marker-root.is-target{z-index:var(--marker-z-selected)!important}
 .loca-service-popup{transition:opacity 130ms ease;z-index:81}
 .loca-service-popup.is-closing{opacity:0;pointer-events:none}
-.loca-svc-marker-inner.is-entering{animation:loca-service-arrive 280ms ease-out var(--marker-enter-delay,0ms) backwards}
-@keyframes loca-service-arrive{from{opacity:0;transform:translateY(8px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(prefers-reduced-motion:reduce){.loca-svc-marker-root,.loca-service-popup{transition:none}.loca-svc-marker-inner.is-entering{animation:none}}
+.loca-svc-marker-inner.is-entering{animation:loca-service-arrive 320ms cubic-bezier(0.22,1,0.36,1) var(--marker-enter-delay,0ms) backwards}
+@keyframes loca-service-arrive{from{opacity:0;transform:translateY(10px) scale(.82)}to{opacity:1;transform:translateY(0) scale(1)}}
+.loca-svc-marker-root.is-target .loca-svc-pin-svg{animation:loca-pin-settle 360ms cubic-bezier(0.22,1,0.36,1)}
+@keyframes loca-pin-settle{0%{transform:translateY(-6px) scale(1.06)}60%{transform:translateY(1px) scale(.98)}100%{transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.loca-svc-marker-root,.loca-service-popup{transition:none}.loca-svc-marker-inner.is-entering,.loca-svc-marker-root.is-target .loca-svc-pin-svg{animation:none}}
 </style>
 
 <style scoped>
@@ -4721,7 +4899,6 @@ defineExpose({
   box-shadow: var(--shadow-card, 0 4px 12px rgba(15, 23, 42, 0.25));
 }
 .loca-tour-marker-root {
-  position: relative;
   pointer-events: none;
   z-index: 6;
 }
@@ -4745,7 +4922,20 @@ defineExpose({
 }
 .loca-tour-pin-inner:hover,
 .loca-tour-pin-inner.is-active-tour-stop {
-  --tour-pin-scale: 1.14;
+  --tour-pin-scale: 1.12;
+}
+.loca-tour-pin-svg-wrap,
+.loca-fixed-pin-wrap,
+.loca-nav-dest-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.28));
+  transition: filter 0.16s ease;
+}
+.loca-tour-pin-inner.is-active-tour-stop .loca-tour-pin-svg-wrap,
+.loca-tour-pin-inner:hover .loca-tour-pin-svg-wrap {
+  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.36));
 }
 .loca-tour-pin-drop {
   position: relative;
@@ -4862,9 +5052,18 @@ defineExpose({
   opacity: 1;
   pointer-events: auto;
   transform: scale(1);
+  border-color: color-mix(in srgb, var(--leg-badge-color, #0F6E56) 45%, transparent);
+}
+.loca-tour-leg-badge.is-visible.is-dimmed {
+  opacity: 0.34;
+}
+.loca-tour-leg-badge.is-visible.is-highlighted {
+  border-color: var(--leg-badge-color, #0F6E56);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.22);
 }
 .loca-tour-leg-badge.is-visible:hover {
-  border-color: #0F6E56;
+  opacity: 1;
+  border-color: var(--leg-badge-color, #0F6E56);
   transform: scale(1.04);
 }
 .loca-tour-leg-badge.is-approach {
@@ -4915,32 +5114,58 @@ defineExpose({
   font-variant-numeric: tabular-nums;
 }
 .loca-tour-popup :is(.mapboxgl-popup-content, .goongjs-popup-content) {
-  padding: 12px 14px !important;
-  border-radius: 12px !important;
+  padding: 14px 14px 13px !important;
+  border-radius: 14px !important;
   background: var(--bg-surface, #ffffff);
   color: var(--text-main, #0f172a);
-  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.2);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.2);
+}
+.loca-tour-popup :is(.mapboxgl-popup-tip, .goongjs-popup-tip) {
+  border-top-color: var(--bg-surface, #ffffff);
+}
+.loca-tour-popup :is(.mapboxgl-popup-close-button, .goongjs-popup-close-button) {
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted, #64748b);
+  background: transparent;
+  cursor: pointer;
+}
+.loca-tour-popup :is(.mapboxgl-popup-close-button, .goongjs-popup-close-button):hover {
+  background: var(--bg-surface-subtle, #f1f5f9);
+  color: var(--text-main, #0f172a);
 }
 .loca-tour-card {
   display: grid;
   gap: 8px;
+  min-width: 236px;
   font-family: inherit;
 }
 .loca-tour-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
+  padding-right: 28px;
 }
 .loca-tour-card-num {
   flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 999px;
   color: #ffffff;
   font-size: 12px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .loca-tour-card-title-wrap {
   min-width: 0;
@@ -4951,25 +5176,28 @@ defineExpose({
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.3;
+  color: var(--text-main, #0f172a);
 }
 .loca-tour-card-sub {
   font-size: 11.5px;
-  color: var(--text-muted, #475569);
+  line-height: 1.3;
+  color: var(--text-muted, #64748b);
 }
 .loca-tour-card-addr,
 .loca-tour-card-note {
   margin: 0;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--text-secondary, #334155);
 }
 .loca-tour-card-note {
-  padding: 6px 8px;
+  padding: 7px 9px;
   border-radius: 8px;
   background: var(--bg-surface-subtle, #f1f5f9);
 }
 .loca-tour-card-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 2px;
 }

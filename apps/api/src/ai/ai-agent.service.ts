@@ -254,9 +254,10 @@ export class AiAgentService {
     const actor = createActorFromUser(user);
     const currentProvince = await this.resolveCurrentProvinceHint(dto);
     const toolCtx = createToolExecutionContext(actor, {
-      maxDirectionsCalls: this.config.maxDirectionsCalls,
+      maxDirectionsCalls: this.config.maxToolSteps ? this.config.maxDirectionsCalls : 3,
       retrievalMode: 'postgis_lexical',
       userLocation: dto.context?.userLocation ?? null,
+      radarRadiusKm: dto.context?.radarRadiusKm ?? null,
       currentProvince,
       onProgress,
     });

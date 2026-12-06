@@ -84,12 +84,15 @@ describe('lightweight preorder', () => {
     expect(ready.details).toEqual({
       items: [{ name: 'Bánh Flan', quantity: 2 }],
       readyAt: '2026-10-29T09:30:00.000Z',
+      readyMarkedAt: now,
+      confirmBy: '2026-11-01T09:00:00.000Z',
     });
     expect(s.status).toBe('PENDING');
     expect(() => transition(s, command(s, 'confirmReceived'), ctx())).toThrow();
     expect(() => transition(ready, command(ready, 'confirmReceived'), ctx(owner))).toThrow();
     const received = transition(ready, command(ready, 'confirmReceived'), ctx());
     expect(received.details.receivedAt).toBe(now);
+    expect(received.details.completionMethod).toBe('CUSTOMER');
     expect(() => transition(received, command(received, 'confirmReceived'), ctx())).toThrow();
   });
   it('does not let customer accept or unrelated person mark ready', () => {
@@ -518,13 +521,18 @@ describe('collection response deadline',()=>{
 
 it('records configured food and delivery deadlines independently and preserves deadlines already set', () => {
   const policies = {
-    order_food: { responseSeconds: 420 },
+    order_food: { responseSeconds: 420, confirmHours: 12 },
     delivery: { ...DEFAULT_CONNECTION_POLICIES.delivery, directSeconds: 90, publicShortMinutes: 8, confirmHours: 24 },
   };
   const food = createSession({ type: 'createPreorder', serviceId,
     items: [{name:'Bánh', quantity:1}], readyAt:'2026-10-29T09:30:00Z' }, { ...ctx(), policies });
   expect(food.expiresAt).toBe('2026-10-29T09:07:00.000Z');
-  expect(transition(food, command(food,'accept'), { ...ctx(owner), now:'2026-10-29T09:06:00Z' }).status).toBe('ACCEPTED');
+  const acceptedFood = transition(food, command(food,'accept'), { ...ctx(owner), now:'2026-10-29T09:06:00Z' });
+  expect(acceptedFood.status).toBe('ACCEPTED');
+  const readyFood = transition(acceptedFood, command(acceptedFood, 'ready'), { ...ctx(owner), now:'2026-10-29T09:20:00Z', policies });
+  expect(readyFood.status).toBe('READY');
+  expect(readyFood.details.readyMarkedAt).toBe('2026-10-29T09:20:00Z');
+  expect(readyFood.details.confirmBy).toBe('2026-10-29T21:20:00.000Z');
   const draft = { type:'createCollection', summary:'Bánh', terms:'Giao hộ',
     pickup:{lat:10,lng:105}, dropoff:{lat:10.1,lng:105.1} };
   expect(createSession(draft, { ...ctx(), service:undefined, policies }).expiresAt).toBe('2026-10-29T09:08:00.000Z');

@@ -3,19 +3,19 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Check,
   Compass,
-  Info,
   Loader2,
   MapPin,
   MessageSquare,
-  Navigation,
   Pencil,
   Plus,
   Route,
   Search,
   Store,
+  Tag,
   Trash2,
   X,
 } from 'lucide-vue-next'
@@ -36,8 +36,12 @@ import { toastError, toastSuccess } from '../../utils/toast.js'
 import {
   type ActiveTourOverlay,
   aiDraftToOverlayDays,
-  TOUR_PERIOD_LABELS,
 } from '../../utils/tour-map.js'
+import TourItineraryTimeline, {
+  type PeriodFilterValue,
+  type TimelineDayItem,
+  type TimelineStopItem,
+} from './TourItineraryTimeline.vue'
 
 interface Props {
   isOpen: boolean
@@ -57,6 +61,7 @@ const emit = defineEmits<{
   (e: 'require-login-save', draft: AiTourDraft): void
   (e: 'sync-overlay', overlay: ActiveTourOverlay | null): void
   (e: 'focus-stop', stop: TourStopItem & { order: number; day: number }): void
+  (e: 'preview-catalog-item', item: TourCatalogItem): void
   (e: 'detail-stop', stop: TourStopItem): void
   (e: 'navigate-stop', stop: TourStopItem): void
   (e: 'tour-saved', payload: { tour: TourPlanDetail; sourceMsgId?: string | null }): void
@@ -75,6 +80,7 @@ const selectedDetail = ref<TourPlanDetail | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detailDayFilter = ref<number | 'all'>('all')
+const detailPeriodFilter = ref<PeriodFilterValue>('all')
 const confirmDeleteId = ref<string | null>(null)
 const deletingId = ref<string | null>(null)
 
@@ -87,13 +93,16 @@ const editAreaName = ref('')
 const editDescription = ref('')
 const editDays = ref<TourDayItem[]>([])
 const activeEditDayNum = ref<number>(1)
+const editStep = ref<1 | 2>(1)
 const savingEdit = ref(false)
 const editError = ref('')
 
 // Catalog search inside editor
+type CatalogFilterPreset = 'recommended' | 'tourism' | 'dining' | 'utility'
 const catalogQuery = ref('')
-const catalogKind = ref<'all' | 'tourism' | 'service'>('all')
+const catalogPreset = ref<CatalogFilterPreset>('recommended')
 const catalogResults = ref<TourCatalogItem[]>([])
+const previewedCatalogId = ref<string | null>(null)
 const catalogLoading = ref(false)
 const brokenThumbs = ref<Record<string, boolean>>({})
 let catalogTimer: ReturnType<typeof setTimeout> | null = null
@@ -145,27 +154,76 @@ const totalEditStops = computed(() =>
   editDays.value.reduce((sum, d) => sum + d.stops.length, 0),
 )
 
-const visibleDetailDays = computed(() => {
+const detailTimelineDays = computed<TimelineDayItem[]>(() => {
   if (!selectedDetail.value) return []
-  if (detailDayFilter.value === 'all') return selectedDetail.value.days
-  return selectedDetail.value.days.filter((d) => d.day === detailDayFilter.value)
+  return selectedDetail.value.days.map((d) => ({
+    day: d.day,
+    title: d.title,
+    stops: d.stops.map((s) => ({
+      entityType: s.entityType,
+      entityId: s.entityId,
+      name: s.name,
+      period: s.period ?? 'any',
+      note: s.note,
+      address: s.address ?? null,
+      thumbnailUrl: s.thumbnailUrl ?? null,
+      ...(s.entityType === 'service' && s.currentlyOnline !== undefined
+        ? { currentlyOnline: s.currentlyOnline }
+        : {}),
+      ...(s.available !== undefined ? { available: s.available } : {}),
+    })),
+  }))
 })
 
-function detailStopGlobalNumber(dayNumber: number, stopIndex: number): number {
-  if (!selectedDetail.value) return stopIndex + 1
-  if (detailDayFilter.value !== 'all') return stopIndex + 1
-  let offset = 0
-  for (const d of selectedDetail.value.days) {
-    if (d.day === dayNumber) return offset + stopIndex + 1
-    offset += d.stops.length
-  }
-  return stopIndex + 1
+function findDetailStop(dayNum: number, stopIndex: number): TourStopItem | null {
+  const day = selectedDetail.value?.days.find((d) => d.day === dayNum)
+  return day?.stops?.[stopIndex] ?? null
 }
 
-function stopStatusText(stop: TourStopItem): string {
-  if (stop.available === false) return 'Không còn khả dụng'
-  if (stop.entityType === 'tourism') return 'Điểm du lịch'
-  return stop.currentlyOnline ? 'Đang mở trực tuyến' : 'Chưa trực tuyến'
+function handleDetailSelectDay(dayNum: number): void {
+  detailDayFilter.value = dayNum
+  detailPeriodFilter.value = 'all'
+}
+
+function handleDetailSelectAllDays(): void {
+  detailDayFilter.value = 'all'
+  detailPeriodFilter.value = 'all'
+}
+
+function handleDetailSelectPeriod(payload: { day: number; period: PeriodFilterValue }): void {
+  detailDayFilter.value = payload.day
+  detailPeriodFilter.value = payload.period
+}
+
+function handleDetailTimelineFocus(payload: {
+  day: number
+  stop: TimelineStopItem
+  stopIndex: number
+  globalOrder: number
+}): void {
+  const orig = findDetailStop(payload.day, payload.stopIndex)
+  if (!orig) return
+  emit('focus-stop', { ...orig, day: payload.day, order: payload.globalOrder })
+}
+
+function handleDetailTimelineNavigate(payload: {
+  day: number
+  stop: TimelineStopItem
+  stopIndex: number
+}): void {
+  const orig = findDetailStop(payload.day, payload.stopIndex)
+  if (!orig) return
+  emit('navigate-stop', orig)
+}
+
+function handleDetailTimelineDetail(payload: {
+  day: number
+  stop: TimelineStopItem
+  stopIndex: number
+}): void {
+  const orig = findDetailStop(payload.day, payload.stopIndex)
+  if (!orig) return
+  emit('detail-stop', orig)
 }
 
 function stopStatusTone(stop: TourStopItem): 'tourism' | 'online' | 'offline' {
@@ -185,6 +243,7 @@ function syncOverlayFromDetail(): void {
     title: selectedDetail.value.title,
     areaName: selectedDetail.value.areaName,
     selectedDay: detailDayFilter.value,
+    selectedPeriod: detailPeriodFilter.value,
     days: selectedDetail.value.days,
   })
 }
@@ -231,6 +290,7 @@ async function openTourById(id: string): Promise<void> {
   detailLoading.value = true
   detailError.value = ''
   detailDayFilter.value = 'all'
+  detailPeriodFilter.value = 'all'
   confirmDeleteId.value = null
   try {
     const detail = await tourService.getById(id)
@@ -257,19 +317,69 @@ function backToList(): void {
 async function runCatalogSearch(): Promise<void> {
   catalogLoading.value = true
   try {
-    const res = await tourService.searchCatalog({
+    const preset = catalogPreset.value
+    const queryParams: Parameters<typeof tourService.searchCatalog>[0] = {
       q: catalogQuery.value.trim() || undefined,
-      kind: catalogKind.value,
       ...(props.userLocation
         ? { lat: props.userLocation[1], lng: props.userLocation[0], radiusKm: 35 }
         : {}),
-      limit: 12,
-    })
+      limit: 14,
+    }
+    if (preset === 'recommended') {
+      queryParams.kind = 'all'
+      queryParams.includeUtility = false
+    } else if (preset === 'tourism') {
+      queryParams.kind = 'tourism'
+    } else if (preset === 'dining') {
+      queryParams.kind = 'service'
+      queryParams.categorySlug = 'an-uong'
+    } else {
+      queryParams.kind = 'service'
+      queryParams.includeUtility = true
+    }
+    const res = await tourService.searchCatalog(queryParams)
     catalogResults.value = res.items || []
   } catch {
     catalogResults.value = []
   } finally {
     catalogLoading.value = false
+  }
+}
+
+function previewCatalogItem(item: TourCatalogItem): void {
+  previewedCatalogId.value = item.id
+  emit('preview-catalog-item', item)
+}
+
+function setPlannedDaysCount(count: number): void {
+  const target = Math.max(1, Math.min(14, count))
+  if (target > editDays.value.length) {
+    for (let d = editDays.value.length + 1; d <= target; d += 1) {
+      editDays.value.push({ day: d, title: `Ngày ${d}`, stops: [] })
+    }
+  } else if (target < editDays.value.length) {
+    while (
+      editDays.value.length > target &&
+      editDays.value[editDays.value.length - 1]!.stops.length === 0
+    ) {
+      editDays.value.pop()
+    }
+    if (activeEditDayNum.value > editDays.value.length) {
+      activeEditDayNum.value = editDays.value[editDays.value.length - 1]!.day
+    }
+  }
+  syncOverlayFromEditor()
+}
+
+function goToEditStep2(): void {
+  if (!editTitle.value.trim()) {
+    editError.value = 'Vui lòng nhập tên chuyến tham quan trước khi chọn điểm dừng.'
+    return
+  }
+  editError.value = ''
+  editStep.value = 2
+  if (authStore.isAuthenticated && catalogResults.value.length === 0) {
+    void runCatalogSearch()
   }
 }
 
@@ -332,6 +442,9 @@ function enterEditMode(options: {
     editDays.value = [{ day: 1, title: 'Ngày 1', stops: [] }]
   }
   activeEditDayNum.value = editDays.value[0]!.day
+  editStep.value =
+    options.tour || options.draft || options.initialStop ? 2 : 1
+  previewedCatalogId.value = null
   viewMode.value = 'edit'
   syncOverlayFromEditor()
   if (authStore.isAuthenticated) {
@@ -584,13 +697,13 @@ watch(
   { immediate: true },
 )
 
-watch(detailDayFilter, () => {
+watch([detailDayFilter, detailPeriodFilter], () => {
   if (viewMode.value === 'detail' && selectedDetail.value) {
     syncOverlayFromDetail()
   }
 })
 
-watch([catalogQuery, catalogKind], () => {
+watch([catalogQuery, catalogPreset], () => {
   if (viewMode.value === 'edit' && authStore.isAuthenticated) {
     scheduleCatalogSearch()
   }
@@ -616,7 +729,7 @@ defineExpose({
 <template>
   <aside
     v-show="isOpen"
-    class="ai-sidebar tour-sidebar"
+    class="tour-sidebar"
     aria-label="Chuyến tham quan"
   >
     <header class="tour-header">
@@ -880,106 +993,19 @@ defineExpose({
             </div>
           </div>
 
-          <div
-            v-if="selectedDetail.days.length > 1"
-            class="tour-filter-row"
-            role="tablist"
-            aria-label="Chọn ngày hiển thị"
-          >
-            <button
-              type="button"
-              role="tab"
-              class="tour-filter-chip"
-              :aria-selected="detailDayFilter === 'all'"
-              @click="detailDayFilter = 'all'"
-            >
-              Tất cả ({{ selectedDetail.stopsCount }})
-            </button>
-            <button
-              v-for="d in selectedDetail.days"
-              :key="d.day"
-              type="button"
-              role="tab"
-              class="tour-filter-chip"
-              :aria-selected="detailDayFilter === d.day"
-              @click="detailDayFilter = d.day"
-            >
-              Ngày {{ d.day }}
-            </button>
-          </div>
-
-          <div class="tour-days-stack">
-            <section
-              v-for="day in visibleDetailDays"
-              :key="day.day"
-              class="tour-day-group"
-            >
-              <h3 class="tour-day-heading">{{ day.title }}</h3>
-              <div class="tour-stops-list">
-                <div
-                  v-for="(stop, sIdx) in day.stops"
-                  :key="`${day.day}-${sIdx}-${stop.entityId}`"
-                  class="tour-stop-card"
-                  :class="{
-                    'is-active': activeStopKey === `${day.day}:${sIdx}:${stop.entityType}:${stop.entityId}`,
-                    'is-unavailable': stop.available === false,
-                  }"
-                >
-                  <button
-                    type="button"
-                    class="tour-stop-main"
-                    @click="emit('focus-stop', { ...stop, day: day.day, order: detailStopGlobalNumber(day.day, sIdx) })"
-                  >
-                    <span class="tour-stop-order" :data-tone="stopStatusTone(stop)">
-                      {{ detailStopGlobalNumber(day.day, sIdx) }}
-                    </span>
-                    <div class="tour-stop-thumb">
-                      <img
-                        v-if="activeThumb(`detail:${stop.entityId}:${sIdx}`, stop.thumbnailUrl)"
-                        :src="activeThumb(`detail:${stop.entityId}:${sIdx}`, stop.thumbnailUrl)!"
-                        :alt="stop.name"
-                        loading="lazy"
-                        @error="markThumbBroken(`detail:${stop.entityId}:${sIdx}`)"
-                      />
-                      <Compass v-else-if="stop.entityType === 'tourism'" :size="18" />
-                      <Store v-else :size="18" />
-                    </div>
-                    <div class="tour-stop-info">
-                      <div class="tour-stop-tags">
-                        <span class="tour-period-badge">{{ TOUR_PERIOD_LABELS[stop.period] || 'Linh hoạt' }}</span>
-                        <span class="tour-status-badge" :data-tone="stopStatusTone(stop)">
-                          {{ stopStatusText(stop) }}
-                        </span>
-                      </div>
-                      <strong class="tour-stop-name">{{ stop.name }}</strong>
-                      <span v-if="stop.address" class="tour-stop-addr">{{ stop.address }}</span>
-                      <span v-if="stop.note" class="tour-stop-note">{{ stop.note }}</span>
-                    </div>
-                  </button>
-                  <div class="tour-stop-actions">
-                    <button
-                      type="button"
-                      class="tour-card-action"
-                      :disabled="stop.available === false"
-                      @click="emit('navigate-stop', stop)"
-                    >
-                      <Navigation :size="13" />
-                      <span>Chỉ đường</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="tour-card-action"
-                      :disabled="stop.available === false"
-                      @click="emit('detail-stop', stop)"
-                    >
-                      <Info :size="13" />
-                      <span>Chi tiết</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
+          <TourItineraryTimeline
+            :days="detailTimelineDays"
+            :selected-day="detailDayFilter"
+            :selected-period="detailPeriodFilter"
+            :active-stop-key="activeStopKey"
+            :resolve-thumbnail="(stop) => resolveSafeThumbnail(stop.thumbnailUrl)"
+            @select-day="handleDetailSelectDay"
+            @select-all-days="handleDetailSelectAllDays"
+            @select-period="handleDetailSelectPeriod"
+            @focus-stop="handleDetailTimelineFocus"
+            @navigate-stop="handleDetailTimelineNavigate"
+            @detail-stop="handleDetailTimelineDetail"
+          />
         </template>
       </template>
 
@@ -990,238 +1016,359 @@ defineExpose({
             <p>{{ editError }}</p>
           </div>
 
-          <div class="tour-field">
-            <label for="tour-edit-title">Tên chuyến tham quan</label>
-            <input
-              id="tour-edit-title"
-              v-model="editTitle"
-              type="text"
-              maxlength="160"
-              placeholder="Ví dụ: Khám phá ẩm thực & văn hóa Cần Thơ"
-              @input="syncOverlayFromEditor"
-            />
-          </div>
-
-          <div class="tour-field-grid">
-            <div class="tour-field">
-              <label for="tour-edit-area">Khu vực</label>
-              <input
-                id="tour-edit-area"
-                v-model="editAreaName"
-                type="text"
-                maxlength="120"
-                placeholder="Ví dụ: Ninh Kiều, Cần Thơ"
-              />
-            </div>
-          </div>
-
-          <div class="tour-field">
-            <label for="tour-edit-desc">Ghi chú tổng quan</label>
-            <textarea
-              id="tour-edit-desc"
-              v-model="editDescription"
-              rows="2"
-              maxlength="1000"
-              placeholder="Mô tả ngắn mục đích hoặc lưu ý của chuyến đi..."
-            />
-          </div>
-
-          <div class="tour-days-editor-bar">
-            <div class="tour-day-pills">
-              <button
-                v-for="d in editDays"
-                :key="d.day"
-                type="button"
-                class="tour-filter-chip"
-                :aria-pressed="activeEditDayNum === d.day"
-                @click="activeEditDayNum = d.day"
-              >
-                Ngày {{ d.day }} ({{ d.stops.length }})
-              </button>
-            </div>
+          <div class="tour-stepper" role="tablist" aria-label="Các bước tạo chuyến tham quan">
             <button
               type="button"
-              class="tour-link-btn"
-              :disabled="editDays.length >= 14"
-              @click="addDay"
+              role="tab"
+              class="tour-step-pill"
+              :class="{ active: editStep === 1 }"
+              :aria-selected="editStep === 1"
+              @click="editStep = 1"
             >
-              + Thêm ngày
+              <span class="tour-step-num">1</span>
+              <span>Thông tin chung</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="tour-step-pill"
+              :class="{ active: editStep === 2 }"
+              :aria-selected="editStep === 2"
+              @click="goToEditStep2"
+            >
+              <span class="tour-step-num">2</span>
+              <span>Chọn điểm dừng ({{ totalEditStops }})</span>
             </button>
           </div>
 
-          <section v-if="currentEditDay" class="tour-day-edit-box">
-            <div class="tour-day-edit-head">
+          <!-- STEP 1: GENERAL INFO -->
+          <template v-if="editStep === 1">
+            <div class="tour-field">
+              <label for="tour-edit-title">Tên chuyến tham quan</label>
               <input
-                v-model="currentEditDay.title"
+                id="tour-edit-title"
+                v-model="editTitle"
                 type="text"
                 maxlength="160"
-                aria-label="Tiêu đề ngày"
-                placeholder="Tiêu đề ngày"
+                placeholder="Ví dụ: Khám phá ẩm thực & văn hóa Cần Thơ"
+                @input="syncOverlayFromEditor"
               />
+            </div>
+
+            <div class="tour-field-grid">
+              <div class="tour-field">
+                <label for="tour-edit-area">Khu vực</label>
+                <input
+                  id="tour-edit-area"
+                  v-model="editAreaName"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Ví dụ: Ninh Kiều, Cần Thơ"
+                />
+              </div>
+            </div>
+
+            <div class="tour-field">
+              <label>Số ngày dự kiến</label>
+              <div class="tour-day-count-row" role="group" aria-label="Chọn số ngày dự kiến">
+                <button
+                  v-for="n in [1, 2, 3, 4]"
+                  :key="n"
+                  type="button"
+                  class="tour-filter-chip"
+                  :aria-pressed="editDays.length === n"
+                  @click="setPlannedDaysCount(n)"
+                >
+                  {{ n }} ngày
+                </button>
+                <span v-if="editDays.length > 4" class="tour-meta-text">
+                  ({{ editDays.length }} ngày)
+                </span>
+              </div>
+            </div>
+
+            <div class="tour-field">
+              <label for="tour-edit-desc">Ghi chú tổng quan</label>
+              <textarea
+                id="tour-edit-desc"
+                v-model="editDescription"
+                rows="3"
+                maxlength="1000"
+                placeholder="Mô tả ngắn mục đích, phương tiện hoặc lưu ý của chuyến đi..."
+              />
+            </div>
+          </template>
+
+          <!-- STEP 2: DAYS & STOPS PICKER -->
+          <template v-else>
+            <div class="tour-days-editor-bar">
+              <div class="tour-day-pills">
+                <button
+                  v-for="d in editDays"
+                  :key="d.day"
+                  type="button"
+                  class="tour-filter-chip"
+                  :aria-pressed="activeEditDayNum === d.day"
+                  @click="activeEditDayNum = d.day"
+                >
+                  Ngày {{ d.day }} ({{ d.stops.length }})
+                </button>
+              </div>
               <button
-                v-if="editDays.length > 1"
                 type="button"
-                class="tour-icon-mini is-danger"
-                title="Xóa ngày này"
-                aria-label="Xóa ngày này"
-                @click="removeDay(currentEditDay.day)"
+                class="tour-link-btn"
+                :disabled="editDays.length >= 14"
+                @click="addDay"
               >
-                <Trash2 :size="14" />
+                + Thêm ngày
               </button>
             </div>
 
-            <p v-if="currentEditDay.stops.length === 0" class="tour-day-empty-hint">
-              Chưa có điểm dừng trong ngày này. Tìm và thêm điểm từ danh mục LOCA bên dưới.
-            </p>
-
-            <div v-else class="tour-edit-stops">
-              <div
-                v-for="(stop, idx) in currentEditDay.stops"
-                :key="`${currentEditDay.day}-${idx}-${stop.entityId}`"
-                class="tour-edit-stop-row"
-              >
-                <div class="tour-edit-stop-top">
-                  <span class="tour-stop-order" :data-tone="stopStatusTone(stop)">
-                    {{ idx + 1 }}
-                  </span>
-                  <div class="tour-edit-stop-title">
-                    <strong>{{ stop.name }}</strong>
-                    <small>{{ stop.categoryName || (stop.entityType === 'tourism' ? 'Điểm du lịch' : 'Dịch vụ') }}</small>
-                  </div>
-                  <div class="tour-edit-stop-controls">
-                    <button
-                      type="button"
-                      class="tour-icon-mini"
-                      aria-label="Đưa lên"
-                      :disabled="idx === 0"
-                      @click="moveStop(currentEditDay, idx, -1)"
-                    >
-                      <ArrowUp :size="13" />
-                    </button>
-                    <button
-                      type="button"
-                      class="tour-icon-mini"
-                      aria-label="Đưa xuống"
-                      :disabled="idx === currentEditDay.stops.length - 1"
-                      @click="moveStop(currentEditDay, idx, 1)"
-                    >
-                      <ArrowDown :size="13" />
-                    </button>
-                    <button
-                      type="button"
-                      class="tour-icon-mini is-danger"
-                      aria-label="Xóa điểm dừng"
-                      @click="removeStop(currentEditDay, idx)"
-                    >
-                      <Trash2 :size="13" />
-                    </button>
-                  </div>
-                </div>
-                <div class="tour-edit-stop-fields">
-                  <select v-model="stop.period" aria-label="Buổi tham quan">
-                    <option v-for="p in PERIOD_OPTIONS" :key="p.value" :value="p.value">
-                      {{ p.label }}
-                    </option>
-                  </select>
-                  <input
-                    v-model="stop.note"
-                    type="text"
-                    maxlength="260"
-                    placeholder="Ghi chú điểm dừng..."
-                    aria-label="Ghi chú điểm dừng"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section v-if="authStore.isAuthenticated" class="tour-catalog-picker">
-            <div class="tour-catalog-head">
-              <strong>Thêm điểm từ LOCA vào Ngày {{ currentEditDay?.day ?? 1 }}</strong>
-              <div class="tour-filter-row">
+            <section v-if="currentEditDay" class="tour-day-edit-box">
+              <div class="tour-day-edit-head">
+                <input
+                  v-model="currentEditDay.title"
+                  type="text"
+                  maxlength="160"
+                  aria-label="Tiêu đề ngày"
+                  placeholder="Tiêu đề ngày"
+                />
                 <button
-                  v-for="k in ([
-                    { id: 'all', label: 'Tất cả' },
-                    { id: 'tourism', label: 'Du lịch' },
-                    { id: 'service', label: 'Dịch vụ' },
-                  ] as const)"
-                  :key="k.id"
+                  v-if="editDays.length > 1"
                   type="button"
-                  class="tour-filter-chip"
-                  :aria-pressed="catalogKind === k.id"
-                  @click="catalogKind = k.id"
+                  class="tour-icon-mini is-danger"
+                  title="Xóa ngày này"
+                  aria-label="Xóa ngày này"
+                  @click="removeDay(currentEditDay.day)"
                 >
-                  {{ k.label }}
+                  <Trash2 :size="14" />
                 </button>
               </div>
-            </div>
 
-            <div class="tour-catalog-search">
-              <Search :size="14" aria-hidden="true" />
-              <input
-                v-model="catalogQuery"
-                type="search"
-                maxlength="120"
-                placeholder="Tìm điểm du lịch hoặc dịch vụ trên LOCA..."
-                aria-label="Tìm điểm du lịch hoặc dịch vụ"
-              />
-            </div>
+              <p v-if="currentEditDay.stops.length === 0" class="tour-day-empty-hint">
+                Chưa có điểm dừng trong ngày này. Chọn điểm tham quan hoặc quán ăn bên dưới để thêm.
+              </p>
 
-            <div v-if="catalogLoading" class="tour-state-box">
-              <Loader2 :size="15" class="tour-spin" />
-              <span>Đang tìm kiếm...</span>
-            </div>
-            <p v-else-if="catalogResults.length === 0" class="tour-day-empty-hint">
-              Không tìm thấy địa điểm hoặc dịch vụ phù hợp.
-            </p>
-            <div v-else class="tour-catalog-results">
-              <div
-                v-for="item in catalogResults"
-                :key="`${item.entityType}:${item.id}`"
-                class="tour-catalog-item"
-              >
-                <div class="tour-catalog-item-info">
-                  <strong>{{ item.name }}</strong>
-                  <small>
-                    {{ item.entityType === 'tourism' ? 'Du lịch' : item.currentlyOnline ? 'Dịch vụ · Đang mở' : 'Dịch vụ · Chưa trực tuyến' }}
-                    <template v-if="item.address"> · {{ item.address }}</template>
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  class="tour-btn-add-stop"
-                  @click="addCatalogItemToActiveDay(item)"
+              <div v-else class="tour-edit-stops">
+                <div
+                  v-for="(stop, idx) in currentEditDay.stops"
+                  :key="`${currentEditDay.day}-${idx}-${stop.entityId}`"
+                  class="tour-edit-stop-row"
                 >
-                  <Plus :size="13" />
-                  <span>Thêm</span>
-                </button>
+                  <div class="tour-edit-stop-top">
+                    <span class="tour-stop-order" :data-tone="stopStatusTone(stop)">
+                      {{ idx + 1 }}
+                    </span>
+                    <button
+                      type="button"
+                      class="tour-edit-stop-preview"
+                      title="Xem vị trí trên bản đồ"
+                      @click="emit('focus-stop', { ...stop, order: idx + 1, day: currentEditDay.day })"
+                    >
+                      <div class="tour-mini-thumb" :data-kind="stop.entityType">
+                        <img
+                          v-if="activeThumb(`edit:${stop.entityId}`, stop.thumbnailUrl)"
+                          :src="activeThumb(`edit:${stop.entityId}`, stop.thumbnailUrl)!"
+                          :alt="stop.name"
+                          loading="lazy"
+                          @error="markThumbBroken(`edit:${stop.entityId}`)"
+                        />
+                        <Compass v-else-if="stop.entityType === 'tourism'" :size="16" aria-hidden="true" />
+                        <Store v-else :size="16" aria-hidden="true" />
+                      </div>
+                      <div class="tour-edit-stop-title">
+                        <strong>{{ stop.name }}</strong>
+                        <small>{{ stop.categoryName || (stop.entityType === 'tourism' ? 'Điểm du lịch' : 'Dịch vụ') }}</small>
+                      </div>
+                    </button>
+                    <div class="tour-edit-stop-controls">
+                      <button
+                        type="button"
+                        class="tour-icon-mini"
+                        aria-label="Đưa lên"
+                        :disabled="idx === 0"
+                        @click="moveStop(currentEditDay, idx, -1)"
+                      >
+                        <ArrowUp :size="13" />
+                      </button>
+                      <button
+                        type="button"
+                        class="tour-icon-mini"
+                        aria-label="Đưa xuống"
+                        :disabled="idx === currentEditDay.stops.length - 1"
+                        @click="moveStop(currentEditDay, idx, 1)"
+                      >
+                        <ArrowDown :size="13" />
+                      </button>
+                      <button
+                        type="button"
+                        class="tour-icon-mini is-danger"
+                        aria-label="Xóa điểm dừng"
+                        @click="removeStop(currentEditDay, idx)"
+                      >
+                        <Trash2 :size="13" />
+                      </button>
+                    </div>
+                  </div>
+                  <div class="tour-edit-stop-fields">
+                    <select v-model="stop.period" aria-label="Buổi tham quan">
+                      <option v-for="p in PERIOD_OPTIONS" :key="p.value" :value="p.value">
+                        {{ p.label }}
+                      </option>
+                    </select>
+                    <input
+                      v-model="stop.note"
+                      type="text"
+                      maxlength="260"
+                      placeholder="Ghi chú điểm dừng..."
+                      aria-label="Ghi chú điểm dừng"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+
+            <section v-if="authStore.isAuthenticated" class="tour-catalog-picker">
+              <div class="tour-catalog-head">
+                <div class="tour-catalog-title-row">
+                  <strong>Chọn điểm cho Ngày {{ currentEditDay?.day ?? 1 }}</strong>
+                  <small class="tour-catalog-hint">Bấm vào điểm để xem vị trí trên bản đồ</small>
+                </div>
+                <div class="tour-filter-row" role="group" aria-label="Lọc loại điểm dừng">
+                  <button
+                    v-for="preset in ([
+                      { id: 'recommended', label: 'Phù hợp tham quan' },
+                      { id: 'tourism', label: 'Điểm du lịch' },
+                      { id: 'dining', label: 'Ăn uống' },
+                      { id: 'utility', label: 'Hỗ trợ di chuyển' },
+                    ] as const)"
+                    :key="preset.id"
+                    type="button"
+                    class="tour-filter-chip"
+                    :aria-pressed="catalogPreset === preset.id"
+                    @click="catalogPreset = preset.id"
+                  >
+                    {{ preset.label }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="tour-catalog-search">
+                <Search :size="14" aria-hidden="true" />
+                <input
+                  v-model="catalogQuery"
+                  type="search"
+                  maxlength="120"
+                  placeholder="Tìm điểm du lịch, quán ăn theo tên hoặc khu vực..."
+                  aria-label="Tìm điểm du lịch hoặc dịch vụ"
+                />
+              </div>
+
+              <div v-if="catalogLoading" class="tour-state-box">
+                <Loader2 :size="15" class="tour-spin" />
+                <span>Đang tìm kiếm...</span>
+              </div>
+              <p v-else-if="catalogResults.length === 0" class="tour-day-empty-hint">
+                Không tìm thấy địa điểm hoặc dịch vụ phù hợp với bộ lọc này.
+              </p>
+              <div v-else class="tour-catalog-results">
+                <div
+                  v-for="item in catalogResults"
+                  :key="`${item.entityType}:${item.id}`"
+                  class="tour-catalog-item"
+                  :class="{ 'is-previewing': previewedCatalogId === item.id }"
+                >
+                  <button
+                    type="button"
+                    class="tour-catalog-item-main"
+                    title="Nhấn để di chuyển bản đồ đến vị trí này"
+                    @click="previewCatalogItem(item)"
+                  >
+                    <div class="tour-catalog-thumb" :data-kind="item.entityType">
+                      <img
+                        v-if="activeThumb(`cat:${item.entityType}:${item.id}`, item.thumbnailUrl)"
+                        :src="activeThumb(`cat:${item.entityType}:${item.id}`, item.thumbnailUrl)!"
+                        :alt="item.name"
+                        loading="lazy"
+                        @error="markThumbBroken(`cat:${item.entityType}:${item.id}`)"
+                      />
+                      <Compass v-else-if="item.entityType === 'tourism'" :size="18" aria-hidden="true" />
+                      <Store v-else :size="18" aria-hidden="true" />
+                    </div>
+                    <div class="tour-catalog-item-info">
+                      <strong>{{ item.name }}</strong>
+                      <div class="tour-catalog-badges">
+                        <span class="tour-cat-chip" :data-kind="item.entityType">
+                          <Compass v-if="item.entityType === 'tourism'" :size="10" aria-hidden="true" />
+                          <Tag v-else :size="10" aria-hidden="true" />
+                          {{ item.categoryName || (item.entityType === 'tourism' ? 'Điểm du lịch' : 'Dịch vụ') }}
+                        </span>
+                        <span
+                          v-if="item.entityType === 'service'"
+                          class="tour-live-chip"
+                          :data-online="item.currentlyOnline ? 'true' : 'false'"
+                        >
+                          <span class="tour-live-dot" aria-hidden="true" />
+                          {{ item.currentlyOnline ? 'Đang mở' : 'Chưa trực tuyến' }}
+                        </span>
+                      </div>
+                      <small v-if="item.address" class="tour-catalog-addr">
+                        {{ item.address }}
+                      </small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class="tour-btn-add-stop"
+                    @click.stop="addCatalogItemToActiveDay(item)"
+                  >
+                    <Plus :size="13" />
+                    <span>Thêm</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </template>
         </div>
       </template>
     </div>
 
     <footer v-if="viewMode === 'edit'" class="tour-footer">
-      <button type="button" class="tour-btn" @click="backToList">Hủy</button>
-      <button
-        type="button"
-        class="tour-btn is-primary"
-        :disabled="savingEdit || totalEditStops === 0"
-        @click="saveEdit"
-      >
-        <Loader2 v-if="savingEdit" :size="15" class="tour-spin" />
-        <Check v-else :size="15" />
-        <span>
-          {{
-            savingEdit
-              ? 'Đang lưu...'
-              : editingTourId
-                ? 'Cập nhật chuyến đi'
-                : 'Lưu chuyến tham quan'
-          }}
-        </span>
-      </button>
+      <template v-if="editStep === 1">
+        <button type="button" class="tour-btn" @click="backToList">Hủy</button>
+        <button
+          type="button"
+          class="tour-btn is-primary"
+          @click="goToEditStep2"
+        >
+          <span>Tiếp theo: Chọn điểm</span>
+          <ArrowRight :size="15" />
+        </button>
+      </template>
+      <template v-else>
+        <button type="button" class="tour-btn" @click="editStep = 1">
+          <ArrowLeft :size="15" />
+          <span>Thông tin</span>
+        </button>
+        <button
+          type="button"
+          class="tour-btn is-primary"
+          :disabled="savingEdit || totalEditStops === 0"
+          @click="saveEdit"
+        >
+          <Loader2 v-if="savingEdit" :size="15" class="tour-spin" />
+          <Check v-else :size="15" />
+          <span>
+            {{
+              savingEdit
+                ? 'Đang lưu...'
+                : editingTourId
+                  ? 'Cập nhật chuyến đi'
+                  : 'Lưu chuyến tham quan'
+            }}
+          </span>
+        </button>
+      </template>
     </footer>
   </aside>
 </template>
@@ -1230,9 +1377,10 @@ defineExpose({
 .tour-sidebar {
   position: absolute;
   top: var(--map-panel-top, 136px);
-  right: 16px;
+  left: 16px;
+  right: auto;
   bottom: 16px;
-  width: var(--ai-sidebar-width, min(384px, calc(100vw - 120px)));
+  width: var(--tour-sidebar-width, min(400px, calc(100vw - 120px)));
   z-index: 44;
   display: flex;
   flex-direction: column;
@@ -1243,6 +1391,209 @@ defineExpose({
   box-shadow: var(--map-elevation);
   overflow: hidden;
   pointer-events: auto;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.tour-sidebar.is-yielding {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tour-stepper {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.tour-step-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tour-step-pill.active {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.tour-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+}
+
+.tour-step-pill.active .tour-step-num {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.tour-day-count-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tour-edit-stop-preview {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tour-mini-thumb,
+.tour-catalog-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--map-primary-text);
+}
+
+.tour-catalog-thumb {
+  width: 44px;
+  height: 44px;
+}
+
+.tour-mini-thumb[data-kind='tourism'],
+.tour-catalog-thumb[data-kind='tourism'] {
+  background: #f0f9ff;
+  color: #0369a1;
+}
+
+.tour-mini-thumb img,
+.tour-catalog-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tour-catalog-title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tour-catalog-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tour-catalog-item.is-previewing {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--bg-surface));
+}
+
+.tour-catalog-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tour-catalog-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.tour-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.2);
+  color: #0f766e;
+}
+
+.tour-cat-chip[data-kind='tourism'] {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+
+.tour-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.tour-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.tour-live-chip[data-online='true'] {
+  background: #ecfdf5;
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #065f46;
+}
+
+.tour-live-chip[data-online='true'] .tour-live-dot {
+  background: #10b981;
+}
+
+.tour-catalog-addr {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tour-header {

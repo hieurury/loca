@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { useRouter } from "vue-router";
-import { MapPin, X, RefreshCw, LayoutGrid, MapPinned, Trees, Landmark, Theater } from "lucide-vue-next";
+import { MapPin, X, RefreshCw, LayoutGrid, MapPinned, Trees, Landmark, Theater, Search, Navigation } from "lucide-vue-next";
 import MapCategorySelect from './MapCategorySelect.vue';
 import TourismPlaceDetail from "./TourismPlaceDetail.vue";
-import {
-  containsBounds,
-  paddedBounds,
-  type Bounds,
-} from "../../services/map-workspace";
+import { distanceM } from "../../utils/map-markers";
+import { computeSpiderOffsets } from "../../utils/marker-spiderfy";
 
 import { api } from "../../services/api";
 import { useAuthStore } from "../../store/auth";
@@ -22,12 +19,16 @@ const props = defineProps<{
   compactFilters: boolean;
   filterHost: HTMLElement | null;
   searchKeyword: string;
+  userLocation?: [number, number] | null;
+  radarRadiusKm?: number | null;
 }>();
 const emit = defineEmits<{
   (e: "select"): void;
   (e: "close"): void;
   (e: "navigate-place", payload: { feature: any; origin?: [number, number] }): void;
   (e: "add-to-tour", feature: any): void;
+  (e: "update:search-keyword", value: string): void;
+  (e: "change-radius", radiusKm: number): void;
   (e: "state-change", state: { count: number; hasSelection: boolean; listOpen: boolean }): void;
 }>();
 const router = useRouter(),
@@ -54,9 +55,80 @@ const q = computed(() => props.searchKeyword),
   mine = ref<any[] | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined,
   sequence = 0;
-let loaded: { bounds: Bounds; key: string; at: number; global: boolean } | null = null;
+let loaded: { key: string; at: number } | null = null;
 let inflightKey = "";
 let attachedMap: any = null;
+const effectiveRadiusKm = computed(() => props.radarRadiusKm ?? 3.0);
+
+function getFeatureDistanceMeters(feature: any): number | null {
+  const fromApi = feature?.properties?.distance_meters;
+  if (typeof fromApi === "number" && Number.isFinite(fromApi)) return fromApi;
+  const origin = props.userLocation;
+  const coords = feature?.geometry?.coordinates;
+  if (
+    origin &&
+    Array.isArray(coords) &&
+    coords.length >= 2 &&
+    Number.isFinite(coords[0]) &&
+    Number.isFinite(coords[1])
+  ) {
+    return distanceM(origin, [coords[0], coords[1]]);
+  }
+  return null;
+}
+
+function isFeatureOutOfRadar(feature: any): boolean {
+  if (!q.value.trim()) return false;
+  const meters = getFeatureDistanceMeters(feature);
+  if (meters === null) return false;
+  return meters > effectiveRadiusKm.value * 1000;
+}
+
+function formatDistance(meters: number | null): string {
+  if (meters === null || !Number.isFinite(meters)) return "";
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function drawLandmarkIcon(strokeColor: string, fillColor: string) {
+  const c = document.createElement("canvas");
+  c.width = 48;
+  c.height = 58;
+  const x = c.getContext("2d")!;
+  x.fillStyle = fillColor;
+  x.strokeStyle = strokeColor;
+  x.lineWidth = 2;
+  x.beginPath();
+  x.moveTo(8, 4);
+  x.lineTo(40, 4);
+  x.quadraticCurveTo(44, 4, 44, 8);
+  x.lineTo(44, 39);
+  x.quadraticCurveTo(44, 43, 40, 43);
+  x.lineTo(29, 43);
+  x.lineTo(24, 52);
+  x.lineTo(19, 43);
+  x.lineTo(8, 43);
+  x.quadraticCurveTo(4, 43, 4, 39);
+  x.lineTo(4, 8);
+  x.quadraticCurveTo(4, 4, 8, 4);
+  x.fill();
+  x.stroke();
+  x.lineWidth = 2.5;
+  x.beginPath();
+  x.moveTo(12, 20);
+  x.lineTo(24, 12);
+  x.lineTo(36, 20);
+  x.closePath();
+  x.stroke();
+  for (const p of [15, 24, 33]) {
+    x.moveTo(p, 23);
+    x.lineTo(p, 33);
+  }
+  x.moveTo(11, 36);
+  x.lineTo(37, 36);
+  x.stroke();
+  return x.getImageData(0, 0, 48, 58);
+}
 const tourismFilters = [
   {code:'khu-du-lich',name:'Khu du lịch',icon:MapPinned},
   {code:'khu-sinh-thai',name:'Khu sinh thái',icon:Trees},
@@ -78,69 +150,223 @@ const states: any = {
   RESOLVED: "Đã xử lý",
   DISMISSED: "Không đủ căn cứ",
 };
+const spiderCluster = ref<{
+  center: [number, number];
+  leaves: any[];
+  hiddenIds: Set<string>;
+} | null>(null);
+
+function clearSpiderfy() {
+  if (!spiderCluster.value) return;
+  spiderCluster.value = null;
+  install();
+}
+
+function buildTourismGeoJson() {
+  const hiddenIds = spiderCluster.value?.hiddenIds;
+  const baseFeatures =
+    selected.value && !features.value.some((f) => f.id === selected.value.id)
+      ? [...features.value, selected.value]
+      : features.value;
+  const visibleFeatures =
+    hiddenIds && !selected.value
+      ? baseFeatures.filter((f) => !hiddenIds.has(f.id))
+      : baseFeatures;
+  return {
+    type: "FeatureCollection",
+    features: visibleFeatures.map((f) => ({
+      ...f,
+      properties: {
+        name: f.properties.name,
+        place_id: f.id,
+        out_of_radar: isFeatureOutOfRadar(f),
+      },
+    })),
+  };
+}
+
+function buildSpiderGeoJson() {
+  const empty = {
+    legs: { type: "FeatureCollection", features: [] as any[] },
+    points: { type: "FeatureCollection", features: [] as any[] },
+  };
+  const m = map.value;
+  const spider = spiderCluster.value;
+  if (!m || !spider || selected.value || !spider.leaves.length || !m.project || !m.unproject) {
+    return empty;
+  }
+  const centerPx = m.project(spider.center);
+  const offsets = computeSpiderOffsets(spider.leaves.length, 54);
+  const legs: any[] = [];
+  const points: any[] = [];
+  spider.leaves.forEach((f, idx) => {
+    const off = offsets[idx] || { dx: 0, dy: 0 };
+    const lngLat = m.unproject([centerPx.x + off.dx, centerPx.y + off.dy]);
+    const targetCoord: [number, number] = [lngLat.lng, lngLat.lat];
+    legs.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [spider.center, targetCoord],
+      },
+      properties: {},
+    });
+    points.push({
+      type: "Feature",
+      id: f.id,
+      geometry: {
+        type: "Point",
+        coordinates: targetCoord,
+      },
+      properties: {
+        name: f.properties.name,
+        place_id: f.id,
+        out_of_radar: isFeatureOutOfRadar(f),
+      },
+    });
+  });
+  return {
+    legs: { type: "FeatureCollection", features: legs },
+    points: { type: "FeatureCollection", features: points },
+  };
+}
+
+function syncTourismLayerStates(m: any) {
+  const visible = props.active && !props.suppressMarkers ? "visible" : "none";
+  const clusterVisible =
+    props.active && !props.suppressMarkers && !selected.value ? "visible" : "none";
+  for (const id of [
+    "tourism-clusters",
+    "tourism-cluster-count",
+    "tourism-spider-legs",
+    "tourism-spider-markers",
+  ]) {
+    if (m.getLayer?.(id)) {
+      m.setLayoutProperty(id, "visibility", clusterVisible);
+    }
+  }
+  if (m.getLayer?.("tourism-landmarks")) {
+    m.setLayoutProperty("tourism-landmarks", "visibility", visible);
+    m.setFilter(
+      "tourism-landmarks",
+      selected.value
+        ? ["==", ["get", "place_id"], selected.value.id]
+        : ["!", ["has", "point_count"]],
+    );
+  }
+}
+
 function install() {
   const m = map.value;
   if (!m) return;
-  // Tile/source loads can make isStyleLoaded() false after the layer already exists.
-  // Apply focus immediately; waiting for another style.load would leave stale markers visible.
-  if (m.getLayer('tourism-landmarks')) {
-    m.setLayoutProperty('tourism-landmarks', 'visibility', props.active && !props.suppressMarkers ? 'visible' : 'none');
-    m.setFilter('tourism-landmarks', selected.value ? ['==', ['get', 'place_id'], selected.value.id] : null);
+  const existingSource = m.getSource?.("tourism");
+  if (existingSource) {
+    existingSource.setData(buildTourismGeoJson());
   }
-  if (!m.isStyleLoaded()) return;
+  const spiderData = buildSpiderGeoJson();
+  m.getSource?.("tourism-spider-legs")?.setData(spiderData.legs);
+  m.getSource?.("tourism-spider-points")?.setData(spiderData.points);
+  syncTourismLayerStates(m);
+
+  if (
+    existingSource &&
+    m.getLayer?.("tourism-landmarks") &&
+    m.getLayer?.("tourism-clusters") &&
+    m.getLayer?.("tourism-spider-markers")
+  ) {
+    return;
+  }
+  if (!m.isStyleLoaded()) {
+    m.once?.("idle", install);
+    return;
+  }
   if (!m.hasImage("tourism-landmark")) {
-    const c = document.createElement("canvas");
-    c.width = 48;
-    c.height = 58;
-    const x = c.getContext("2d")!;
-    x.fillStyle = "#fffdf8";
-    x.strokeStyle = "#234b43";
-    x.lineWidth = 2;
-    x.beginPath();
-    x.moveTo(8, 4);
-    x.lineTo(40, 4);
-    x.quadraticCurveTo(44, 4, 44, 8);
-    x.lineTo(44, 39);
-    x.quadraticCurveTo(44, 43, 40, 43);
-    x.lineTo(29, 43);
-    x.lineTo(24, 52);
-    x.lineTo(19, 43);
-    x.lineTo(8, 43);
-    x.quadraticCurveTo(4, 43, 4, 39);
-    x.lineTo(4, 8);
-    x.quadraticCurveTo(4, 4, 8, 4);
-    x.fill();
-    x.stroke();
-    x.lineWidth = 2.5;
-    x.beginPath();
-    x.moveTo(12, 20);
-    x.lineTo(24, 12);
-    x.lineTo(36, 20);
-    x.closePath();
-    x.stroke();
-    for (const p of [15, 24, 33]) {
-      x.moveTo(p, 23);
-      x.lineTo(p, 33);
-    }
-    x.moveTo(11, 36);
-    x.lineTo(37, 36);
-    x.stroke();
-    m.addImage("tourism-landmark", x.getImageData(0, 0, 48, 58), {
+    m.addImage("tourism-landmark", drawLandmarkIcon("#234b43", "#fffdf8"), {
       pixelRatio: 1,
     });
   }
-  if (!m.getSource("tourism"))
+  if (!m.hasImage("tourism-landmark-outside")) {
+    m.addImage("tourism-landmark-outside", drawLandmarkIcon("#b45309", "#fffbeb"), {
+      pixelRatio: 1,
+    });
+  }
+  if (!m.getSource("tourism")) {
     m.addSource("tourism", {
       type: "geojson",
-      data: { type: "FeatureCollection", features: [] },
+      data: buildTourismGeoJson(),
+      cluster: true,
+      clusterRadius: 44,
+      clusterMaxZoom: 17,
     });
-  if (!m.getLayer("tourism-landmarks"))
+  }
+  if (!m.getSource("tourism-spider-legs")) {
+    m.addSource("tourism-spider-legs", {
+      type: "geojson",
+      data: spiderData.legs,
+    });
+  }
+  if (!m.getSource("tourism-spider-points")) {
+    m.addSource("tourism-spider-points", {
+      type: "geojson",
+      data: spiderData.points,
+    });
+  }
+  if (!m.getLayer("tourism-spider-legs")) {
+    m.addLayer({
+      id: "tourism-spider-legs",
+      type: "line",
+      source: "tourism-spider-legs",
+      paint: {
+        "line-color": "#0f6e56",
+        "line-width": 1.8,
+        "line-opacity": 0.72,
+        "line-dasharray": [2, 2],
+      },
+    });
+  }
+  if (!m.getLayer("tourism-clusters")) {
+    m.addLayer({
+      id: "tourism-clusters",
+      type: "circle",
+      source: "tourism",
+      filter: ["has", "point_count"],
+      paint: {
+        "circle-color": "#0f6e56",
+        "circle-radius": ["step", ["get", "point_count"], 17, 5, 20, 10, 24],
+        "circle-stroke-width": 2.5,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+  }
+  if (!m.getLayer("tourism-cluster-count")) {
+    m.addLayer({
+      id: "tourism-cluster-count",
+      type: "symbol",
+      source: "tourism",
+      filter: ["has", "point_count"],
+      layout: {
+        "text-field": ["get", "point_count_abbreviated"],
+        "text-size": 13,
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": "#ffffff",
+      },
+    });
+  }
+  if (!m.getLayer("tourism-landmarks")) {
     m.addLayer({
       id: "tourism-landmarks",
       type: "symbol",
       source: "tourism",
+      filter: ["!", ["has", "point_count"]],
       layout: {
-        "icon-image": "tourism-landmark",
+        "icon-image": [
+          "case",
+          ["boolean", ["get", "out_of_radar"], false],
+          "tourism-landmark-outside",
+          "tourism-landmark",
+        ],
         "icon-size": 0.72,
         "icon-anchor": "bottom",
         // Basemap POI labels must not suppress an actual LOCA destination.
@@ -152,53 +378,73 @@ function install() {
         "text-optional": true,
       },
       paint: {
-        "text-color": "#24463f",
+        "text-color": [
+          "case",
+          ["boolean", ["get", "out_of_radar"], false],
+          "#92400e",
+          "#24463f",
+        ],
         "text-halo-color": "#fff",
         "text-halo-width": 2,
       },
     });
-  m.setLayoutProperty(
-    "tourism-landmarks",
-    "visibility",
-    props.active && !props.suppressMarkers ? "visible" : "none",
-  );
-  m.setFilter('tourism-landmarks', selected.value ? ['==', ['get', 'place_id'], selected.value.id] : null);
-  const allFeatures =
-    selected.value && !features.value.some((f) => f.id === selected.value.id)
-      ? [...features.value, selected.value]
-      : features.value;
-  m.getSource("tourism").setData({
-    type: "FeatureCollection",
-    features: allFeatures.map((f) => ({
-      ...f,
-      properties: { name: f.properties.name, place_id: f.id },
-    })),
-  });
+  }
+  if (!m.getLayer("tourism-spider-markers")) {
+    m.addLayer({
+      id: "tourism-spider-markers",
+      type: "symbol",
+      source: "tourism-spider-points",
+      layout: {
+        "icon-image": [
+          "case",
+          ["boolean", ["get", "out_of_radar"], false],
+          "tourism-landmark-outside",
+          "tourism-landmark",
+        ],
+        "icon-size": 0.74,
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": true,
+        "text-field": ["get", "name"],
+        "text-size": 11.5,
+        "text-anchor": "top",
+        "text-offset": [0, 0.35],
+        "text-optional": true,
+      },
+      paint: {
+        "text-color": [
+          "case",
+          ["boolean", ["get", "out_of_radar"], false],
+          "#92400e",
+          "#134e4a",
+        ],
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 2,
+      },
+    });
+  }
+  syncTourismLayerStates(m);
+  m.getSource("tourism")?.setData(buildTourismGeoJson());
+  m.getSource("tourism-spider-legs")?.setData(spiderData.legs);
+  m.getSource("tourism-spider-points")?.setData(spiderData.points);
 }
 async function load(force = false) {
   if (!props.active || !map.value) return;
-  const b = map.value.getBounds();
-  const viewport: Bounds = [
-    Math.max(-180, b.getWest()),
-    Math.max(-90, b.getSouth()),
-    Math.min(180, b.getEast()),
-    Math.min(90, b.getNorth()),
-  ];
+  const origin = props.userLocation;
+  if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return;
   const trimmedQ = q.value.trim();
   const isGlobalSearch = trimmedQ.length > 0;
-  const key = JSON.stringify([trimmedQ, category.value]);
+  const radiusKm = effectiveRadiusKm.value;
+  const originKey = `${origin[0].toFixed(4)},${origin[1].toFixed(4)}`;
+  const key = JSON.stringify([trimmedQ, category.value, originKey, isGlobalSearch ? "global" : radiusKm]);
   if (
     !force &&
     loaded &&
     loaded.key === key &&
-    Date.now() - loaded.at < 90000 &&
-    (loaded.global || containsBounds(loaded.bounds, viewport))
+    Date.now() - loaded.at < 90000
   )
     return;
-  const bbox = paddedBounds(viewport);
-  const requestKey = key + (isGlobalSearch ? 'global' : JSON.stringify(bbox));
-  if (inflightKey === requestKey) return;
-  inflightKey = requestKey;
+  if (inflightKey === key) return;
+  inflightKey = key;
   const n = ++sequence;
   loading.value = true;
   error.value = "";
@@ -208,12 +454,21 @@ async function load(force = false) {
         limit: 100,
         q: trimmedQ || undefined,
         category_id: category.value || undefined,
-        bbox: isGlobalSearch ? undefined : bbox.join(","),
+        lat: origin[1],
+        lng: origin[0],
+        radius_km: isGlobalSearch ? undefined : radiusKm,
       },
     });
     if (n !== sequence) return;
-    features.value = data.features;
-    loaded = { bounds: bbox, key, at: Date.now(), global: isGlobalSearch };
+    const rawFeatures = Array.isArray(data.features) ? data.features : [];
+    features.value = isGlobalSearch
+      ? rawFeatures
+      : rawFeatures.filter((f: any) => {
+          const d = getFeatureDistanceMeters(f);
+          return d === null || d <= radiusKm * 1000 + 1;
+        });
+    spiderCluster.value = null;
+    loaded = { key, at: Date.now() };
     install();
   } catch (e) {
     if (n === sequence)
@@ -232,11 +487,119 @@ function schedule() {
 function selectMarker(e: any) {
   if (picking.value || pickingOrigin.value) return;
   const hit = map.value.queryRenderedFeatures(e.point, {
-    layers: ["tourism-landmarks"],
+    layers: ["tourism-landmarks", "tourism-spider-markers"].filter((id) =>
+      Boolean(map.value?.getLayer?.(id)),
+    ),
   })[0];
-  const feature = features.value.find((f) => f.id === hit?.properties.place_id);
-  if (feature) choose(feature);
+  const feature = features.value.find((f) => f.id === hit?.properties?.place_id);
+  if (feature) {
+    spiderCluster.value = null;
+    choose(feature);
+  }
 }
+
+async function resolveClusterLeaves(source: any, clusterId: number, clusterCoords: [number, number]): Promise<any[]> {
+  let rawLeaves: any[] = [];
+  if (source?.getClusterLeaves) {
+    try {
+      rawLeaves = await new Promise<any[]>((resolve) => {
+        const maybePromise = source.getClusterLeaves(
+          clusterId,
+          50,
+          0,
+          (err: any, leaves: any[]) => resolve(err ? [] : leaves || []),
+        );
+        if (maybePromise && typeof maybePromise.then === "function") {
+          maybePromise.then((res: any[]) => resolve(res || [])).catch(() => resolve([]));
+        }
+      });
+    } catch {
+      rawLeaves = [];
+    }
+  }
+  const ids = new Set(rawLeaves.map((l) => l?.properties?.place_id).filter(Boolean));
+  if (ids.size) {
+    return features.value.filter((f) => ids.has(f.id));
+  }
+  const m = map.value;
+  if (!m?.project) return [];
+  const cPx = m.project(clusterCoords);
+  return features.value.filter((f) => {
+    const p = m.project(f.geometry.coordinates);
+    return Math.hypot(p.x - cPx.x, p.y - cPx.y) <= 56;
+  });
+}
+
+async function selectCluster(e: any) {
+  if (picking.value || pickingOrigin.value || !map.value) return;
+  const m = map.value;
+  const hit = m.queryRenderedFeatures(e.point, {
+    layers: ["tourism-clusters"],
+  })[0];
+  if (!hit) return;
+  const clusterId = hit.properties?.cluster_id;
+  const center = hit.geometry?.coordinates as [number, number];
+  const leaves = await resolveClusterLeaves(m.getSource("tourism"), clusterId, center);
+  if (!leaves.length) return;
+  if (leaves.length === 1) {
+    choose(leaves[0]);
+    return;
+  }
+
+  // Tính khoảng cách địa lý lớn nhất trong cụm
+  let maxDistM = 0;
+  for (let i = 0; i < leaves.length; i++) {
+    for (let j = i + 1; j < leaves.length; j++) {
+      const d = distanceM(leaves[i].geometry.coordinates, leaves[j].geometry.coordinates);
+      if (d > maxDistM) maxDistM = d;
+    }
+  }
+
+  // Nếu còn zoom xa và các điểm cách nhau > 45m -> phóng to mượt để tách tự nhiên
+  if (maxDistM > 45 && m.getZoom() < 16) {
+    let minLng = Infinity,
+      minLat = Infinity,
+      maxLng = -Infinity,
+      maxLat = -Infinity;
+    for (const f of leaves) {
+      const [lng, lat] = f.geometry.coordinates;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    spiderCluster.value = null;
+    m.fitBounds(
+      [
+        [minLng, minLat],
+        [maxLng, maxLat],
+      ],
+      { padding: 110, maxZoom: 16.5, duration: 480 },
+    );
+    return;
+  }
+
+  // Bung Spiderfy (cánh quạt marker thật kèm tia nối)
+  spiderCluster.value = {
+    center,
+    leaves,
+    hiddenIds: new Set(leaves.map((f) => f.id)),
+  };
+  install();
+}
+
+function handleMapBlankClick(e: any) {
+  if (!spiderCluster.value || !map.value) return;
+  const activeLayers = ["tourism-clusters", "tourism-landmarks", "tourism-spider-markers"].filter(
+    (id) => Boolean(map.value?.getLayer?.(id)),
+  );
+  if (!activeLayers.length) return;
+  const hits = map.value.queryRenderedFeatures?.(e.point, { layers: activeLayers }) || [];
+  if (!hits.length) {
+    clearSpiderfy();
+  }
+}
+
 function enterMarker() {
   map.value.getCanvas().style.cursor = "pointer";
 }
@@ -246,10 +609,17 @@ function leaveMarker() {
 function detach() {
   if (!attachedMap) return;
   attachedMap.off("style.load", install);
-  attachedMap.off("moveend", schedule);
+  attachedMap.off("zoomstart", clearSpiderfy);
+  attachedMap.off("click", handleMapBlankClick);
   attachedMap.off("click", "tourism-landmarks", selectMarker);
+  attachedMap.off("click", "tourism-spider-markers", selectMarker);
+  attachedMap.off("click", "tourism-clusters", selectCluster);
   attachedMap.off("mouseenter", "tourism-landmarks", enterMarker);
   attachedMap.off("mouseleave", "tourism-landmarks", leaveMarker);
+  attachedMap.off("mouseenter", "tourism-spider-markers", enterMarker);
+  attachedMap.off("mouseleave", "tourism-spider-markers", leaveMarker);
+  attachedMap.off("mouseenter", "tourism-clusters", enterMarker);
+  attachedMap.off("mouseleave", "tourism-clusters", leaveMarker);
   attachedMap = null;
 }
 watch(
@@ -260,13 +630,32 @@ watch(
     attachedMap = m;
     install();
     m.on("style.load", install);
-    m.on("moveend", schedule);
+    m.on("zoomstart", clearSpiderfy);
+    m.on("click", handleMapBlankClick);
     m.on("click", "tourism-landmarks", selectMarker);
+    m.on("click", "tourism-spider-markers", selectMarker);
+    m.on("click", "tourism-clusters", selectCluster);
     m.on("mouseenter", "tourism-landmarks", enterMarker);
     m.on("mouseleave", "tourism-landmarks", leaveMarker);
+    m.on("mouseenter", "tourism-spider-markers", enterMarker);
+    m.on("mouseleave", "tourism-spider-markers", leaveMarker);
+    m.on("mouseenter", "tourism-clusters", enterMarker);
+    m.on("mouseleave", "tourism-clusters", leaveMarker);
     load();
   },
   { immediate: true },
+);
+watch(
+  [
+    () => props.userLocation?.[0],
+    () => props.userLocation?.[1],
+    effectiveRadiusKm,
+  ],
+  () => {
+    if (props.active) {
+      load(true);
+    }
+  },
 );
 watch(
   () => props.active,
@@ -510,6 +899,26 @@ defineExpose({
           <X :size="20" />
         </button>
       </header>
+      <div v-if="!mine" class="tourism-sidebar-search">
+        <Search :size="15" class="tourism-search-icon" aria-hidden="true" />
+        <input
+          type="search"
+          :value="q"
+          maxlength="200"
+          placeholder="Tìm địa điểm du lịch..."
+          aria-label="Tìm địa điểm du lịch"
+          @input="emit('update:search-keyword', ($event.target as HTMLInputElement).value)"
+        />
+        <button
+          v-if="q.trim()"
+          type="button"
+          class="tourism-search-clear"
+          aria-label="Xóa từ khóa tìm kiếm"
+          @click="emit('update:search-keyword', '')"
+        >
+          <X :size="14" />
+        </button>
+      </div>
       <div class="tourism-scroll">
         <template v-if="mine"
           ><p v-if="!mine.length">Bạn chưa gửi báo cáo địa điểm nào.</p>
@@ -521,16 +930,35 @@ defineExpose({
           </article></template
         >
         <template v-else
-          ><p class="tourism-meta">{{ q.trim() ? "Kết quả tìm kiếm địa điểm" : "Địa điểm trong khu vực bản đồ đang xem" }}</p>
+          ><p class="tourism-meta">
+            {{
+              q.trim()
+                ? `Kết quả tìm kiếm (${features.length} địa điểm)`
+                : `Địa điểm trong phạm vi radar ${effectiveRadiusKm} km (${features.length})`
+            }}
+          </p>
           <p v-if="loading" role="status">Đang tải địa điểm…</p>
           <div v-else-if="error" role="alert">
             <p>{{ error }}</p>
             <button @click="load(true)"><RefreshCw :size="16" />Thử lại</button>
           </div>
-          <p v-else-if="!features.length">
-            Chưa có địa điểm phù hợp trong khu vực này. Hãy mở rộng bản đồ hoặc
-            đổi bộ lọc.
-          </p>
+          <div v-else-if="!features.length" class="tourism-empty">
+            <p>
+              {{
+                q.trim()
+                  ? "Không tìm thấy địa điểm nào khớp từ khóa."
+                  : `Chưa có địa điểm du lịch nào trong bán kính ${effectiveRadiusKm} km quanh bạn.`
+              }}
+            </p>
+            <div v-if="!q.trim() && effectiveRadiusKm < 10" class="tourism-radius-actions">
+              <button v-if="effectiveRadiusKm < 5" type="button" @click="emit('change-radius', 5)">
+                Mở rộng 5 km
+              </button>
+              <button type="button" class="primary" @click="emit('change-radius', 10)">
+                Mở rộng 10 km
+              </button>
+            </div>
+          </div>
           <button
             v-for="f in features"
             :key="f.id"
@@ -544,6 +972,15 @@ defineExpose({
             />
             <div>
               <h2>{{ f.properties.name }}</h2>
+              <div class="tourism-result-badges">
+                <span v-if="getFeatureDistanceMeters(f) !== null" class="tourism-distance-pill">
+                  <Navigation :size="11" aria-hidden="true" />
+                  {{ formatDistance(getFeatureDistanceMeters(f)) }}
+                </span>
+                <span v-if="isFeatureOutOfRadar(f)" class="tourism-out-of-radar-badge">
+                  Ngoài phạm vi của bạn
+                </span>
+              </div>
               <p>
                 {{
                   f.properties.categories.map((c: any) => c.name).join(" · ")
@@ -699,6 +1136,86 @@ defineExpose({
   font-weight: 700;
   margin: 5px 0 0;
   line-height: 1.25;
+}
+.tourism-sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 20px 10px;
+  padding: 0 12px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+.tourism-sidebar-search:focus-within {
+  border-color: var(--color-primary, #0f6e56);
+}
+.tourism-search-icon {
+  color: var(--text-muted);
+  flex: none;
+}
+.tourism-sidebar-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+.tourism-search-clear {
+  padding: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
+}
+.tourism-empty {
+  padding: 12px 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+.tourism-radius-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.tourism-radius-actions button {
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+}
+.tourism-result-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.tourism-distance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-main);
+}
+.tourism-out-of-radar-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.28);
 }
 .tourism-scroll {
   padding: 0 20px 24px;

@@ -80,7 +80,9 @@ export interface TourCatalogItem {
   id: string
   name: string
   address: string | null
+  categorySlug?: string | null
   categoryName: string | null
+  serviceTypeName?: string | null
   coordinates: [number, number] | null
   thumbnailUrl: string | null
   currentlyOnline?: boolean
@@ -122,6 +124,8 @@ export const tourService = {
   searchCatalog(params?: {
     q?: string
     kind?: 'all' | 'tourism' | 'service'
+    categorySlug?: string
+    includeUtility?: boolean
     lat?: number
     lng?: number
     radiusKm?: number

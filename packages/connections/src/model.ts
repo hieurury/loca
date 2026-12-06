@@ -1,5 +1,5 @@
 export interface ServiceConnectionPolicies {
-  order_food: { responseSeconds: number };
+  order_food: { responseSeconds: number; confirmHours: number };
   delivery: {
     directSeconds: number;
     publicShortMinutes: number;

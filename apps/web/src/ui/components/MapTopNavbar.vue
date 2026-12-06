@@ -54,7 +54,7 @@ const navItems: NavItem[] = [
   { id: 'tours', label: 'Chuyến tham quan', icon: Route },
 ]
 
-const currentActiveTab = ref(props.activeTab)
+const currentActiveTab = computed(() => props.activeTab)
 const searchLabel=computed(()=>props.discoveryMode==='both'?'Tìm trên bản đồ':props.discoveryMode==='tourism'?'Tìm địa điểm du lịch':'Tìm dịch vụ quanh bạn')
 
 // Quản lý trạng thái tìm kiếm inline trên Navbar
@@ -92,7 +92,6 @@ const mobileNavRef = ref<HTMLElement | null>(null)
 
 // Đồng bộ từ khóa tìm kiếm khi component cha thay đổi
 import { watch } from 'vue'
-watch(() => props.activeTab, tab => { currentActiveTab.value = tab })
 watch(
   () => props.searchKeyword,
   (newVal) => {
@@ -105,7 +104,6 @@ watch(
 
 
 function handleTabClick(item: NavItem) {
-  currentActiveTab.value = item.id
   isMobileNavOpen.value = false
   emit('navigate', item.id)
 }

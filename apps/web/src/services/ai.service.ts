@@ -12,6 +12,7 @@ export interface AiUserLocation {
 
 export interface AiChatContext {
   userLocation?: AiUserLocation
+  radarRadiusKm?: number
   discoveryMode?: 'tourism' | 'services' | 'both'
   modeHint?: 'planning' | 'realtime'
 }
@@ -35,7 +36,69 @@ export interface AiReferenceItem {
   thumbnailUrl?: string | null
   distanceKm?: number | null
   currentlyOnline?: boolean
+  isOwnedByCurrentUser?: boolean
+  hasRoute?: boolean
+  ratingAverage?: number | null
+  reviewCount?: number | null
   sourceLabel: string
+}
+
+export interface AiFocusedMenuItem {
+  name: string
+  price: number | null
+  unit?: string | null
+  description?: string | null
+}
+
+export interface AiFocusedReviewSample {
+  id: string
+  rating: number
+  comment: string | null
+  verified: boolean
+  reviewerName?: string | null
+  sentiment: 'positive' | 'neutral' | 'critical'
+  createdAt: string
+}
+
+export interface AiFocusedReviewsSummary {
+  count: number
+  average: number
+  verifiedCount: number
+  verifiedAverage: number
+  unverifiedCount: number
+  unverifiedAverage: number
+  distribution: {
+    5: number
+    4: number
+    3: number
+    2: number
+    1: number
+  }
+  discrepancyWarning: string | null
+  samples: AiFocusedReviewSample[]
+}
+
+export interface AiFocusedEntityDetail {
+  entityType: 'service' | 'tourism'
+  id: string
+  name: string
+  categoryName?: string | null
+  serviceTypeName?: string | null
+  address?: string | null
+  coordinates: [number, number] | null
+  thumbnailUrl?: string | null
+  currentlyOnline?: boolean
+  hours?: string | null
+  priceRange?: {
+    from: number | null
+    to: number | null
+    unit: string
+  } | null
+  highlights?: string | null
+  notes?: string | null
+  menu?: AiFocusedMenuItem[]
+  totalMenuCount?: number
+  reviews?: AiFocusedReviewsSummary
 }
 
 export type AiMissingDataReasonCode =
@@ -97,6 +160,23 @@ export type AiMapAction =
       entityType: 'tourism' | 'service'
       entityId: string
     }
+  | {
+      type: 'show_service_route'
+      label: string
+      serviceId: string
+    }
+
+export interface AiPublicRequestDraft {
+  categoryId: string
+  categorySlug: string
+  categoryName: string
+  requirement: string
+  pickup: { lat: number; lng: number }
+  pickupLabel: string | null
+  durationSeconds: number
+  urgencyNote?: string | null
+  requiresConfirmation: true
+}
 
 export interface AiStructuredPayload {
   itinerary: AiItineraryDay[]
@@ -104,7 +184,10 @@ export interface AiStructuredPayload {
   missingData: AiMissingDataItem[]
   actions: AiMapAction[]
   appliedConstraints?: string[]
+  followUpSuggestions?: string[]
   tourDraft?: AiTourDraft
+  publicRequestDraft?: AiPublicRequestDraft
+  focusedEntity?: AiFocusedEntityDetail
   verifiedAnswer?: string
 }
 

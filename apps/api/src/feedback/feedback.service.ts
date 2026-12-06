@@ -776,6 +776,195 @@ export class FeedbackService {
       };
     });
   }
+
+  async publicReviewSummariesByServiceIds(
+    serviceIds: readonly string[],
+  ): Promise<
+    Record<
+      string,
+      {
+        count: number;
+        average: number;
+        verifiedCount: number;
+        verifiedAverage: number;
+      }
+    >
+  > {
+    const unique = [...new Set(serviceIds.filter((id) => typeof id === 'string' && id.trim().length > 0))];
+    if (!unique.length) return {};
+    return this.run(async (m) => {
+      const rows = (await m.query(
+        `WITH latest AS (
+           SELECT DISTINCT ON (service_id, reviewer_id)
+             service_id, rating, hidden, source_kind
+           FROM feedback.reviews
+           WHERE service_id = ANY($1::uuid[])
+           ORDER BY service_id, reviewer_id, created_at DESC, id
+         )
+         SELECT
+           service_id AS "serviceId",
+           COUNT(*)::int AS count,
+           COALESCE(ROUND(AVG(rating), 1), 0)::float8 AS average,
+           COUNT(*) FILTER (WHERE source_kind <> 'SERVICE')::int AS "verifiedCount",
+           COALESCE(ROUND(AVG(rating) FILTER (WHERE source_kind <> 'SERVICE'), 1), 0)::float8 AS "verifiedAverage"
+         FROM latest
+         WHERE NOT hidden
+         GROUP BY service_id`,
+        [unique],
+      )) as Array<{
+        serviceId: string;
+        count: number;
+        average: number;
+        verifiedCount: number;
+        verifiedAverage: number;
+      }>;
+      const out: Record<
+        string,
+        {
+          count: number;
+          average: number;
+          verifiedCount: number;
+          verifiedAverage: number;
+        }
+      > = {};
+      for (const r of rows) {
+        out[r.serviceId] = {
+          count: Number(r.count ?? 0),
+          average: Number(r.average ?? 0),
+          verifiedCount: Number(r.verifiedCount ?? 0),
+          verifiedAverage: Number(r.verifiedAverage ?? 0),
+        };
+      }
+      return out;
+    });
+  }
+
+  async publicReviewsAnalytics(serviceId: string) {
+    return this.run(async (m) => {
+      await this.reviewableService(m, serviceId);
+      const latestCte = `WITH latest AS (
+        SELECT DISTINCT ON (reviewer_id) *
+        FROM feedback.reviews
+        WHERE service_id = $1
+        ORDER BY reviewer_id, created_at DESC, id
+      ), visible AS (
+        SELECT r.id, r.rating, r.comment, r.created_at,
+               (r.source_kind <> 'SERVICE') AS verified,
+               p.full_name AS reviewer_name
+        FROM latest r
+        LEFT JOIN public.users u ON u.id = r.reviewer_id AND u.deleted_at IS NULL
+        LEFT JOIN public.user_profiles p ON p.user_id = u.id
+        WHERE NOT r.hidden
+      )`;
+
+      const [agg] = (await m.query(
+        `${latestCte}
+         SELECT
+           COUNT(*)::int AS count,
+           COALESCE(ROUND(AVG(rating), 1), 0)::float8 AS average,
+           COUNT(*) FILTER (WHERE verified)::int AS "verifiedCount",
+           COALESCE(ROUND(AVG(rating) FILTER (WHERE verified), 1), 0)::float8 AS "verifiedAverage",
+           COUNT(*) FILTER (WHERE NOT verified)::int AS "unverifiedCount",
+           COALESCE(ROUND(AVG(rating) FILTER (WHERE NOT verified), 1), 0)::float8 AS "unverifiedAverage",
+           COUNT(*) FILTER (WHERE rating = 5)::int AS s5,
+           COUNT(*) FILTER (WHERE rating = 4)::int AS s4,
+           COUNT(*) FILTER (WHERE rating = 3)::int AS s3,
+           COUNT(*) FILTER (WHERE rating = 2)::int AS s2,
+           COUNT(*) FILTER (WHERE rating = 1)::int AS s1
+         FROM visible`,
+        [serviceId],
+      )) as Array<Record<string, unknown>>;
+
+      const sampled = (await m.query(
+        `${latestCte},
+         bucketed AS (
+           SELECT
+             id, rating, comment, created_at AS "createdAt", verified,
+             reviewer_name AS "reviewerName",
+             CASE
+               WHEN rating >= 4 THEN 'positive'
+               WHEN rating = 3 THEN 'neutral'
+               ELSE 'critical'
+             END AS sentiment,
+             ROW_NUMBER() OVER (
+               PARTITION BY CASE
+                 WHEN rating >= 4 THEN 'positive'
+                 WHEN rating = 3 THEN 'neutral'
+                 ELSE 'critical'
+               END
+               ORDER BY verified DESC,
+                        (COALESCE(LENGTH(TRIM(comment)), 0) > 0) DESC,
+                        created_at DESC,
+                        id
+             ) AS rn
+           FROM visible
+         )
+         SELECT id, rating, comment, "createdAt", verified, "reviewerName", sentiment
+         FROM bucketed
+         WHERE (sentiment = 'positive' AND rn <= 5)
+            OR (sentiment = 'neutral' AND rn <= 3)
+            OR (sentiment = 'critical' AND rn <= 4)
+         ORDER BY verified DESC, "createdAt" DESC, id`,
+        [serviceId],
+      )) as Array<{
+        id: string;
+        rating: number;
+        comment: string | null;
+        createdAt: Date | string;
+        verified: boolean;
+        reviewerName: string | null;
+        sentiment: 'positive' | 'neutral' | 'critical';
+      }>;
+
+      const count = Number(agg?.count ?? 0);
+      const average = Number(agg?.average ?? 0);
+      const verifiedCount = Number(agg?.verifiedCount ?? 0);
+      const verifiedAverage = Number(agg?.verifiedAverage ?? 0);
+      const unverifiedCount = Number(agg?.unverifiedCount ?? 0);
+      const unverifiedAverage = Number(agg?.unverifiedAverage ?? 0);
+
+      let discrepancyWarning: string | null = null;
+      if (verifiedCount >= 2 && unverifiedCount >= 2) {
+        const diff = verifiedAverage - unverifiedAverage;
+        if (diff >= 1.2) {
+          discrepancyWarning = `Đánh giá đã xác thực từ kết nối thực tế (${verifiedAverage.toFixed(1)}★ / ${verifiedCount} lượt) cao hơn đáng kể so với đánh giá trực tiếp chưa qua kết nối (${unverifiedAverage.toFixed(1)}★ / ${unverifiedCount} lượt). Nên ưu tiên tham khảo nhận xét đã xác thực.`;
+        } else if (diff <= -1.2) {
+          discrepancyWarning = `Đánh giá trực tiếp (${unverifiedAverage.toFixed(1)}★ / ${unverifiedCount} lượt) cao hơn đáng kể so với đánh giá đã xác thực từ kết nối (${verifiedAverage.toFixed(1)}★ / ${verifiedCount} lượt). Nên xem kỹ các nhận xét đã xác thực.`;
+        }
+      }
+
+      return {
+        summary: {
+          count,
+          average,
+          verifiedCount,
+          verifiedAverage,
+          unverifiedCount,
+          unverifiedAverage,
+          distribution: {
+            5: Number(agg?.s5 ?? 0),
+            4: Number(agg?.s4 ?? 0),
+            3: Number(agg?.s3 ?? 0),
+            2: Number(agg?.s2 ?? 0),
+            1: Number(agg?.s1 ?? 0),
+          },
+          discrepancyWarning,
+        },
+        samples: sampled.map((r) => ({
+          id: r.id,
+          rating: Number(r.rating ?? 0),
+          comment: r.comment ?? null,
+          verified: Boolean(r.verified),
+          reviewerName: r.reviewerName ?? null,
+          sentiment: r.sentiment,
+          createdAt:
+            r.createdAt instanceof Date
+              ? r.createdAt.toISOString()
+              : String(r.createdAt ?? ''),
+        })),
+      };
+    });
+  }
 }
 
 function feedbackText(value: unknown, label: string, max: number): string {
