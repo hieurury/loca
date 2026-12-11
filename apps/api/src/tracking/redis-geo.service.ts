@@ -83,7 +83,10 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
     const { serviceId, lat, lng } = payload;
     if (typeof lat !== 'number' || typeof lng !== 'number') return;
 
-    const now = Date.now();
+    const sampleTime =
+      typeof payload.updatedAt === 'number' && Number.isFinite(payload.updatedAt)
+        ? payload.updatedAt
+        : Date.now();
     const metaKey = `${this.META_PREFIX}${serviceId}`;
 
     try {
@@ -100,7 +103,7 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
         speedKmH: payload.speedKmH ?? 0,
         status: payload.status ?? 'AVAILABLE',
         isActive: payload.isActive !== false ? 'true' : 'false',
-        updatedAt: now,
+        updatedAt: sampleTime,
       };
       if (payload.name) metaObj.name = payload.name;
       if (payload.categorySlug) metaObj.categorySlug = payload.categorySlug;
@@ -109,7 +112,7 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
       pipeline.expire(metaKey, 90);
 
       // 3. Publish delta ra Redis Pub/Sub channel
-      const pubPayload = JSON.stringify({ ...payload, updatedAt: now });
+      const pubPayload = JSON.stringify({ ...payload, updatedAt: sampleTime });
       pipeline.publish(this.CHANNEL_LOCATION, pubPayload);
 
       await pipeline.exec();
@@ -118,7 +121,7 @@ export class RedisGeoService implements OnModuleInit, OnModuleDestroy {
       if (!payload.simulation) this.dirtyServicesMap.set(serviceId, {
         lat,
         lng,
-        updatedAt: new Date(now),
+        updatedAt: new Date(sampleTime),
       });
     } catch (err: any) {
       this.logger.error(`Lỗi cập nhật Redis Geo cho service ${serviceId}: ${err?.message ?? err}`);

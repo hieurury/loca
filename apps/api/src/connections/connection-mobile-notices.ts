@@ -46,6 +46,22 @@ export function connectionUpdate(
   return notice ? [mobileNotice(recipient, after.id, destination, notice, Date.parse(now))] : [];
 }
 
+export function reportFiledNotices(
+  report: Pick<Report, 'reporterId' | 'subjectId' | 'target'>,
+  sourceId: string,
+  source: 'feedback_request' | 'feedback_connection',
+  now: string,
+): BookingAlert[] {
+  if (!report.subjectId || report.subjectId === report.reporterId) return [];
+  const text =
+    report.target === 'SERVICE'
+      ? 'Dịch vụ của bạn có báo cáo mới đang chờ xem xét'
+      : 'Tài khoản của bạn có báo cáo mới đang chờ xem xét';
+  return [
+    mobileNotice(report.subjectId, sourceId, source, text, Date.parse(now)),
+  ];
+}
+
 export function reportDecisionNotices(
   report: Pick<Report, 'reporterId' | 'subjectId'>, sourceId: string, source: 'feedback_request' | 'feedback_connection',
   action: string, actor: string, now: string,

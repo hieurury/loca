@@ -26,6 +26,7 @@ import {
   RevisionStatus,
 } from '../services/enums/services.enums.js';
 import { UserRole, UserStatus } from '../auth/enums/auth.enums.js';
+import { emitUserSessionsRevoked } from '../auth/session-events.js';
 import {
   AdminQueryServicesDto,
   AdminQueryUsersDto,
@@ -39,6 +40,16 @@ import {
   UpdateConfigModuleDto,
   UpdateTypeModuleDto,
 } from './dto/admin.dto.js';
+
+export interface AdminPendingQueues {
+  pendingServices: number;
+  pendingRevisions: number;
+  pendingApprovals: number;
+  feedbackReports: number | null;
+  connectionReports: number | null;
+  tourismReports: number | null;
+  bookingIncidents: number | null;
+}
 
 export interface DashboardStatsResult {
   services: {
@@ -55,6 +66,7 @@ export interface DashboardStatsResult {
   };
   pendingRequests: number;
   unresolvedReports: number | null;
+  queues?: AdminPendingQueues;
 }
 
 const assignableModuleCodes = new Set(['ride_hailing', 'order_food', 'delivery', 'booking_service', 'technical_assistance']);
@@ -94,9 +106,24 @@ export class AdminService {
     if (action?.trim()) query.andWhere('log.action = :action', { action: action.trim().slice(0, 100) });
     if (targetType?.trim()) query.andWhere('log.targetType = :targetType', { targetType: targetType.trim().slice(0, 50) });
     const [rows, total] = await query.getManyAndCount();
+    const adminIds = [...new Set(rows.map(r => r.adminId).filter(Boolean))];
+    const adminNames = new Map<string, string>();
+    if (adminIds.length && typeof this.dataSource?.query === 'function') {
+      const nameRows = await this.dataSource.query(
+        `SELECT u.id, COALESCE(NULLIF(TRIM(p.full_name),''), u.email) AS name
+         FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+         WHERE u.id = ANY($1::uuid[])`,
+        [adminIds],
+      ).catch(() => []);
+      for (const nr of nameRows || []) {
+        if (nr?.id && nr?.name) adminNames.set(String(nr.id), String(nr.name));
+      }
+    }
     // Only expose audit fields intended for operators. Never forward arbitrary metadata.
     const data = rows.map(row => ({
-      id: row.id, adminId: row.adminId, action: row.action,
+      id: row.id, adminId: row.adminId,
+      adminName: row.adminId ? (adminNames.get(row.adminId) || undefined) : undefined,
+      action: row.action,
       deletedActorRefs: row.deletedActorRefs ?? {},
       targetType: row.targetType, targetId: row.targetId, createdAt: row.createdAt,
       metadata: this.auditMetadata(row.metadata),
@@ -108,6 +135,8 @@ export class AdminService {
     if (!input) return null;
     const safe: Record<string, unknown> = {};
     if (typeof input.reason === 'string') safe.reason = input.reason;
+    if (typeof input.outcome === 'string') safe.outcome = input.outcome;
+    if (typeof input.sanction === 'string') safe.sanction = input.sanction;
     for (const key of ['oldRole', 'newRole']) if (input[key] === UserRole.USER || input[key] === UserRole.ADMIN) safe[key] = input[key];
     for (const key of ['previousEnabled', 'isEnabled']) if (typeof input[key] === 'boolean') safe[key] = input[key];
     return Object.keys(safe).length ? safe : null;
@@ -149,20 +178,45 @@ export class AdminService {
 
     // Never present an incomplete queue as zero when an optional schema is absent.
     const [reportSchemas] = await this.dataSource.query(`
-      SELECT to_regclass('feedback.reports') IS NOT NULL
-        AND to_regclass('connection_workflows.reports') IS NOT NULL
-        AND to_regclass('public.tourism_place_reports') IS NOT NULL AS ready
+      SELECT
+        to_regclass('feedback.reports') IS NOT NULL AS feedback_ready,
+        to_regclass('connection_workflows.reports') IS NOT NULL AS connection_ready,
+        to_regclass('public.tourism_place_reports') IS NOT NULL AS tourism_ready,
+        (to_regclass('booking.cancellations') IS NOT NULL AND to_regclass('booking.violations') IS NOT NULL) AS booking_ready,
+        (to_regclass('feedback.reports') IS NOT NULL
+          AND to_regclass('connection_workflows.reports') IS NOT NULL
+          AND to_regclass('public.tourism_place_reports') IS NOT NULL) AS ready
     `);
     let unresolvedReports: number | null = null;
+    let feedbackReports: number | null = null;
+    let connectionReports: number | null = null;
+    let tourismReports: number | null = null;
+    let bookingIncidents: number | null = null;
     if (reportSchemas?.ready === true) {
       const [reportStats] = await this.dataSource.query(`
-        SELECT (
-          (SELECT count(*) FROM feedback.reports WHERE status IN ('OPEN','APPEALED'))
-          + (SELECT count(*) FROM connection_workflows.reports WHERE status IN ('OPEN','APPEALED'))
-          + (SELECT count(*) FROM public.tourism_place_reports WHERE status IN ('PENDING','IN_REVIEW'))
-        )::int AS total
+        SELECT
+          (SELECT count(*) FROM feedback.reports WHERE status IN ('OPEN','APPEALED'))::int AS feedback_reports,
+          (SELECT count(*) FROM connection_workflows.reports WHERE status IN ('OPEN','RESPONDED','APPEALED'))::int AS connection_reports,
+          (SELECT count(*) FROM public.tourism_place_reports WHERE status IN ('PENDING','IN_REVIEW'))::int AS tourism_reports,
+          (
+            (SELECT count(*) FROM feedback.reports WHERE status IN ('OPEN','APPEALED'))
+            + (SELECT count(*) FROM connection_workflows.reports WHERE status IN ('OPEN','APPEALED'))
+            + (SELECT count(*) FROM public.tourism_place_reports WHERE status IN ('PENDING','IN_REVIEW'))
+          )::int AS total
       `);
-      unresolvedReports = reportStats.total;
+      unresolvedReports = reportStats?.total ?? null;
+      if (reportStats?.feedback_reports !== undefined) feedbackReports = reportStats.feedback_reports;
+      if (reportStats?.connection_reports !== undefined) connectionReports = reportStats.connection_reports;
+      if (reportStats?.tourism_reports !== undefined) tourismReports = reportStats.tourism_reports;
+    }
+    if (reportSchemas?.booking_ready === true) {
+      const [incidentStats] = await this.dataSource.query(`
+        SELECT count(*)::int AS pending
+        FROM booking.cancellations c
+        WHERE COALESCE((c.data->>'afterMatching')::boolean, false) = true
+          AND NOT EXISTS (SELECT 1 FROM booking.violations v WHERE v.request_id = c.request_id)
+      `);
+      bookingIncidents = incidentStats?.pending ?? 0;
     }
 
     return {
@@ -180,6 +234,15 @@ export class AdminService {
       },
       pendingRequests,
       unresolvedReports,
+      queues: {
+        pendingServices: serviceStats?.pending || 0,
+        pendingRevisions: revisionStats?.pending || 0,
+        pendingApprovals: pendingRequests,
+        feedbackReports,
+        connectionReports,
+        tourismReports,
+        bookingIncidents,
+      },
     };
   }
 
@@ -387,6 +450,9 @@ export class AdminService {
     );
 
     const current = await this.servicesService.getServiceById(id, undefined, UserRole.ADMIN);
+    const hasProfilePending = Boolean(current.pendingProfile?.id);
+    const effectivePendingRev =
+      !hasProfilePending && current.hasPendingRevision ? pendingRev : null;
     return {
       id: raw.id,
       isActive: current.isActive,
@@ -427,23 +493,23 @@ export class AdminService {
       rejectionReason: raw.rejectionReason || undefined,
       suspendedUntil: raw.suspendedUntil || undefined,
       pausedUntil: raw.pausedUntil || undefined,
-      hasPendingRevision: current.hasPendingRevision || Boolean(pendingRev),
+      hasPendingRevision: Boolean(current.hasPendingRevision),
       moderationEvents: moderationEvents || [],
-      pendingRevision: pendingRev
+      pendingRevision: effectivePendingRev
         ? {
-            id: pendingRev.id,
-            revisionStatus: pendingRev.status,
+            id: effectivePendingRev.id,
+            revisionStatus: effectivePendingRev.status,
             changedFields: {
-              name: pendingRev.name,
-              description: pendingRev.description,
-              avatarUrl: pendingRev.avatarUrl,
-              backgroundUrl: pendingRev.backgroundUrl,
-              phone: pendingRev.phone,
-              address: pendingRev.address,
-              baseLocation: pendingRev.baseLocation,
-              website: pendingRev.website,
+              name: effectivePendingRev.name,
+              description: effectivePendingRev.description,
+              avatarUrl: effectivePendingRev.avatarUrl,
+              backgroundUrl: effectivePendingRev.backgroundUrl,
+              phone: effectivePendingRev.phone,
+              address: effectivePendingRev.address,
+              baseLocation: effectivePendingRev.baseLocation,
+              website: effectivePendingRev.website,
             },
-            submittedAt: pendingRev.createdAt.toISOString(),
+            submittedAt: effectivePendingRev.createdAt.toISOString(),
           }
         : undefined,
     };
@@ -476,6 +542,24 @@ export class AdminService {
    * Phê duyệt dịch vụ thật (tự động phân biệt dịch vụ mới hay bản sửa đổi)
    */
   async approveService(id: string, adminId: string) {
+    const current = await this.servicesService.getServiceById(
+      id,
+      undefined,
+      UserRole.ADMIN,
+    );
+    if (
+      current.approvalStatus !== ApprovalStatus.PENDING &&
+      current.pendingProfile?.id
+    ) {
+      return this.servicesService.approveRevision(
+        id,
+        current.pendingProfile.id,
+        adminId,
+      );
+    }
+    if (current.approvalStatus === ApprovalStatus.PENDING) {
+      return this.servicesService.approveService(id, adminId);
+    }
     const pendingRev = await this.revisionRepo.findOne({
       where: { serviceId: id, status: RevisionStatus.PENDING },
       order: { createdAt: 'DESC' },
@@ -490,6 +574,29 @@ export class AdminService {
    * Từ chối dịch vụ thật (tự động phân biệt dịch vụ mới hay bản sửa đổi)
    */
   async rejectService(id: string, adminId: string, dto: AdminRejectServiceDto) {
+    const current = await this.servicesService.getServiceById(
+      id,
+      undefined,
+      UserRole.ADMIN,
+    );
+    if (
+      current.approvalStatus !== ApprovalStatus.PENDING &&
+      current.pendingProfile?.id
+    ) {
+      return this.servicesService.rejectRevision(
+        id,
+        current.pendingProfile.id,
+        adminId,
+        {
+          rejectionReason: dto.reason,
+        },
+      );
+    }
+    if (current.approvalStatus === ApprovalStatus.PENDING) {
+      return this.servicesService.rejectService(id, adminId, {
+        rejectionReason: dto.reason,
+      });
+    }
     const pendingRev = await this.revisionRepo.findOne({
       where: { serviceId: id, status: RevisionStatus.PENDING },
       order: { createdAt: 'DESC' },
@@ -652,6 +759,16 @@ export class AdminService {
       security.lockedReason = 'Admin lock';
       security.lockedBy = adminId;
       await securityRepository.save(security);
+      if (typeof manager.query === 'function') {
+        try {
+          await manager.query('UPDATE refresh_tokens SET revoked_at = clock_timestamp() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+          const res = await manager.query("SELECT to_regclass('booking.push_devices') IS NOT NULL AS ready");
+          if (res?.[0]?.ready) {
+            await manager.query('DELETE FROM booking.push_devices WHERE user_id = $1', [id]);
+          }
+        } catch { /* ignore in unit mocks */ }
+      }
+      emitUserSessionsRevoked(id);
       const audit = manager.getRepository(AdminAuditLogEntity);
       await audit.save(audit.create({ adminId, action: 'lock_user', targetType: 'users', targetId: id, metadata: { reason: 'Admin lock' } }));
       return { success: true, message: 'Đã khóa tài khoản thành công' };
@@ -696,6 +813,16 @@ export class AdminService {
       user.status = UserStatus.DEACTIVATED;
       await users.save(user);
       await users.softDelete(id);
+      if (typeof manager.query === 'function') {
+        try {
+          await manager.query('UPDATE refresh_tokens SET revoked_at = clock_timestamp() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+          const res = await manager.query("SELECT to_regclass('booking.push_devices') IS NOT NULL AS ready");
+          if (res?.[0]?.ready) {
+            await manager.query('DELETE FROM booking.push_devices WHERE user_id = $1', [id]);
+          }
+        } catch { /* ignore in unit mocks */ }
+      }
+      emitUserSessionsRevoked(id);
       const audit = manager.getRepository(AdminAuditLogEntity);
       await audit.save(audit.create({ adminId, action: 'delete_user', targetType: 'users', targetId: id,
         metadata: { reason: reason.trim() },

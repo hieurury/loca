@@ -121,11 +121,18 @@ function buildGeminiModel(
 }
 
 function buildOpenAiCompatibleModel(
-  config: AiConfig['fallback'],
+  config: Pick<
+    AiConfig['fallback'],
+    'baseUrl' | 'apiKey' | 'model' | 'extraHeaders'
+  > & {
+    wireApi?: AiConfig['fallback']['wireApi'];
+    store?: boolean;
+  },
   timeoutMs: number,
   options?: ModelBuildOptions,
 ): ChatModelLike {
   const useResponsesApi = config.wireApi === 'responses';
+  const store = config.store ?? true;
   const hasBaseUrl = config.baseUrl.length > 0;
   const hasHeaders = Object.keys(config.extraHeaders).length > 0;
 
@@ -136,7 +143,7 @@ function buildOpenAiCompatibleModel(
     timeout: timeoutMs,
     maxRetries: 0,
     useResponsesApi,
-    ...(!config.store
+    ...(!store
       ? useResponsesApi
         ? { zdrEnabled: true }
         : { modelKwargs: { store: false } }
@@ -198,6 +205,19 @@ export function createConfiguredProviders(
             config.timeoutMs,
             options,
           ),
+      });
+    }
+  }
+
+  for (const presetId of ['groq', 'cerebras', 'openrouter'] as const) {
+    const preset = config[presetId];
+    if (preset?.configured) {
+      providers.set(presetId, {
+        id: presetId,
+        providerType: 'openai_compatible',
+        modelName: preset.model,
+        createModel: (options) =>
+          buildOpenAiCompatibleModel(preset, config.timeoutMs, options),
       });
     }
   }

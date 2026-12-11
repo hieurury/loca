@@ -126,6 +126,7 @@ export class BookingStore {
         for (const id of Object.keys(before[target])) if (!(id in state[target])) await m.query(`DELETE FROM booking.${table} WHERE ${key}=$1`, [id]);
       }
       for (const [id, cmd] of Object.entries(state.commands)) if (!before.commands[id]) await m.query('INSERT INTO booking.commands(identity,payload,result) VALUES($1,$2,$3)', [id, cmd.payload, JSON.stringify(cmd.result)]);
+      const changedPresenceIds: string[] = [];
       for (const s of Object.values(state.services)) {
         const prev = before.services[s.id];
         if (JSON.stringify(s.occupied) !== JSON.stringify(prev.occupied)) {
@@ -135,7 +136,11 @@ export class BookingStore {
         if (s.categorySlug !== 'an-uong' && (s.available !== prev.available || (s.occupied.length >= s.limit) !== (prev.occupied.length >= prev.limit))) {
           const status = s.available && s.occupied.length < s.limit ? 'AVAILABLE' : 'BUSY';
           await m.query("UPDATE public.service_presence SET status=$2, updated_at=clock_timestamp() WHERE service_id=$1 AND status IN ('AVAILABLE','BUSY')", [s.id, status]);
+          changedPresenceIds.push(s.id);
         }
+      }
+      if (changedPresenceIds.length) {
+        void this.online?.publishOperatingStatus?.(changedPresenceIds).catch(() => {});
       }
       return result;
     }); } catch(error:any) {

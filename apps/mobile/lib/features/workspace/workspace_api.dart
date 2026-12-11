@@ -96,7 +96,10 @@ class WorkspaceApi {
     if (data['user'] case final Json profile) user = profile;
   }
 
-  Future<void> _clearSession() async {
+  void Function()? onSessionExpired;
+
+  Future<void> _clearSession({bool expired = false}) async {
+    final hadSession = _access != null || _refresh != null || user != null;
     _access = null;
     _refresh = null;
     user = null;
@@ -110,6 +113,9 @@ class WorkspaceApi {
       // Android already cleared the local account and its notifications.
     }
     await _sessionStorage?.delete(key: _sessionKey);
+    if (expired && hadSession && !_loggingOut) {
+      onSessionExpired?.call();
+    }
   }
 
   Future<void> syncBookingPush() async {
@@ -284,7 +290,7 @@ class WorkspaceApi {
       );
       await _saveSession(data as Json);
     } on MobileHttpError catch (error) {
-      if (error.status == 401) await _clearSession();
+      if (error.status == 401) await _clearSession(expired: true);
       rethrow;
     }
   }

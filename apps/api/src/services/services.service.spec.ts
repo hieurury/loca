@@ -448,4 +448,46 @@ describe('ServicesService (Unit Tests)', () => {
     expect(mockPresenceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ serviceId: 'svc-uuid-001', status: ServicePresenceStatus.OFFLINE }));
   });
 
+  it('KT30: cancelRevision đồng bộ hủy luôn bản chờ ở bảng legacy service_revisions', async () => {
+    const service = makeMockService({ approvalStatus: ApprovalStatus.APPROVED });
+    const profile = { id: 'prof-pending', serviceId: service.id, status: ServiceProfileStatus.PENDING };
+    const legacy = makeMockRevision({ id: 'leg-pending', serviceId: service.id, status: RevisionStatus.PENDING });
+    mockServiceRepo.findOne.mockResolvedValueOnce(service);
+    mockProfileRepo.findOne.mockResolvedValueOnce(profile);
+    mockRevisionRepo.find.mockResolvedValueOnce([legacy]);
+
+    await servicesService.cancelRevision(service.id, profile.id, service.ownerId);
+    expect(profile.status).toBe(ServiceProfileStatus.CANCELLED);
+    expect(legacy.status).toBe(RevisionStatus.CANCELLED);
+    expect(mockRevisionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'leg-pending', status: RevisionStatus.CANCELLED }));
+  });
+
+  it('KT31: approveRevision chặn duyệt khi dịch vụ đang bị đình chỉ (SUSPENDED)', async () => {
+    const service = makeMockService({ approvalStatus: ApprovalStatus.SUSPENDED, suspendedAt: new Date() });
+    mockServiceRepo.findOne.mockResolvedValueOnce(service);
+    await expect(
+      servicesService.approveRevision(service.id, 'prof-pending', 'admin-uuid-001'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('KT34d: deleteService đặt isActive=false, dừng onlinePresence và phát OFFLINE', async () => {
+    const stop = vi.fn(async () => {});
+    const broadcastServiceStatusChanged = vi.fn();
+    (servicesService as any).onlinePresence = { stop };
+    (servicesService as any).trackingGateway = { broadcastServiceStatusChanged };
+    mockServiceRepo.softDelete = vi.fn(async () => {});
+    const service = makeMockService({ approvalStatus: ApprovalStatus.APPROVED, isActive: true });
+    mockServiceRepo.findOne.mockResolvedValueOnce(service);
+    mockPresenceRepo.findOne.mockResolvedValueOnce({ serviceId: service.id, status: ServicePresenceStatus.AVAILABLE });
+
+    await servicesService.deleteService(service.id, service.ownerId);
+    expect(service.isActive).toBe(false);
+    expect(stop).toHaveBeenCalledWith([service.id]);
+    expect(broadcastServiceStatusChanged).toHaveBeenCalledWith({
+      serviceId: service.id,
+      status: ServicePresenceStatus.OFFLINE,
+      isActive: false,
+    });
+  });
+
 });

@@ -381,6 +381,72 @@ describe('report response, reasoned decision and appeal', () => {
         ctx(),
       ),
     ).toThrow();
+    expect(() =>
+      reportAction(
+        report(),
+        {
+          type: 'decide',
+          expectedVersion: 1,
+          statement: 'Chưa đủ căn cứ',
+          outcome: 'UNSUBSTANTIATED',
+          sanction: 'Khóa tài khoản',
+        },
+        { ...ctx(other), actor: { id: other, admin: true } },
+      ),
+    ).toThrow(/Chỉ ghi biện pháp khi báo cáo có căn cứ/);
+  });
+
+  it('allows unlock/restore measure when reviewAppeal accepts an appeal, while allowing restore-free insufficient decisions', () => {
+    const adminCtx = { ...ctx(other), actor: { id: other, admin: true } };
+    const decided = reportAction(
+      report(),
+      {
+        type: 'decide',
+        expectedVersion: 1,
+        statement: 'Vi phạm ứng xử ban đầu',
+        outcome: 'SUBSTANTIATED',
+        sanction: 'Tạm khóa tài khoản',
+      },
+      adminCtx,
+    );
+    const appealed = reportAction(
+      decided,
+      { type: 'appeal', expectedVersion: 2, statement: 'Đã cung cấp bằng chứng mới' },
+      ctx(owner),
+    );
+    const unlocked = reportAction(
+      appealed,
+      {
+        type: 'reviewAppeal',
+        expectedVersion: 3,
+        statement: 'Xác minh lại không có vi phạm',
+        outcome: 'UNSUBSTANTIATED',
+        sanction: 'Mở khóa tài khoản',
+      },
+      adminCtx,
+    );
+    expect(unlocked.status).toBe('CLOSED');
+    expect(unlocked.history.at(-1)).toMatchObject({
+      type: 'reviewAppeal',
+      outcome: 'UNSUBSTANTIATED',
+      sanction: 'Mở khóa tài khoản',
+    });
+
+    const clearedWithoutMeasure = reportAction(
+      appealed,
+      {
+        type: 'reviewAppeal',
+        expectedVersion: 3,
+        statement: 'Chưa đủ bằng chứng kết luận vi phạm',
+        outcome: 'INSUFFICIENT_EVIDENCE',
+      },
+      adminCtx,
+    );
+    expect(clearedWithoutMeasure.status).toBe('CLOSED');
+    expect(clearedWithoutMeasure.history.at(-1)).toMatchObject({
+      type: 'reviewAppeal',
+      outcome: 'INSUFFICIENT_EVIDENCE',
+    });
   });
 });
 
@@ -511,10 +577,14 @@ describe('collection response deadline',()=>{
   expect(()=>transition(publicRequest,offer,{...ctx(owner),now:publicRequest.expiresAt!})).toThrow('hết thời hạn');
   expect(()=>transition(offered,{type:'selectOffer',expectedVersion:offered.version,offerId:offered.offers[0]!.id},{...ctx(),now:publicRequest.expiresAt!})).toThrow('hết thời hạn');
  });
- it('lets an authorized provider preview routing data without disclosing identity or competitors',()=>{
-  const s=createSession({type:'createCollection',pickup:{lat:10,lng:105},dropoff:{lat:11,lng:106},pickupAddress:'Điểm lấy',dropoffAddress:'Điểm giao',summary:'Hàng',terms:'Thỏa thuận'}, {...ctx(),service:undefined});
+ it('lets an authorized provider preview coarse routing area without disclosing exact address, private terms, identity or competitors',()=>{
+  const s=createSession({type:'createCollection',pickup:{lat:10.0345,lng:105.7745},dropoff:{lat:11.0445,lng:106.1245},pickupAddress:'Điểm lấy chính xác',dropoffAddress:'Điểm giao chính xác',summary:'Hàng',terms:'Gọi 0909123456'}, {...ctx(),service:undefined});
   const preview=project(s,courier,false,true) as any;
-  expect(preview.details.pickup).toEqual({lat:10,lng:105});expect(preview.details.pickupAddress).toBe('Điểm lấy');expect(preview.customerId).toBeUndefined();
+  expect(preview.details.pickup).toEqual({lat:10.03,lng:105.77});
+  expect(preview.details.pickupAddress).toBeUndefined();
+  expect(preview.details.dropoffAddress).toBeUndefined();
+  expect(preview.details.terms).toBeUndefined();
+  expect(preview.customerId).toBeUndefined();
   expect((project(s,other) as any).details.pickup).toBeUndefined();
  });
 })

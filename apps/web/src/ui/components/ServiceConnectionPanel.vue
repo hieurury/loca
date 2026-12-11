@@ -22,6 +22,7 @@ import { reverseMapAddress } from '../../utils/live-address';
 import { distanceM } from "@/utils/map-markers";
 import { simulatedBookingLocation } from "@/utils/booking-location";
 import { toastError } from "@/utils/toast";
+import { toFallbackMapService, type ConnectionMapFocus } from "../../utils/connection-map-focus";
 const props = defineProps<{ embedded?: boolean; currentLocation?: {lat: number; lng: number} | null; radarKm?: number | null; serviceLocations?: NearbyServiceItem[] }>();
 const details = ref<NearbyServiceItem | null>(null);
 const driverRoute = ref<DirectionsResult | null>(null);
@@ -48,6 +49,7 @@ const emit = defineEmits<{
   (e: "public-requests", value: any[]): void;
   (e: "freight-request"): void;
   (e: "hub-requests", value: any[]): void;
+  (e: "map-focus", value: ConnectionMapFocus | null): void;
 }>();
 const auth = useAuthStore(),
   opened = ref(false),
@@ -328,7 +330,21 @@ const pendingHubRequest=ref('');
 watch(snapshot,()=>{if(pendingHubRequest.value && requests.value.some((r:any)=>r.id===pendingHubRequest.value))void openHubRequest(pendingHubRequest.value)});
 const visibleRequests = computed(() => requests.value.filter((r:any) =>
  (props.embedded && hubFocusedId.value ? r.id===hubFocusedId.value : showHistory.value ? !["PENDING_ACCEPTANCE", "PENDING_OFFERS", "ACCEPTED"].includes(r.status) : ["PENDING_ACCEPTANCE", "PENDING_OFFERS", "ACCEPTED"].includes(r.status))));
-watch([requests,requestTypes],()=>emit('hub-requests',requests.value.map((r:any)=>({id:r.id,kind:'connection',customerId:r.customerId,providerOwned:!!r.serviceId && !!snapshot.value?.services.some((s:any)=>s.id===r.serviceId && s.mine),status:r.status,publicRequest:!r.serviceId,title:(snapshot.value?.requestCategories || []).find((c:any)=>c.id===r.categoryId)?.name || requestTypes.value.find((t:any)=>t.id===r.serviceTypeId)?.name || 'Yêu cầu dịch vụ',summary:r.requirement || (r.destination?'Có điểm đón và điểm đến':'Yêu cầu tại điểm đón'),createdAt:r.createdAt}))),{immediate:true});
+watch([requests,requestTypes,()=>snapshot.value?.offers],()=>{
+  const ownServiceIds = new Set((snapshot.value?.services || []).filter((s:any)=>s.mine).map((s:any)=>s.id));
+  const allOffers = snapshot.value?.offers || [];
+  emit('hub-requests',requests.value.map((r:any)=>{
+    const hasOwnOffer = !r.serviceId && allOffers.some((o:any)=>o.requestId===r.id && ownServiceIds.has(o.serviceId));
+    return {
+      id:r.id,kind:'connection',customerId:r.customerId,
+      providerOwned:Boolean((r.serviceId && ownServiceIds.has(r.serviceId)) || hasOwnOffer),
+      status:r.status,publicRequest:!r.serviceId,
+      title:(snapshot.value?.requestCategories || []).find((c:any)=>c.id===r.categoryId)?.name || requestTypes.value.find((t:any)=>t.id===r.serviceTypeId)?.name || 'Yêu cầu dịch vụ',
+      summary:r.requirement || (r.destination?'Có điểm đón và điểm đến':'Yêu cầu tại điểm đón'),
+      createdAt:r.createdAt,
+    };
+  }));
+},{immediate:true});
 async function openHubRequest(id:string){pendingHubRequest.value=id;if(!snapshot.value){await refresh();return;}const r=requests.value.find((r:any)=>r.id===id);if(!r)return;pendingHubRequest.value='';hubFocusedId.value=id;selectedId.value=id;showHistory.value=!["PENDING_ACCEPTANCE","PENDING_OFFERS","ACCEPTED"].includes(r.status);view.value='activity';opened.value=true}
 
 const detailRequest=computed(()=>view.value==='activity' && hubFocusedId.value ? requests.value.find((r:any)=>r.id===hubFocusedId.value) : null);
@@ -353,7 +369,9 @@ const pending = (r: any) =>
   ["PENDING_ACCEPTANCE", "PENDING_OFFERS"].includes(r.status);
 const provider = (r: any) => mine.value.some((s: any) => s.id === r.serviceId);
 const offers = (r: any) =>
-  snapshot.value?.offers.filter((o: any) => o.requestId === r.id) ?? [];
+  (snapshot.value?.offers.filter((o: any) => o.requestId === r.id) ?? []).filter(
+    (o: any) => ['PENDING', 'SELECTED', 'ACCEPTED'].includes(o.status),
+  );
 const booking = (r: any) =>
   snapshot.value?.bookings.find((b: any) => b.requestId === r.id);
 const cancellationOf = (r: any) =>
@@ -395,7 +413,7 @@ const labels: Record<string, string> = {
   PENDING_ACCEPTANCE: "Đang chờ dịch vụ phản hồi",
   PENDING_OFFERS: "Đang tìm dịch vụ",
   ACCEPTED: "Đã kết nối",
-  COMPLETED: "Đã gặp nhau",
+  COMPLETED: "Đã hoàn tất",
   REJECTED: "Dịch vụ đã từ chối",
   CANCELLED: "Đã hủy",
   EXPIRED: "Đã hết thời gian tìm kiếm",
@@ -860,6 +878,8 @@ function showIncoming() {
 function closePanel() {
   opened.value = false;
   pendingHubRequest.value='';
+  selectedId.value='';
+  hubFocusedId.value='';
   picking.value = null;
   emit("pick-point", null);
   detailGeneration++;
@@ -1024,6 +1044,7 @@ watch(
       emit("pick-point", null);
       emit("map-session", null);
       emit("route", null);
+      emit("map-focus", null);
     }
     socket?.disconnect();
     online.value = false;
@@ -1055,12 +1076,101 @@ watch(()=>[snapshot.value,now.value],()=>{
 });
 watch(()=>props.radarKm,()=>void refresh());
 watch(opened, (value) => emit("panel-state", value), { immediate: true });
+function buildConnectionFallbackService(id?: string | null): NearbyServiceItem | null {
+  if (!id) return null;
+  const fromLocations = toFallbackMapService(props.serviceLocations?.find((s) => s.id === id));
+  if (fromLocations) return fromLocations;
+  const fromWaiting = waitingService.value?.id === id ? toFallbackMapService(waitingService.value) : null;
+  if (fromWaiting) return fromWaiting;
+  const fromDetails = details.value?.id === id ? toFallbackMapService(details.value) : null;
+  if (fromDetails) return fromDetails;
+  const fromRequested =
+    requestedService.value?.id === id
+      ? toFallbackMapService(requestedService.value)
+      : null;
+  if (fromRequested) return fromRequested;
+  const snap = snapshot.value?.services?.find((s: any) => s.id === id);
+  if (!snap) return null;
+  const snapPoint =
+    (active.value?.serviceId === id ? detailProviderPosition.value : null) ||
+    snap.point;
+  return toFallbackMapService({
+    id: snap.id,
+    name: snap.name,
+    latitude: snapPoint?.lat,
+    longitude: snapPoint?.lng,
+    categoryId: snap.categoryId,
+    categorySlug: snap.categorySlug,
+    operatingStatus: snap.operatingStatus,
+    locationType: ["sua-chua-cuu-ho", "di-chuyen", "di-chuyen-van-tai"].includes(
+      snap.categorySlug,
+    )
+      ? "mobile"
+      : "fixed",
+    isLiveLocation: Boolean(
+      active.value?.serviceId === id && detailProviderPosition.value,
+    ),
+  });
+}
+const connectionMapFocus = computed<ConnectionMapFocus | null>(() => {
+  if (!opened.value) return null;
+  if (view.value === "activity") {
+    const req =
+      active.value ||
+      waitingRequest.value ||
+      detailRequest.value ||
+      waitingCard.value ||
+      ownPublicRequest.value;
+    if (!req) return null;
+    const serviceIds = req.serviceId
+      ? [req.serviceId]
+      : detailRouteServiceId.value && req.customerId !== me.value
+        ? [detailRouteServiceId.value]
+        : [];
+    const fallbackServices = serviceIds
+      .map((id) => buildConnectionFallbackService(id))
+      .filter((item): item is NearbyServiceItem => item !== null);
+    return { active: true, serviceIds, fallbackServices };
+  }
+  if (view.value === "booking") {
+    const ids = serviceId.value ? [serviceId.value] : [];
+    const fallback = buildConnectionFallbackService(serviceId.value);
+    return {
+      active: true,
+      serviceIds: ids,
+      fallbackServices: fallback ? [fallback] : [],
+    };
+  }
+  if (view.value === "request") {
+    return { active: true, serviceIds: [], fallbackServices: [] };
+  }
+  return null;
+});
+let lastConnectionMapFocusKey = "";
+watch(
+  connectionMapFocus,
+  (focus) => {
+    const key = focus
+      ? JSON.stringify([
+          focus.active,
+          focus.serviceIds,
+          (focus.fallbackServices ?? []).map((s) => [s.id, s.latitude, s.longitude]),
+        ])
+      : "null";
+    if (key === lastConnectionMapFocusKey) return;
+    lastConnectionMapFocusKey = key;
+    emit("map-focus", focus);
+  },
+  { immediate: true },
+);
 watch(()=>[opened.value,view.value,selectedId.value,requests.value.find((r:any)=>r.id===selectedId.value)?.status],()=>{const r=requests.value.find((r:any)=>r.id===selectedId.value);if(opened.value && view.value==='activity' && r)emit('hub-focus',r.status)});
 onMounted(() => {
   poll = setInterval(refresh, 3000);
   tick = setInterval(() => (now.value += 1000), 1000);
 });
 onUnmounted(() => {
+  lastConnectionMapFocusKey = "";
+  emit("map-focus", null);
   emit("panel-state", false);
   emit("draft-points", []);
   emit("preview-routes", []);
@@ -1085,9 +1195,11 @@ function openHub(section:'current'|'new'|'history') {
  selectedId.value='';hubFocusedId.value='';publicCategoryId.value='';opened.value=true;view.value=section==='new'?'catalog':'activity';showHistory.value=section==='history';requestCategoryId.value='';error.value='';notice.value='';refresh();
 }
 defineExpose({ pointPickLabel:computed(()=>picking.value==='destination'?'Điểm đến':meetingLabel.value), startFromRoute, start, cancelPointPick, pickPoint, openActivity, openHub, openHubRequest, closePanel, focusRequest,
-  progressActive: (progress:string) => active.value ? act({type:"progress",requestId:active.value.id,progress,expectedStatus:"ACCEPTED"}) : null,
-  confirmActive: () => active.value ? act({type: "confirm",requestId:active.value.id}) : null,
+  progressActive: (progress:string) => active.value ? act({type:"progress",requestId:active.value.id,progress,expectedStatus:"ACCEPTED",...(props.currentLocation?{point:{lat:props.currentLocation.lat,lng:props.currentLocation.lng}}:{})}) : null,
+  confirmActive: () => active.value ? act({type: "confirm",requestId:active.value.id,...(props.currentLocation?{point:{lat:props.currentLocation.lat,lng:props.currentLocation.lng}}:{})}) : null,
   cancelActive: (reason:string) => active.value ? act({type:"cancel",requestId:active.value.id,expectedStatus:"ACCEPTED",reason}) : null,
+  sendMessageActive: (text:string) => active.value ? act({type:"message",requestId:active.value.id,text}) : null,
+  refreshActive: () => refresh(),
   shareActive: () => active.value && shareGps(active.value),
   stopSharingActive: endGps,
 });
@@ -1206,7 +1318,7 @@ defineExpose({ pointPickLabel:computed(()=>picking.value==='destination'?'Điể
           <section v-if="showRequestDetails" class="request-offer-list" aria-label="Danh sách phản hồi">
             <h4>Danh sách phản hồi</h4>
             <p v-if="!offers(ownPublicRequest).length" class="muted">Chưa có nhà cung cấp gửi đề nghị.</p>
-            <article v-for="offer in offers(ownPublicRequest)" :key="offer.id" class="offer"><div class="offer-identity"><span class="offer-avatar" aria-hidden="true"><component :is="serviceIcon(offer.serviceId)" :size="24" /></span><div><strong>{{ serviceName(offer.serviceId) }}</strong><p v-if="serviceNotice(offer.serviceId)">{{serviceNotice(offer.serviceId)}}</p><p>{{ labels[offer.status] || offer.status }}</p></div></div>
+            <article v-for="offer in offers(ownPublicRequest)" :key="offer.id" class="offer"><div class="offer-identity"><span class="offer-avatar" aria-hidden="true"><component :is="serviceIcon(offer.serviceId)" :size="24" /></span><div><strong>{{ serviceName(offer.serviceId) }}</strong><p v-if="serviceNotice(offer.serviceId)">{{serviceNotice(offer.serviceId)}}</p><p>{{ labels[offer.status] || offer.status }}<span v-if="offer.status==='PENDING' && seconds(Math.min(offer.expiresAt,ownPublicRequest.expiresAt))>0"> · {{ timeLeft(Math.min(offer.expiresAt,ownPublicRequest.expiresAt)) }}</span></p></div></div>
               <div v-if="offer.status==='PENDING'&&seconds(Math.min(offer.expiresAt,ownPublicRequest.expiresAt))>0" class="actions"><button class="primary" :disabled="busy" @click="act({type:'select',offerId:offer.id})">Chọn dịch vụ<ArrowRight :size="16" /></button><button :disabled="busy" @click="act({type:'rejectOffer',offerId:offer.id})">Bỏ qua</button></div>
             </article>
           </section>

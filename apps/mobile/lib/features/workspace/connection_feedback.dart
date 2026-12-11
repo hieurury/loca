@@ -145,6 +145,8 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
   String? _key;
   bool _loading = true, _busy = false;
   int _stars = 0;
+  List<String> _existingMedia = [];
+  bool _reviewHidden = false;
   final _files = <(String, Uint8List, String?)>[];
 
   @override
@@ -168,6 +170,11 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
           final previous = form['review'] as Map;
           _stars = previous['rating'] as int;
           _text.text = previous['comment'] as String;
+          _existingMedia = [
+            for (final item in (previous['media'] as List? ?? const []))
+              if (item != null) item.toString(),
+          ];
+          _reviewHidden = previous['hidden'] == true;
         }
       });
     } catch (e) {
@@ -226,6 +233,9 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
         _files[i] = (name, bytes, reference);
         media.add(reference);
       }
+      final mergedReviewMedia = widget.review
+          ? [..._existingMedia, ...media]
+          : media;
       final local = widget.kind == 'CONNECTION' && !widget.review;
       final path = widget.review
           ? '/feedback/reviews'
@@ -243,7 +253,8 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
         if (widget.review) ...{
           'rating': _stars,
           'comment': _text.text.trim(),
-          if (media.isNotEmpty) 'media': media,
+          if (_form!['review'] != null || mergedReviewMedia.isNotEmpty)
+            'media': mergedReviewMedia,
         } else ...{
           'target': _target,
           'reason': _reason,
@@ -304,6 +315,14 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (review && _reviewHidden)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Đánh giá hiện đang bị quản trị viên ẩn khỏi hiển thị công khai.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             if (_loading) const LinearProgressIndicator(),
             if (_form != null)
               Text(
@@ -437,10 +456,45 @@ class FeedbackHistory extends StatefulWidget {
 }
 
 class _FeedbackHistoryState extends State<FeedbackHistory> {
-  late Future<List<Json>> _reports = _load();
+  List<Json> _items = [];
+  List<Json> _tourismReports = [];
+  bool _loading = true;
+  String? _error;
   String? _notice;
 
-  Future<List<Json>> _load() async {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final loaded = await _load();
+      if (!mounted) return;
+      setState(() {
+        _items = loaded.$1;
+        _tourismReports = loaded.$2;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = mobileErrorMessage(
+          e,
+          fallback: 'Chưa thể tải báo cáo. Vui lòng thử lại.',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<(List<Json>, List<Json>)> _load() async {
     final query = widget.sourceId == null
         ? ''
         : '?sourceId=${widget.sourceId}&sourceKind=${widget.kind}';
@@ -459,6 +513,17 @@ class _FeedbackHistoryState extends State<FeedbackHistory> {
               '/service-connections/reports/mine$localQuery',
             ) as Map)['reports'],
           );
+    var tourism = <Json>[];
+    if (widget.sourceId == null) {
+      try {
+        final tr = await widget.api.call('/tourism/reports/mine');
+        if (tr is List) {
+          tourism = rows(tr);
+        } else if (tr is Map) {
+          tourism = rows(tr['data'] ?? tr['reports']);
+        }
+      } catch (_) {}
+    }
     final reports = [...direct, ...local]
         .where(
           (r) => widget.sourceId == null || r['sessionId'] == widget.sourceId,
@@ -476,7 +541,7 @@ class _FeedbackHistoryState extends State<FeedbackHistory> {
         }
       }
     }
-    return reports;
+    return (reports, tourism);
   }
 
   Future<void> _respond(Json report, {required bool appeal}) async {
@@ -509,108 +574,176 @@ class _FeedbackHistoryState extends State<FeedbackHistory> {
       ),
     );
     if (statement == null || !mounted) return;
+    if (statement.length < 10) {
+      setState(() => _error = 'Nội dung cần ít nhất 10 ký tự.');
+      return;
+    }
     setState(() {
-      _reports = () async {
-        if (statement.length < 10) {
-          throw const MobileError('Nội dung cần ít nhất 10 ký tự.');
-        }
-        final root = report['sourceKind'] == null
-            ? 'service-connections'
-            : 'feedback';
-        await widget.api.call(
-          '/$root/reports/${report['id']}/actions',
-          method: 'POST',
-          key: WorkspaceApi.commandKey(),
-          body: {
-            'type': appeal ? 'appeal' : 'respond',
-            'expectedVersion': report['version'],
-            'statement': statement,
-          },
-        );
-        if (mounted) {
-          setState(
-            () => _notice = appeal ? 'Đã gửi kháng cáo.' : 'Đã gửi giải trình.',
-          );
-        }
-        return _load();
-      }();
+      _loading = true;
+      _error = null;
     });
+    try {
+      final root = report['sourceKind'] == null
+          ? 'service-connections'
+          : 'feedback';
+      await widget.api.call(
+        '/$root/reports/${report['id']}/actions',
+        method: 'POST',
+        key: WorkspaceApi.commandKey(),
+        body: {
+          'type': appeal ? 'appeal' : 'respond',
+          'expectedVersion': report['version'],
+          'statement': statement,
+        },
+      );
+      if (mounted) {
+        setState(
+          () => _notice = appeal ? 'Đã gửi kháng cáo.' : 'Đã gửi giải trình.',
+        );
+      }
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = mobileErrorMessage(
+            e,
+            fallback: 'Chưa gửi được phản hồi. Vui lòng thử lại.',
+          );
+        });
+      }
+    }
+  }
+
+  String _formatDate(dynamic value) {
+    final dt = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (dt == null) return '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(dt.day)}/${two(dt.month)}/${dt.year} ${two(dt.hour)}:${two(dt.minute)}';
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     title: const Text('Theo dõi báo cáo'),
-    content: FutureBuilder(
-      future: _reports,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const LinearProgressIndicator();
-        }
-        if (snapshot.hasError) {
-          return Text(
-            mobileErrorMessage(
-              snapshot.error,
-              fallback: 'Chưa thể gửi phản hồi. Vui lòng thử lại.',
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          );
-        }
-        final reports = snapshot.data ?? [];
-        if (reports.isEmpty) return const Text('Chưa có báo cáo để hiển thị.');
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_notice != null)
-              Semantics(liveRegion: true, child: Text(_notice!)),
-            for (final report in reports) ...[
+          ),
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(liveRegion: true, child: Text(_notice!)),
+          ),
+        if (!_loading && _items.isEmpty && _tourismReports.isEmpty && _error == null)
+          const Text('Chưa có báo cáo để hiển thị.'),
+        for (final report in _items) ...[
+          if ((report['serviceName'] ?? '').toString().isNotEmpty)
+            Text(
+              report['serviceName'].toString(),
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          Text(
+            (report['reasonLabel'] ?? 'Báo cáo kết nối').toString(),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          if (_formatDate(report['createdAt']).isNotEmpty)
+            Text(
+              _formatDate(report['createdAt']),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if ((report['statement'] ?? '').toString().isNotEmpty)
+            Text(report['statement'].toString()),
+          if (report['evidence'] is List && (report['evidence'] as List).isNotEmpty)
+            Text(
+              'Bằng chứng đính kèm: ${(report['evidence'] as List).length} tệp',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (report['status'] == 'DECIDED')
+            const Text('Admin đã ra quyết định.'),
+          if (report['status'] == 'CLOSED')
+            const Text('Đã có quyết định cuối cùng.'),
+          if (report['status'] == 'OPEN')
+            const Text('Đang chờ quản trị viên xem xét.'),
+          if (report['status'] == 'APPEALED')
+            const Text('Đang chờ xem xét lại / kháng cáo.'),
+          for (final item in rows(report['history'])) ...[
+            Text(switch (item['outcome']) {
+              'SUBSTANTIATED' => 'Có căn cứ',
+              'UNSUBSTANTIATED' => 'Không có căn cứ',
+              'INSUFFICIENT_EVIDENCE' => 'Chưa đủ căn cứ',
+              _ => item['type'] == 'appeal' ? 'Kháng cáo' : 'Giải trình',
+            }),
+            if (_formatDate(item['at']).isNotEmpty)
               Text(
-                (report['reasonLabel'] ?? 'Báo cáo kết nối').toString(),
-                style: Theme.of(context).textTheme.titleSmall,
+                _formatDate(item['at']),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              if ((report['statement'] ?? '').toString().isNotEmpty)
-                Text(report['statement'].toString()),
-              if (report['status'] == 'DECIDED')
-                const Text('Admin đã ra quyết định.'),
-              if (report['status'] == 'CLOSED')
-                const Text('Đã có quyết định cuối cùng.'),
-              if (report['status'] == 'OPEN')
-                const Text('Đang chờ quản trị viên xem xét.'),
-              if (report['status'] == 'APPEALED')
-                const Text('Đang chờ xem xét kháng cáo.'),
-              for (final item in rows(report['history'])) ...[
-                Text(switch (item['outcome']) {
-                  'SUBSTANTIATED' => 'Có căn cứ',
-                  'UNSUBSTANTIATED' => 'Không có căn cứ',
-                  'INSUFFICIENT_EVIDENCE' => 'Chưa đủ căn cứ',
-                  _ => item['type'] == 'appeal' ? 'Kháng cáo' : 'Giải trình',
-                }),
-                Text(item['statement'].toString()),
-                if (item['sanction'] != null)
-                  Text('Biện pháp xử lý · ${item['sanction']}'),
-              ],
-              if (report['status'] == 'DECIDED' &&
-                  report['subjectId'] == widget.api.user?['id']) ...[
-                if (!rows(report['history'])
-                    .any((entry) => entry['type'] == 'respond'))
-                  TextButton(
-                    onPressed: () => _respond(report, appeal: false),
-                    child: const Text('Giải trình'),
-                  ),
-                TextButton(
-                  onPressed: () => _respond(report, appeal: true),
-                  child: const Text('Kháng cáo'),
-                ),
-              ],
-              const Divider(),
-            ],
+            Text(item['statement'].toString()),
+            if (item['sanction'] != null)
+              Text('Biện pháp xử lý · ${item['sanction']}'),
           ],
-        );
-      },
+          if (report['status'] == 'DECIDED' &&
+              report['subjectId'] == widget.api.user?['id']) ...[
+            if (!rows(report['history'])
+                .any((entry) => entry['type'] == 'respond'))
+              TextButton(
+                onPressed: () => _respond(report, appeal: false),
+                child: const Text('Giải trình'),
+              ),
+            TextButton(
+              onPressed: () => _respond(report, appeal: true),
+              child: const Text('Kháng cáo'),
+            ),
+          ],
+          const Divider(),
+        ],
+        if (_tourismReports.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Báo cáo địa điểm du lịch (${_tourismReports.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          for (final tr in _tourismReports) ...[
+            Text(
+              (tr['placeName'] ?? (tr['place'] is Map ? (tr['place'] as Map)['name'] : null) ?? 'Địa điểm du lịch')
+                  .toString(),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            if (_formatDate(tr['createdAt']).isNotEmpty)
+              Text(
+                _formatDate(tr['createdAt']),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if ((tr['description'] ?? '').toString().isNotEmpty)
+              Text(tr['description'].toString()),
+            Text(
+              tr['status'] == 'RESOLVED'
+                  ? 'Đã xử lý'
+                  : tr['status'] == 'REJECTED'
+                  ? 'Từ chối'
+                  : 'Đang xem xét',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const Divider(),
+          ],
+        ],
+      ],
     ),
     actions: [
       TextButton(
-        onPressed: () => setState(() => _reports = _load()),
+        onPressed: _loading ? null : _refresh,
         child: const Text('Làm mới'),
       ),
       TextButton(

@@ -312,7 +312,7 @@ describe("service feedback composition", () => {
     await submit(dialogRoot);
     expect(web.post).toHaveBeenCalledWith(
       "/feedback/reviews",
-      { sourceKind: "REQUEST", sourceId: REQUEST, rating: 3, comment: "Nhận xét đã lưu" },
+      { sourceKind: "REQUEST", sourceId: REQUEST, rating: 3, comment: "Nhận xét đã lưu", media: [] },
       { headers: { "Idempotency-Key": expect.any(String) } },
     );
   });

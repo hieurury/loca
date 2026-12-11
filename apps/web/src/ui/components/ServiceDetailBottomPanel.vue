@@ -175,6 +175,15 @@ const avatarImage = computed(() => {
 
 const servingState=computed(()=>serviceStatus(props.service));
 const isOpenStatus=computed(()=>servingState.value.accepting);
+const canOrderFood = computed(
+  () =>
+    !isOwner.value &&
+    (auth.isAuthenticated
+      ? connectionModules.value.includes("order_food")
+      : menu.value.length > 0 &&
+        (props.service?.connectionDetails?.group === "food" ||
+          props.service?.categorySlug === "an-uong")),
+);
 
 function handleNavigateLoca() {
   if (!props.service) return;
@@ -305,9 +314,14 @@ function requestVehicle() {
               v-if="connectionModules.includes('delivery')"
               type="button"
               class="primary"
+              :disabled="service.operatingStatus !== 'AVAILABLE' || service.online === false"
               @click="emit('request-delivery', service)"
             >
-              <Package :size="18" />Đặt giao hàng
+              <Package :size="18" />{{
+                service.operatingStatus !== 'AVAILABLE' || service.online === false
+                  ? 'Hiện chưa nhận đơn'
+                  : 'Đặt giao hàng'
+              }}
             </button>
             <button
               v-if="bookingEnabled"
@@ -405,7 +419,7 @@ function requestVehicle() {
               </button>
             </div>
             <MenuDishList :dishes="menu.slice(0, 3)" /><button
-              v-if="!isOwner && connectionModules.includes('order_food')"
+              v-if="canOrderFood"
               type="button"
               class="primary menu-order"
               :disabled="!servingState.accepting" @click="emit('request-preorder', service)"
@@ -460,8 +474,7 @@ function requestVehicle() {
       <footer
         v-if="
           detailTab === 'menu' &&
-          !isOwner &&
-          connectionModules.includes('order_food')
+          canOrderFood
         "
         class="detail-menu-footer"
       >

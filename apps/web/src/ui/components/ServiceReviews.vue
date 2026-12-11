@@ -11,14 +11,35 @@ const auth = useAuthStore();
 const directEnabled = ref(false), sending = ref(false);
 const dialog = ref<HTMLDialogElement | null>(null);
 const titleId = useId();
-const ownReview = ref<{ rating: number; comment: string } | null>(null);
+const ownReview = ref<{ rating: number; comment: string; media?: string[]; hidden?: boolean } | null>(null);
 const rating = ref<number>(), comment = ref(""), submitError = ref(""), notice = ref("");
+const existingMedia = ref<string[]>([]), files = ref<File[]>([]);
+const filePicker = ref<HTMLInputElement | null>(null);
+const uploaded = new Map<File, string>();
 let attempt: { payload: string; key: string } | undefined;
 function openReview() {
   rating.value = ownReview.value?.rating;
   comment.value = ownReview.value?.comment ?? "";
+  existingMedia.value = Array.isArray(ownReview.value?.media) ? [...ownReview.value.media] : [];
+  files.value = [];
+  uploaded.clear();
   submitError.value = "";
   dialog.value?.showModal();
+}
+function chooseFiles(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const selected = Array.from(input.files ?? []);
+  const maxNew = Math.max(0, 3 - existingMedia.value.length);
+  if (selected.length > maxNew || selected.some(file => file.size > 15 * 1024 * 1024)) {
+    input.value = "";
+    files.value = [];
+    uploaded.clear();
+    submitError.value = `Tổng tối đa 3 tệp (hiện có ${existingMedia.value.length}), mỗi tệp tối đa 15 MB.`;
+    return;
+  }
+  uploaded.clear();
+  files.value = selected;
+  submitError.value = "";
 }
 function closeReview() {
   if (!sending.value) dialog.value?.close();
@@ -33,17 +54,38 @@ function avatarSource(value?: string | null) {
 async function submit() {
   if (!rating.value || sending.value) return;
   const id = props.serviceId;
-  const body = { serviceId: id, rating: rating.value, comment: comment.value.trim() };
-  const payload = JSON.stringify(body);
-  if (attempt?.payload !== payload) attempt = { payload, key: crypto.randomUUID() };
   submitError.value = "";
   sending.value = true;
   try {
+    const uploadedRefs: string[] = [];
+    for (const file of files.value) {
+      let reference = uploaded.get(file);
+      if (!reference) {
+        const formData = new FormData();
+        formData.append("file", file);
+        reference = (await api.upload<{ reference: string }>("/feedback/media?purpose=review", formData)).reference;
+        if (id !== props.serviceId) return;
+        uploaded.set(file, reference);
+      }
+      uploadedRefs.push(reference);
+    }
+    const mergedMedia = [...existingMedia.value, ...uploadedRefs];
+    const body = {
+      serviceId: id,
+      rating: rating.value,
+      comment: comment.value.trim(),
+      ...(ownReview.value || mergedMedia.length ? { media: mergedMedia } : {}),
+    };
+    const payload = JSON.stringify(body);
+    if (attempt?.payload !== payload) attempt = { payload, key: crypto.randomUUID() };
     await api.post("/feedback/reviews", body, { headers: { "Idempotency-Key": attempt.key } });
     if (id !== props.serviceId) return;
     dialog.value?.close();
     rating.value = undefined;
     comment.value = "";
+    existingMedia.value = [];
+    files.value = [];
+    uploaded.clear();
     attempt = undefined;
     notice.value = ownReview.value ? "Đã lưu thay đổi." : "Đánh giá đã được đăng.";
     page.value = 1;
@@ -98,10 +140,17 @@ async function load() {
     summary.value = data.summary;
     directEnabled.value = data.directReviewEnabled === true;
     if (directEnabled.value && auth.isAuthenticated && !props.owner) {
-      const data = await api.get<{ review: typeof ownReview.value }>(
-        `/feedback/services/${id}/reviews/mine`,
-      );
-      if (current === epoch) ownReview.value = data.review;
+      try {
+        const own = await api.get<{ review: typeof ownReview.value; isOwner?: boolean }>(
+          `/feedback/services/${id}/reviews/mine`,
+        );
+        if (current === epoch) {
+          ownReview.value = own.review;
+          if (own.isOwner) directEnabled.value = false;
+        }
+      } catch {
+        // Không xóa danh sách đánh giá công khai khi tải "Đánh giá của tôi" gặp lỗi (KT52d).
+      }
     }
   } catch (e) {
     if (current !== epoch) return;
@@ -201,6 +250,7 @@ watch(
           <button type="button" aria-label="Đóng hộp thoại đánh giá" :disabled="sending" @click="closeReview"><X :size="20" /></button>
         </header>
         <p v-if="serviceName" class="review-subject">{{ serviceName }}</p>
+        <p v-if="ownReview?.hidden" class="review-error" role="status">Đánh giá hiện đang bị quản trị viên ẩn khỏi hiển thị công khai.</p>
         <fieldset class="rating-field" :disabled="sending">
           <legend>Số sao</legend>
           <div class="review-stars">
@@ -213,6 +263,18 @@ watch(
         <label class="review-comment">Nhận xét (không bắt buộc)
           <textarea v-model="comment" rows="3" maxlength="2000" :disabled="sending" />
         </label>
+        <div class="review-attachments">
+          <div v-if="existingMedia.length" class="existing-media">
+            <div v-for="(refItem, idx) in existingMedia" :key="refItem" class="existing-media-item">
+              <FeedbackMedia :reference="refItem" :index="idx" public />
+              <button type="button" :disabled="sending" @click="existingMedia = existingMedia.filter(item => item !== refItem)">Gỡ tệp</button>
+            </div>
+          </div>
+          <input ref="filePicker" type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4" multiple @change="chooseFiles" />
+          <button type="button" :disabled="sending || existingMedia.length >= 3" @click="filePicker?.click()">Chọn ảnh hoặc video</button>
+          <small>Tối đa 3 tệp, mỗi tệp 15 MB.</small>
+          <ul v-if="files.length"><li v-for="f in files" :key="f.name">{{ f.name }}</li></ul>
+        </div>
         <p v-if="submitError" class="review-error" role="alert">{{ submitError }}</p>
         <footer class="review-actions">
           <button type="button" :disabled="sending" @click="closeReview">Hủy</button>

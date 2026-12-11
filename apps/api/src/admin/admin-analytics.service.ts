@@ -110,6 +110,7 @@ const sources: Source[] = [
         label: 'Hoạt động',
         expression:
           '(SELECT operation_status FROM public.tourism_place_profiles p WHERE p.place_id=public.tourism_places.id)',
+        name: "CASE (SELECT operation_status FROM public.tourism_place_profiles p WHERE p.place_id=public.tourism_places.id) WHEN 'OPEN' THEN 'Đang mở cửa' WHEN 'TEMPORARILY_CLOSED' THEN 'Tạm đóng cửa' WHEN 'CLOSED' THEN 'Đã đóng cửa' ELSE 'Chưa rõ' END",
       },
       {
         key: 'category',
@@ -257,7 +258,12 @@ const sources: Source[] = [
     key: 'reviews',
     dimensions: [
       { key: 'rating', label: 'Số sao', expression: 'rating::text' },
-      { key: 'source', label: 'Nguồn', expression: 'source_kind' },
+      {
+        key: 'source',
+        label: 'Nguồn',
+        expression: 'source_kind',
+        name: "CASE source_kind WHEN 'REQUEST' THEN 'Yêu cầu dịch vụ' WHEN 'CONNECTION' THEN 'Đặt trước / Giao hàng' WHEN 'SERVICE' THEN 'Đánh giá trực tiếp' ELSE source_kind END",
+      },
     ],
     label: 'Đánh giá',
     table: 'feedback.reviews',
@@ -268,12 +274,40 @@ const sources: Source[] = [
   {
     key: 'audit',
     dimensions: [
-      { key: 'target', label: 'Đối tượng', expression: 'target_type' },
+      {
+        key: 'target',
+        label: 'Đối tượng',
+        expression: 'target_type',
+        name: "CASE target_type WHEN 'services' THEN 'Dịch vụ' WHEN 'service_profiles' THEN 'Hồ sơ dịch vụ' WHEN 'users' THEN 'Tài khoản' WHEN 'service_categories' THEN 'Danh mục' WHEN 'service_types' THEN 'Loại hình' WHEN 'config_modules' THEN 'Module hệ thống' WHEN 'simulation' THEN 'Giả lập' WHEN 'feedback_reports' THEN 'Báo cáo yêu cầu' WHEN 'connection_reports' THEN 'Báo cáo kết nối' WHEN 'reviews' THEN 'Đánh giá' ELSE target_type END",
+      },
     ],
     label: 'Thao tác quản trị',
     table: 'public.admin_audit_logs',
     group: 'action',
     path: '/audit',
+    labels: {
+      approve_service: 'Duyệt dịch vụ',
+      reject_service: 'Từ chối dịch vụ',
+      approve_service_revision: 'Duyệt bản sửa dịch vụ',
+      reject_service_revision: 'Từ chối bản sửa dịch vụ',
+      suspend_service: 'Đình chỉ dịch vụ',
+      unsuspend_service: 'Gỡ đình chỉ dịch vụ',
+      delete_service: 'Xóa dịch vụ',
+      lock_user: 'Khóa tài khoản',
+      unlock_user: 'Mở khóa tài khoản',
+      delete_user: 'Xóa tài khoản',
+      update_user_role: 'Đổi vai trò tài khoản',
+      decide_feedback_report: 'Xử lý báo cáo yêu cầu',
+      review_feedback_appeal: 'Xét kháng cáo yêu cầu',
+      decide_connection_report: 'Xử lý báo cáo kết nối',
+      review_connection_appeal: 'Xét kháng cáo kết nối',
+      hide_review: 'Ẩn đánh giá',
+      unhide_review: 'Hiện đánh giá',
+      simulation_start: 'Bắt đầu giả lập',
+      simulation_stop: 'Dừng giả lập',
+      simulation_position: 'Cập nhật vị trí giả lập',
+      simulation_service_status: 'Đổi trạng thái giả lập',
+    },
   },
 ];
 const selected: Record<AnalyticsScope, string[]> = {

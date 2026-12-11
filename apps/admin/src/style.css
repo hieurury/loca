@@ -244,6 +244,10 @@ html .admin-shell[data-ui="admin"] select:not([multiple]){appearance:none;min-he
   outline-offset: 3px;
 }
 
+.admin-badge-host{position:relative;overflow:visible}
+.admin-count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;flex:none}
+.admin-corner-badge{position:absolute;top:-7px;right:-7px;z-index:2;display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#dc2626;color:#fff;border:2px solid var(--bg-surface,#fff);font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 2px 6px rgba(220,38,38,.35)}
+
 :root:not(.dark) .admin-shell :where(
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
   textarea, select

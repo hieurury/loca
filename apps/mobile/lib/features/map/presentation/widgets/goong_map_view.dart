@@ -84,7 +84,7 @@ class GoongMapView extends StatefulWidget {
   final RouteMapPoint? routeOrigin, routeDestination;
   final bool pickingPoint;
   final List<List<geo.LatLng>> routeLegs;
-  final bool routeSelected, publishedServiceRoute;
+  final bool routeSelected, publishedServiceRoute, waterwayServiceRoute;
   final List<geo.LatLng> selectedRoutePoints;
   final void Function(String, geo.LatLng)? onDraftDrag;
   final ValueChanged<List<geo.LatLng>>? onRouteTap;
@@ -122,6 +122,7 @@ class GoongMapView extends StatefulWidget {
     this.routeLegs = const [],
     this.routeSelected = false,
     this.publishedServiceRoute = false,
+    this.waterwayServiceRoute = false,
     this.selectedRoutePoints = const [],
     this.onDraftDrag,
     this.onRouteTap,
@@ -211,7 +212,7 @@ class GoongMapViewState extends State<GoongMapView> {
       '|selectedPoints=${widget.selectedRoutePoints}|selected=${widget.routeSelected}|legs=${widget.routeLegs}|route=${widget.routePoints}',
     );
     buf.write(
-      '|requests=${widget.requests}|published=${widget.publishedServiceRoute}|stops=${widget.publishedServiceRoute ? widget.selectedService?.servingStops : null}|endpoints=${widget.selectedService?.servingEndpoints}',
+      '|requests=${widget.requests}|published=${widget.publishedServiceRoute}|waterway=${widget.waterwayServiceRoute}|stops=${widget.publishedServiceRoute ? widget.selectedService?.servingStops : null}|endpoints=${widget.selectedService?.servingEndpoints}',
     );
     return buf.toString();
   }
@@ -873,7 +874,11 @@ class GoongMapViewState extends State<GoongMapView> {
           ),
         );
       }
-      final routeLegs = widget.routeLegs.isEmpty
+      final waterwayOnly =
+          widget.waterwayServiceRoute && widget.routeLegs.isEmpty;
+      final routeLegs = waterwayOnly
+          ? const <List<geo.LatLng>>[]
+          : widget.routeLegs.isEmpty
           ? [widget.routePoints]
           : widget.routeLegs;
       for (var i = 0; i < routeLegs.length; i++) {
@@ -917,6 +922,9 @@ class GoongMapViewState extends State<GoongMapView> {
 
       final symbols = <ml.SymbolOptions>[];
       final data = <Map<String, dynamic>>[];
+      if (waterwayOnly && widget.routePoints.length >= 2) {
+        await _addWaterwayChevrons(controller, symbols, data, imagePixelRatio);
+      }
       if (_showRouteMarkers) {
         await _addRouteMarkers(controller, symbols, data, imagePixelRatio);
       } else if (widget.showUser) {
@@ -1323,6 +1331,88 @@ class GoongMapViewState extends State<GoongMapView> {
           'kind': 'user',
         'draftId': ?draftId,
       });
+    }
+  }
+
+  Future<void> _addWaterwayChevrons(
+    ml.MapLibreMapController controller,
+    List<ml.SymbolOptions> symbols,
+    List<Map<String, dynamic>> data,
+    double imagePixelRatio,
+  ) async {
+    const imageId = 'loca-waterway-chevron';
+    if (!_routeMarkerImages.contains(imageId)) {
+      const size = 28.0 * _spriteDensity / 2.0;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      final scale = size / 28.0;
+      canvas.scale(scale, scale);
+      // Upward chevron (^) so iconRotate = geographic bearing points along segment
+      final path = Path()
+        ..moveTo(6, 19)
+        ..lineTo(14, 9)
+        ..lineTo(22, 19);
+      final haloPaint = Paint()
+        ..color = const Color(0xF2FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final fgPaint = Paint()
+        ..color = const Color(0xFF0F766E)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(path, haloPaint);
+      canvas.drawPath(path, fgPaint);
+      final img = await recorder.endRecording().toImage(
+        size.round(),
+        size.round(),
+      );
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes != null) {
+        await controller.addImage(imageId, bytes.buffer.asUint8List());
+        _routeMarkerImages.add(imageId);
+      }
+    }
+    final pts = widget.routePoints;
+    for (var i = 0; i < pts.length - 1; i++) {
+      final a = pts[i];
+      final b = pts[i + 1];
+      final dLat = b.latitude - a.latitude;
+      final dLng = b.longitude - a.longitude;
+      if (dLat == 0 && dLng == 0) continue;
+      final lat1 = a.latitude * math.pi / 180;
+      final lat2 = b.latitude * math.pi / 180;
+      final dLon = dLng * math.pi / 180;
+      final y = math.sin(dLon) * math.cos(lat2);
+      final x =
+          math.cos(lat1) * math.sin(lat2) -
+          math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+      final bearing = (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+      final h =
+          math.pow(math.sin((lat2 - lat1) / 2), 2) +
+          math.cos(lat1) * math.cos(lat2) * math.pow(math.sin(dLon / 2), 2);
+      final meters = 6371000 * 2 * math.atan2(math.sqrt(h), math.sqrt(math.max(0.0, 1 - h)));
+      final count = (meters / 70).round().clamp(3, 18);
+      for (var k = 1; k <= count; k++) {
+        final t = k / (count + 1);
+        symbols.add(
+          ml.SymbolOptions(
+            geometry: ml.LatLng(
+              a.latitude + dLat * t,
+              a.longitude + dLng * t,
+            ),
+            iconImage: imageId,
+            iconSize: imagePixelRatio / _spriteDensity,
+            iconRotate: bearing,
+            iconAnchor: 'center',
+            zIndex: 15,
+          ),
+        );
+        data.add(const {'kind': 'waterway-chevron'});
+      }
     }
   }
 

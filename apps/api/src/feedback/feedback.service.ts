@@ -15,7 +15,10 @@ import { completedConnection, reportOptions, reportSelection } from './report-op
 import { DataSource, type EntityManager } from 'typeorm';
 import { randomUUID, createHash } from 'node:crypto';
 import { BookingPushService } from '../service-requests/booking-push.service.js';
-import { reportDecisionNotices } from '../connections/connection-mobile-notices.js';
+import {
+  reportDecisionNotices,
+  reportFiledNotices,
+} from '../connections/connection-mobile-notices.js';
 import {
   ConnectionError,
   reportAction,
@@ -33,6 +36,34 @@ import {
   type FeedbackSource,
   type SourceKind,
 } from './feedback.domain.js';
+export interface UserNotificationItem {
+  id: string;
+  kind:
+    | 'REPORT_FILED'
+    | 'REPORT_DECIDED'
+    | 'REPORT_APPEAL_DECIDED'
+    | 'SERVICE_SUSPENDED'
+    | 'SERVICE_UNSUSPENDED';
+  tone: 'warning' | 'danger' | 'info' | 'success';
+  title: string;
+  message: string;
+  at: string;
+  sourceKind?: 'REQUEST' | 'CONNECTION';
+  sourceId?: string;
+  reportId?: string;
+  serviceId?: string;
+  serviceName?: string;
+  target?: 'SERVICE' | 'ACCOUNT';
+  outcome?: string;
+  sanction?: string;
+}
+
+const notificationOutcomeLabels: Record<string, string> = {
+  SUBSTANTIATED: 'Có căn cứ',
+  UNSUBSTANTIATED: 'Không có căn cứ',
+  INSUFFICIENT_EVIDENCE: 'Chưa đủ căn cứ',
+};
+
 @Injectable()
 export class FeedbackService {
   constructor(
@@ -193,7 +224,9 @@ export class FeedbackService {
       return m.query(`
         SELECT r.id, r.session_id AS "sourceId", r.kind AS "sourceKind",
           h.entry->>'outcome' AS outcome, h.entry->>'at' AS at,
-          h.entry->>'type' AS type
+          h.entry->>'type' AS type,
+          r.data->>'target' AS target,
+          r.data->>'serviceName' AS "serviceName"
         FROM (
           SELECT id, source_id AS session_id, 'REQUEST' AS kind, data
           FROM feedback.reports WHERE reporter_id=$1 OR subject_id=$1
@@ -203,8 +236,216 @@ export class FeedbackService {
         ) r
         CROSS JOIN LATERAL jsonb_array_elements(r.data->'history') h(entry)
         WHERE h.entry->>'type' IN ('decide','reviewAppeal')
-        ORDER BY h.entry->>'at' DESC, r.id LIMIT 30
+        UNION ALL
+        SELECT f.id, f.source_id AS "sourceId", 'REQUEST' AS "sourceKind",
+          NULL AS outcome,
+          COALESCE(f.data->>'createdAt', to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS at,
+          'filed' AS type,
+          f.data->>'target' AS target,
+          f.data->>'serviceName' AS "serviceName"
+        FROM feedback.reports f WHERE f.subject_id=$1
+        UNION ALL
+        SELECT c.id, c.session_id AS "sourceId", 'CONNECTION' AS "sourceKind",
+          NULL AS outcome,
+          COALESCE(c.data->>'createdAt', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS at,
+          'filed' AS type,
+          c.data->>'target' AS target,
+          COALESCE(p.name, svc.name, c.data->>'serviceName') AS "serviceName"
+        FROM connection_workflows.reports c
+        LEFT JOIN connection_workflows.sessions s ON s.id=c.session_id
+        LEFT JOIN services svc ON svc.id=s.service_id
+        LEFT JOIN service_profiles p ON p.id=svc.published_profile_id AND p.service_id=svc.id
+        WHERE c.subject_id=$1
+        ORDER BY at DESC, id LIMIT 30
       `, [actor]);
+    });
+  }
+
+  private mapReportNotifications(
+    rows: Array<{
+      id: string;
+      sourceId: string;
+      reporterId: string;
+      subjectId: string;
+      data: any;
+      createdAt: string;
+      serviceName?: string | null;
+    }>,
+    sourceKind: 'REQUEST' | 'CONNECTION',
+    actor: string,
+  ): UserNotificationItem[] {
+    const items: UserNotificationItem[] = [];
+    for (const row of rows) {
+      const data = row.data ?? {};
+      const target: 'SERVICE' | 'ACCOUNT' =
+        data.target === 'SERVICE' ? 'SERVICE' : 'ACCOUNT';
+      const serviceName =
+        typeof row.serviceName === 'string' && row.serviceName.trim()
+          ? row.serviceName.trim()
+          : typeof data.serviceName === 'string' && data.serviceName.trim()
+            ? data.serviceName.trim()
+            : undefined;
+      const createdAt =
+        typeof data.createdAt === 'string' && data.createdAt
+          ? data.createdAt
+          : row.createdAt;
+      if (row.subjectId === actor) {
+        items.push({
+          id: `report-filed:${row.id}`,
+          kind: 'REPORT_FILED',
+          tone: 'warning',
+          title:
+            target === 'SERVICE'
+              ? 'Dịch vụ của bạn bị báo cáo'
+              : 'Tài khoản của bạn bị báo cáo',
+          message:
+            target === 'SERVICE'
+              ? `${serviceName ? `Dịch vụ "${serviceName}"` : 'Dịch vụ của bạn'} có một báo cáo mới đang chờ quản trị viên xem xét.`
+              : 'Tài khoản của bạn có một báo cáo mới từ một phiên kết nối đang chờ quản trị viên xem xét.',
+          at: createdAt,
+          sourceKind,
+          sourceId: row.sourceId,
+          reportId: row.id,
+          ...(serviceName ? { serviceName } : {}),
+          target,
+        });
+      }
+      const history = Array.isArray(data.history) ? data.history : [];
+      for (const entry of history) {
+        if (entry?.type !== 'decide' && entry?.type !== 'reviewAppeal') continue;
+        const outcome =
+          typeof entry.outcome === 'string' ? entry.outcome : undefined;
+        const sanction =
+          typeof entry.sanction === 'string' && entry.sanction.trim()
+            ? entry.sanction.trim()
+            : undefined;
+        const prefix =
+          target === 'SERVICE' && serviceName ? `Dịch vụ "${serviceName}": ` : '';
+        const isAppealAccepted =
+          entry.type === 'reviewAppeal' &&
+          (outcome === 'UNSUBSTANTIATED' || outcome === 'INSUFFICIENT_EVIDENCE');
+        const outcomeLabel =
+          (outcome && notificationOutcomeLabels[outcome]) ||
+          outcome ||
+          'Đã xử lý';
+        const parts = [
+          `${prefix}Kết quả: ${outcomeLabel}`,
+          ...(sanction
+            ? [`${isAppealAccepted ? 'Khôi phục' : 'Biện pháp'}: ${sanction}`]
+            : []),
+        ];
+        items.push({
+          id: `report-decision:${row.id}:${entry.type}:${entry.at}`,
+          kind:
+            entry.type === 'reviewAppeal'
+              ? 'REPORT_APPEAL_DECIDED'
+              : 'REPORT_DECIDED',
+          tone: isAppealAccepted
+            ? 'success'
+            : outcome === 'SUBSTANTIATED' && row.subjectId === actor
+              ? 'danger'
+              : 'info',
+          title: isAppealAccepted
+            ? 'Kháng cáo được chấp thuận'
+            : entry.type === 'reviewAppeal'
+              ? 'Có kết quả xem xét kháng cáo'
+              : 'Có kết quả xử lý báo cáo',
+          message: parts.join(' · '),
+          at: typeof entry.at === 'string' ? entry.at : createdAt,
+          sourceKind,
+          sourceId: row.sourceId,
+          reportId: row.id,
+          ...(serviceName ? { serviceName } : {}),
+          target,
+          ...(outcome ? { outcome } : {}),
+          ...(sanction ? { sanction } : {}),
+        });
+      }
+    }
+    return items;
+  }
+
+  async notifications(actor: string): Promise<{ items: UserNotificationItem[] }> {
+    return this.db.transaction(async (m) => {
+      await this.actor(m, actor);
+      const [schema] = await m.query(`
+        SELECT
+          to_regclass('feedback.reports') IS NOT NULL AS feedback_ready,
+          to_regclass('connection_workflows.reports') IS NOT NULL AS connection_ready,
+          to_regclass('service_moderation_events') IS NOT NULL AS moderation_ready
+      `);
+      const items: UserNotificationItem[] = [];
+      if (schema?.feedback_ready === true) {
+        const rows = await m.query(
+          `SELECT id, source_id AS "sourceId", reporter_id AS "reporterId", subject_id AS "subjectId",
+                  status, data, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
+           FROM feedback.reports
+           WHERE reporter_id=$1 OR subject_id=$1
+           ORDER BY created_at DESC LIMIT 40`,
+          [actor],
+        );
+        items.push(...this.mapReportNotifications(rows, 'REQUEST', actor));
+      }
+      if (schema?.connection_ready === true) {
+        const rows = await m.query(
+          `SELECT r.id, r.session_id AS "sourceId", r.reporter_id AS "reporterId", r.subject_id AS "subjectId",
+                  r.status, r.data, to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+                  COALESCE(p.name, svc.name, r.data->>'serviceName') AS "serviceName"
+           FROM connection_workflows.reports r
+           LEFT JOIN connection_workflows.sessions s ON s.id=r.session_id
+           LEFT JOIN services svc ON svc.id=s.service_id
+           LEFT JOIN service_profiles p ON p.id=svc.published_profile_id AND p.service_id=svc.id
+           WHERE r.reporter_id=$1 OR r.subject_id=$1
+           ORDER BY r.created_at DESC LIMIT 40`,
+          [actor],
+        );
+        items.push(...this.mapReportNotifications(rows, 'CONNECTION', actor));
+      }
+      if (schema?.moderation_ready === true) {
+        const rows = await m.query(
+          `SELECT e.id, e.service_id AS "serviceId", e.action, e.reason,
+                  to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+                  COALESCE(p.name, s.name) AS "serviceName"
+           FROM service_moderation_events e
+           JOIN services s ON s.id=e.service_id
+           LEFT JOIN service_profiles p ON p.id=s.published_profile_id AND p.service_id=s.id
+           WHERE s.owner_id=$1 AND s.deleted_at IS NULL
+           ORDER BY e.created_at DESC LIMIT 20`,
+          [actor],
+        );
+        for (const row of rows) {
+          const suspended = row.action === 'SUSPENDED';
+          const serviceName =
+            typeof row.serviceName === 'string' && row.serviceName.trim()
+              ? row.serviceName.trim()
+              : undefined;
+          const reason =
+            typeof row.reason === 'string' && row.reason.trim()
+              ? row.reason.trim()
+              : undefined;
+          items.push({
+            id: `moderation:${row.id}`,
+            kind: suspended ? 'SERVICE_SUSPENDED' : 'SERVICE_UNSUSPENDED',
+            tone: suspended ? 'danger' : 'success',
+            title: suspended
+              ? 'Dịch vụ bị tạm đình chỉ'
+              : 'Dịch vụ đã được gỡ đình chỉ',
+            message: suspended
+              ? `Dịch vụ "${serviceName || 'của bạn'}" đã bị tạm đình chỉ${reason ? `: ${reason}` : '.'}`
+              : `Dịch vụ "${serviceName || 'của bạn'}" đã được mở lại hoạt động${reason ? `: ${reason}` : '.'}`,
+            at: row.at,
+            serviceId: row.serviceId,
+            ...(serviceName ? { serviceName } : {}),
+            target: 'SERVICE',
+          });
+        }
+      }
+      items.sort((a, b) => {
+        const diff = Date.parse(b.at) - Date.parse(a.at);
+        if (Number.isFinite(diff) && diff !== 0) return diff;
+        return b.at.localeCompare(a.at);
+      });
+      return { items: items.slice(0, 40) };
     });
   }
 
@@ -251,17 +492,18 @@ export class FeedbackService {
       const s = await this.source(m, kind, id);
       if (![s.customerId, s.providerId].includes(actor) || !s.providerId || !s.serviceId || s.customerId === s.providerId)
         throw new ForbiddenException('Bạn không thuộc phiên');
-      if (!s.completed) throw new ConflictException('Kết nối chưa hoàn tất');
+      const deliveryDispute = kind === 'CONNECTION' && s.status === 'DELIVERED' && actor === s.customerId;
+      if (!s.completed && !deliveryDispute) throw new ConflictException('Kết nối chưa hoàn tất');
       const customer = s.customerId === actor;
       const subjectId = customer ? s.providerId : s.customerId;
       const [person] = await m.query('SELECT full_name FROM user_profiles WHERE user_id=$1', [subjectId]);
-      const review = customer ? await this.latestReview(m, s.serviceId, actor) : undefined;
+      const review = customer && s.completed ? await this.latestReview(m, s.serviceId, actor) : undefined;
       const own = kind === 'REQUEST'
-        ? await m.query('SELECT reporter_id FROM feedback.reports WHERE source_kind=$1 AND source_id=$2 AND (reporter_id=$3 OR (subject_id=$3 AND status<>\'OPEN\'))', [kind, id, actor])
-        : await m.query('SELECT reporter_id FROM connection_workflows.reports WHERE session_id=$1 AND (reporter_id=$2 OR (subject_id=$2 AND status<>\'OPEN\'))', [id, actor]);
+        ? await m.query('SELECT reporter_id FROM feedback.reports WHERE source_kind=$1 AND source_id=$2 AND (reporter_id=$3 OR subject_id=$3)', [kind, id, actor])
+        : await m.query('SELECT reporter_id FROM connection_workflows.reports WHERE session_id=$1 AND (reporter_id=$2 OR subject_id=$2)', [id, actor]);
       return {
         serviceName: s.serviceName, subjectId, subjectName: person?.full_name || (customer ? 'Chủ dịch vụ' : 'Khách hàng'),
-        canReview: customer,
+        canReview: customer && s.completed,
         review: this.reviewDraft(review),
         canReport: !own.some((row: { reporter_id: string }) => row.reporter_id === actor), canTrackReport: own.length > 0,
         targets: [customer ? 'SERVICE' : 'ACCOUNT'].map(target => ({
@@ -297,8 +539,18 @@ export class FeedbackService {
           }
           const prior = await this.latestReview(m, s.serviceId!, actor, true);
           if (prior) {
+            const upgradeVerified =
+              (prior.sourceKind === 'SERVICE' || prior.data?.sourceKind === 'SERVICE') &&
+              s.sourceKind !== 'SERVICE';
             const updated = {
               ...prior.data,
+              ...(upgradeVerified
+                ? {
+                    sourceKind: s.sourceKind,
+                    sourceId: s.sourceId,
+                    verified: true,
+                  }
+                : {}),
               rating: b.rating,
               comment: b.comment,
               media: b.media === undefined
@@ -306,10 +558,17 @@ export class FeedbackService {
                 : await verifyMedia(m, actor, b.media, 'review'),
               updatedAt: new Date().toISOString(),
             };
-            await m.query(
-              'UPDATE feedback.reviews SET rating=$2,comment=$3,data=$4::jsonb WHERE id=$1',
-              [prior.id, updated.rating, updated.comment, JSON.stringify(updated)],
-            );
+            if (upgradeVerified) {
+              await m.query(
+                'UPDATE feedback.reviews SET rating=$2,comment=$3,data=$4::jsonb,source_kind=$5,source_id=$6 WHERE id=$1',
+                [prior.id, updated.rating, updated.comment, JSON.stringify(updated), s.sourceKind, s.sourceId],
+              );
+            } else {
+              await m.query(
+                'UPDATE feedback.reviews SET rating=$2,comment=$3,data=$4::jsonb WHERE id=$1',
+                [prior.id, updated.rating, updated.comment, JSON.stringify(updated)],
+              );
+            }
             return updated;
           }
           const review = {
@@ -373,7 +632,8 @@ export class FeedbackService {
     if (!Array.isArray(evidence) || evidence.length > 10)
       throw new BadRequestException('Tối đa 10 bằng chứng');
     const references = evidence.map((v) => feedbackText(v, 'Bằng chứng', 2000));
-    return this.run(async (m) => {
+    let queued = false;
+    const result = await this.run(async (m) => {
       await this.actor(m, actor);
       return this.replay(
         m,
@@ -402,15 +662,16 @@ export class FeedbackService {
           );
           if (prior)
             throw new ConflictException(
-              'Bạn đã báo cáo phiên này; hãy theo dõi hoặc kháng cáo báo cáo hiện có',
+              'Bạn đã báo cáo phiên này; hãy theo dõi tiến trình xử lý báo cáo hiện có',
             );
           const [rate] = await m.query(
             "SELECT count(*)::int AS count FROM feedback.reports WHERE reporter_id=$1 AND created_at>clock_timestamp()-interval '1 hour'",
             [actor],
           );
           if (rate.count >= 10)
-            throw new BadRequestException(
+            throw new HttpException(
               'Bạn đã gửi nhiều báo cáo, vui lòng thử lại sau',
+              429,
             );
           const subjectId =
             actor === s.customerId ? s.providerId : s.customerId;
@@ -451,10 +712,24 @@ export class FeedbackService {
               JSON.stringify(report),
             ],
           );
+          if (this.push) {
+            queued = await this.push.enqueue(
+              m,
+              [],
+              reportFiledNotices(
+                report,
+                s.sourceId,
+                'feedback_request',
+                report.createdAt,
+              ),
+            );
+          }
           return report;
         },
       );
     });
+    if (queued) void this.push?.flush();
+    return result;
   }
   async action(actor: string, key: string, id: string, input: unknown) {
     const b = object(input, [
@@ -490,6 +765,22 @@ export class FeedbackService {
             'UPDATE feedback.reports SET status=$2,data=$3::jsonb WHERE id=$1',
             [id, updated.status, JSON.stringify(updated)],
           );
+          if (a.admin && ['decide', 'reviewAppeal'].includes(String(b.type))) {
+            await m.query(
+              'INSERT INTO public.admin_audit_logs(admin_id,action,target_type,target_id,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+              [
+                actor,
+                String(b.type) === 'decide' ? 'decide_feedback_report' : 'review_feedback_appeal',
+                'feedback_reports',
+                id,
+                JSON.stringify({
+                  outcome: b.outcome,
+                  sanction: b.sanction,
+                  reason: statement,
+                }),
+              ],
+            ).catch(() => {});
+          }
           if (this.push) queued = await this.push.enqueue(m, [],
             reportDecisionNotices(updated, updated.sessionId,
               'feedback_request', String(b.type), actor, new Date().toISOString()));
@@ -511,18 +802,21 @@ export class FeedbackService {
           [actor, limit, offset],
         )
       ).map((r: any) => r.data);
-      const reports = (
-        await m.query(
-          "SELECT data FROM feedback.reports WHERE (reporter_id=$1 OR (subject_id=$1 AND status<>'OPEN')) AND ($4::uuid IS NULL OR source_id=$4) ORDER BY created_at DESC,id LIMIT $2 OFFSET $3",
-          [actor, limit, offset, input.sourceKind === 'REQUEST' ? uuid(input.sourceId, 'Phiên') : null],
-        )
-      ).map((r: any) => r.data);
       const requestedKind =
         input.sourceKind === undefined ? null : sourceKind(input.sourceKind);
       const requestedId =
         input.sourceId === undefined ? null : uuid(input.sourceId, 'Phiên');
       if ((requestedKind === null) !== (requestedId === null))
         throw new BadRequestException('Cần cả loại và mã phiên');
+      const reports =
+        requestedKind === 'CONNECTION'
+          ? []
+          : (
+              await m.query(
+                "SELECT data FROM feedback.reports WHERE (reporter_id=$1 OR subject_id=$1) AND ($4::uuid IS NULL OR source_id=$4) ORDER BY created_at DESC,id LIMIT $2 OFFSET $3",
+                [actor, limit, offset, requestedKind === 'REQUEST' ? requestedId : null],
+              )
+            ).map((r: any) => r.data);
       const sourceQuery = `SELECT 'REQUEST' AS kind,id,to_timestamp((data->>'createdAt')::double precision/1000) AS source_created_at FROM booking.requests WHERE data->>'customerId'=$1 OR data->>'serviceId' IN (SELECT id::text FROM services WHERE owner_id=$1::uuid) UNION ALL SELECT 'CONNECTION' AS kind,id,created_at AS source_created_at FROM connection_workflows.sessions WHERE data->>'customerId'=$1 OR data->>'providerId'=$1`;
       const refs = await m.query(
         `SELECT * FROM (${sourceQuery}) sources ORDER BY source_created_at DESC,id DESC LIMIT $2 OFFSET $3`,
@@ -573,10 +867,15 @@ export class FeedbackService {
         'SELECT count(*)::int AS count FROM feedback.reviews WHERE reviewer_id=$1',
         [actor],
       );
-      const [reportCount] = await m.query(
-        "SELECT count(*)::int AS count FROM feedback.reports WHERE (reporter_id=$1 OR (subject_id=$1 AND status<>'OPEN')) AND ($2::uuid IS NULL OR source_id=$2)",
-        [actor, requestedKind === 'REQUEST' ? requestedId : null],
-      );
+      const reportCount =
+        requestedKind === 'CONNECTION'
+          ? { count: 0 }
+          : (
+              await m.query(
+                "SELECT count(*)::int AS count FROM feedback.reports WHERE (reporter_id=$1 OR subject_id=$1) AND ($2::uuid IS NULL OR source_id=$2)",
+                [actor, requestedKind === 'REQUEST' ? requestedId : null],
+              )
+            )[0];
       return {
         eligibility,
         reviews,
@@ -619,15 +918,18 @@ export class FeedbackService {
     const status = String(input.status ?? '');
     if (status && !['OPEN', 'DECIDED', 'APPEALED', 'CLOSED'].includes(status))
       throw new BadRequestException('Trạng thái không hợp lệ');
+    const target = String(input.target ?? '');
+    if (target && !['SERVICE', 'ACCOUNT'].includes(target))
+      throw new BadRequestException('Đối tượng báo cáo không hợp lệ');
     return this.run(async (m) => {
       await this.actor(m, actor, true);
       const reportFilter =
-        "($1='' OR status=$1) AND ($2='' OR concat(data->>'serviceName',' ',data->>'statement',' ',data->>'reporterName',' ',data->>'subjectName') ILIKE '%' || $2 || '%')";
+        "($1='' OR status=$1) AND ($2='' OR concat(data->>'serviceName',' ',data->>'statement',' ',data->>'reporterName',' ',data->>'subjectName') ILIKE '%' || $2 || '%') AND ($3='' OR data->>'target'=$3)";
       const reviewFilter =
         "($1='' OR concat(data->>'serviceName',' ',comment) ILIKE '%' || $1 || '%') AND ($2='' OR hidden=($2='true')) AND ($3::int IS NULL OR rating=$3::int) AND ($4='' OR source_kind=$4)";
       const reports = await m.query(
-        `SELECT data FROM feedback.reports WHERE ${reportFilter} ORDER BY CASE WHEN status IN ('OPEN','APPEALED') THEN 0 ELSE 1 END,created_at DESC,id LIMIT $3 OFFSET $4`,
-        [status, q, limit, offset],
+        `SELECT data FROM feedback.reports WHERE ${reportFilter} ORDER BY CASE WHEN status IN ('OPEN','APPEALED') THEN 0 ELSE 1 END,created_at DESC,id LIMIT $4 OFFSET $5`,
+        [status, q, target, limit, offset],
       );
       const reviews = await m.query(
         `SELECT data FROM feedback.reviews WHERE ${reviewFilter} ORDER BY created_at DESC,id LIMIT $5 OFFSET $6`,
@@ -635,29 +937,68 @@ export class FeedbackService {
       );
       const [reportCount] = await m.query(
         `SELECT count(*)::int AS count FROM feedback.reports WHERE ${reportFilter}`,
-        [status, q],
+        [status, q, target],
       );
       const [reviewCount] = await m.query(
         `SELECT count(*)::int AS count FROM feedback.reviews WHERE ${reviewFilter}`,
         [q, hidden, rating, reviewSource],
       );
-      return {
-        reviews: await Promise.all(
-          reviews.map(async (r: any) => ({
-            ...r.data,
-            moderationHistory: (
-              await m.query(
-                'SELECT actor_id AS "actorId",data,created_at AS "createdAt" FROM feedback.audit WHERE review_id=$1 ORDER BY created_at,id',
-                [r.data.id],
-              )
-            ).map((a: any) => ({
-              ...a.data,
-              actorId: a.actorId,
-              createdAt: a.createdAt,
-            })),
+      const reviewItems = await Promise.all(
+        reviews.map(async (r: any) => ({
+          ...r.data,
+          moderationHistory: (
+            await m.query(
+              'SELECT actor_id AS "actorId",data,created_at AS "createdAt" FROM feedback.audit WHERE review_id=$1 ORDER BY created_at,id',
+              [r.data.id],
+            )
+          ).map((a: any) => ({
+            ...a.data,
+            actorId: a.actorId,
+            createdAt: a.createdAt,
           })),
-        ),
-        reports: reports.map((r: any) => r.data),
+        })),
+      );
+      const reportItems = reports.map((r: any) => r.data);
+      const userIds = new Set<string>();
+      for (const rev of reviewItems) {
+        if (rev.reviewerId) userIds.add(String(rev.reviewerId));
+        for (const h of rev.moderationHistory ?? []) {
+          if (h.actorId) userIds.add(String(h.actorId));
+        }
+      }
+      for (const rep of reportItems) {
+        for (const h of rep.history ?? []) {
+          if (h.actorId) userIds.add(String(h.actorId));
+        }
+      }
+      const nameMap = new Map<string, string>();
+      if (userIds.size > 0) {
+        const users = await m.query(
+          `SELECT u.id, COALESCE(NULLIF(TRIM(p.full_name),''), u.email) AS name
+           FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+           WHERE u.id = ANY($1::uuid[])`,
+          [[...userIds]],
+        ).catch(() => []);
+        for (const u of users || []) {
+          if (u?.id && u?.name) nameMap.set(String(u.id), String(u.name));
+        }
+      }
+      return {
+        reviews: reviewItems.map((rev: any) => ({
+          ...rev,
+          reviewerName: rev.reviewerName || nameMap.get(String(rev.reviewerId)) || undefined,
+          moderationHistory: (rev.moderationHistory ?? []).map((h: any) => ({
+            ...h,
+            actorName: h.actorName || nameMap.get(String(h.actorId)) || undefined,
+          })),
+        })),
+        reports: reportItems.map((rep: any) => ({
+          ...rep,
+          history: (rep.history ?? []).map((h: any) => ({
+            ...h,
+            actorName: h.actorName || nameMap.get(String(h.actorId)) || undefined,
+          })),
+        })),
         pagination: {
           page,
           limit,
@@ -705,6 +1046,16 @@ export class FeedbackService {
           }),
         ],
       );
+      await m.query(
+        'INSERT INTO public.admin_audit_logs(admin_id,action,target_type,target_id,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+        [
+          actor,
+          b.hidden ? 'hide_review' : 'unhide_review',
+          'reviews',
+          id,
+          JSON.stringify({ hidden: b.hidden, reason }),
+        ],
+      ).catch(() => {});
       return updated;
     });
     if (result && typeof result.serviceId === 'string') {
@@ -729,21 +1080,29 @@ export class FeedbackService {
   }
   private async latestReview(m: EntityManager, serviceId: string, actor: string, lock = false) {
     const [review] = await m.query(
-      `SELECT id, rating, comment, data FROM feedback.reviews
+      `SELECT id, rating, comment, source_kind AS "sourceKind", source_id AS "sourceId", data FROM feedback.reviews
        WHERE service_id=$1 AND reviewer_id=$2 ORDER BY created_at DESC, id LIMIT 1
        ${lock ? 'FOR UPDATE' : ''}`, [serviceId, actor],
     );
     return review;
   }
-  private reviewDraft(review?: { rating: number; comment: string }) {
-    return review ? { rating: review.rating, comment: review.comment } : null;
+  private reviewDraft(review?: { rating: number; comment: string; data?: Record<string, any> }) {
+    return review
+      ? {
+          rating: review.rating,
+          comment: review.comment,
+          media: Array.isArray(review.data?.media) ? review.data.media : [],
+          hidden: Boolean(review.data?.hidden),
+        }
+      : null;
   }
   async ownReview(actor: string, serviceId: string) {
     return this.run(async (m) => {
       await this.actor(m, actor);
-      await this.reviewableService(m, serviceId);
-      const review = await this.latestReview(m, serviceId, actor);
-      return { review: this.reviewDraft(review) };
+      const service = await this.reviewableService(m, serviceId);
+      const isOwner = service.ownerId === actor;
+      const review = isOwner ? undefined : await this.latestReview(m, serviceId, actor);
+      return { review: this.reviewDraft(review), isOwner, canReview: !isOwner };
     });
   }
   async publicReviews(serviceId: string, input: Record<string, unknown> = {}) {

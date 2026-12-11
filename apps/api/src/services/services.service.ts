@@ -232,16 +232,18 @@ export class ServicesService {
 
       if (dto.name !== undefined) profile.name = dto.name;
       if (dto.description !== undefined)
-        profile.description = dto.description ?? null;
+        profile.description = dto.description?.trim() || null;
       if (dto.avatarUrl !== undefined)
-        profile.avatarUrl = dto.avatarUrl ?? null;
+        profile.avatarUrl = dto.avatarUrl?.trim() || null;
       if (dto.backgroundUrl !== undefined)
-        profile.backgroundUrl = dto.backgroundUrl ?? null;
+        profile.backgroundUrl = dto.backgroundUrl?.trim() || null;
       if (dto.coverImageUrl !== undefined)
-        profile.backgroundUrl = dto.coverImageUrl ?? null;
-      if (dto.phone !== undefined) profile.phone = dto.phone ?? null;
-      if (dto.website !== undefined) profile.website = dto.website ?? null;
-      if (dto.address !== undefined) profile.address = dto.address ?? null;
+        profile.backgroundUrl = dto.coverImageUrl?.trim() || null;
+      if (dto.phone !== undefined) profile.phone = dto.phone?.trim() || null;
+      if (dto.website !== undefined)
+        profile.website = dto.website?.trim() || null;
+      if (dto.address !== undefined)
+        profile.address = dto.address?.trim() || null;
       if (details !== undefined) profile.connectionDetails = details;
       profile.baseLocation = profileBaseLocation(profile.baseLocation, dto, currentType?.categorySlug, profile.connectionDetails ?? {}, currentType?.slug);
       profile.status = ServiceProfileStatus.PENDING;
@@ -293,18 +295,19 @@ export class ServicesService {
     if (pendingProfile) {
       if (dto.name !== undefined) pendingProfile.name = dto.name;
       if (dto.description !== undefined)
-        pendingProfile.description = dto.description ?? null;
+        pendingProfile.description = dto.description?.trim() || null;
       if (dto.avatarUrl !== undefined)
-        pendingProfile.avatarUrl = dto.avatarUrl ?? null;
+        pendingProfile.avatarUrl = dto.avatarUrl?.trim() || null;
       if (dto.backgroundUrl !== undefined)
-        pendingProfile.backgroundUrl = dto.backgroundUrl ?? null;
+        pendingProfile.backgroundUrl = dto.backgroundUrl?.trim() || null;
       if (dto.coverImageUrl !== undefined)
-        pendingProfile.backgroundUrl = dto.coverImageUrl ?? null;
-      if (dto.phone !== undefined) pendingProfile.phone = dto.phone ?? null;
+        pendingProfile.backgroundUrl = dto.coverImageUrl?.trim() || null;
+      if (dto.phone !== undefined)
+        pendingProfile.phone = dto.phone?.trim() || null;
       if (dto.website !== undefined)
-        pendingProfile.website = dto.website ?? null;
+        pendingProfile.website = dto.website?.trim() || null;
       if (dto.address !== undefined)
-        pendingProfile.address = dto.address ?? null;
+        pendingProfile.address = dto.address?.trim() || null;
       if (details !== undefined) pendingProfile.connectionDetails = details;
       pendingProfile.baseLocation = profileBaseLocation(pendingProfile.baseLocation, dto, currentType?.categorySlug, pendingProfile.connectionDetails ?? {}, currentType?.slug);
       pendingProfile.rejectionReason = null;
@@ -326,27 +329,27 @@ export class ServicesService {
         name: dto.name ?? currentProfile?.name ?? service.name ?? '',
         description:
           dto.description !== undefined
-            ? (dto.description ?? null)
+            ? (dto.description?.trim() || null)
             : (currentProfile?.description ?? service.description),
         avatarUrl:
           dto.avatarUrl !== undefined
-            ? (dto.avatarUrl ?? null)
+            ? (dto.avatarUrl?.trim() || null)
             : (currentProfile?.avatarUrl ?? service.avatarUrl),
         backgroundUrl:
           (dto.backgroundUrl ?? dto.coverImageUrl) !== undefined
-            ? (dto.backgroundUrl ?? dto.coverImageUrl ?? null)
+            ? ((dto.backgroundUrl ?? dto.coverImageUrl)?.trim() || null)
             : (currentProfile?.backgroundUrl ?? service.backgroundUrl),
         phone:
           dto.phone !== undefined
-            ? (dto.phone ?? null)
+            ? (dto.phone?.trim() || null)
             : (currentProfile?.phone ?? service.phone),
         website:
           dto.website !== undefined
-            ? (dto.website ?? null)
+            ? (dto.website?.trim() || null)
             : (currentProfile?.website ?? service.website),
         address:
           dto.address !== undefined
-            ? (dto.address ?? null)
+            ? (dto.address?.trim() || null)
             : (currentProfile?.address ?? service.address),
         baseLocation: profileBaseLocation(
           currentProfile ? currentProfile.baseLocation : service.baseLocation,
@@ -446,15 +449,39 @@ export class ServicesService {
           AND r.data->>'status'='PENDING_OFFERS'
           AND (o.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000
           AND (r.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000)
+        OR EXISTS(SELECT 1 FROM connection_workflows.sessions cs
+          WHERE cs.kind='COLLECTION' AND cs.service_id=$1
+          AND cs.status='PENDING'
+          AND COALESCE((cs.data->>'expiresAt')::timestamptz, cs.created_at + interval '60 seconds') > clock_timestamp())
+        OR EXISTS(SELECT 1 FROM connection_workflows.sessions cs
+          WHERE cs.kind='COLLECTION' AND cs.status='PENDING' AND cs.service_id IS NULL
+          AND EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(cs.data->'offers','[]'::jsonb)) o
+            WHERE o->>'serviceId'=$1 AND o->>'status'='PENDING'))
         ) AS pending`, [serviceId]);
       if (waiting?.pending) throw new ConflictException('Hãy phản hồi yêu cầu hoặc rút đề nghị đang chờ trước khi đổi trạng thái tiếp nhận.');
     }
+    if (!targetActive) {
+      const [activeDelivery] = await manager.query(
+        `SELECT EXISTS(
+          SELECT 1 FROM connection_workflows.sessions x
+          JOIN services s ON s.id=$1
+          WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id
+            AND x.status IN ('ACCEPTED','PICKED_UP')
+            AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)
+        ) AS busy`,
+        [serviceId],
+      );
+      if (activeDelivery?.busy) {
+        throw new ConflictException('Đang có đơn giao hàng đang thực hiện; vui lòng hoàn tất trước khi chuyển sang ngoại tuyến.');
+      }
+    }
     if(targetActive){
-      const rows=await manager.query(`SELECT sc.slug AS "categorySlug",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,(SELECT count(*)::int FROM booking.requests r WHERE r.data->>'serviceId'=s.id::text AND r.data->>'status'='ACCEPTED') AS occupied,(COALESCE(jsonb_array_length(c.occupied),0)>0 OR COALESCE((SELECT jsonb_array_length(mc.config_data->'occupied') FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='technical_assistance'),0)>0) AS "hasStoredOccupied",EXISTS(SELECT 1 FROM connection_workflows.sessions x WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id AND x.status IN ('ACCEPTED','PICKED_UP','DELIVERED') AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)) AS "deliveryBusy" FROM services s JOIN service_types t ON t.id=s.service_type_id JOIN service_categories sc ON sc.id=t.category_id LEFT JOIN booking.capacity c ON c.service_id=s.id LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED' WHERE s.id=$1`,[serviceId]);
+      const rows=await manager.query(`SELECT sc.slug AS "categorySlug",COALESCE((pub.connection_details->>'rideCapacity')::int,c.capacity_limit,1) AS capacity,(SELECT count(*)::int FROM booking.requests r WHERE r.data->>'serviceId'=s.id::text AND r.data->>'status'='ACCEPTED') AS occupied,(COALESCE(jsonb_array_length(c.occupied),0)>0 OR COALESCE((SELECT jsonb_array_length(mc.config_data->'occupied') FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='technical_assistance'),0)>0) AS "hasStoredOccupied",EXISTS(SELECT 1 FROM connection_workflows.sessions x WHERE x.kind='COLLECTION' AND x.provider_id=s.owner_id AND x.status IN ('ACCEPTED','PICKED_UP') AND EXISTS(SELECT 1 FROM service_module_configs mc WHERE mc.service_id=s.id AND mc.module_code='delivery' AND mc.is_enabled)) AS "deliveryBusy" FROM services s JOIN service_types t ON t.id=s.service_type_id JOIN service_categories sc ON sc.id=t.category_id LEFT JOIN booking.capacity c ON c.service_id=s.id LEFT JOIN service_profiles pub ON pub.id=s.published_profile_id AND pub.service_id=s.id AND pub.status='APPROVED' WHERE s.id=$1`,[serviceId]);
       const row=rows?.[0];
       if(row && (row.deliveryBusy===true||Number(row.occupied)>=Number(row.capacity))){
-        if(dto.status===ServicePresenceStatus.AVAILABLE || (row.categorySlug!=='an-uong' && dto.status && dto.status!==ServicePresenceStatus.BUSY))throw new BadRequestException('Đang phục vụ hết khả năng tiếp nhận; không thể chuyển sang sẵn sàng');
-        targetStatus=ServicePresenceStatus.BUSY;
+        const isDeliveryOnlyBusy = row.deliveryBusy === true && Number(row.occupied) < Number(row.capacity);
+        if(dto.status===ServicePresenceStatus.AVAILABLE || (!isDeliveryOnlyBusy && row.categorySlug!=='an-uong' && dto.status && dto.status!==ServicePresenceStatus.BUSY))throw new BadRequestException('Đang phục vụ hết khả năng tiếp nhận; không thể chuyển sang sẵn sàng');
+        if(!isDeliveryOnlyBusy || dto.status !== ServicePresenceStatus.PAUSED) targetStatus=ServicePresenceStatus.BUSY;
       } else if(row?.hasStoredOccupied && Number(row.occupied)===0){
         await manager.query(`UPDATE booking.capacity SET occupied='[]'::jsonb WHERE service_id=$1`,[serviceId]);
         await manager.query(`UPDATE public.service_module_configs SET config_data=jsonb_set(COALESCE(config_data,'{}'::jsonb),'{occupied}','[]'::jsonb),updated_at=clock_timestamp() WHERE service_id=$1 AND module_code='technical_assistance' AND config_data ? 'occupied'`,[serviceId]);
@@ -594,40 +621,71 @@ export class ServicesService {
     const saved = await this.presenceRepo.save(presence);
     if(service.isActive && ['AVAILABLE','BUSY','PAUSED'].includes(saved.status))await this.onlinePresence?.heartbeat(ownerId);else await this.onlinePresence?.stop([serviceId]);
 
-    if (typeof dto.latitude === 'number' && typeof dto.longitude === 'number') {
-      const [[location]] = await this.dataSource.query(
-        `UPDATE service_presence presence
-         SET live_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
-             location_accuracy_m = $4,
-             location_updated_at = clock_timestamp()
-         FROM services service LEFT JOIN service_profiles profile ON profile.id=service.published_profile_id
-         WHERE presence.service_id = $1 AND service.id=presence.service_id
-           AND profile.base_location IS NULL AND service.base_location IS NULL
-         RETURNING presence.location_updated_at`,
-        [serviceId, dto.longitude, dto.latitude, dto.accuracyM ?? null],
-      );
-      if (!location) return saved;
-      saved.locationAccuracyM = dto.accuracyM ?? null;
-      saved.locationUpdatedAt = location.location_updated_at;
-
-      // Đồng bộ In-Memory Redis Geo & Broadcast WebSocket tức thì
-      const locationPayload = {
-        serviceId,
-        lat: dto.latitude,
-        lng: dto.longitude,
-        bearing: dto.bearing ?? 0,
-        speedKmH: dto.speedKmH ?? 0,
-        status: saved.status,
-        isActive: service.isActive,
-        name: service.name ?? undefined,
-        updatedAt: Date.now(),
-      };
-
-      this.redisGeoService.updateLocation(locationPayload).catch(() => {});
-      if((await this.onlinePresence?.visibleIds() || []).includes(serviceId))this.trackingGateway.broadcastServiceMoved(locationPayload);
-    }
-
+    // Vị trí dịch vụ di động chỉ nhận từ vị trí tài khoản (AccountLocationService) hoặc giả lập quản trị (KT62).
     return saved;
+  }
+
+  private async runModerationTx<T>(
+    work: (tx: {
+      serviceRepo: Repository<ServiceEntity>;
+      profileRepo: Repository<ServiceProfileEntity>;
+      revisionRepo: Repository<ServiceRevisionEntity>;
+      presenceRepo: Repository<ServicePresenceEntity>;
+      moderationRepo: Repository<ServiceModerationEventEntity>;
+      auditRepo: Repository<AdminAuditLogEntity>;
+      hasLockSupport: boolean;
+      save: <E>(EntityClass: any, entity: E) => Promise<E>;
+    }) => Promise<T>,
+  ): Promise<T> {
+    if (typeof this.dataSource?.createQueryRunner !== 'function') {
+      return work({
+        serviceRepo: this.serviceRepo,
+        profileRepo: this.profileRepo,
+        revisionRepo: this.revisionRepo,
+        presenceRepo: this.presenceRepo,
+        moderationRepo: this.moderationRepo,
+        auditRepo: this.auditRepo,
+        hasLockSupport: false,
+        save: <E>(_EntityClass: any, entity: E) => Promise.resolve(entity),
+      });
+    }
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const manager = queryRunner.manager as any;
+      const hasLockSupport = typeof manager?.getRepository === 'function';
+      const result = await work({
+        serviceRepo: hasLockSupport
+          ? manager.getRepository(ServiceEntity)
+          : this.serviceRepo,
+        profileRepo: hasLockSupport
+          ? manager.getRepository(ServiceProfileEntity)
+          : this.profileRepo,
+        revisionRepo: hasLockSupport
+          ? manager.getRepository(ServiceRevisionEntity)
+          : this.revisionRepo,
+        presenceRepo: hasLockSupport
+          ? manager.getRepository(ServicePresenceEntity)
+          : this.presenceRepo,
+        moderationRepo: hasLockSupport
+          ? manager.getRepository(ServiceModerationEventEntity)
+          : this.moderationRepo,
+        auditRepo: hasLockSupport
+          ? manager.getRepository(AdminAuditLogEntity)
+          : this.auditRepo,
+        hasLockSupport,
+        save: <E>(EntityClass: any, entity: E) =>
+          manager.save(EntityClass, entity),
+      });
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -637,83 +695,92 @@ export class ServicesService {
     serviceId: string,
     adminId: string,
   ): Promise<Partial<ServiceEntity>> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
-
-    if (service.approvalStatus !== ApprovalStatus.PENDING) {
-      throw new BadRequestException(
-        `Dịch vụ phải ở trạng thái 'PENDING' mới có thể duyệt trực tiếp (hiện tại: ${service.approvalStatus})`,
-      );
-    }
-
-    // Cập nhật profile PENDING thành APPROVED
-    const pendingProfile = await this.profileRepo.findOne({
-      where: { serviceId, status: ServiceProfileStatus.PENDING },
-      order: { versionNo: 'DESC' },
-    });
-
-    // A stale service flag must not publish an already reviewed profile.
-    if (!pendingProfile) {
-      const latestProfile = await this.profileRepo.findOne({
-        where: { serviceId },
-        order: { versionNo: 'DESC' },
+    const saved = await this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
-      if (latestProfile) {
+
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
+
+      if (service.approvalStatus !== ApprovalStatus.PENDING) {
         throw new BadRequestException(
-          'Không có hồ sơ đang chờ duyệt. Chủ dịch vụ cần gửi lại hồ sơ trước khi phê duyệt.',
+          `Dịch vụ phải ở trạng thái 'PENDING' mới có thể duyệt trực tiếp (hiện tại: ${service.approvalStatus})`,
         );
       }
-    }
 
-    if (pendingProfile) {
-      assertProfileMovement(pendingProfile.baseLocation, pendingProfile.connectionDetails ?? {});
-      pendingProfile.status = ServiceProfileStatus.APPROVED;
-      pendingProfile.reviewedBy = adminId;
-      pendingProfile.reviewedAt = new Date();
-      pendingProfile.rejectionReason = null;
-      await this.profileRepo.save(pendingProfile);
-
-      service.publishedProfileId = pendingProfile.id;
-      service.name = pendingProfile.name;
-      service.description = pendingProfile.description;
-      service.avatarUrl = pendingProfile.avatarUrl;
-      service.backgroundUrl = pendingProfile.backgroundUrl;
-      service.phone = pendingProfile.phone;
-      service.website = pendingProfile.website;
-      service.address = pendingProfile.address;
-      service.baseLocation = pendingProfile.baseLocation;
-    }
-
-    service.approvalStatus = ApprovalStatus.APPROVED;
-    service.isActive = false;
-    service.rejectionReason = null;
-    service.suspendedUntil = null;
-    service.suspendedAt = null;
-
-    const saved = await this.serviceRepo.save(service);
-
-    // Tạo (hoặc cập nhật) SERVICE_PRESENCE khi dịch vụ được approve lần đầu
-    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
-    if (!presence) {
-      presence = this.presenceRepo.create({
-        serviceId,
-        status: ServicePresenceStatus.OFFLINE,
+      // Cập nhật profile PENDING thành APPROVED
+      const pendingProfile = await tx.profileRepo.findOne({
+        where: { serviceId, status: ServiceProfileStatus.PENDING },
+        order: { versionNo: 'DESC' },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
-      await this.presenceRepo.save(presence);
-    }
 
-    await this.writeAuditLog(
-      adminId,
-      'approve_service',
-      'services',
-      serviceId,
-      null,
-    );
+      // A stale service flag must not publish an already reviewed profile.
+      if (!pendingProfile) {
+        const latestProfile = await tx.profileRepo.findOne({
+          where: { serviceId },
+          order: { versionNo: 'DESC' },
+        });
+        if (latestProfile) {
+          throw new BadRequestException(
+            'Không có hồ sơ đang chờ duyệt. Chủ dịch vụ cần gửi lại hồ sơ trước khi phê duyệt.',
+          );
+        }
+      }
+
+      if (pendingProfile) {
+        assertProfileMovement(pendingProfile.baseLocation, pendingProfile.connectionDetails ?? {});
+        pendingProfile.status = ServiceProfileStatus.APPROVED;
+        pendingProfile.reviewedBy = adminId;
+        pendingProfile.reviewedAt = new Date();
+        pendingProfile.rejectionReason = null;
+        await tx.profileRepo.save(pendingProfile);
+
+        service.publishedProfileId = pendingProfile.id;
+        service.name = pendingProfile.name;
+        service.description = pendingProfile.description;
+        service.avatarUrl = pendingProfile.avatarUrl;
+        service.backgroundUrl = pendingProfile.backgroundUrl;
+        service.phone = pendingProfile.phone;
+        service.website = pendingProfile.website;
+        service.address = pendingProfile.address;
+        service.baseLocation = pendingProfile.baseLocation;
+      }
+
+      service.approvalStatus = ApprovalStatus.APPROVED;
+      service.isActive = false;
+      service.rejectionReason = null;
+      service.suspendedUntil = null;
+      service.suspendedAt = null;
+
+      const savedService = await tx.serviceRepo.save(service);
+
+      // Tạo (hoặc cập nhật) SERVICE_PRESENCE khi dịch vụ được approve lần đầu
+      let presence = await tx.presenceRepo.findOne({ where: { serviceId } });
+      if (!presence) {
+        presence = tx.presenceRepo.create({
+          serviceId,
+          status: ServicePresenceStatus.OFFLINE,
+        });
+        await tx.presenceRepo.save(presence);
+      }
+
+      if (tx.auditRepo) {
+        const auditLog = tx.auditRepo.create({
+          adminId,
+          action: 'approve_service',
+          targetType: 'services',
+          targetId: serviceId,
+          metadata: null,
+        });
+        await tx.auditRepo.save(auditLog);
+      }
+
+      return savedService;
+    });
 
     emitRagSyncEvent({
       sourceType: 'service',
@@ -732,41 +799,52 @@ export class ServicesService {
     adminId: string,
     dto: ReviewServiceDto,
   ): Promise<Partial<ServiceEntity>> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+    const saved = await this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
 
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
 
-    if (service.approvalStatus !== ApprovalStatus.PENDING) {
-      throw new BadRequestException(
-        `Dịch vụ phải ở trạng thái 'PENDING' mới có thể từ chối (hiện tại: ${service.approvalStatus})`,
-      );
-    }
+      if (service.approvalStatus !== ApprovalStatus.PENDING) {
+        throw new BadRequestException(
+          `Dịch vụ phải ở trạng thái 'PENDING' mới có thể từ chối (hiện tại: ${service.approvalStatus})`,
+        );
+      }
 
-    // Cập nhật profile PENDING thành REJECTED
-    const pendingProfile = await this.profileRepo.findOne({
-      where: { serviceId, status: ServiceProfileStatus.PENDING },
-      order: { versionNo: 'DESC' },
-    });
+      // Cập nhật profile PENDING thành REJECTED
+      const pendingProfile = await tx.profileRepo.findOne({
+        where: { serviceId, status: ServiceProfileStatus.PENDING },
+        order: { versionNo: 'DESC' },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
 
-    if (pendingProfile) {
-      pendingProfile.status = ServiceProfileStatus.REJECTED;
-      pendingProfile.rejectionReason = dto.rejectionReason ?? null;
-      pendingProfile.reviewedBy = adminId;
-      pendingProfile.reviewedAt = new Date();
-      await this.profileRepo.save(pendingProfile);
-    }
+      if (pendingProfile) {
+        pendingProfile.status = ServiceProfileStatus.REJECTED;
+        pendingProfile.rejectionReason = dto.rejectionReason ?? null;
+        pendingProfile.reviewedBy = adminId;
+        pendingProfile.reviewedAt = new Date();
+        await tx.profileRepo.save(pendingProfile);
+      }
 
-    service.approvalStatus = ApprovalStatus.REJECTED;
-    service.rejectionReason = dto.rejectionReason ?? null;
+      service.approvalStatus = ApprovalStatus.REJECTED;
+      service.rejectionReason = dto.rejectionReason ?? null;
 
-    const saved = await this.serviceRepo.save(service);
+      const savedService = await tx.serviceRepo.save(service);
 
-    await this.writeAuditLog(adminId, 'reject_service', 'services', serviceId, {
-      rejectionReason: dto.rejectionReason,
+      const auditLog = tx.auditRepo.create({
+        adminId,
+        action: 'reject_service',
+        targetType: 'services',
+        targetId: serviceId,
+        metadata: { rejectionReason: dto.rejectionReason },
+      });
+      await tx.auditRepo.save(auditLog);
+
+      return savedService;
     });
 
     emitRagSyncEvent({
@@ -786,61 +864,68 @@ export class ServicesService {
     adminId: string,
     dto: SuspendServiceDto,
   ): Promise<Partial<ServiceEntity>> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+    const saved = await this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
 
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
-
-    if (service.approvalStatus !== ApprovalStatus.APPROVED) {
-      throw new BadRequestException(
-        `Chỉ có thể đình chỉ dịch vụ đang hoạt động (APPROVED). Hiện tại: ${service.approvalStatus}`,
-      );
-    }
-
-    const suspendedUntil = dto.suspendedUntil
-      ? new Date(dto.suspendedUntil)
-      : null;
-
-    service.approvalStatus = ApprovalStatus.SUSPENDED;
-    service.suspendedAt = new Date();
-    service.suspendedUntil = suspendedUntil;
-
-    const saved = await this.serviceRepo.save(service);
-
-    // Tắt tiếp nhận trực tuyến khi bị đình chỉ, nhưng bảo toàn quyết định tạm dừng PAUSED của chủ dịch vụ
-    const presence = await this.presenceRepo.findOne({ where: { serviceId } });
-    if (presence) {
-      if (presence.status !== ServicePresenceStatus.PAUSED) {
-        presence.status = ServicePresenceStatus.OFFLINE;
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
       }
-      presence.pausedUntil = null;
-      await this.presenceRepo.save(presence);
-    }
-    await this.onlinePresence?.stop([serviceId]);
 
-    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
-    const event = this.moderationRepo.create({
-      serviceId,
-      action: ModerationAction.SUSPENDED,
-      reason: dto.suspensionReason,
-      suspendedUntil,
-      actedBy: adminId,
-    });
-    await this.moderationRepo.save(event);
+      if (service.approvalStatus !== ApprovalStatus.APPROVED) {
+        throw new BadRequestException(
+          `Chỉ có thể đình chỉ dịch vụ đang hoạt động (APPROVED). Hiện tại: ${service.approvalStatus}`,
+        );
+      }
 
-    await this.writeAuditLog(
-      adminId,
-      'suspend_service',
-      'services',
-      serviceId,
-      {
-        suspensionReason: dto.suspensionReason,
+      const suspendedUntil = dto.suspendedUntil
+        ? new Date(dto.suspendedUntil)
+        : null;
+
+      service.approvalStatus = ApprovalStatus.SUSPENDED;
+      service.suspendedAt = new Date();
+      service.suspendedUntil = suspendedUntil;
+
+      const savedService = await tx.serviceRepo.save(service);
+
+      // Tắt tiếp nhận trực tuyến khi bị đình chỉ, nhưng bảo toàn quyết định tạm dừng PAUSED của chủ dịch vụ
+      const presence = await tx.presenceRepo.findOne({ where: { serviceId } });
+      if (presence) {
+        if (presence.status !== ServicePresenceStatus.PAUSED) {
+          presence.status = ServicePresenceStatus.OFFLINE;
+        }
+        presence.pausedUntil = null;
+        await tx.presenceRepo.save(presence);
+      }
+
+      // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
+      const event = tx.moderationRepo.create({
+        serviceId,
+        action: ModerationAction.SUSPENDED,
+        reason: dto.suspensionReason,
         suspendedUntil,
-      },
-    );
+        actedBy: adminId,
+      });
+      await tx.moderationRepo.save(event);
+
+      const auditLog = tx.auditRepo.create({
+        adminId,
+        action: 'suspend_service',
+        targetType: 'services',
+        targetId: serviceId,
+        metadata: {
+          suspensionReason: dto.suspensionReason,
+          suspendedUntil,
+        },
+      });
+      await tx.auditRepo.save(auditLog);
+
+      return savedService;
+    });
+
+    await this.onlinePresence?.stop([serviceId]);
 
     emitRagSyncEvent({
       sourceType: 'service',
@@ -858,57 +943,63 @@ export class ServicesService {
     serviceId: string,
     adminId: string,
   ): Promise<Partial<ServiceEntity>> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
-
-    if (service.approvalStatus !== ApprovalStatus.SUSPENDED) {
-      throw new BadRequestException(
-        `Dịch vụ không ở trạng thái đình chỉ (SUSPENDED). Hiện tại: ${service.approvalStatus}`,
-      );
-    }
-
-    service.approvalStatus = ApprovalStatus.APPROVED;
-    service.suspendedAt = null;
-    service.suspendedUntil = null;
-
-    const saved = await this.serviceRepo.save(service);
-
-    // Bảo toàn trạng thái PAUSED/OFFLINE hiện có; không tự mở nhận khách hay ghi đè quyết định tạm dừng của chủ
-    let presence = await this.presenceRepo.findOne({ where: { serviceId } });
-    if (!presence) {
-      presence = this.presenceRepo.create({
-        serviceId,
-        status: ServicePresenceStatus.OFFLINE,
+    const saved = await this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
-      await this.presenceRepo.save(presence);
-    } else if (
-      presence.status !== ServicePresenceStatus.PAUSED &&
-      presence.status !== ServicePresenceStatus.OFFLINE
-    ) {
-      presence.status = ServicePresenceStatus.OFFLINE;
-      await this.presenceRepo.save(presence);
-    }
 
-    // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
-    const event = this.moderationRepo.create({
-      serviceId,
-      action: ModerationAction.UNSUSPENDED,
-      actedBy: adminId,
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
+
+      if (service.approvalStatus !== ApprovalStatus.SUSPENDED) {
+        throw new BadRequestException(
+          `Dịch vụ không ở trạng thái đình chỉ (SUSPENDED). Hiện tại: ${service.approvalStatus}`,
+        );
+      }
+
+      service.approvalStatus = ApprovalStatus.APPROVED;
+      service.suspendedAt = null;
+      service.suspendedUntil = null;
+
+      const savedService = await tx.serviceRepo.save(service);
+
+      // Bảo toàn trạng thái PAUSED/OFFLINE hiện có; không tự mở nhận khách hay ghi đè quyết định tạm dừng của chủ
+      let presence = await tx.presenceRepo.findOne({ where: { serviceId } });
+      if (!presence) {
+        presence = tx.presenceRepo.create({
+          serviceId,
+          status: ServicePresenceStatus.OFFLINE,
+        });
+        await tx.presenceRepo.save(presence);
+      } else if (
+        presence.status !== ServicePresenceStatus.PAUSED &&
+        presence.status !== ServicePresenceStatus.OFFLINE
+      ) {
+        presence.status = ServicePresenceStatus.OFFLINE;
+        await tx.presenceRepo.save(presence);
+      }
+
+      // Ghi sự kiện kiểm duyệt vào SERVICE_MODERATION_EVENT (audit trail)
+      const event = tx.moderationRepo.create({
+        serviceId,
+        action: ModerationAction.UNSUSPENDED,
+        actedBy: adminId,
+      });
+      await tx.moderationRepo.save(event);
+
+      const auditLog = tx.auditRepo.create({
+        adminId,
+        action: 'unsuspend_service',
+        targetType: 'services',
+        targetId: serviceId,
+        metadata: null,
+      });
+      await tx.auditRepo.save(auditLog);
+
+      return savedService;
     });
-    await this.moderationRepo.save(event);
-
-    await this.writeAuditLog(
-      adminId,
-      'unsuspend_service',
-      'services',
-      serviceId,
-      null,
-    );
 
     emitRagSyncEvent({
       sourceType: 'service',
@@ -931,22 +1022,27 @@ export class ServicesService {
     revision?: any;
     profile?: any;
   }> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
+    const result = await this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
 
-    const previouslyMobile=service.baseLocation==null;
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
+      if (service.approvalStatus === ApprovalStatus.SUSPENDED) {
+        throw new BadRequestException(
+          'Không thể duyệt bản chỉnh sửa khi dịch vụ đang bị đình chỉ. Vui lòng gỡ đình chỉ trước.',
+        );
+      }
 
-    try {
-      // 1. Kiểm tra trong service_profiles trước
-      const profile = await this.profileRepo.findOne({
+      const previouslyMobile = service.baseLocation == null;
+
+      // 1. Kiểm tra trong service_profiles trước (có khóa ghi tránh duyệt song song)
+      const profile = await tx.profileRepo.findOne({
         where: { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
 
       let savedProfile: ServiceProfileEntity | null = null;
@@ -978,14 +1074,19 @@ export class ServicesService {
       }
 
       // 2. Kiểm tra/sync bảng legacy service_revisions nếu có
-      const revision = await this.revisionRepo.findOne({
-        // Hồ sơ và bản sao legacy có UUID riêng; đồng bộ đúng bản chờ của dịch vụ.
+      const revision = await tx.revisionRepo.findOne({
         where: profile
           ? { serviceId, status: RevisionStatus.PENDING }
           : { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
 
       if (revision) {
+        if (!profile && revision.status !== RevisionStatus.PENDING) {
+          throw new BadRequestException(
+            `Đề xuất chỉnh sửa phải ở trạng thái 'PENDING' (hiện tại: ${revision.status})`,
+          );
+        }
         revision.status = RevisionStatus.APPROVED;
         revision.reviewedBy = adminId;
         revision.reviewedAt = new Date();
@@ -1009,56 +1110,45 @@ export class ServicesService {
         );
       }
 
-      if(previouslyMobile !== (service.baseLocation==null)){
-        const presence=await this.presenceRepo.findOne({where:{serviceId}});
-        if(presence){presence.locationSharingEnabled=service.baseLocation==null;await queryRunner.manager.save(ServicePresenceEntity,presence);}
+      if (previouslyMobile !== (service.baseLocation == null)) {
+        const presence = await tx.presenceRepo.findOne({ where: { serviceId } });
+        if (presence) {
+          presence.locationSharingEnabled = service.baseLocation == null;
+          await tx.save(ServicePresenceEntity, presence);
+        }
       }
-      const savedService = await queryRunner.manager.save(
-        ServiceEntity,
-        service,
-      );
+      const savedService = await tx.save(ServiceEntity, service);
 
       if (profile) {
-        savedProfile = await queryRunner.manager.save(
-          ServiceProfileEntity,
-          profile,
-        );
+        savedProfile = await tx.save(ServiceProfileEntity, profile);
       }
       if (revision) {
-        savedRevision = await queryRunner.manager.save(
-          ServiceRevisionEntity,
-          revision,
-        );
+        savedRevision = await tx.save(ServiceRevisionEntity, revision);
       }
 
-      const auditLog = this.auditRepo.create({
+      const auditLog = tx.auditRepo.create({
         adminId,
         action: 'approve_service_revision',
         targetType: 'service_profiles',
         targetId: revisionId,
         metadata: { serviceId },
       });
-      await queryRunner.manager.save(AdminAuditLogEntity, auditLog);
-
-      await queryRunner.commitTransaction();
-
-      emitRagSyncEvent({
-        sourceType: 'service',
-        sourceId: serviceId,
-        action: 'upsert',
-      });
+      await tx.save(AdminAuditLogEntity, auditLog);
 
       return {
         service: savedService,
         profile: savedProfile || undefined,
         revision: (savedProfile || savedRevision) as any,
       };
-    } catch (err) {
-      await queryRunner.rollbackTransaction();
-      throw err;
-    } finally {
-      await queryRunner.release();
-    }
+    });
+
+    emitRagSyncEvent({
+      sourceType: 'service',
+      sourceId: serviceId,
+      action: 'upsert',
+    });
+
+    return result;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1074,20 +1164,18 @@ export class ServicesService {
     revision?: any;
     profile?: any;
   }> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
+    return this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
 
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const profile = await this.profileRepo.findOne({
+      const profile = await tx.profileRepo.findOne({
         where: { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
 
       let savedProfile: ServiceProfileEntity | null = null;
@@ -1106,14 +1194,19 @@ export class ServicesService {
         profile.reviewedAt = new Date();
       }
 
-      const revision = await this.revisionRepo.findOne({
-        // Hồ sơ và bản sao legacy có UUID riêng; đồng bộ đúng bản chờ của dịch vụ.
+      const revision = await tx.revisionRepo.findOne({
         where: profile
           ? { serviceId, status: RevisionStatus.PENDING }
           : { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
       });
 
       if (revision) {
+        if (!profile && revision.status !== RevisionStatus.PENDING) {
+          throw new BadRequestException(
+            `Đề xuất chỉnh sửa phải ở trạng thái 'PENDING' (hiện tại: ${revision.status})`,
+          );
+        }
         revision.status = RevisionStatus.REJECTED;
         revision.rejectionReason = dto.rejectionReason;
         revision.reviewedBy = adminId;
@@ -1127,16 +1220,10 @@ export class ServicesService {
       }
 
       if (profile) {
-        savedProfile = await queryRunner.manager.save(
-          ServiceProfileEntity,
-          profile,
-        );
+        savedProfile = await tx.save(ServiceProfileEntity, profile);
       }
       if (revision) {
-        savedRevision = await queryRunner.manager.save(
-          ServiceRevisionEntity,
-          revision,
-        );
+        savedRevision = await tx.save(ServiceRevisionEntity, revision);
       }
 
       const rejectedInitialSubmission =
@@ -1148,33 +1235,23 @@ export class ServicesService {
       service.rejectionReason = rejectedInitialSubmission
         ? dto.rejectionReason
         : `[Bản chỉnh sửa bị từ chối] ${dto.rejectionReason}`;
-      const savedService = await queryRunner.manager.save(
-        ServiceEntity,
-        service,
-      );
+      const savedService = await tx.save(ServiceEntity, service);
 
-      const auditLog = this.auditRepo.create({
+      const auditLog = tx.auditRepo.create({
         adminId,
         action: 'reject_service_revision',
         targetType: 'service_profiles',
         targetId: revisionId,
         metadata: { serviceId, rejectionReason: dto.rejectionReason },
       });
-      await queryRunner.manager.save(AdminAuditLogEntity, auditLog);
-
-      await queryRunner.commitTransaction();
+      await tx.save(AdminAuditLogEntity, auditLog);
 
       return {
         service: savedService,
         profile: savedProfile || undefined,
         revision: (savedProfile || savedRevision) as any,
       };
-    } catch (err) {
-      await queryRunner.rollbackTransaction();
-      throw err;
-    } finally {
-      await queryRunner.release();
-    }
+    });
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1272,6 +1349,17 @@ export class ServicesService {
         s.rejection_reason AS "rejectionReason",
         s.suspended_until AS "suspendedUntil",
         s.suspended_at AS "suspendedAt",
+        CASE
+          WHEN s.approval_status = 'SUSPENDED'
+            OR (s.suspended_until IS NOT NULL AND s.suspended_until > clock_timestamp())
+          THEN (
+            SELECT sme.reason
+            FROM service_moderation_events sme
+            WHERE sme.service_id = s.id AND sme.action::text = 'SUSPENDED'
+            ORDER BY sme.created_at DESC
+            LIMIT 1
+          )
+        END AS "suspensionReason",
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
@@ -1327,6 +1415,8 @@ export class ServicesService {
       throw new ForbiddenException('Bạn không có quyền xóa dịch vụ này');
     }
 
+    service.isActive = false;
+    await this.serviceRepo.save(service);
     await this.serviceRepo.softDelete(serviceId);
 
     const presence = await this.presenceRepo.findOne({ where: { serviceId } });
@@ -1335,6 +1425,12 @@ export class ServicesService {
       presence.pausedUntil = null;
       await this.presenceRepo.save(presence);
     }
+    await this.onlinePresence?.stop([serviceId]);
+    this.trackingGateway?.broadcastServiceStatusChanged?.({
+      serviceId,
+      status: ServicePresenceStatus.OFFLINE,
+      isActive: false,
+    });
 
     emitRagSyncEvent({
       sourceType: 'service',
@@ -1361,71 +1457,96 @@ export class ServicesService {
     revision?: any;
     profile?: any;
   }> {
-    const service = await this.serviceRepo.findOne({
-      where: { id: serviceId },
-    });
+    return this.runModerationTx(async (tx) => {
+      const service = await tx.serviceRepo.findOne({
+        where: { id: serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
 
-    if (!service) {
-      throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
-    }
+      if (!service) {
+        throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
+      }
 
-    if (service.ownerId !== ownerId) {
-      throw new ForbiddenException(
-        'Bạn không có quyền thao tác trên dịch vụ này',
-      );
-    }
-
-    // 1. Kiểm tra trong service_profiles trước
-    const profile = await this.profileRepo.findOne({
-      where: { id: revisionId, serviceId },
-    });
-
-    if (profile) {
-      if (profile.status !== ServiceProfileStatus.PENDING) {
-        throw new BadRequestException(
-          `Chỉ có thể hủy đề xuất chỉnh sửa đang ở trạng thái PENDING. Hiện tại: ${profile.status}`,
+      if (service.ownerId !== ownerId) {
+        throw new ForbiddenException(
+          'Bạn không có quyền thao tác trên dịch vụ này',
         );
       }
 
-      profile.status = ServiceProfileStatus.CANCELLED;
-      profile.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
-      const savedProfile = await this.profileRepo.save(profile);
+      // 1. Kiểm tra trong service_profiles trước
+      const profile = await tx.profileRepo.findOne({
+        where: { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
+
+      if (profile) {
+        if (profile.status !== ServiceProfileStatus.PENDING) {
+          throw new BadRequestException(
+            `Chỉ có thể hủy đề xuất chỉnh sửa đang ở trạng thái PENDING. Hiện tại: ${profile.status}`,
+          );
+        }
+
+        profile.status = ServiceProfileStatus.CANCELLED;
+        profile.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
+        const savedProfile = await tx.profileRepo.save(profile);
+
+        // Đồng bộ hủy mọi bản ghi chờ trong bảng legacy service_revisions (KT30)
+        const pendingLegacy = await tx.revisionRepo.find({
+          where: { serviceId, status: RevisionStatus.PENDING },
+        });
+        for (const leg of pendingLegacy || []) {
+          leg.status = RevisionStatus.CANCELLED;
+          leg.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
+          await tx.revisionRepo.save(leg);
+        }
+
+        return {
+          success: true,
+          message: 'Đề xuất chỉnh sửa đã được hủy thành công',
+          profile: savedProfile,
+          revision: savedProfile,
+        };
+      }
+
+      // 2. Fallback sang service_revisions legacy nếu có
+      const revision = await tx.revisionRepo.findOne({
+        where: { id: revisionId, serviceId },
+        ...(tx.hasLockSupport ? { lock: { mode: 'pessimistic_write' } } : {}),
+      });
+
+      if (!revision) {
+        throw new NotFoundException(
+          `Đề xuất chỉnh sửa #${revisionId} không tồn tại hoặc không thuộc dịch vụ này`,
+        );
+      }
+
+      if (revision.status !== RevisionStatus.PENDING) {
+        throw new BadRequestException(
+          `Chỉ có thể hủy đề xuất chỉnh sửa đang ở trạng thái PENDING. Hiện tại: ${revision.status}`,
+        );
+      }
+
+      revision.status = RevisionStatus.CANCELLED;
+      revision.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
+      const saved = await tx.revisionRepo.save(revision);
+
+      // Đồng bộ hủy profile PENDING nếu có
+      const pendingProfiles = await tx.profileRepo.find({
+        where: { serviceId, status: ServiceProfileStatus.PENDING },
+      });
+      for (const p of pendingProfiles || []) {
+        p.status = ServiceProfileStatus.CANCELLED;
+        p.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
+        await tx.profileRepo.save(p);
+      }
 
       return {
         success: true,
         message: 'Đề xuất chỉnh sửa đã được hủy thành công',
-        profile: savedProfile,
-        revision: savedProfile,
+        revision: saved,
+        profile: saved,
       };
-    }
-
-    // 2. Fallback sang service_revisions legacy nếu có
-    const revision = await this.revisionRepo.findOne({
-      where: { id: revisionId, serviceId },
     });
-
-    if (!revision) {
-      throw new NotFoundException(
-        `Đề xuất chỉnh sửa #${revisionId} không tồn tại hoặc không thuộc dịch vụ này`,
-      );
-    }
-
-    if (revision.status !== RevisionStatus.PENDING) {
-      throw new BadRequestException(
-        `Chỉ có thể hủy đề xuất chỉnh sửa đang ở trạng thái PENDING. Hiện tại: ${revision.status}`,
-      );
-    }
-
-    revision.status = RevisionStatus.CANCELLED;
-    revision.rejectionReason = 'Đã hủy bởi chủ dịch vụ';
-    const saved = await this.revisionRepo.save(revision);
-
-    return {
-      success: true,
-      message: 'Đề xuất chỉnh sửa đã được hủy thành công',
-      revision: saved,
-      profile: saved,
-    };
   }
 
   /**
@@ -1459,6 +1580,17 @@ export class ServicesService {
         s.rejection_reason AS "rejectionReason",
         s.suspended_until AS "suspendedUntil",
         s.suspended_at AS "suspendedAt",
+        CASE
+          WHEN s.approval_status = 'SUSPENDED'
+            OR (s.suspended_until IS NOT NULL AND s.suspended_until > clock_timestamp())
+          THEN (
+            SELECT sme.reason
+            FROM service_moderation_events sme
+            WHERE sme.service_id = s.id AND sme.action::text = 'SUSPENDED'
+            ORDER BY sme.created_at DESC
+            LIMIT 1
+          )
+        END AS "suspensionReason",
         sp.status AS "operatingStatus",
         sp.paused_until AS "pausedUntil",
         sp.location_sharing_enabled AS "locationSharingEnabled",
@@ -1988,6 +2120,7 @@ export class ServicesService {
       throw new NotFoundException(`Dịch vụ #${serviceId} không tồn tại`);
     }
 
+    service.isActive = false;
     service.deletedAt = new Date();
     await this.serviceRepo.save(service);
 
@@ -1995,8 +2128,15 @@ export class ServicesService {
     const presence = await this.presenceRepo.findOne({ where: { serviceId } });
     if (presence) {
       presence.status = ServicePresenceStatus.OFFLINE;
+      presence.pausedUntil = null;
       await this.presenceRepo.save(presence);
     }
+    await this.onlinePresence?.stop([serviceId]);
+    this.trackingGateway?.broadcastServiceStatusChanged?.({
+      serviceId,
+      status: ServicePresenceStatus.OFFLINE,
+      isActive: false,
+    });
 
     await this.writeAuditLog(
       adminId,

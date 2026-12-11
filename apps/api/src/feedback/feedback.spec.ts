@@ -94,9 +94,9 @@ function harness(
       ];
     if (sql.startsWith('SELECT owner_id,name'))
       return [{ owner_id: provider, name: 'Quán' }];
-    if (sql.startsWith('SELECT id, rating, comment, data FROM feedback.reviews'))
+    if (sql.startsWith('SELECT id, rating, comment,'))
       return options.prior ? [{
-        id, rating: 3, comment: 'Cũ',
+        id, rating: 3, comment: 'Cũ', sourceKind: 'REQUEST', sourceId: source().sourceId,
         data: { ...source(), id, hidden: true, verified: true, media: ['retained'] },
       }] : [];
     if (sql.startsWith('INSERT') || sql.startsWith('UPDATE feedback.reviews')) {
@@ -300,7 +300,8 @@ describe('feedback reports and moderation authorization', () => {
       outcome: 'INSUFFICIENT_EVIDENCE',
     });
     expect(result).toMatchObject({ status: 'DECIDED', version: 2 });
-    expect(h.writes).toHaveLength(2);
+    expect(h.writes.length).toBeGreaterThanOrEqual(2);
+    expect(h.writes.some((s) => s.includes('admin_audit_logs'))).toBe(true);
     expect(h.writes.some((s) => s.includes('restriction'))).toBe(false);
   });
   it('allows a subject appeal retaining history', async () => {
@@ -486,7 +487,7 @@ describe('feedback listing bounds and administration metadata', () => {
       if (sql.startsWith('SELECT id,role'))
         return [{ id: actor, role: 'ADMIN' }];
       if (sql.startsWith('SELECT data FROM feedback.reports')) {
-        expect(args).toEqual(['OPEN', 'Quán', 10, 10]);
+        expect(args).toEqual(['OPEN', 'Quán', '', 10, 10]);
         return [];
       }
       if (sql.startsWith('SELECT data FROM feedback.reviews')) {
@@ -568,5 +569,160 @@ describe('one reporting workflow per source and meaningful reasons', () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
     expect(db.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('notifications feed for reported subject and decisions', () => {
+  it('includes OPEN reports filed against subject without leaking reporter or statement, plus decisions and service moderation events', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.startsWith('SELECT id,role')) return [{ id: provider, role: 'USER' }];
+      if (sql.includes("to_regclass('feedback.reports')")) {
+        return [{ feedback_ready: true, connection_ready: true, moderation_ready: true }];
+      }
+      if (sql.includes('FROM feedback.reports')) {
+        return [
+          {
+            id: 'rep-req-1',
+            sourceId: 'sess-req-1',
+            reporterId: actor,
+            subjectId: provider,
+            status: 'OPEN',
+            createdAt: '2026-12-09T00:05:00.000Z',
+            data: {
+              target: 'SERVICE',
+              serviceName: 'Sửa chữa chú Ba',
+              statement: 'Bí mật của người báo cáo không được lộ',
+              reason: 'INAPPROPRIATE_BEHAVIOR',
+              reporterName: 'Người gửi ẩn danh',
+              createdAt: '2026-12-09T00:05:00.000Z',
+              history: [
+                {
+                  type: 'decide',
+                  outcome: 'SUBSTANTIATED',
+                  sanction: 'Cảnh cáo dịch vụ và theo dõi vi phạm',
+                  at: '2026-12-09T00:10:00.000Z',
+                  statement: 'Admin lý do',
+                },
+              ],
+            },
+          },
+        ];
+      }
+      if (sql.includes('FROM connection_workflows.reports')) {
+        return [];
+      }
+      if (sql.includes('FROM service_moderation_events')) {
+        return [
+          {
+            id: 'mod-1',
+            serviceId: service,
+            action: 'SUSPENDED',
+            reason: 'Vi phạm nhiều lần',
+            at: '2026-12-09T00:12:00.000Z',
+            serviceName: 'Sửa chữa chú Ba',
+          },
+        ];
+      }
+      throw Error('Unhandled ' + sql);
+    });
+    const svc = new FeedbackService({
+      transaction: async (fn: any) => fn({ query }),
+    } as any);
+    const res = await svc.notifications(provider);
+    expect(res.items.map((x) => x.kind)).toEqual([
+      'SERVICE_SUSPENDED',
+      'REPORT_DECIDED',
+      'REPORT_FILED',
+    ]);
+    const serialized = JSON.stringify(res);
+    expect(serialized).not.toContain('Bí mật của người báo cáo');
+    expect(serialized).not.toContain('Người gửi ẩn danh');
+    expect(serialized).not.toContain('INAPPROPRIATE_BEHAVIOR');
+    expect(res.items[2]).toMatchObject({
+      kind: 'REPORT_FILED',
+      tone: 'warning',
+      title: 'Dịch vụ của bạn bị báo cáo',
+      sourceKind: 'REQUEST',
+      sourceId: 'sess-req-1',
+      target: 'SERVICE',
+    });
+    expect(res.items[1]).toMatchObject({
+      kind: 'REPORT_DECIDED',
+      outcome: 'SUBSTANTIATED',
+      sanction: 'Cảnh cáo dịch vụ và theo dõi vi phạm',
+    });
+  });
+
+  it('skips optional schemas cleanly when tables are not installed', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.startsWith('SELECT id,role')) return [{ id: provider, role: 'USER' }];
+      if (sql.includes("to_regclass('feedback.reports')")) {
+        return [{ feedback_ready: false, connection_ready: false, moderation_ready: false }];
+      }
+      throw Error('Unhandled ' + sql);
+    });
+    const svc = new FeedbackService({
+      transaction: async (fn: any) => fn({ query }),
+    } as any);
+    await expect(svc.notifications(provider)).resolves.toEqual({ items: [] });
+  });
+
+  it('emits success unlock notification when an appeal is accepted via reviewAppeal', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.startsWith('SELECT id,role')) return [{ id: provider, role: 'USER' }];
+      if (sql.includes("to_regclass('feedback.reports')")) {
+        return [{ feedback_ready: true, connection_ready: false, moderation_ready: false }];
+      }
+      if (sql.includes('FROM feedback.reports')) {
+        return [
+          {
+            id: 'rep-appeal-ok',
+            sourceId: 'sess-req-2',
+            reporterId: actor,
+            subjectId: provider,
+            status: 'CLOSED',
+            createdAt: '2026-12-09T00:05:00.000Z',
+            data: {
+              target: 'SERVICE',
+              serviceName: 'Sửa chữa chú Ba',
+              statement: 'Khiếu nại',
+              createdAt: '2026-12-09T00:05:00.000Z',
+              history: [
+                {
+                  type: 'decide',
+                  outcome: 'SUBSTANTIATED',
+                  sanction: 'Đình chỉ hoạt động dịch vụ tạm thời',
+                  at: '2026-12-09T00:10:00.000Z',
+                  statement: 'Quyết định ban đầu',
+                },
+                {
+                  type: 'reviewAppeal',
+                  outcome: 'UNSUBSTANTIATED',
+                  sanction: 'Gỡ đình chỉ và mở lại hoạt động dịch vụ',
+                  at: '2026-12-09T00:20:00.000Z',
+                  statement: 'Kháng cáo hợp lệ',
+                },
+              ],
+            },
+          },
+        ];
+      }
+      throw Error('Unhandled ' + sql);
+    });
+    const svc = new FeedbackService({
+      transaction: async (fn: any) => fn({ query }),
+    } as any);
+    const res = await svc.notifications(provider);
+    const appealItem = res.items.find((x) => x.kind === 'REPORT_APPEAL_DECIDED');
+    expect(appealItem).toMatchObject({
+      kind: 'REPORT_APPEAL_DECIDED',
+      tone: 'success',
+      title: 'Kháng cáo được chấp thuận',
+      outcome: 'UNSUBSTANTIATED',
+      sanction: 'Gỡ đình chỉ và mở lại hoạt động dịch vụ',
+    });
+    expect(appealItem?.message).toContain(
+      'Khôi phục: Gỡ đình chỉ và mở lại hoạt động dịch vụ',
+    );
   });
 });

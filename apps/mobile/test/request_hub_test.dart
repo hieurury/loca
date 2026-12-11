@@ -153,6 +153,7 @@ void main() {
           'status': 'READY',
           'customerId': 'customer',
           'details': {
+            'receivedAt': '2026-12-08T09:00:00.000Z',
             'items': [
               {'quantity': 1, 'name': 'Trái cây phần $i'},
             ],

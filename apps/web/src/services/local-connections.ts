@@ -19,8 +19,12 @@ export const localConnections = {
     api.get<{ services: AvailableConnectionService[]; policies?: ServiceConnectionPolicies }>(
       "/service-connections/services",
     ),
-  discovery: () =>
-    api.get<{ sessions: LocalConnection[] }>("/service-connections/discovery"),
+  discovery: (radarKm?: number) =>
+    api.get<{ sessions: LocalConnection[] }>(
+      radarKm !== undefined
+        ? `/service-connections/discovery?radarKm=${encodeURIComponent(String(radarKm))}`
+        : "/service-connections/discovery",
+    ),
   detail: (id: string) =>
     api.get<{ session: LocalConnection; events: ConnectionEvent[] }>(
       `/service-connections/${id}`,

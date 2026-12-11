@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest'
 import {createRenderer,h,nextTick,ref} from 'vue'
-const mock=vi.hoisted(()=>({statusChanged:vi.fn(),serviceMoved:vi.fn(),getService:vi.fn(),unavailable:vi.fn(),pickPoint:vi.fn(),routeSummary:vi.fn(),positions:vi.fn(),points:vi.fn(),publicRequests:vi.fn(),routes:vi.fn(),courierGps:vi.fn(),directions:vi.fn(),ended:vi.fn(),report:vi.fn(),command:vi.fn(),mine:vi.fn(),services:vi.fn(),discovery:vi.fn(),detail:vi.fn(),saveLocation:vi.fn(),actor:'customer'}))
+const mock=vi.hoisted(()=>({statusChanged:vi.fn(),serviceMoved:vi.fn(),getService:vi.fn(),unavailable:vi.fn(),pickPoint:vi.fn(),routeSummary:vi.fn(),positions:vi.fn(),points:vi.fn(),publicRequests:vi.fn(),routes:vi.fn(),courierGps:vi.fn(),mapFocus:vi.fn(),directions:vi.fn(),ended:vi.fn(),report:vi.fn(),command:vi.fn(),mine:vi.fn(),services:vi.fn(),discovery:vi.fn(),detail:vi.fn(),saveLocation:vi.fn(),actor:'customer'}))
 vi.mock('../../store/auth',()=>({useAuthStore:()=>({isAuthenticated:true,user:{id:mock.actor}})}))
 vi.mock('../../services/local-connections',()=>({localConnections:mock}))
 vi.mock('../../services/account-location.service',()=>({accountLocation:{save:mock.saveLocation}}))
@@ -18,7 +18,7 @@ const text=(n:Node):string=>n.text+n.children.map(text).join('')
 const flush=async()=>{for(let i=0;i<8;i++)await nextTick()}
 beforeEach(()=>{mock.actor='customer';mock.getService.mockResolvedValue({id:'ship',name:'Shipper',online:true,isActive:true,operatingStatus:'AVAILABLE'});mock.positions.mockResolvedValue({positions:[]});mock.saveLocation.mockImplementation(async point=>({...point,source:'gps'}));vi.stubGlobal('Document',class {});vi.stubGlobal('ShadowRoot',class {});vi.stubGlobal('document',{hidden:false})})
 let app:ReturnType<typeof renderer.createApp>|undefined
-function mount(currentLocation?:{lat:number;lng:number},serviceLocations=ref<Array<{id:string;latitude:number;longitude:number}>>([])){mock.mine.mockResolvedValue({sessions:[]});mock.services.mockResolvedValue({services:[{id:'ship',name:'Shipper',ownerId:'provider',enabledModules:['delivery']}]});mock.discovery.mockResolvedValue({sessions:[]});const root=node('root');let instance:any;app=renderer.createApp({render:()=>h(Panel,{onPublicRequests:mock.publicRequests,onDraftUnavailable:mock.unavailable,onPickPoint:mock.pickPoint,onRouteSummary:mock.routeSummary,onEnded:mock.ended,onPoints:mock.points,onRoutes:mock.routes,onCourierGps:mock.courierGps,currentLocation,serviceLocations:serviceLocations.value,directService:'ship',ref:(v:any)=>{instance=v}})});app.mount(root);return{root,get instance(){return instance}}}
+function mount(currentLocation?:{lat:number;lng:number},serviceLocations=ref<Array<{id:string;latitude:number;longitude:number}>>([])){mock.mine.mockResolvedValue({sessions:[]});mock.services.mockResolvedValue({services:[{id:'ship',name:'Shipper',ownerId:'provider',enabledModules:['delivery']}]});mock.discovery.mockResolvedValue({sessions:[]});const root=node('root');let instance:any;app=renderer.createApp({render:()=>h(Panel,{onPublicRequests:mock.publicRequests,onDraftUnavailable:mock.unavailable,onPickPoint:mock.pickPoint,onRouteSummary:mock.routeSummary,onEnded:mock.ended,onPoints:mock.points,onRoutes:mock.routes,onCourierGps:mock.courierGps,onMapFocus:mock.mapFocus,currentLocation,serviceLocations:serviceLocations.value,directService:'ship',ref:(v:any)=>{instance=v}})});app.mount(root);return{root,get instance(){return instance}}}
 afterEach(()=>{app?.unmount();vi.useRealTimers();vi.clearAllMocks();vi.unstubAllGlobals()})
 describe('map delivery points and submit',()=>{
  it('keeps the direct courier at the approach origin while editing delivery points and steps',async()=>{
@@ -185,12 +185,12 @@ describe('connection records and reports',()=>{
   const m=mount();await flush();mock.detail.mockResolvedValue({session:{id:'ended',kind:'COLLECTION',status:'COMPLETED',version:3,createdAt:new Date().toISOString(),customerId:'customer',providerId:'provider',details:{workflow:'CONNECTION_ONLY',endReason:'Đã trao đổi'},offers:[]},events:[{type:'message',actorId:'provider',data:{text:'Thông tin đã thống nhất'}}]});
   await m.instance.openHubRequest('ended');await flush();expect(text(m.root)).not.toContain('Lịch sử trao đổi');expect(text(m.root)).not.toContain('Thông tin đã thống nhất');expect(text(m.root)).toContain('Chỉ Admin được xem lại lịch sử');expect(text(m.root)).toContain('Kết nối đã kết thúc');expect(all(m.root).some(n=>n.type==='textarea')).toBe(false);expect(all(m.root).some(n=>n.type==='button'&&text(n)==='Xác nhận đã nhận hàng')).toBe(false);
  })
- it('reports a problem independently without changing the connection',async()=>{
+ it('mounts standard ConnectionFeedback for delivered collection orders without altering connection state',async()=>{
   const m=mount();await flush();mock.detail.mockResolvedValue({session:{id:'connected',kind:'COLLECTION',status:'DELIVERED',version:2,createdAt:new Date().toISOString(),customerId:'customer',providerId:'provider',details:{workflow:'CONNECTION_ONLY'},offers:[]},events:[]});
-  await m.instance.openHubRequest('connected');await flush();all(m.root).find(n=>n.type==='button'&&text(n)==='Báo vấn đề')!.props.onClick();await flush();
-  all(m.root).find(n=>n.type==='textarea'&&n.props.id==='delivery-reason')!.props['onUpdate:modelValue']('Cần xem xét việc trao đổi');await flush();mock.report.mockResolvedValue({id:'report'});
-  await all(m.root).find(n=>n.type==='dialog')!.children.find(n=>n.type==='form')!.props.onSubmit({preventDefault(){}});await flush();
-  expect(mock.report).toHaveBeenCalledWith({sessionId:'connected',subjectId:'provider',statement:'Cần xem xét việc trao đổi'},expect.any(String));expect(mock.command).not.toHaveBeenCalled();expect(text(m.root)).toContain('Chờ khách xác nhận');expect(text(m.root)).toContain('Đã gửi phản ánh để xem xét.');
+  await m.instance.openHubRequest('connected');await flush();
+  expect(text(m.root)).toContain('Chờ khách xác nhận');
+  expect(all(m.root).some(n=>n.type==='button'&&text(n)==='Báo cáo')).toBe(true);
+  expect(mock.command).not.toHaveBeenCalled();
  })
 })
 
@@ -559,10 +559,10 @@ describe('own public delivery requests before connection',()=>{
  it('prefills both points and saves one edit on the original request without changing duration',async()=>{
   const m=await open();button(m.root,'Sửa yêu cầu').props.onClick();await flush();expect(all(m.root).filter(n=>n.type==='input').map(n=>n.value)).toEqual(['Tiệm trái cây','Chỗ của tôi']);expect(mock.command).not.toHaveBeenCalled();
   await submit(m.root);all(m.root).find(n=>n.type==='input')!.props['onUpdate:modelValue']('Hai phần trái cây');all(m.root).find(n=>n.type==='textarea')!.props['onUpdate:modelValue']('Gọi khi đến');await submit(m.root);
-  expect(text(m.root)).toContain('Thời hạn công khai được giữ nguyên');expect(button(m.root,'10 phút')).toBeUndefined();
+  expect(text(m.root)).toContain('Chỉ vô hiệu đề nghị cũ nếu bạn thay đổi nội dung hoặc thời hạn.');expect(button(m.root,'10 phút')).toBeDefined();
   const edited={...m.session,version:4,details:{...m.session.details,summary:'Hai phần trái cây',terms:'Gọi khi đến'}};mock.command.mockResolvedValue(edited);mock.mine.mockResolvedValue({sessions:[edited]});mock.detail.mockResolvedValue({session:edited});await submit(m.root);
-  expect(mock.command).toHaveBeenCalledTimes(1);expect(mock.command.mock.lastCall?.[0]).toMatchObject({type:'editCollection',sessionId:m.session.id,expectedVersion:3,pickup:m.session.details.pickup,dropoff:m.session.details.dropoff,summary:'Hai phần trái cây',terms:'Gọi khi đến'});
-  for(const key of ['durationSeconds','serviceId','expiresAt'])expect(mock.command.mock.lastCall?.[0]).not.toHaveProperty(key);
+  expect(mock.command).toHaveBeenCalledTimes(1);expect(mock.command.mock.lastCall?.[0]).toMatchObject({type:'editCollection',sessionId:m.session.id,expectedVersion:3,pickup:m.session.details.pickup,dropoff:m.session.details.dropoff,summary:'Hai phần trái cây',terms:'Gọi khi đến',durationSeconds:300});
+  for(const key of ['serviceId','expiresAt'])expect(mock.command.mock.lastCall?.[0]).not.toHaveProperty(key);
   expect(mock.publicRequests.mock.lastCall?.[0][0].activityLabel).toBe('Hai phần trái cây');expect(button(m.root,'Sửa yêu cầu')).toBeDefined();
  });
  it('returns to the original request without sending an edit',async()=>{
@@ -576,5 +576,16 @@ describe('own public delivery requests before connection',()=>{
  });
  for(const scenario of ['other customer','direct','connected'])it('does not offer editing for '+scenario,async()=>{
   const m=mount();await flush();const session={...publicSession(),...(scenario==='other customer'?{customerId:'someone-else'}:{serviceId:'ship',providerId:'provider'}),...(scenario==='connected'?{status:'ACCEPTED'}:{})};mock.detail.mockResolvedValue({session});await m.instance.openHubRequest(session.id);await flush();expect(button(m.root,'Sửa yêu cầu')).toBeUndefined();
+ });
+ it('emits map-focus with the connected courier serviceId when viewing a delivery detail and emits null when closed',async()=>{
+  const m=mount(undefined,ref([{id:'ship',latitude:10.01,longitude:105.01}]));await flush();
+  expect(mock.mapFocus.mock.lastCall?.[0]).toBeNull();
+  const session={...publicSession(),serviceId:'ship',providerId:'provider',status:'ACCEPTED'};
+  mock.mine.mockResolvedValue({sessions:[session]});
+  mock.detail.mockResolvedValue({session,events:[]});
+  await m.instance.openHubRequest(session.id);await flush();
+  expect(mock.mapFocus.mock.lastCall?.[0]).toMatchObject({active:true,serviceIds:['ship']});
+  m.instance.close();await flush();
+  expect(mock.mapFocus.mock.lastCall?.[0]).toBeNull();
  });
 });

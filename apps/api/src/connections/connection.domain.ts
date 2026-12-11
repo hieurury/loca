@@ -52,6 +52,7 @@ export interface Service {
   id: string;
   ownerId: string;
   eligible: boolean;
+  accepting?: boolean;
   contact?: {name?:string;phone?:string};
 }
 export interface Context {
@@ -156,7 +157,7 @@ const commandFields: Record<string, string[]> = {
     'pickupAddress', 'dropoffAddress', 'estimate',
   ],
   endConnection: ['reason'],
-  editCollection: ['pickup','dropoff','terms','summary','pickupAddress','dropoffAddress','estimate'],
+  editCollection: ['pickup','dropoff','terms','summary','pickupAddress','dropoffAddress','estimate','durationSeconds'],
   setAvailable: [],
   accept: [],
   reject: ['reason'],
@@ -201,6 +202,8 @@ export function createSession(
     return fail('INVALID', 'Không tạo yêu cầu cho dịch vụ của chính mình');
   if (c.serviceId && !ctx.service?.eligible)
     return fail('FORBIDDEN', 'Dịch vụ chưa được phép nhận loại yêu cầu này');
+  if (c.serviceId && ctx.service?.accepting === false)
+    return fail('CONFLICT', 'Dịch vụ hiện đang tạm nghỉ hoặc không sẵn sàng nhận đơn');
   const policies = ctx.policies ?? DEFAULT_CONNECTION_POLICIES;
   let durationSeconds = kind === 'PREORDER' ? policies.order_food.responseSeconds : policies.delivery.directSeconds;
   if (kind === 'COLLECTION' && !ctx.service) {
@@ -307,11 +310,49 @@ export function transition(
       customer(ctx,s);
       if(s.serviceId||s.providerId||s.offers.some(offer=>offer.status==='SELECTED'))
         fail('CONFLICT','Chỉ sửa yêu cầu công khai chưa kết nối');
-      const draft=createSession({...c,type:'createCollection'},{...ctx,service:undefined});
+      const prevExpiresAt = s.expiresAt;
+      let nextExpiresAt = s.expiresAt;
+      if (c.durationSeconds !== undefined) {
+        const policies = ctx.policies ?? DEFAULT_CONNECTION_POLICIES;
+        const { publicShortMinutes, publicMediumMinutes, publicLongMinutes } = policies.delivery;
+        const durations = [publicShortMinutes, publicMediumMinutes, publicLongMinutes].map((m) => m * 60);
+        if (typeof c.durationSeconds !== 'number' || !durations.includes(c.durationSeconds))
+          fail('INVALID', 'Thời hạn công khai đã thay đổi. Hãy chọn lại thời hạn.');
+        const durationSec = Number(c.durationSeconds);
+        const candidateMs = Date.parse(s.createdAt) + durationSec * 1000;
+        if (!Number.isFinite(candidateMs) || candidateMs <= Date.parse(ctx.now))
+          fail('INVALID', 'Thời hạn mới đã trôi qua, vui lòng chọn thời hạn dài hơn.');
+        nextExpiresAt = new Date(candidateMs).toISOString();
+      }
+      const { durationSeconds: _dur, ...draftCommand } = c;
+      const draft=createSession({...draftCommand,type:'createCollection'},{...ctx,service:undefined});
       const {workflow,...details}=draft.details;
+      const beforeSnapshot = JSON.stringify({
+        pickup: s.details.pickup,
+        dropoff: s.details.dropoff,
+        terms: s.details.terms,
+        summary: s.details.summary,
+        pickupAddress: s.details.pickupAddress ?? null,
+        dropoffAddress: s.details.dropoffAddress ?? null,
+        estimate: s.details.estimate ?? null,
+        expiresAt: prevExpiresAt ?? null,
+      });
       for(const key of ['pickupAddress','dropoffAddress','estimate'])delete s.details[key];
       s.details={...s.details,...details};
-      s.offers.forEach(offer=>{if(offer.status==='PENDING')offer.status='INVALIDATED'});
+      s.expiresAt = nextExpiresAt;
+      const afterSnapshot = JSON.stringify({
+        pickup: s.details.pickup,
+        dropoff: s.details.dropoff,
+        terms: s.details.terms,
+        summary: s.details.summary,
+        pickupAddress: s.details.pickupAddress ?? null,
+        dropoffAddress: s.details.dropoffAddress ?? null,
+        estimate: s.details.estimate ?? null,
+        expiresAt: s.expiresAt ?? null,
+      });
+      if (beforeSnapshot !== afterSnapshot) {
+        s.offers.forEach(offer=>{if(offer.status==='PENDING')offer.status='INVALIDATED'});
+      }
       break;
     }
     case 'accept':
@@ -574,6 +615,7 @@ export function reportAction(
         return fail('CONFLICT', 'Chỉ gửi giải trình sau khi quản trị đã ra quyết định');
       if (report.history.some(entry => entry.type === 'respond' && entry.actorId === ctx.actor.id && entry.at >= (report.history.find(entry => entry.type === 'decide')?.at ?? '')))
         return fail('CONFLICT', 'Bạn đã gửi giải trình');
+      report.status = 'APPEALED';
       break;
     case 'decide':
     case 'reviewAppeal':
@@ -595,7 +637,13 @@ export function reportAction(
       break;
     case 'appeal':
       if (report.subjectId !== ctx.actor.id) return fail('FORBIDDEN', 'Chỉ bên bị báo cáo được kháng cáo');
-      if (report.status !== 'DECIDED')
+      if (
+        report.status !== 'DECIDED' &&
+        !(
+          report.status === 'APPEALED' &&
+          !report.history.some((entry) => entry.type === 'appeal' && entry.actorId === ctx.actor.id)
+        )
+      )
         return fail('CONFLICT', 'Chỉ kháng cáo quyết định đã ban hành');
       report.status = 'APPEALED';
       break;
@@ -604,7 +652,7 @@ export function reportAction(
   }
   if (report.target && report.reasonLabel && outcome === 'SUBSTANTIATED' && !sanction)
     return fail('INVALID', 'Cần ghi biện pháp xử lý');
-  if (sanction && outcome !== 'SUBSTANTIATED')
+  if (sanction && outcome !== 'SUBSTANTIATED' && c.type !== 'reviewAppeal')
     return fail('INVALID', 'Chỉ ghi biện pháp khi báo cáo có căn cứ');
   if (outcome === undefined && c.outcome !== undefined)
     return fail('INVALID', 'Chỉ quản trị được ghi kết quả quyết định');

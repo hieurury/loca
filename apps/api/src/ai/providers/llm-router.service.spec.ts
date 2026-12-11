@@ -597,4 +597,73 @@ describe('LlmRouterService', () => {
     expect(caught).toBeInstanceOf(AiUnavailableError);
     expect((caught as AiUnavailableError).reason).toBe('UNAVAILABLE');
   });
+
+  it('auto-appends configured free-tier preset providers (groq, cerebras, openrouter), redacts their keys, and fails over across them', async () => {
+    const cfg = makeConfig({
+      AI_GROQ_API_KEY: 'gsk_test_secret_groq_1111',
+      AI_CEREBRAS_API_KEY: 'csk_test_secret_cerebras_2222',
+      AI_OPENROUTER_API_KEY: 'sk-or-v1-test_secret_openrouter_3333',
+    });
+    expect(cfg.groq.configured).toBe(true);
+    expect(cfg.cerebras.configured).toBe(true);
+    expect(cfg.openrouter.configured).toBe(true);
+    expect(cfg.providerOrder).toEqual([
+      'gemini',
+      'fallback',
+      'groq',
+      'cerebras',
+      'openrouter',
+    ]);
+
+    const redacted = redactAiSecrets(
+      'keys gsk_test_secret_groq_1111 csk_test_secret_cerebras_2222 sk-or-v1-test_secret_openrouter_3333',
+      cfg,
+    );
+    expect(redacted).not.toContain('gsk_test_secret_groq_1111');
+    expect(redacted).not.toContain('csk_test_secret_cerebras_2222');
+    expect(redacted).not.toContain('sk-or-v1-test_secret_openrouter_3333');
+
+    const built = createConfiguredProviders(cfg);
+    expect(built.has('groq')).toBe(true);
+    expect(built.has('cerebras')).toBe(true);
+    expect(built.has('openrouter')).toBe(true);
+
+    const providers = new Map<
+      'gemini' | 'fallback' | 'groq' | 'cerebras' | 'openrouter',
+      RoutedProviderEntry
+    >([
+      [
+        'gemini',
+        fakeProvider('gemini', {
+          invoke: vi.fn().mockRejectedValue(Object.assign(new Error('503 high demand'), { status: 503 })),
+          stream: async function* () {},
+        }),
+      ],
+      [
+        'fallback',
+        fakeProvider('fallback', {
+          invoke: vi.fn().mockRejectedValue(Object.assign(new Error('503 high demand'), { status: 503 })),
+          stream: async function* () {},
+        }),
+      ],
+      [
+        'groq',
+        {
+          id: 'groq',
+          providerType: 'openai_compatible',
+          modelName: 'llama-3.3-70b-versatile',
+          createModel: () => ({
+            invoke: vi.fn().mockResolvedValue(new AIMessage('Phản hồi từ Groq')),
+            stream: async function* () {},
+          }),
+        },
+      ],
+    ]);
+
+    const router = new LlmRouterService({ config: cfg, providers });
+    const res = await router.invoke([new HumanMessage('Xin chào')]);
+    expect(res.providerUsed).toBe('groq');
+    expect(res.failoverOccurred).toBe(true);
+    expect(res.text).toBe('Phản hồi từ Groq');
+  });
 });

@@ -35,4 +35,29 @@ describe('Dashboard combines only complete report sources', () => {
     const { admin } = setup(true);
     expect((await admin.getDashboardStats()).unresolvedReports).toBe(0);
   });
+  it('returns per-queue pending badge counts across services, reports and booking incidents', async () => {
+    const admin: any = Object.create(AdminService.prototype);
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('to_regclass')) return [{ ready: true, booking_ready: true }];
+      if (sql.includes('FROM feedback.reports')) {
+        return [{ total: 7, feedback_reports: 2, connection_reports: 3, tourism_reports: 2 }];
+      }
+      if (sql.includes('FROM booking.cancellations')) return [{ pending: 4 }];
+      if (sql.includes('FROM service_profiles')) return [{ pending: 2 }];
+      if (sql.includes('FROM services')) return [{ total: 8, pending: 1, approved: 6, rejected: 0, suspended: 1 }];
+      if (sql.includes('FROM users')) return [{ total: 10, users: 9, admins: 1 }];
+      throw Error('Unexpected query');
+    });
+    admin.dataSource = { query };
+    const stats = await admin.getDashboardStats();
+    expect(stats.queues).toEqual({
+      pendingServices: 1,
+      pendingRevisions: 2,
+      pendingApprovals: 3,
+      feedbackReports: 2,
+      connectionReports: 3,
+      tourismReports: 2,
+      bookingIncidents: 4,
+    });
+  });
 });

@@ -4,7 +4,7 @@ import {
   approvedServiceRejectionNotice,
   serviceStatus as servingStatus,
 } from '../utils/service-status'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Compass,
@@ -153,12 +153,22 @@ const modalState = ref<{
 function showNotification(msg: string, kind?: 'success' | 'error') {
   const inferred =
     kind ??
-    (/^(không|lỗi|vui lòng|mật khẩu|dung lượng|hủy yêu cầu thất bại)/i.test(msg.trim())
+    (/^(không|lỗi|vui lòng|mật khẩu|dung lượng|hủy yêu cầu thất bại|phiên đăng nhập|chưa|thất bại)/i.test(msg.trim())
       ? 'error'
       : 'success')
   if (inferred === 'error') toastError(msg)
   else toastSuccess(msg)
 }
+
+watch(
+  () => authStore.isAuthenticated,
+  (authed) => {
+    if (!authed) {
+      toastError('Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.')
+      router.replace('/login?redirect=/profile')
+    }
+  },
+)
 
 // Khởi tạo và nạp dữ liệu
 onMounted(async () => {
@@ -624,10 +634,20 @@ async function handleModalConfirm() {
 
   modalState.value.isLoading = true
   try {
-    if (modalState.value.isRevisionOnly && modalState.value.targetRevisionId) {
+    if (modalState.value.isRevisionOnly) {
+      let revisionId = modalState.value.targetRevisionId
+      if (!revisionId) {
+        const latest: any = await serviceApiService.getServiceById(
+          modalState.value.targetServiceId,
+        )
+        revisionId = latest?.pendingProfile?.id || latest?.pendingRevision?.id
+      }
+      if (!revisionId) {
+        throw new Error('Không tìm thấy mã bản đề xuất chỉnh sửa đang chờ duyệt.')
+      }
       await serviceApiService.cancelRevision(
         modalState.value.targetServiceId,
-        modalState.value.targetRevisionId,
+        revisionId,
       )
     } else {
       await serviceApiService.deleteService(modalState.value.targetServiceId)
@@ -911,6 +931,7 @@ async function handleModalConfirm() {
                     </span>
 
                     <button
+                      v-if="service.approvalStatus?.toUpperCase() !== 'SUSPENDED'"
                       type="button"
                       @click.stop="handleEditService(service.id)"
                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-[var(--text-main)] hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 transition cursor-pointer"
@@ -921,6 +942,7 @@ async function handleModalConfirm() {
                     </button>
 
                     <button
+                      v-if="service.approvalStatus?.toUpperCase() !== 'SUSPENDED'"
                       type="button"
                       @click.stop="promptCancelService(service)"
                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"

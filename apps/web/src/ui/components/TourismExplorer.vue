@@ -185,6 +185,35 @@ function buildTourismGeoJson() {
   };
 }
 
+function buildSelectedTourismGeoJson() {
+  const f = selected.value;
+  const coords = f?.geometry?.coordinates;
+  if (
+    !f?.id ||
+    !Array.isArray(coords) ||
+    coords.length < 2 ||
+    !Number.isFinite(coords[0]) ||
+    !Number.isFinite(coords[1])
+  ) {
+    return { type: "FeatureCollection", features: [] };
+  }
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        id: f.id,
+        geometry: f.geometry,
+        properties: {
+          name: f.properties?.name || "",
+          place_id: f.id,
+          out_of_radar: isFeatureOutOfRadar(f),
+        },
+      },
+    ],
+  };
+}
+
 function buildSpiderGeoJson() {
   const empty = {
     legs: { type: "FeatureCollection", features: [] as any[] },
@@ -232,27 +261,26 @@ function buildSpiderGeoJson() {
 }
 
 function syncTourismLayerStates(m: any) {
-  const visible = props.active && !props.suppressMarkers ? "visible" : "none";
-  const clusterVisible =
+  const browseVisible =
     props.active && !props.suppressMarkers && !selected.value ? "visible" : "none";
+  const selectedVisible =
+    props.active && !props.suppressMarkers && Boolean(selected.value) ? "visible" : "none";
   for (const id of [
     "tourism-clusters",
     "tourism-cluster-count",
     "tourism-spider-legs",
     "tourism-spider-markers",
+    "tourism-landmarks",
   ]) {
     if (m.getLayer?.(id)) {
-      m.setLayoutProperty(id, "visibility", clusterVisible);
+      m.setLayoutProperty(id, "visibility", browseVisible);
     }
   }
   if (m.getLayer?.("tourism-landmarks")) {
-    m.setLayoutProperty("tourism-landmarks", "visibility", visible);
-    m.setFilter(
-      "tourism-landmarks",
-      selected.value
-        ? ["==", ["get", "place_id"], selected.value.id]
-        : ["!", ["has", "point_count"]],
-    );
+    m.setFilter("tourism-landmarks", ["!", ["has", "point_count"]]);
+  }
+  if (m.getLayer?.("tourism-selected-marker")) {
+    m.setLayoutProperty("tourism-selected-marker", "visibility", selectedVisible);
   }
 }
 
@@ -263,6 +291,7 @@ function install() {
   if (existingSource) {
     existingSource.setData(buildTourismGeoJson());
   }
+  m.getSource?.("tourism-selected")?.setData(buildSelectedTourismGeoJson());
   const spiderData = buildSpiderGeoJson();
   m.getSource?.("tourism-spider-legs")?.setData(spiderData.legs);
   m.getSource?.("tourism-spider-points")?.setData(spiderData.points);
@@ -270,160 +299,206 @@ function install() {
 
   if (
     existingSource &&
+    m.getSource?.("tourism-selected") &&
     m.getLayer?.("tourism-landmarks") &&
     m.getLayer?.("tourism-clusters") &&
-    m.getLayer?.("tourism-spider-markers")
+    m.getLayer?.("tourism-spider-markers") &&
+    m.getLayer?.("tourism-selected-marker")
   ) {
     return;
   }
-  if (!m.isStyleLoaded()) {
+  if (!m.isStyleLoaded?.() && !m.getStyle?.()) {
+    m.once?.("style.load", install);
     m.once?.("idle", install);
     return;
   }
-  if (!m.hasImage("tourism-landmark")) {
-    m.addImage("tourism-landmark", drawLandmarkIcon("#234b43", "#fffdf8"), {
-      pixelRatio: 1,
-    });
-  }
-  if (!m.hasImage("tourism-landmark-outside")) {
-    m.addImage("tourism-landmark-outside", drawLandmarkIcon("#b45309", "#fffbeb"), {
-      pixelRatio: 1,
-    });
-  }
-  if (!m.getSource("tourism")) {
-    m.addSource("tourism", {
-      type: "geojson",
-      data: buildTourismGeoJson(),
-      cluster: true,
-      clusterRadius: 44,
-      clusterMaxZoom: 17,
-    });
-  }
-  if (!m.getSource("tourism-spider-legs")) {
-    m.addSource("tourism-spider-legs", {
-      type: "geojson",
-      data: spiderData.legs,
-    });
-  }
-  if (!m.getSource("tourism-spider-points")) {
-    m.addSource("tourism-spider-points", {
-      type: "geojson",
-      data: spiderData.points,
-    });
-  }
-  if (!m.getLayer("tourism-spider-legs")) {
-    m.addLayer({
-      id: "tourism-spider-legs",
-      type: "line",
-      source: "tourism-spider-legs",
-      paint: {
-        "line-color": "#0f6e56",
-        "line-width": 1.8,
-        "line-opacity": 0.72,
-        "line-dasharray": [2, 2],
-      },
-    });
-  }
-  if (!m.getLayer("tourism-clusters")) {
-    m.addLayer({
-      id: "tourism-clusters",
-      type: "circle",
-      source: "tourism",
-      filter: ["has", "point_count"],
-      paint: {
-        "circle-color": "#0f6e56",
-        "circle-radius": ["step", ["get", "point_count"], 17, 5, 20, 10, 24],
-        "circle-stroke-width": 2.5,
-        "circle-stroke-color": "#ffffff",
-      },
-    });
-  }
-  if (!m.getLayer("tourism-cluster-count")) {
-    m.addLayer({
-      id: "tourism-cluster-count",
-      type: "symbol",
-      source: "tourism",
-      filter: ["has", "point_count"],
-      layout: {
-        "text-field": ["get", "point_count_abbreviated"],
-        "text-size": 13,
-        "text-allow-overlap": true,
-      },
-      paint: {
-        "text-color": "#ffffff",
-      },
-    });
-  }
-  if (!m.getLayer("tourism-landmarks")) {
-    m.addLayer({
-      id: "tourism-landmarks",
-      type: "symbol",
-      source: "tourism",
-      filter: ["!", ["has", "point_count"]],
-      layout: {
-        "icon-image": [
-          "case",
-          ["boolean", ["get", "out_of_radar"], false],
-          "tourism-landmark-outside",
-          "tourism-landmark",
-        ],
-        "icon-size": 0.72,
-        "icon-anchor": "bottom",
-        // Basemap POI labels must not suppress an actual LOCA destination.
-        "icon-allow-overlap": true,
-        "text-field": ["step", ["zoom"], "", 14, ["get", "name"]],
-        "text-size": 12,
-        "text-anchor": "top",
-        "text-offset": [0, 0.4],
-        "text-optional": true,
-      },
-      paint: {
-        "text-color": [
-          "case",
-          ["boolean", ["get", "out_of_radar"], false],
-          "#92400e",
-          "#24463f",
-        ],
-        "text-halo-color": "#fff",
-        "text-halo-width": 2,
-      },
-    });
-  }
-  if (!m.getLayer("tourism-spider-markers")) {
-    m.addLayer({
-      id: "tourism-spider-markers",
-      type: "symbol",
-      source: "tourism-spider-points",
-      layout: {
-        "icon-image": [
-          "case",
-          ["boolean", ["get", "out_of_radar"], false],
-          "tourism-landmark-outside",
-          "tourism-landmark",
-        ],
-        "icon-size": 0.74,
-        "icon-anchor": "bottom",
-        "icon-allow-overlap": true,
-        "text-field": ["get", "name"],
-        "text-size": 11.5,
-        "text-anchor": "top",
-        "text-offset": [0, 0.35],
-        "text-optional": true,
-      },
-      paint: {
-        "text-color": [
-          "case",
-          ["boolean", ["get", "out_of_radar"], false],
-          "#92400e",
-          "#134e4a",
-        ],
-        "text-halo-color": "#ffffff",
-        "text-halo-width": 2,
-      },
-    });
+  try {
+    if (!m.hasImage("tourism-landmark")) {
+      m.addImage("tourism-landmark", drawLandmarkIcon("#234b43", "#fffdf8"), {
+        pixelRatio: 1,
+      });
+    }
+    if (!m.hasImage("tourism-landmark-outside")) {
+      m.addImage("tourism-landmark-outside", drawLandmarkIcon("#b45309", "#fffbeb"), {
+        pixelRatio: 1,
+      });
+    }
+    if (!m.hasImage("tourism-landmark-selected")) {
+      m.addImage("tourism-landmark-selected", drawLandmarkIcon("#ffffff", "#0f6e56"), {
+        pixelRatio: 1,
+      });
+    }
+    if (!m.getSource("tourism")) {
+      m.addSource("tourism", {
+        type: "geojson",
+        data: buildTourismGeoJson(),
+        cluster: true,
+        clusterRadius: 44,
+        clusterMaxZoom: 17,
+      });
+    }
+    if (!m.getSource("tourism-selected")) {
+      m.addSource("tourism-selected", {
+        type: "geojson",
+        data: buildSelectedTourismGeoJson(),
+      });
+    }
+    if (!m.getSource("tourism-spider-legs")) {
+      m.addSource("tourism-spider-legs", {
+        type: "geojson",
+        data: spiderData.legs,
+      });
+    }
+    if (!m.getSource("tourism-spider-points")) {
+      m.addSource("tourism-spider-points", {
+        type: "geojson",
+        data: spiderData.points,
+      });
+    }
+    if (!m.getLayer("tourism-spider-legs")) {
+      m.addLayer({
+        id: "tourism-spider-legs",
+        type: "line",
+        source: "tourism-spider-legs",
+        paint: {
+          "line-color": "#0f6e56",
+          "line-width": 1.8,
+          "line-opacity": 0.72,
+          "line-dasharray": [2, 2],
+        },
+      });
+    }
+    if (!m.getLayer("tourism-clusters")) {
+      m.addLayer({
+        id: "tourism-clusters",
+        type: "circle",
+        source: "tourism",
+        filter: ["has", "point_count"],
+        paint: {
+          "circle-color": "#0f6e56",
+          "circle-radius": ["step", ["get", "point_count"], 17, 5, 20, 10, 24],
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
+    if (!m.getLayer("tourism-cluster-count")) {
+      m.addLayer({
+        id: "tourism-cluster-count",
+        type: "symbol",
+        source: "tourism",
+        filter: ["has", "point_count"],
+        layout: {
+          "text-field": ["get", "point_count_abbreviated"],
+          "text-size": 13,
+          "text-allow-overlap": true,
+        },
+        paint: {
+          "text-color": "#ffffff",
+        },
+      });
+    }
+    if (!m.getLayer("tourism-landmarks")) {
+      m.addLayer({
+        id: "tourism-landmarks",
+        type: "symbol",
+        source: "tourism",
+        filter: ["!", ["has", "point_count"]],
+        layout: {
+          "icon-image": [
+            "case",
+            ["boolean", ["get", "out_of_radar"], false],
+            "tourism-landmark-outside",
+            "tourism-landmark",
+          ],
+          "icon-size": 0.72,
+          "icon-anchor": "bottom",
+          // Basemap POI labels must not suppress an actual LOCA destination.
+          "icon-allow-overlap": true,
+          "text-field": ["step", ["zoom"], "", 14, ["get", "name"]],
+          "text-size": 12,
+          "text-anchor": "top",
+          "text-offset": [0, 0.4],
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": [
+            "case",
+            ["boolean", ["get", "out_of_radar"], false],
+            "#92400e",
+            "#24463f",
+          ],
+          "text-halo-color": "#fff",
+          "text-halo-width": 2,
+        },
+      });
+    }
+    if (!m.getLayer("tourism-spider-markers")) {
+      m.addLayer({
+        id: "tourism-spider-markers",
+        type: "symbol",
+        source: "tourism-spider-points",
+        layout: {
+          "icon-image": [
+            "case",
+            ["boolean", ["get", "out_of_radar"], false],
+            "tourism-landmark-outside",
+            "tourism-landmark",
+          ],
+          "icon-size": 0.74,
+          "icon-anchor": "bottom",
+          "icon-allow-overlap": true,
+          "text-field": ["get", "name"],
+          "text-size": 11.5,
+          "text-anchor": "top",
+          "text-offset": [0, 0.35],
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": [
+            "case",
+            ["boolean", ["get", "out_of_radar"], false],
+            "#92400e",
+            "#134e4a",
+          ],
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 2,
+        },
+      });
+    }
+    if (!m.getLayer("tourism-selected-marker")) {
+      m.addLayer({
+        id: "tourism-selected-marker",
+        type: "symbol",
+        source: "tourism-selected",
+        layout: {
+          "icon-image": "tourism-landmark-selected",
+          "icon-size": 0.92,
+          "icon-anchor": "bottom",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "text-field": ["get", "name"],
+          "text-size": 13,
+          "text-anchor": "top",
+          "text-offset": [0, 0.45],
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
+        },
+        paint: {
+          "text-color": "#0b4f43",
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 2.5,
+        },
+      });
+    }
+  } catch {
+    m.once?.("style.load", install);
+    m.once?.("idle", install);
+    return;
   }
   syncTourismLayerStates(m);
   m.getSource("tourism")?.setData(buildTourismGeoJson());
+  m.getSource("tourism-selected")?.setData(buildSelectedTourismGeoJson());
   m.getSource("tourism-spider-legs")?.setData(spiderData.legs);
   m.getSource("tourism-spider-points")?.setData(spiderData.points);
 }
@@ -695,25 +770,35 @@ async function choose(f: any) {
   routeMessage.value = "";
   notice.value = "";
   listOpen.value = false;
+  install();
+  const hasWin = typeof window !== "undefined";
   const rightSidebar =
-    window.innerWidth >= 768
-      ? Array.from(document.querySelectorAll('.ai-sidebar, .tour-sidebar')).find(
-          (el) => el.getClientRects().length > 0,
+    hasWin && window.innerWidth >= 768 && typeof document !== "undefined"
+      ? Array.from(document.querySelectorAll('.ai-sidebar')).find(
+          (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().left > window.innerWidth / 2,
         )
       : null;
   let offset: [number, number] =
-    window.innerWidth < 640 ? [0, -window.innerHeight * 0.2] : [140, 0];
-  if (rightSidebar) {
+    hasWin && window.innerWidth < 640 ? [0, -window.innerHeight * 0.2] : [140, 0];
+  if (hasWin && rightSidebar) {
     const sidebarLeft = rightSidebar.getBoundingClientRect().left;
     const leftBound = 404;
     const rightBound = Math.max(leftBound + 40, sidebarLeft - 24);
     offset = [(leftBound + rightBound) / 2 - window.innerWidth / 2, 0];
   }
-  map.value?.flyTo({
-    center: f.geometry.coordinates,
-    zoom: 15,
-    offset,
-  });
+  const coords = f?.geometry?.coordinates;
+  if (
+    Array.isArray(coords) &&
+    coords.length >= 2 &&
+    Number.isFinite(coords[0]) &&
+    Number.isFinite(coords[1])
+  ) {
+    map.value?.flyTo({
+      center: coords,
+      zoom: 15,
+      offset,
+    });
+  }
 }
 async function directions() {
   if (!selected.value) return;
@@ -802,6 +887,7 @@ onUnmounted(() => {
 defineExpose({
   pick,
   openPlace,
+  syncMap: install,
   clearSelection: () => {
     placeSequence++
     selected.value = null;

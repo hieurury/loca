@@ -6,7 +6,9 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  MessageCircle,
 } from "lucide-vue-next";
+import ConnectionChatRoom from "./ConnectionChatRoom.vue";
 import { useAuthStore } from "../../store/auth";
 import { localConnections as client } from "../../services/local-connections";
 import { ApiError } from "../../services/api";
@@ -38,6 +40,7 @@ import {
   type ConnectionEvent,
 } from "../../../../../packages/connections/src/model";
 import { toastError } from "../../utils/toast";
+import { toFallbackMapService, type ConnectionMapFocus } from "../../utils/connection-map-focus";
 const responseSecondsLimit = ref(300);
 const panelBody = ref<HTMLElement | null>(null);
 const props = defineProps<{ now: number }>();
@@ -48,6 +51,7 @@ const emit = defineEmits<{
   (e: "hub-list"): void;
   (e: "back"): void;
   (e: "request-delivery", payload: LinkedDeliveryPrefill): void;
+  (e: "map-focus", value: ConnectionMapFocus | null): void;
 }>();
 const auth = useAuthStore(),
   route = useRoute(),
@@ -99,7 +103,51 @@ watch([() => selected.value?.id, () => selected.value && localRequestStatus(sele
   reasonAction.value = null;
   emit("hub-focus", status);
 });
-watch([sessions, services], () => {
+function serviceNameFor(s?: LocalConnection | null) {
+  if (!s) return "";
+  const fromCatalog = services.value.find((v) => v.id === s.serviceId)?.name;
+  const fromMeta = s.serviceId ? serviceMeta.value[s.serviceId]?.name : undefined;
+  const fromDetails =
+    typeof s.details?.serviceName === "string" ? s.details.serviceName.trim() : "";
+  return fromCatalog || fromMeta || fromDetails || "Yêu cầu đặt món";
+}
+const missingMetaInFlight = new Set<string>();
+function hydrateMissingServiceNames(list: LocalConnection[]) {
+  const generation = epoch;
+  for (const s of list) {
+    const id = s.serviceId;
+    if (
+      !id ||
+      services.value.some((v) => v.id === id) ||
+      serviceMeta.value[id]?.name ||
+      missingMetaInFlight.has(id)
+    ) {
+      continue;
+    }
+    missingMetaInFlight.add(id);
+    void serviceApiService
+      .getServiceById(id)
+      .then((svc) => {
+        if (generation !== epoch) return;
+        serviceMeta.value = {
+          ...serviceMeta.value,
+          [id]: {
+            name: svc.name,
+            address: svc.address,
+            latitude: svc.latitude,
+            longitude: svc.longitude,
+          },
+        };
+      })
+      .catch(() => {
+        /* Fallback title remains readable if service metadata is unavailable. */
+      })
+      .finally(() => {
+        missingMetaInFlight.delete(id);
+      });
+  }
+}
+watch([sessions, services, serviceMeta], () => {
   emit("hub-requests", sessions.value.map(s => ({
     id: s.id,
     kind: "food",
@@ -107,12 +155,12 @@ watch([sessions, services], () => {
     providerOwned: s.providerId === auth.user?.id,
     status: localRequestStatus(s),
     autoCompleted: s.details.completionMethod === "AUTO",
-    title: services.value.find(v => v.id === s.serviceId)?.name || "Yêu cầu đặt món",
+    title: serviceNameFor(s),
     summary: connectionTitle(s),
     createdAt: Date.parse(s.createdAt),
     expiresAt: s.expiresAt,
   })));
-}, { immediate: true });
+}, { immediate: true, deep: true });
 async function openHubRequest(id: string) {
   const session = sessions.value.find(s => s.id === id);
   if (!session) return;
@@ -123,6 +171,35 @@ async function openHubRequest(id: string) {
 }
 const profileMenus = ref<Record<string, MenuDish[]>>({});
 const menuLoading = ref(false);
+const chatOpen = ref(false);
+const chatDraft = ref("");
+const preorderChatMessages = computed(() =>
+  events.value.filter((e) => e.type === "message"),
+);
+const preorderCanChat = computed(
+  () => Boolean(selected.value && selected.value.status === "ACCEPTED"),
+);
+const preorderChatPeer = computed(() =>
+  provider.value
+    ? "Khách hàng"
+    : selected.value
+      ? serviceName(selected.value.serviceId)
+      : "Cửa hàng",
+);
+watch(
+  () => [selected.value?.id, selected.value?.status],
+  () => {
+    if (!preorderCanChat.value) {
+      chatOpen.value = false;
+      chatDraft.value = "";
+    }
+  },
+);
+async function sendPreorderMessage(text: string) {
+  if (!preorderCanChat.value || busy.value) return;
+  chatDraft.value = "";
+  await act("message", { text });
+}
 const displayStatus = (s: string) =>
   ({
     PENDING: "Chờ xác nhận",
@@ -269,13 +346,24 @@ const totalQuantity = computed(() =>
   items.value.reduce((sum, i) => sum + i.quantity, 0),
 );
 const reviewDishes = computed(() => requestDishes(items.value, menu.value));
+const minReadyAt = computed(() => {
+  const base = props.now || Date.now();
+  return new Date(base - new Date(base).getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+});
+const isReadyAtPast = computed(() => {
+  const parsed = Date.parse(readyAt.value);
+  return Number.isFinite(parsed) && parsed < (props.now || Date.now()) - 60_000;
+});
 const valid = computed(
   () =>
     items.value.length > 0 &&
     items.value.every(
       (i) => i.name.trim() && Number.isInteger(i.quantity) && i.quantity > 0,
     ) &&
-    Number.isFinite(Date.parse(readyAt.value)),
+    Number.isFinite(Date.parse(readyAt.value)) &&
+    !isReadyAtPast.value,
 );
 watch(
   () => [step.value, selected.value?.id, draft.value?.id],
@@ -314,6 +402,7 @@ async function load() {
     if (generation !== epoch || actor !== auth.user?.id) return;
     sessions.value = list.sessions.filter((s) => s.kind === "PREORDER");
     services.value = catalog.services;
+    hydrateMissingServiceNames(sessions.value);
     responseSecondsLimit.value = catalog.policies?.order_food.responseSeconds ?? 300;
     if (selected.value) {
       const id = selected.value.id;
@@ -427,9 +516,11 @@ async function execute(body: Record<string, unknown>) {
     return true;
   } catch (e) {
     if (generation === epoch) {
+      const serverMsg = e instanceof ApiError ? e.message?.trim() : "";
       error.value =
         e instanceof ApiError && e.statusCode === 409
-          ? "Phiên vừa được cập nhật. Hãy xem thông tin mới và thử lại."
+          ? serverMsg ||
+            "Phiên vừa được cập nhật. Hãy xem thông tin mới và thử lại."
           : text(e);
       if (e instanceof ApiError && e.statusCode === 409) await sync();
     }
@@ -443,6 +534,10 @@ async function create() {
   showValidation.value = true;
   if (!Number.isFinite(Date.parse(readyAt.value))) {
     error.value = "Vui lòng chọn thời gian mong muốn nhận hợp lệ.";
+    return;
+  }
+  if (isReadyAtPast.value) {
+    error.value = "Thời gian mong muốn nhận phải từ hiện tại trở đi.";
     return;
   }
   if (!valid.value) {
@@ -589,7 +684,59 @@ onMounted(() => {
   timer = setInterval(poll, 5000);
   window.addEventListener("online", poll);
 });
+const preorderMapFocus = computed<ConnectionMapFocus | null>(() => {
+  if (!opened.value || settings.value) return null;
+  if (selected.value) {
+    const targetId = selected.value.serviceId || "";
+    if (!targetId) return { active: true, serviceIds: [], fallbackServices: [] };
+    const meta = serviceMeta.value[targetId];
+    const svc = services.value.find((s) => s.id === targetId);
+    const fallback = toFallbackMapService({
+      id: targetId,
+      name: serviceNameFor(selected.value),
+      address: meta?.address,
+      latitude:
+        typeof meta?.latitude === "number" ? meta.latitude : svc?.latitude,
+      longitude:
+        typeof meta?.longitude === "number" ? meta.longitude : svc?.longitude,
+      categorySlug: "an-uong",
+      operatingStatus: svc?.busy ? "BUSY" : "AVAILABLE",
+    });
+    return {
+      active: true,
+      serviceIds: [targetId],
+      fallbackServices: fallback ? [fallback] : [],
+    };
+  }
+  if (draft.value) {
+    return {
+      active: true,
+      serviceIds: [draft.value.id],
+      fallbackServices: [draft.value],
+    };
+  }
+  return null;
+});
+let lastPreorderMapFocusKey = "";
+watch(
+  preorderMapFocus,
+  (focus) => {
+    const key = focus
+      ? JSON.stringify([
+          focus.active,
+          focus.serviceIds,
+          (focus.fallbackServices ?? []).map((s) => [s.id, s.latitude, s.longitude]),
+        ])
+      : "null";
+    if (key === lastPreorderMapFocusKey) return;
+    lastPreorderMapFocusKey = key;
+    emit("map-focus", focus);
+  },
+  { immediate: true },
+);
 onUnmounted(() => {
+  lastPreorderMapFocusKey = "";
+  emit("map-focus", null);
   epoch++;
   if (timer) clearInterval(timer);
   window.removeEventListener("online", poll);
@@ -613,7 +760,7 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
         </button>
         <div>
           <span v-if="draft || selected" class="eyebrow">{{
-            draft?.name || services.find(s => s.id === selected?.serviceId)?.name
+            draft?.name || serviceNameFor(selected)
           }}</span>
           <h2>
             {{
@@ -629,7 +776,7 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
         </div>
       </header>
       <p v-if="error && !reasonAction" class="error" role="alert">{{ error }}</p>
-      <div ref="panelBody" class="panel-body">
+      <div ref="panelBody" class="panel-body" :class="{ 'is-chat-open': selected && chatOpen && preorderCanChat }">
         <template v-if="draft && step === 'menu'">
           <div class="section-heading">
             <h3>Thực đơn</h3>
@@ -657,7 +804,8 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
               >Thời gian mong muốn nhận<input
                 v-model="readyAt"
                 type="datetime-local"
-                :aria-invalid="showValidation && !Number.isFinite(Date.parse(readyAt))"
+                :min="minReadyAt"
+                :aria-invalid="showValidation && (!Number.isFinite(Date.parse(readyAt)) || isReadyAtPast)"
                 required /></label
             ><label
               >Ghi chú cho cửa hàng<textarea
@@ -668,6 +816,23 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
               />
             </label>
           </form>
+        </template>
+        <template v-else-if="selected && chatOpen && preorderCanChat">
+          <ConnectionChatRoom
+            :peer="preorderChatPeer"
+            :title="connectionTitle(selected)"
+            :actor-id="auth.user?.id || ''"
+            :messages="preorderChatMessages"
+            :draft="chatDraft"
+            :verified="preorderCanChat"
+            :busy="busy"
+            :refreshing="false"
+            :error="error"
+            @update:draft="chatDraft = $event"
+            @back="chatOpen = false"
+            @refresh="refresh()"
+            @send="sendPreorderMessage"
+          />
         </template>
         <template v-else-if="selected">
           <div class="request-summary">
@@ -682,6 +847,16 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
             }}</span
             ><span class="request-code">#{{ selected.id.slice(0, 8) }}</span>
           </div>
+          <button
+            v-if="preorderCanChat"
+            type="button"
+            class="preorder-chat-btn"
+            @click="chatOpen = true"
+          >
+            <MessageCircle :size="16" />
+            <span>Mở kênh chat với {{ provider ? "khách hàng" : "cửa hàng" }}</span>
+            <b v-if="preorderChatMessages.length">{{ preorderChatMessages.length }}</b>
+          </button>
           <div class="receive-time">
             <span>Hẹn nhận</span
             ><strong>{{ localDate(selected.details.readyAt) }}</strong>
@@ -1176,5 +1351,42 @@ a:focus-visible {
 form :is(input, textarea, select)[aria-invalid="true"] {
   border-color: var(--request-danger, #dc2626) !important;
   box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+}
+.preorder-chat-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 10px 14px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--color-primary, #0f766e) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #0f766e) 10%, var(--bg-surface, #ffffff));
+  color: var(--map-primary-text, #0f6e56);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.preorder-chat-btn b {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-primary, #0f766e);
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.panel-body.is-chat-open {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 </style>

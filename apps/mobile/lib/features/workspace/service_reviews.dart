@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'connection_sheet.dart' show rows;
 import 'detail_sections.dart';
+import 'feedback_file_picker.dart';
 import '../../core/services/mobile_error.dart';
 import 'workspace_api.dart';
 
@@ -41,7 +43,16 @@ class _ServiceReviewsState extends State<ServiceReviews> {
     if (data['directReviewEnabled'] == true &&
         widget.api.authenticated &&
         !widget.owner) {
-      data['ownReview'] = await _ownReview();
+      try {
+        final own = await _ownReview();
+        if (own?['isOwner'] == true) {
+          data['directReviewEnabled'] = false;
+        } else {
+          data['ownReview'] = own?['review'];
+        }
+      } catch (_) {
+        // Không xóa danh sách đánh giá công khai khi tải "Đánh giá của tôi" gặp lỗi (KT52d).
+      }
     }
     return data;
   }
@@ -51,7 +62,10 @@ class _ServiceReviewsState extends State<ServiceReviews> {
       '/feedback/services/${widget.serviceId}/reviews/mine',
     ) as Map;
     final review = data['review'];
-    return review is Map ? Map<String, dynamic>.from(review) : null;
+    return {
+      'isOwner': data['isOwner'] == true,
+      'review': review is Map ? Map<String, dynamic>.from(review) : null,
+    };
   }
 
   void _turn(int page) => setState(() {
@@ -67,14 +81,25 @@ class _ServiceReviewsState extends State<ServiceReviews> {
         return const LinearProgressIndicator();
       }
       if (snapshot.hasError) {
-        return Column(
-          children: [
-            const Text('Chưa tải được đánh giá.'),
-            TextButton(
-              onPressed: () => _turn(_page),
-              child: const Text('Thử lại'),
-            ),
-          ],
+        final cs = Theme.of(context).colorScheme;
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              Text(
+                'Chưa tải được đánh giá.',
+                style: TextStyle(color: cs.onErrorContainer),
+              ),
+              TextButton(
+                onPressed: () => _turn(_page),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
         );
       }
       final data = snapshot.data!;
@@ -210,7 +235,28 @@ class _ServiceReviewsState extends State<ServiceReviews> {
                 true) {
               return Image.memory(response.bodyBytes);
             }
-            return SelectableText(url.toString());
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.videocam_outlined, size: 42),
+                const SizedBox(height: 8),
+                const Text('Tệp video MP4 đính kèm'),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: url.toString()));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã sao chép liên kết video.'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Sao chép liên kết video'),
+                ),
+              ],
+            );
           },
         ),
         actions: [
@@ -395,9 +441,39 @@ class _ServiceReviewForm extends StatefulWidget {
 class _ServiceReviewFormState extends State<_ServiceReviewForm> {
   late int? _rating = widget.previous?['rating'] as int?;
   late String _comment = widget.previous?['comment'] as String? ?? '';
+  late final List<String> _existingMedia = [
+    for (final item in (widget.previous?['media'] as List? ?? const []))
+      if (item != null) item.toString(),
+  ];
+  final _files = <(String, Uint8List, String?)>[];
   String _error = '';
   String? _key;
   bool _sending = false;
+
+  Future<void> _pickFile() async {
+    if (_existingMedia.length + _files.length >= 3) {
+      setState(() => _error = 'Tối đa 3 tệp đính kèm.');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = '';
+    });
+    try {
+      final file = await pickFeedbackFile();
+      if (!mounted || file == null) return;
+      setState(() {
+        _files.add((file.$1, file.$2, null));
+        _key = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Chọn ảnh hoặc MP4 tối đa 15 MB.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   Future<void> _submit() async {
     if (_rating == null || _sending) return;
@@ -406,6 +482,15 @@ class _ServiceReviewFormState extends State<_ServiceReviewForm> {
       _error = '';
     });
     try {
+      final uploaded = <String>[];
+      for (var i = 0; i < _files.length; i++) {
+        final (name, bytes, saved) = _files[i];
+        final ref = saved ?? await widget.api.uploadFeedback(name, bytes, 'review');
+        if (!mounted) return;
+        _files[i] = (name, bytes, ref);
+        uploaded.add(ref);
+      }
+      final mergedMedia = [..._existingMedia, ...uploaded];
       await widget.api.call(
         '/feedback/reviews',
         method: 'POST',
@@ -414,6 +499,8 @@ class _ServiceReviewFormState extends State<_ServiceReviewForm> {
           'serviceId': widget.serviceId,
           'rating': _rating,
           'comment': _comment.trim(),
+          if (widget.previous != null || mergedMedia.isNotEmpty)
+            'media': mergedMedia,
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -438,6 +525,14 @@ class _ServiceReviewFormState extends State<_ServiceReviewForm> {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.previous?['hidden'] == true)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Đánh giá hiện đang bị quản trị viên ẩn khỏi hiển thị công khai.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         _RatingStars(
           rating: _rating ?? 0,
           onSelect: _sending
@@ -460,6 +555,45 @@ class _ServiceReviewFormState extends State<_ServiceReviewForm> {
             _comment = value;
             _key = null;
           },
+        ),
+        if (_existingMedia.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < _existingMedia.length; i++)
+                InputChip(
+                  label: Text('Tệp cũ ${i + 1}'),
+                  onDeleted: _sending
+                      ? null
+                      : () => setState(() {
+                          _existingMedia.removeAt(i);
+                          _key = null;
+                        }),
+                ),
+            ],
+          ),
+        if (_files.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < _files.length; i++)
+                InputChip(
+                  label: Text(_files[i].$1),
+                  onDeleted: _sending
+                      ? null
+                      : () => setState(() {
+                          _files.removeAt(i);
+                          _key = null;
+                        }),
+                ),
+            ],
+          ),
+        OutlinedButton.icon(
+          onPressed: _sending || _existingMedia.length + _files.length >= 3
+              ? null
+              : _pickFile,
+          icon: const Icon(Icons.attach_file),
+          label: const Text('Chọn ảnh hoặc video'),
         ),
         if (_error.isNotEmpty)
           Text(

@@ -9,7 +9,10 @@ import AdminAnalytics from '@/ui/components/AdminAnalytics.vue'
 import ServiceArtwork from '@/ui/components/ServiceArtwork.vue'
 import StatusBadge from '@/ui/components/StatusBadge.vue'
 import ConfirmDialog from '@/ui/components/ConfirmDialog.vue'
+import ReportContextMap, { type ReportMapPoint } from '@/ui/components/ReportContextMap.vue'
+import { useAdminBadgesStore } from '@/store/badges'
 
+const badges = useAdminBadgesStore()
 const router = useRouter()
 const placeLoading = ref(false)
 const hideReason = ref('')
@@ -117,6 +120,64 @@ function chooseTab(next: string) {
   if (next === 'reports') void loadReports()
 }
 async function addImage(e:Event){const file=(e.target as HTMLInputElement).files?.[0];if(!file)return;busy.value=true;try{const data=new FormData();data.append('file',file);const response=await authenticatedFetch(API_BASE_URL+'/upload/image',{method:'POST',headers:{Authorization:'Bearer '+localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)},body:data});const result=await response.json();if(!response.ok)throw new Error(result.message||'Chưa tải được ảnh');media.value.push({url:new URL(result.url||result.data?.url,API_BASE_URL).href,caption:'',credit:'',usage_rights:'Ảnh do quản trị viên cung cấp có quyền sử dụng',sort_order:media.value.length,is_cover:!media.value.length});}catch(e){error.value=message(e)}finally{busy.value=false}}
+const selectedReportId = ref<string | null>(null)
+const selectedReport = computed(() => reports.value.find(r => r.id === selectedReportId.value) || null)
+const reportedPlaceLocation = ref<{ lat: number; lng: number; address?: string } | null>(null)
+let reportPlaceEpoch = 0
+async function selectTourismReport(r: any) {
+  selectedReportId.value = r.id
+  reportError.value = ''
+  notice.value = ''
+  reportedPlaceLocation.value = null
+  const current = ++reportPlaceEpoch
+  if (r.place_id) {
+    try {
+      const place = await adminApi.get<any>('/tourism/places/' + r.place_id)
+      if (current !== reportPlaceEpoch) return
+      const coords = place?.profile?.location?.coordinates
+      if (Array.isArray(coords) && coords.length >= 2) {
+        reportedPlaceLocation.value = { lat: Number(coords[1]), lng: Number(coords[0]), address: place?.profile?.address || undefined }
+      }
+    } catch {
+      // Optional current place coordinates
+    }
+  }
+}
+const tourismReportMapPoints = computed<ReportMapPoint[]>(() => {
+  const r = selectedReport.value
+  if (!r) return []
+  const pts: ReportMapPoint[] = []
+  const isOpen = r.status === 'PENDING' || r.status === 'IN_REVIEW'
+  if (reportedPlaceLocation.value) {
+    pts.push({
+      id: 'current-place',
+      step: '1',
+      title: r.name || 'Vị trí hiện tại',
+      stageLabel: 'Dữ liệu đang lưu trên hệ thống',
+      statusText: 'Vị trí hiện tại',
+      tone: 'neutral',
+      lat: reportedPlaceLocation.value.lat,
+      lng: reportedPlaceLocation.value.lng,
+      detail: reportedPlaceLocation.value.address,
+    })
+  }
+  const suggested = r.suggested_location?.coordinates
+  if (Array.isArray(suggested) && suggested.length >= 2) {
+    pts.push({
+      id: 'suggested-place',
+      step: isOpen ? '!' : '2',
+      title: 'Vị trí người dùng đề xuất',
+      stageLabel: `Phản ánh · ${reportReasons[r.reason] || r.reason}`,
+      statusText: statusLabels[r.status] || r.status,
+      tone: isOpen ? 'issue' : r.status === 'RESOLVED' ? 'done' : 'neutral',
+      lat: Number(suggested[1]),
+      lng: Number(suggested[0]),
+      timestamp: new Date(r.created_at).toLocaleString('vi-VN'),
+      detail: r.description?.slice(0, 120),
+    })
+  }
+  return pts
+})
 async function loadReports(){
  const current=++reportEpoch;reportLoading.value=true;reportError.value=''
  try{
@@ -126,6 +187,7 @@ async function loadReports(){
   reportTotal.value=data.total
   if(reportPage.value>Math.max(1,Math.ceil(data.total/20))){reportPage.value=Math.max(1,Math.ceil(data.total/20));await loadReports();return}
   reports.value=data.items
+  if(selectedReportId.value && !reports.value.some(r => r.id === selectedReportId.value)) selectedReportId.value = null
  }catch(e){if(current===reportEpoch)reportError.value=message(e)}finally{if(current===reportEpoch)reportLoading.value=false}
 }
 function applyReportFilters(){reportPage.value=1;reportApplied.value={q:reportSearch.value.trim(),status:reportStatus.value};void loadReports()}
@@ -168,7 +230,7 @@ watch(() => route.query.place, async id => {
   <template v-if="!selected">
     <AdminAnalytics scope="tourism" />
     <nav class="admin-tabs" aria-label="Quản lý du lịch">
-      <button v-for="item in [{ id: 'places', label: 'Địa điểm' }, { id: 'categories', label: 'Phân loại' }, { id: 'import', label: 'Nhập dữ liệu' }, { id: 'reports', label: 'Báo cáo địa điểm' }]" :key="item.id" :aria-pressed="tab === item.id" :aria-current="tab === item.id ? 'page' : undefined" @click="chooseTab(item.id)">{{ item.label }}</button>
+      <button v-for="item in [{ id: 'places', label: 'Địa điểm' }, { id: 'categories', label: 'Phân loại' }, { id: 'import', label: 'Nhập dữ liệu' }, { id: 'reports', label: 'Báo cáo địa điểm' }]" :key="item.id" :aria-pressed="tab === item.id" :aria-current="tab === item.id ? 'page' : undefined" @click="chooseTab(item.id)">{{ item.label }}<span v-if="item.id === 'reports' && badges.tourismReports > 0" class="admin-count-badge ta-tab-badge">{{ badges.formatCount(badges.tourismReports) }}</span></button>
     </nav>
   </template>
   <p v-if="error" class="admin-notice admin-error" role="alert">{{ error }}</p>
@@ -278,11 +340,127 @@ watch(() => route.query.place, async id => {
   </template>
  <section v-else-if="tab==='categories'" class="ta-panel" aria-label="Phân loại du lịch"><div class="admin-filterbar"><label class="admin-filter admin-filter--search">Tìm phân loại<input v-model="categorySearch" class="admin-input" placeholder="Tên hoặc mã phân loại" aria-label="Tìm phân loại Du lịch"/></label><label class="admin-filter">Trạng thái<select v-model="categoryState" class="admin-input" aria-label="Trạng thái phân loại Du lịch"><option value="">Tất cả</option><option value="active">Cho phép chọn mới</option><option value="inactive">Ngừng chọn mới</option></select></label><button type="button" class="admin-button" @click="categorySearch='';categoryState=''">Đặt lại bộ lọc</button><span class="admin-muted">{{filteredCategories.length}} phân loại phù hợp</span></div><p v-if="!filteredCategories.length" class="admin-empty">Không có phân loại phù hợp bộ lọc.</p><article v-for="c in filteredCategories" :key="c.id" class="ta-row"><div><strong>{{c.name}}</strong><small>{{c.code}}</small></div><button class="admin-button" @click="toggleCategory(c)">{{c.is_active?'Ngừng chọn mới':'Cho phép chọn'}}</button></article><h2>Thêm phân loại</h2><form class="ta-toolbar" @submit.prevent="createCategory"><input v-model="categoryName" class="admin-input" required placeholder="Tên phân loại" aria-label="Tên phân loại"/><input v-model="categoryCode" class="admin-input" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="Mã, ví dụ: van-hoa" aria-label="Mã phân loại"/><button class="admin-button primary">Thêm phân loại</button></form></section>
  <section v-else-if="tab==='import'" class="ta-panel"><h2>Nhập địa điểm từ tệp</h2><p>Chọn tệp, ghép các cột thông tin và xem trước trước khi lưu. Địa điểm mới được lưu nháp.</p><label>Tệp dữ liệu<input type="file" accept=".csv,.xlsx,.json,.geojson" @change="readFile"/></label><p>CSV, XLSX, JSON hoặc GeoJSON · tối đa 5 MB và 200 dòng mỗi lần.</p><template v-if="rawRows.length"><p>{{fileName}} · {{rawRows.length}} dòng</p><div class="ta-grid"><label v-for="(value,key) in mapping" :key="key">{{({name:'Tên địa điểm',longitude:'Kinh độ',latitude:'Vĩ độ',address:'Địa chỉ',description:'Giới thiệu',summary:'Tóm tắt',visit_notes:'Lưu ý / nguồn tham khảo',id:'ID địa điểm LOCA (chỉ khi cập nhật)'} as any)[key]}}<select v-model="mapping[key]"><option value="">Không có cột này</option><option v-for="c in columns" :key="c">{{c}}</option></select></label><label>Phân loại dùng cho tệp<select v-model="importCategory"><option value="">Giữ nguyên / chưa chọn</option><option v-for="c in cats.filter(c=>c.is_active)" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div><button class="admin-button primary" :disabled="busy" @click="previewFile">Kiểm tra và xem trước</button></template><div v-if="preview.length" class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Chọn</th><th>Dòng</th><th>Địa điểm</th><th>Kết quả kiểm tra</th></tr></thead><tbody><tr v-for="r in preview" :key="r.row"><td><input type="checkbox" v-model="checked" :value="r.row" :disabled="!!r.error"/></td><td>{{r.row}}</td><td>{{r.data?.profile.name||'—'}}</td><td>{{r.error||(r.id?'Cập nhật địa điểm đã chọn':r.matches?.length?'Có tên tương tự — kiểm tra trước khi tạo':'Tạo địa điểm mới')}}</td></tr></tbody></table></div><button v-if="preview.length" class="admin-button primary" style="margin-top:12px" :disabled="busy||!checked.length" @click="applyFile">Lưu {{checked.length}} dòng đã chọn</button></section>
- <section v-else class="ta-panel"><h2>Báo cáo sai sót địa điểm</h2>
- <form class="admin-filterbar" @submit.prevent="applyReportFilters"><label class="admin-filter admin-filter--search">Tìm báo cáo<input v-model="reportSearch" class="admin-input" maxlength="200" placeholder="Địa điểm, nội dung hoặc mã báo cáo"/></label><label class="admin-filter">Trạng thái<select v-model="reportStatus" class="admin-input"><option value="">Mọi trạng thái</option><option v-for="value in ['PENDING','IN_REVIEW','RESOLVED','DISMISSED']" :key="value" :value="value">{{statusLabels[value]}}</option></select></label><button class="admin-button" :disabled="reportLoading||busy">Lọc báo cáo</button><span class="admin-muted">{{reportTotal}} báo cáo</span></form>
- <p v-if="reportLoading" role="status">Đang tải báo cáo địa điểm…</p><p v-if="reportError" class="admin-notice admin-error" role="alert">{{reportError}} <button class="admin-button" :disabled="reportLoading" @click="loadReports">Thử lại</button></p><p v-if="!reports.length&&!reportLoading&&!reportError" class="admin-empty">Không có báo cáo phù hợp.</p>
- <article v-for="r in reports" :key="r.id" class="ta-report"><div class="ta-row"><h3>{{r.name}}</h3><StatusBadge :status="r.status === 'RESOLVED' ? 'approved' : r.status === 'DISMISSED' ? 'inactive' : 'pending'" :label="statusLabels[r.status]" /></div><p class="ta-report-meta">{{reportReasons[r.reason]||r.reason}} · {{r.reporter_name||'Người báo cáo'}} · {{new Date(r.created_at).toLocaleString('vi-VN')}}</p><p class="ta-report-prose">{{r.description}}</p><details v-if="r.evidence?.length"><summary>Bằng chứng bổ sung ({{r.evidence.length}})</summary><p v-for="(item,index) in r.evidence" :key="index" class="ta-report-prose">{{item.caption||(item.kind==='IMAGE'?'Ảnh':'Đường dẫn')}} · {{item.reference}}</p></details><p v-if="r.suggested_location">Vị trí đề xuất: {{r.suggested_location.coordinates.join(', ')}}</p><button class="admin-button" :disabled="busy" @click="openReported(r)">Xem và chỉnh sửa địa điểm</button><template v-if="r.status==='PENDING'||r.status==='IN_REVIEW'"><label>Kết quả xác minh<textarea v-model="reportNotes[r.id]" rows="3" maxlength="4000" :disabled="busy"/></label><div class="ta-toolbar"><button class="admin-button" :disabled="busy||reportLoading||r.status==='IN_REVIEW'" @click="resolve(r,'IN_REVIEW')">{{r.status==='IN_REVIEW'?'Đang xác minh':'Nhận xử lý'}}</button><button class="admin-button primary" :disabled="busy||reportLoading||!reportNotes[r.id]?.trim()" @click="resolve(r,'RESOLVED')">Đã xử lý</button><button class="admin-button" :disabled="busy||reportLoading||!reportNotes[r.id]?.trim()" @click="resolve(r,'DISMISSED')">Không đủ căn cứ</button></div></template><p v-else class="ta-report-prose">{{r.resolution_note}}</p></article>
- <footer class="admin-pagination ta-report-pagination"><span>{{reports.length?(reportPage-1)*20+1:0}}–{{Math.min(reportPage*20,reportTotal)}} / {{reportTotal}}</span><div class="admin-pagination-actions"><button class="admin-button" :disabled="reportPage===1||reportLoading||busy" @click="changeReportPage(-1)">Trước</button><button class="admin-button" :disabled="reportPage*20>=reportTotal||reportLoading||busy" @click="changeReportPage(1)">Tiếp</button></div></footer></section>
+ <section v-else class="ta-reports-section">
+   <!-- Chế độ danh sách báo cáo dạng bảng -->
+   <template v-if="!selectedReport">
+     <form class="admin-filterbar" @submit.prevent="applyReportFilters">
+       <label class="admin-filter admin-filter--search">Tìm báo cáo<input v-model="reportSearch" class="admin-input" maxlength="200" placeholder="Địa điểm, nội dung hoặc mã báo cáo"/></label>
+       <label class="admin-filter">Trạng thái<select v-model="reportStatus" class="admin-input"><option value="">Mọi trạng thái</option><option v-for="value in ['PENDING','IN_REVIEW','RESOLVED','DISMISSED']" :key="value" :value="value">{{statusLabels[value]}}</option></select></label>
+       <button class="admin-button primary" :disabled="reportLoading||busy">Lọc</button>
+       <button type="button" class="admin-button" :disabled="reportLoading||busy" @click="reportSearch='';reportStatus='';applyReportFilters()">Đặt lại</button>
+     </form>
+     <div class="admin-list-summary">
+       <p class="admin-muted" style="font-variant-numeric: tabular-nums">{{ reportTotal.toLocaleString('vi-VN') }} báo cáo địa điểm</p>
+     </div>
+     <p v-if="reportError" class="admin-notice admin-error" role="alert">{{reportError}} <button class="admin-button" :disabled="reportLoading" @click="loadReports">Thử lại</button></p>
+     <p v-if="reportLoading && !reports.length" class="admin-empty" role="status">Đang tải báo cáo địa điểm…</p>
+     <p v-else-if="!reports.length && !reportError" class="admin-empty">Không có báo cáo phù hợp bộ lọc.</p>
+     <div v-else class="admin-table-wrap">
+       <table class="admin-table">
+         <thead>
+           <tr>
+             <th>Địa điểm / Lý do</th>
+             <th>Nội dung phản ánh</th>
+             <th>Người báo cáo</th>
+             <th>Trạng thái</th>
+             <th>Thời gian</th>
+             <th class="actions"></th>
+           </tr>
+         </thead>
+         <tbody>
+           <tr v-for="r in reports" :key="r.id" class="ta-clickable-row" @click="selectTourismReport(r)">
+             <td>
+               <strong>{{ r.name }}</strong>
+               <small>{{ reportReasons[r.reason] || r.reason }}</small>
+             </td>
+             <td>
+               <p class="ta-cell-excerpt">{{ r.description }}</p>
+               <small v-if="r.evidence?.length">Có {{ r.evidence.length }} bằng chứng bổ sung</small>
+             </td>
+             <td>{{ r.reporter_name || 'Người báo cáo' }}</td>
+             <td>
+               <StatusBadge :status="r.status === 'RESOLVED' ? 'resolved' : r.status === 'DISMISSED' ? 'dismissed' : r.status === 'IN_REVIEW' ? 'in_review' : 'open'" :label="statusLabels[r.status]" />
+             </td>
+             <td style="white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 13px">{{ new Date(r.created_at).toLocaleString('vi-VN') }}</td>
+             <td class="actions">
+               <button type="button" class="admin-button" @click.stop="selectTourismReport(r)">Chi tiết <ArrowRight :size="15" /></button>
+             </td>
+           </tr>
+         </tbody>
+       </table>
+     </div>
+     <footer v-if="reportTotal > 20" class="admin-pagination ta-report-pagination">
+       <span>{{ reports.length ? (reportPage - 1) * 20 + 1 : 0 }}–{{ Math.min(reportPage * 20, reportTotal) }} / {{ reportTotal }}</span>
+       <div class="admin-pagination-actions">
+         <button type="button" class="admin-button" :disabled="reportPage === 1 || reportLoading || busy" @click="changeReportPage(-1)">Trước</button>
+         <button type="button" class="admin-button" :disabled="reportPage * 20 >= reportTotal || reportLoading || busy" @click="changeReportPage(1)">Tiếp</button>
+       </div>
+     </footer>
+   </template>
+
+   <!-- Chế độ chi tiết báo cáo toàn trang -->
+   <template v-else>
+     <div class="ta-rd-topbar">
+       <button type="button" class="admin-button" @click="selectedReportId = null">← Quay lại danh sách báo cáo</button>
+       <button type="button" class="admin-button" :disabled="busy" @click="openReported(selectedReport)">Mở & chỉnh sửa địa điểm</button>
+     </div>
+     <p v-if="reportError" class="admin-notice admin-error" role="alert">{{ reportError }}</p>
+     <div class="ta-rd-layout">
+       <div class="ta-rd-main">
+         <section class="admin-card">
+           <div class="ta-rd-title-row">
+             <h2 style="margin: 0">{{ selectedReport.name }}</h2>
+             <StatusBadge :status="selectedReport.status === 'RESOLVED' ? 'resolved' : selectedReport.status === 'DISMISSED' ? 'dismissed' : selectedReport.status === 'IN_REVIEW' ? 'in_review' : 'open'" :label="statusLabels[selectedReport.status]" size="md" />
+           </div>
+           <p class="ta-report-meta" style="margin-top: 8px">{{ reportReasons[selectedReport.reason] || selectedReport.reason }} · {{ selectedReport.reporter_name || 'Người báo cáo' }} · {{ new Date(selectedReport.created_at).toLocaleString('vi-VN') }}</p>
+           <div class="ta-rd-block">
+             <h4>Nội dung phản ánh</h4>
+             <div class="ta-rd-box">{{ selectedReport.description }}</div>
+           </div>
+           <div v-if="selectedReport.suggested_location" class="ta-rd-block">
+             <h4>Vị trí đề xuất</h4>
+             <p class="ta-report-meta" style="font-variant-numeric: tabular-nums">{{ selectedReport.suggested_location.coordinates.join(', ') }}</p>
+           </div>
+           <div v-if="selectedReport.evidence?.length" class="ta-rd-block">
+             <h4>Bằng chứng bổ sung ({{ selectedReport.evidence.length }})</h4>
+             <div class="ta-rd-evidence">
+               <div v-for="(item, index) in selectedReport.evidence" :key="index" class="ta-rd-ev-item">
+                 <strong>{{ item.caption || (item.kind === 'IMAGE' ? 'Ảnh' : 'Đường dẫn') }}</strong>
+                 <span>{{ item.reference }}</span>
+               </div>
+             </div>
+           </div>
+         </section>
+         <ReportContextMap
+           style="margin-top: 16px"
+           :points="tourismReportMapPoints"
+           title="Bản đồ đối chiếu vị trí địa điểm"
+           empty-text="Báo cáo này chưa có dữ liệu tọa độ hiện tại hoặc vị trí đề xuất."
+         />
+       </div>
+       <aside class="ta-rd-side">
+         <section class="admin-card">
+           <template v-if="selectedReport.status === 'PENDING' || selectedReport.status === 'IN_REVIEW'">
+             <h4 style="margin: 0 0 12px">Xác minh & xử lý báo cáo</h4>
+             <label style="margin: 0">
+               Kết quả xác minh *
+               <textarea v-model="reportNotes[selectedReport.id]" class="admin-input" rows="4" maxlength="4000" placeholder="Ghi rõ kết quả đối chiếu thực tế hoặc lý do xử lý…" :disabled="busy" />
+             </label>
+             <div class="ta-rd-decision-btns" style="margin-top: 14px">
+               <button type="button" class="admin-button" :disabled="busy || reportLoading || selectedReport.status === 'IN_REVIEW'" @click="resolve(selectedReport, 'IN_REVIEW')">{{ selectedReport.status === 'IN_REVIEW' ? 'Đang xác minh' : 'Nhận xử lý' }}</button>
+               <button type="button" class="admin-button" :disabled="busy || reportLoading || !reportNotes[selectedReport.id]?.trim()" @click="resolve(selectedReport, 'DISMISSED')">Không đủ căn cứ</button>
+               <button type="button" class="admin-button primary" :disabled="busy || reportLoading || !reportNotes[selectedReport.id]?.trim()" @click="resolve(selectedReport, 'RESOLVED')">Đánh dấu đã xử lý</button>
+             </div>
+           </template>
+           <template v-else>
+             <h4 style="margin: 0 0 10px">Kết quả đã xử lý</h4>
+             <div class="ta-rd-box">{{ selectedReport.resolution_note || 'Không có ghi chú thêm.' }}</div>
+           </template>
+         </section>
+       </aside>
+     </div>
+   </template>
+ </section>
   <ConfirmDialog
     :open="publicationAction !== null"
     :title="publicationAction === 'HIDDEN' ? 'Ẩn địa điểm khỏi bản đồ' : 'Công khai địa điểm'"
@@ -313,6 +491,20 @@ watch(() => route.query.place, async id => {
 .ta-place { display: flex; gap: 10px; align-items: center; }
 .ta-table td:last-child button { white-space: nowrap; }
 .ta-stack, .ta-editor { display: grid; gap: 14px; min-width: 0; }
+.ta-clickable-row { cursor: pointer; }
+.ta-cell-excerpt { margin: 0; max-width: 360px; font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ta-rd-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.ta-rd-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.ta-rd-main, .ta-rd-side { min-width: 0; }
+.ta-rd-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ta-rd-block { margin-top: 18px; }
+.ta-rd-block h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.ta-rd-box { padding: 14px; border-radius: 6px; background: var(--bg-surface-subtle); font-size: 13.5px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ta-rd-evidence { display: grid; gap: 8px; }
+.ta-rd-ev-item { padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-app); font-size: 13px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ta-rd-decision-btns { display: flex; flex-direction: column; gap: 8px; }
+.ta-rd-decision-btns button { width: 100%; }
+@media (max-width: 1024px) { .ta-rd-layout { grid-template-columns: 1fr; } }
 .ta-back { justify-self: start; }
 .ta-editor-head { padding: 0; overflow: hidden; }
 .ta-editor-head .ta-edit-head { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 14px; }
@@ -326,5 +518,6 @@ watch(() => route.query.place, async id => {
 .ta-photo :deep(.service-artwork) { width: 96px; height: 96px; }
 .ta-error { color: var(--color-danger); background: var(--bg-surface-subtle); }
 .ta-notice { color: var(--text-main); background: var(--color-primary-subtle); }
+.ta-tab-badge { margin-left: 6px; }
 @media (max-width: 950px) { .ta-editor-columns { grid-template-columns: 1fr; } }
 </style>

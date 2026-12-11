@@ -55,7 +55,8 @@ export class AccountLocationService {
         FROM services service LEFT JOIN service_profiles profile ON profile.id=service.published_profile_id,
              account_locations location
         WHERE presence.service_id=service.id AND service.owner_id=$1 AND location.user_id=$1
-          AND location.session_id=$2 AND service.deleted_at IS NULL
+          AND location.session_id=$2 AND service.deleted_at IS NULL AND service.is_active=true
+          AND presence.status IN ('AVAILABLE','BUSY','PAUSED')
           AND service.approval_status='APPROVED' AND profile.base_location IS NULL AND service.base_location IS NULL
         RETURNING service.id AS "serviceId", service.name, service.is_active AS "isActive", presence.status,
           location.latitude::float8 AS lat, location.longitude::float8 AS lng,

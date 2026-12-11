@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/services/mobile_api_service.dart';
 import '../../core/services/mobile_error.dart';
 import 'workspace_api.dart';
+import 'booking_push_client.dart';
 import 'connection_feedback.dart';
 import 'request_card.dart';
 import 'detail_sections.dart';
@@ -89,6 +90,7 @@ class DeliveryPanel extends StatefulWidget {
   final ValueChanged<String>? onSession;
   final WorkspaceApi api;
   final String? serviceId, serviceName, sessionId;
+  final String? linkedPreorderId, initialSummary, initialPickupAddress;
   final LatLng? initialPickup, initialDropoff, currentLocation;
   final Future<LatLng?> Function(String field) pickPoint;
   final ValueChanged<List<DirectionsRoute>> onRoutes;
@@ -108,6 +110,9 @@ class DeliveryPanel extends StatefulWidget {
     this.serviceId,
     this.serviceName,
     this.sessionId,
+    this.linkedPreorderId,
+    this.initialSummary,
+    this.initialPickupAddress,
     this.initialPickup,
     this.initialDropoff,
     this.currentLocation,
@@ -134,8 +139,7 @@ class DeliveryPanelState extends State<DeliveryPanel>
   LatLng? _a, _b;
   Json? _session, _service;
   List<Json> _own = [], _events = [];
-  bool _reportSent = false,
-      _chatTab = false,
+  bool _chatTab = false,
       _chatVerified = false,
       _foreground = true;
   int _incoming = 0, _seenIncoming = 0;
@@ -152,6 +156,8 @@ class DeliveryPanelState extends State<DeliveryPanel>
   bool get customer => _session?['customerId'] == widget.api.user?['id'];
   bool get provider => _session?['providerId'] == widget.api.user?['id'];
   LatLng? _lastCourierOrigin;
+  LatLng? _privateCourierPos;
+  bool _hasActiveOwnDelivery = false;
   int get seconds {
     final s = _session;
     if (s == null || s['status'] != 'PENDING') return 0;
@@ -170,6 +176,13 @@ class DeliveryPanelState extends State<DeliveryPanel>
     WidgetsBinding.instance.addObserver(this);
     _a = widget.initialPickup;
     _b = widget.initialDropoff;
+    if (widget.initialSummary != null && widget.initialSummary!.isNotEmpty) {
+      _goods.text = widget.initialSummary!;
+    }
+    if (widget.initialPickupAddress != null &&
+        widget.initialPickupAddress!.isNotEmpty) {
+      _pickup.text = widget.initialPickupAddress!;
+    }
     _chatTab = widget.openChat;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -278,6 +291,10 @@ class DeliveryPanelState extends State<DeliveryPanel>
             _deliveryInProgress(_session?['status']) &&
             ['DELIVERED', 'COMPLETED'].contains(s['status']) &&
             connectionOnly;
+        final fullyCompleted =
+            _deliveryInProgress(_session?['status']) &&
+            s['status'] == 'COMPLETED' &&
+            connectionOnly;
         _chatVerified = _deliveryInProgress(s['status']) && _foreground;
         _events = _chatVerified ? rows(detail['events']) : [];
         _incoming = _events
@@ -287,7 +304,7 @@ class DeliveryPanelState extends State<DeliveryPanel>
                   e['actorId'] != widget.api.user?['id'],
             )
             .length;
-        if (_chatTab && _chatVerified) {
+        if ((_chatTab && _chatVerified) || !_deliveryInProgress(s['status'])) {
           _seenIncoming = _incoming;
           widget.onChatViewed?.call(s['id'] as String);
         }
@@ -297,12 +314,59 @@ class DeliveryPanelState extends State<DeliveryPanel>
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               widget.onChanged();
-              widget.onEnded?.call();
+              if (fullyCompleted) widget.onEnded?.call();
             }
           });
         }
         final statusChanged = _session?['status'] != s['status'];
         _session = Map<String, dynamic>.from(s);
+        // KT35: Shipper posts private position; Customer fetches private positions
+        if (_deliveryInProgress(s['status'])) {
+          if (provider && widget.currentLocation != null) {
+            unawaited(
+              widget.api
+                  .call(
+                    '/service-connections/$id/position',
+                    method: 'POST',
+                    body: {
+                      'lat': widget.currentLocation!.latitude,
+                      'lng': widget.currentLocation!.longitude,
+                    },
+                  )
+                  .catchError((_) => null),
+            );
+          } else if (customer) {
+            try {
+              final posResp = await widget.api.call(
+                '/service-connections/$id/positions',
+              );
+              final posList = rows(posResp['positions']);
+              final firstPos = posList.firstOrNull;
+              if (firstPos != null &&
+                  firstPos['lat'] is num &&
+                  firstPos['lng'] is num) {
+                _privateCourierPos = LatLng(
+                  (firstPos['lat'] as num).toDouble(),
+                  (firstPos['lng'] as num).toDouble(),
+                );
+              }
+            } catch (_) {}
+          }
+        } else {
+          _privateCourierPos = null;
+        }
+        // KT40d: Check if provider already has another active delivery
+        if (!customer && s['status'] == 'PENDING') {
+          try {
+            final mineResp = await widget.api.call('/service-connections/mine');
+            _hasActiveOwnDelivery = rows(mineResp['sessions']).any(
+              (item) =>
+                  item['kind'] == 'COLLECTION' &&
+                  item['providerId'] == widget.api.user?['id'] &&
+                  _deliveryInProgress(item['status']),
+            );
+          } catch (_) {}
+        }
         final d = _session!['details'] as Map;
         final a = deliveryPoint(d['pickup']), b = deliveryPoint(d['dropoff']);
         final changed = a != _a || b != _b;
@@ -322,6 +386,26 @@ class DeliveryPanelState extends State<DeliveryPanel>
       _syncError = null;
       if (changed) _route();
       setState(() {});
+    } on MobileHttpError catch (e) {
+      if (e.status == 401) {
+        if (mounted) {
+          setState(() {
+            _chatVerified = false;
+            _events = [];
+          });
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _syncError = mobileErrorMessage(
+            e,
+            fallback: 'Chưa tải được cập nhật. Đang thử lại…',
+          );
+          _chatVerified = false;
+          _events = [];
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -432,6 +516,8 @@ class DeliveryPanelState extends State<DeliveryPanel>
       final lat = _service?['latitude'], lng = _service?['longitude'];
       final courier = provider && _deliveryInProgress(_session?['status'])
           ? widget.currentLocation
+          : customer && _deliveryInProgress(_session?['status'])
+          ? _privateCourierPos
           : lat is num && lng is num
           ? LatLng(lat.toDouble(), lng.toDouble())
           : null;
@@ -534,7 +620,6 @@ class DeliveryPanelState extends State<DeliveryPanel>
             'statement': extra['reason'],
           },
         );
-        if (mounted) setState(() => _reportSent = true);
         _key = null;
         _signature = null;
         return;
@@ -545,6 +630,18 @@ class DeliveryPanelState extends State<DeliveryPanel>
         body: body,
         key: _key,
       );
+      final actor = widget.api.user?['id'];
+      if (actor is String &&
+          _session?['id'] is String &&
+          ['accept', 'reject', 'cancel', 'selectOffer'].contains(type)) {
+        unawaited(
+          BookingPushClient.dismissAnswered(
+            actor,
+            _session!['id'].toString(),
+            0,
+          ),
+        );
+      }
       if (!mounted) return;
       setState(() => _session = Map<String, dynamic>.from(r['session'] ?? r));
       if (type == 'message') _message.clear();
@@ -676,7 +773,9 @@ class DeliveryPanelState extends State<DeliveryPanel>
           ),
           FilledButton(
             onPressed: () {
-              if (typedReason.trim().isNotEmpty) {
+              final optionalPendingCancel =
+                  type == 'cancel' && customer && _session?['status'] == 'PENDING';
+              if (optionalPendingCancel || typedReason.trim().isNotEmpty) {
                 Navigator.pop(context, typedReason.trim());
               }
             },
@@ -685,7 +784,9 @@ class DeliveryPanelState extends State<DeliveryPanel>
         ],
       ),
     );
-    if (reason != null) await _command(type, {'reason': reason});
+    if (reason != null) {
+      await _command(type, reason.isEmpty ? const {} : {'reason': reason});
+    }
   }
 
   void _next() {
@@ -716,6 +817,8 @@ class DeliveryPanelState extends State<DeliveryPanel>
       'dropoffAddress': _dropoff.text.trim(),
       'summary': _goods.text.trim(),
       'terms': _notes.text.trim(),
+      if (widget.linkedPreorderId != null)
+        'linkedPreorderId': widget.linkedPreorderId,
       if (widget.serviceId != null) 'serviceId': widget.serviceId,
       if (widget.serviceId == null) 'durationSeconds': _publicMinutes * 60,
       if (_cargo != null)
@@ -973,7 +1076,13 @@ class DeliveryPanelState extends State<DeliveryPanel>
           if (pending &&
               !customer &&
               s['serviceId'] == null &&
-              _own.isNotEmpty) ...[
+              _own.isNotEmpty &&
+              !_hasActiveOwnDelivery &&
+              !rows(s['offers']).any(
+                (o) =>
+                    o['providerId'] == widget.api.user?['id'] &&
+                    o['status'] == 'PENDING',
+              )) ...[
             DropdownButtonFormField<String>(
               initialValue: _offerId,
               decoration: const InputDecoration(labelText: 'Dịch vụ nhận việc'),
@@ -1011,12 +1120,25 @@ class DeliveryPanelState extends State<DeliveryPanel>
               child: const Text('Gửi đề nghị'),
             ),
           ],
-          for (final o in rows(s['offers']))
+          for (final o in rows(s['offers']).where(
+            (item) => const ['PENDING', 'SELECTED', 'ACCEPTED'].contains(
+              item['status'],
+            ),
+          ))
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(o['terms'] ?? ''),
               subtitle: Text(
-                o['status'] == 'PENDING' ? 'Đang chờ' : o['status'],
+                const {
+                      'PENDING': 'Đang chờ',
+                      'SELECTED': 'Đã chọn',
+                      'ACCEPTED': 'Đã kết nối',
+                      'WITHDRAWN': 'Đã rút đề nghị',
+                      'INVALIDATED': 'Không còn hiệu lực',
+                      'REJECTED': 'Đã bỏ qua',
+                      'EXPIRED': 'Đã hết hạn',
+                    }[o['status']] ??
+                    'Đang xử lý',
               ),
               trailing: pending && o['status'] == 'PENDING'
                   ? (customer
@@ -1101,16 +1223,9 @@ class DeliveryPanelState extends State<DeliveryPanel>
             ),
           if (status == 'COMPLETED')
             const Text('Kênh chat đã đóng. Chỉ Admin được xem lại lịch sử.'),
-
-          if (customer && status == 'DELIVERED' && !_reportSent)
-            TextButton(
-              onPressed: _busy ? null : () => _reason('report'),
-              child: const Text('Báo vấn đề'),
-            )
-          else if (customer && status == 'DELIVERED')
-            const Text('Đã gửi phản ánh để xem xét.'),
         ],
-        if (status == 'COMPLETED' && (customer || provider))
+        if ((status == 'COMPLETED' || (status == 'DELIVERED' && customer)) &&
+            (customer || provider))
           ConnectionFeedback(
             api: widget.api,
             kind: 'CONNECTION',

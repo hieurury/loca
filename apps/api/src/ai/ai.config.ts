@@ -1,6 +1,19 @@
-export type AiProviderId = 'gemini' | 'fallback';
+export type AiProviderId =
+  | 'gemini'
+  | 'fallback'
+  | 'groq'
+  | 'cerebras'
+  | 'openrouter';
 export type AiFallbackType = 'openai_compatible' | 'gemini';
 export type AiOpenAiWireApi = 'chat_completions' | 'responses';
+
+export interface AiOpenAiPresetConfig {
+  configured: boolean;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  extraHeaders: Record<string, string>;
+}
 
 export interface AiGeminiConfig {
   configured: boolean;
@@ -34,9 +47,18 @@ export interface AiConfig {
   embeddingDimensions: number;
   gemini: AiGeminiConfig;
   fallback: AiFallbackConfig;
+  groq: AiOpenAiPresetConfig;
+  cerebras: AiOpenAiPresetConfig;
+  openrouter: AiOpenAiPresetConfig;
 }
 
-const VALID_PROVIDERS = new Set<AiProviderId>(['gemini', 'fallback']);
+const VALID_PROVIDERS = new Set<AiProviderId>([
+  'gemini',
+  'fallback',
+  'groq',
+  'cerebras',
+  'openrouter',
+]);
 
 export function isPlaceholderSecret(value: string): boolean {
   const trimmed = value.trim();
@@ -127,6 +149,28 @@ export function parseExtraHeaders(raw: string | undefined): Record<string, strin
   }
 }
 
+function buildOpenAiPresetConfig(
+  apiKeyRaw: string | undefined,
+  modelRaw: string | undefined,
+  baseUrlRaw: string | undefined,
+  defaultModel: string,
+  defaultBaseUrl: string,
+  extraHeaders: Record<string, string> = {},
+): AiOpenAiPresetConfig {
+  const apiKey = (apiKeyRaw ?? '').trim();
+  const model = (modelRaw ?? '').trim() || defaultModel;
+  const baseUrl = (baseUrlRaw ?? '').trim().replace(/\/+$/, '') || defaultBaseUrl;
+  const configured =
+    !isPlaceholderSecret(apiKey) && model.length > 0 && isValidHttpUrl(baseUrl);
+  return {
+    configured,
+    baseUrl,
+    apiKey,
+    model,
+    extraHeaders,
+  };
+}
+
 export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const geminiApiKey = (env.AI_GEMINI_API_KEY ?? '').trim();
   const geminiModel = (env.AI_GEMINI_MODEL ?? '').trim() || 'gemini-2.5-flash';
@@ -185,9 +229,43 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
           ? 'fallback'
           : null;
 
+  const groq = buildOpenAiPresetConfig(
+    env.AI_GROQ_API_KEY,
+    env.AI_GROQ_MODEL,
+    env.AI_GROQ_BASE_URL,
+    'llama-3.3-70b-versatile',
+    'https://api.groq.com/openai/v1',
+  );
+  const cerebras = buildOpenAiPresetConfig(
+    env.AI_CEREBRAS_API_KEY,
+    env.AI_CEREBRAS_MODEL,
+    env.AI_CEREBRAS_BASE_URL,
+    'llama-3.3-70b',
+    'https://api.cerebras.ai/v1',
+  );
+  const openrouter = buildOpenAiPresetConfig(
+    env.AI_OPENROUTER_API_KEY,
+    env.AI_OPENROUTER_MODEL,
+    env.AI_OPENROUTER_BASE_URL,
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'https://openrouter.ai/api/v1',
+    {
+      'X-Title': 'LOCA AI Assistant',
+    },
+  );
+
+  const parsedOrder = parseProviderOrder(env.AI_PROVIDER_ORDER);
+  const extraConfigured: AiProviderId[] = [];
+  if (groq.configured && !parsedOrder.includes('groq')) extraConfigured.push('groq');
+  if (cerebras.configured && !parsedOrder.includes('cerebras'))
+    extraConfigured.push('cerebras');
+  if (openrouter.configured && !parsedOrder.includes('openrouter'))
+    extraConfigured.push('openrouter');
+  const providerOrder = [...parsedOrder, ...extraConfigured];
+
   return {
     enabled: parseBoolean(env.AI_ENABLED, false),
-    providerOrder: parseProviderOrder(env.AI_PROVIDER_ORDER),
+    providerOrder,
     toolExecutorProvider,
     timeoutMs: parseBoundedInt(env.AI_TIMEOUT_MS, 25_000, 1_000, 120_000),
     maxToolSteps: parseBoundedInt(env.AI_MAX_TOOL_STEPS, 6, 1, 15),
@@ -228,6 +306,9 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
       extraHeaders: fallbackExtraHeaders,
       embeddingModel: fallbackEmbeddingModel,
     },
+    groq,
+    cerebras,
+    openrouter,
   };
 }
 
@@ -235,6 +316,9 @@ export function redactAiSecrets(input: string, config: AiConfig): string {
   const candidates = [
     config.gemini.apiKey,
     config.fallback.apiKey,
+    config.groq.apiKey,
+    config.cerebras.apiKey,
+    config.openrouter.apiKey,
     ...Object.values(config.fallback.extraHeaders),
   ]
     .map((s) => s.trim())

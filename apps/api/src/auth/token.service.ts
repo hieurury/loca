@@ -1,5 +1,6 @@
 import { Injectable, UnauthorizedException, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { emitSessionRevoked, emitUserSessionsRevoked } from './session-events.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, MoreThan, Not, type EntityManager } from 'typeorm';
 import crypto from 'crypto';
@@ -90,9 +91,14 @@ export class TokenService {
     }
     await repository.update({ userId: user.id, revokedAt: IsNull() }, { revokedAt: new Date() });
     await this.clearPushDevices(repository.manager, user.id);
-    return this.saveSession(user, security, repository, repository.create({
+    const pair = await this.saveSession(user, security, repository, repository.create({
       userId: user.id, deviceInfo: deviceInfo ?? null,
     }));
+    const newSessionId = typeof this.jwtService.decode === 'function'
+      ? (this.jwtService.decode(pair.accessToken) as any)?.sid
+      : undefined;
+    emitUserSessionsRevoked(user.id, typeof newSessionId === 'string' ? newSessionId : undefined);
+    return pair;
   }
 
   private async saveSession(user: UserEntity, security: UserSecurityEntity, repository: Repository<RefreshTokenEntity>, session: RefreshTokenEntity): Promise<TokenPair> {
@@ -142,7 +148,10 @@ export class TokenService {
       const retired = await repository.update(
         { userId: user.id, id: Not(existingToken.id), revokedAt: IsNull() }, { revokedAt: new Date() },
       );
-      if (retired.affected) await this.clearPushDevices(manager, user.id);
+      if (retired.affected) {
+        await this.clearPushDevices(manager, user.id);
+        emitUserSessionsRevoked(user.id, existingToken.id);
+      }
       existingToken.deviceInfo = deviceInfo || existingToken.deviceInfo;
       const tokenPair = await this.saveSession(user, security, repository, existingToken);
       return { tokenPair, user };
@@ -159,6 +168,7 @@ export class TokenService {
       const result = await repository.update({ tokenHash, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) }, { revokedAt: new Date() });
       if (!result.affected) return null;
       await this.clearPushDevices(manager, candidate.userId);
+      emitSessionRevoked(candidate.id);
       return candidate.userId;
     });
   }
@@ -176,5 +186,9 @@ export class TokenService {
       { userId, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+    if (typeof (this.refreshTokenRepository.manager as any)?.query === 'function') {
+      await this.clearPushDevices(this.refreshTokenRepository.manager, userId).catch(() => {});
+    }
+    emitUserSessionsRevoked(userId);
   }
 }

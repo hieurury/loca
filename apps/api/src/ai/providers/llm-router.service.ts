@@ -268,6 +268,7 @@ export class LlmRouterService {
   getToolExecutorProvider(): AiProviderId | null {
     const target = this.config.toolExecutorProvider;
     if (!target || !this.providers.has(target)) return null;
+    if (!this.breaker.canAttempt(target)) return null;
     return target;
   }
 
@@ -292,7 +293,9 @@ export class LlmRouterService {
     const attempts: ProviderAttemptFailure[] = [];
     let attemptIndex = 0;
 
-    for (const providerId of this.resolveAttemptOrder(options?.preferredProvider)) {
+    const attemptOrder = this.resolveAttemptOrder(options?.preferredProvider);
+    for (let orderIdx = 0; orderIdx < attemptOrder.length; orderIdx += 1) {
+      const providerId = attemptOrder[orderIdx]!;
       const entry = this.providers.get(providerId);
       if (!entry) continue;
 
@@ -311,8 +314,15 @@ export class LlmRouterService {
       const failoverOccurred = attemptIndex > 0;
       attemptIndex += 1;
 
+      const hasRemainingBackup = attemptOrder
+        .slice(orderIdx + 1)
+        .some((id) => this.providers.has(id) && this.breaker.canAttempt(id));
+      const effectiveTimeoutMs = hasRemainingBackup
+        ? Math.min(this.config.timeoutMs, 12_000)
+        : this.config.timeoutMs;
+
       const { timeoutSignal, combinedSignal, cleanup } = buildCombinedSignal(
-        this.config.timeoutMs,
+        effectiveTimeoutMs,
         options?.signal,
       );
 
@@ -376,7 +386,9 @@ export class LlmRouterService {
     const attempts: ProviderAttemptFailure[] = [];
     let attemptIndex = 0;
 
-    for (const providerId of this.resolveAttemptOrder(options?.preferredProvider)) {
+    const attemptOrder = this.resolveAttemptOrder(options?.preferredProvider);
+    for (let orderIdx = 0; orderIdx < attemptOrder.length; orderIdx += 1) {
+      const providerId = attemptOrder[orderIdx]!;
       const entry = this.providers.get(providerId);
       if (!entry) continue;
 
@@ -395,8 +407,15 @@ export class LlmRouterService {
       const failoverOccurred = attemptIndex > 0;
       attemptIndex += 1;
 
+      const hasRemainingBackup = attemptOrder
+        .slice(orderIdx + 1)
+        .some((id) => this.providers.has(id) && this.breaker.canAttempt(id));
+      const effectiveTimeoutMs = hasRemainingBackup
+        ? Math.min(this.config.timeoutMs, 12_000)
+        : this.config.timeoutMs;
+
       const { timeoutSignal, combinedSignal, cleanup } = buildCombinedSignal(
-        this.config.timeoutMs,
+        effectiveTimeoutMs,
         options?.signal,
       );
 

@@ -48,8 +48,11 @@ export class ConnectionsController {
   @Get('mine') mine(@CurrentUser('id') actor: string) {
     return this.connections.mine(actor);
   }
-  @Get('discovery') discovery(@CurrentUser('id') actor: string) {
-    return this.connections.discovery(actor);
+  @Get('discovery') discovery(
+    @CurrentUser('id') actor: string,
+    @Query('radarKm') radarKm?: string,
+  ) {
+    return this.connections.discovery(actor, radarKm);
   }
   @Post('commands') async command(
     @CurrentUser('id') actor: string,
@@ -60,12 +63,14 @@ export class ConnectionsController {
     void this.updates.changed(String(result.id)).catch(()=>{});
     return result;
   }
-  @Post('reports') report(
+  @Post('reports') async report(
     @CurrentUser('id') actor: string,
     @Headers('idempotency-key') key: string,
     @Body() body: unknown,
   ) {
-    return this.connections.report(actor, key, body);
+    const result = await this.connections.report(actor, key, body);
+    void this.updates.changed(String(result.sessionId)).catch(() => {});
+    return result;
   }
   @Get('reports/mine') reports(@CurrentUser('id') actor: string, @Query('sessionId') sessionId?: string) {
     return this.connections.reports(actor, false, { sessionId });
@@ -76,13 +81,15 @@ export class ConnectionsController {
   ) {
     return this.connections.reports(actor, true, query);
   }
-  @Post('reports/:id/actions') reportAction(
+  @Post('reports/:id/actions') async reportAction(
     @CurrentUser('id') actor: string,
     @Headers('idempotency-key') key: string,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: unknown,
   ) {
-    return this.connections.reportCommand(actor, key, id, body);
+    const result = await this.connections.reportCommand(actor, key, id, body);
+    void this.updates.changed(String(result.sessionId)).catch(() => {});
+    return result;
   }
   @Header('Cache-Control','no-store')
   @Get(':id/positions') positions(

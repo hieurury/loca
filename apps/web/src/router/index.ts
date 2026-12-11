@@ -29,16 +29,19 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/profile',
     name: 'Profile',
+    meta: { requiresAuth: true },
     component: () => import('@/pages/ProfilePage.vue'),
   },
   {
     path: '/services/register',
     name: 'RegisterService',
+    meta: { requiresAuth: true },
     component: () => import('@/pages/RegisterServicePage.vue'),
   },
   {
     path: '/services/edit/:id',
     name: 'EditService',
+    meta: { requiresAuth: true },
     component: () => import('@/pages/RegisterServicePage.vue'),
   },
   {

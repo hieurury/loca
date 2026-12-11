@@ -57,6 +57,7 @@ const routes: RouteRecordRaw[] = [
       },
 
       { path: 'connection-reports', name: 'AdminConnectionReports', component: () => import('../pages/ConnectionReportsPage.vue'), meta: { title: 'Báo cáo kết nối' } },
+      { path: 'connection-history', name: 'AdminConnectionHistory', component: () => import('../pages/ConnectionHistoryPage.vue'), meta: { title: 'Lịch sử kết nối' } },
 
       { path: 'booking', name: 'AdminBooking', component: () => import('../pages/booking/BookingControlPage.vue'), meta: { title: 'Chính sách dịch vụ' } },
 

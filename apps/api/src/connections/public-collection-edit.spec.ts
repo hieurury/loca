@@ -45,8 +45,16 @@ describe('public collection before connection',()=>{
   expect(()=>transition(accepted,command(session,'editCollection',fields),context())).toThrow('Phiên đã thay đổi');
  });
  it('does not accept changing a provider, expiry, category or linked preorder through edit',()=>{
-  for(const key of ['serviceId','providerId','expiresAt','durationSeconds','linkedPreorderId'])expect(()=>command(create(),'editCollection',{...fields,[key]:serviceId})).toThrow('trường');
+  for(const key of ['serviceId','providerId','expiresAt','linkedPreorderId'])expect(()=>command(create(),'editCollection',{...fields,[key]:serviceId})).toThrow('trường');
   expect(()=>edit(create(),customer,{summary:'',pickup:{lat:91,lng:105}})).toThrow();
+ });
+ it('preserves pending offers when editCollection makes no changes and allows updating durationSeconds',()=>{
+  const session=offer(create());
+  const unchanged=transition(session,command(session,'editCollection',{...fields}),context());
+  expect(unchanged.offers[0]?.status).toBe('PENDING');
+  const extended=transition(unchanged,command(unchanged,'editCollection',{...fields,durationSeconds:900}),context());
+  expect(extended.expiresAt).not.toBe(unchanged.expiresAt);
+  expect(extended.offers[0]?.status).toBe('INVALIDATED');
  });
  it('cancels an unconnected public request without a reason and invalidates offers',()=>{
   const session=offer(create());const cancelled=transition(session,command(session,'cancel'),context());

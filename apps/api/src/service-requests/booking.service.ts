@@ -1,20 +1,75 @@
-import { Injectable, Inject, Optional, ForbiddenException, HttpException, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, Inject, Optional, OnModuleInit, OnModuleDestroy, ForbiddenException, HttpException, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {withinRequestRadar} from './request-discovery.js';
 import { BookingStore } from './persistence/booking-store.js';
 import { executeBooking, validBookingPolicy, DEFAULT_POLICY, type BookingPolicy, BookingError, type BookingCommand, type BookingState } from './domain/booking.js';
-import { bookingUpdate, pendingBookingAlerts } from './booking-alerts.js';
+import { bookingUpdate, mobileNotice, pendingBookingAlerts } from './booking-alerts.js';
 import { BookingPushService } from './booking-push.service.js';
+import { BookingGateway } from './booking.gateway.js';
 
 const commandFields: Record<string, string[]> = {
- create: ['type','serviceId','serviceTypeId','categoryId','pickup','destination','durationSeconds','requirement'], edit:['type','requestId','requirement','pickup','destination','durationSeconds'], offer: ['type','requestId','serviceId','radarKm'], accept:['type','requestId'], select:['type','offerId'], reject:['type','requestId','reason'], rejectOffer:['type','offerId'], withdrawOffer:['type','offerId'], cancel:['type','requestId','reason','expectedStatus'], progress:['type','requestId','progress','expectedStatus'], confirm:['type','requestId'], position:['type','requestId','point','source'], ready:['type','serviceId'],stopPosition:['type','requestId'],
+ create: ['type','serviceId','serviceTypeId','categoryId','pickup','destination','durationSeconds','requirement'], edit:['type','requestId','requirement','pickup','destination','durationSeconds'], offer: ['type','requestId','serviceId','radarKm'], accept:['type','requestId'], select:['type','offerId'], reject:['type','requestId','reason'], rejectOffer:['type','offerId'], withdrawOffer:['type','offerId'], cancel:['type','requestId','reason','expectedStatus'], progress:['type','requestId','progress','expectedStatus','point'], confirm:['type','requestId','point'], position:['type','requestId','point','source'], message:['type','requestId','text'], ready:['type','serviceId'],stopPosition:['type','requestId'],
 };
 @Injectable()
-export class BookingService {
+export class BookingService implements OnModuleInit, OnModuleDestroy {
+ private expirationTimer?: ReturnType<typeof setInterval>;
+ private expirationRunning = false;
  constructor(
    @Inject(BookingStore) private readonly store: BookingStore,
    @Optional() @Inject(BookingPushService) private readonly push?: BookingPushService,
+   @Optional() @Inject(BookingGateway) private readonly gateway?: BookingGateway,
  ) {}
+ onModuleInit() {
+   this.expirationTimer = setInterval(() => {
+     if (this.expirationRunning) return;
+     this.expirationRunning = true;
+     void this.sweepExpired().catch(() => undefined).finally(() => {
+       this.expirationRunning = false;
+     });
+   }, 2000);
+   this.expirationTimer.unref?.();
+ }
+ onModuleDestroy() {
+   clearInterval(this.expirationTimer);
+ }
+ async sweepExpired(): Promise<boolean> {
+   let changed = false;
+   let queued = false;
+   await this.store.transaction(async (s, now, _policy, m) => {
+     const expiredRequests = Object.values(s.requests).filter(
+       (r) =>
+         r.status === 'EXPIRED' &&
+         !(r as any).expiredNotifiedAt &&
+         r.expiresAt <= now,
+     );
+     for (const r of expiredRequests) {
+       (r as any).expiredNotifiedAt = now;
+       changed = true;
+       if (this.push) {
+         const before = pendingBookingAlerts(
+           { ...s, requests: { ...s.requests, [r.id]: { ...r, status: r.serviceId ? 'PENDING_ACCEPTANCE' : 'PENDING_OFFERS', expiresAt: now + 1000 } } },
+           r.id,
+           now,
+         );
+         const notices = [
+           mobileNotice(r.customerId, r.id, 'booking', 'Yêu cầu đã hết hạn phản hồi', now),
+         ];
+         const q = await this.push.enqueue(m, before, notices);
+         if (q) queued = true;
+       }
+     }
+     const expiredOffers = Object.values(s.offers).filter(
+       (o) => o.status === 'EXPIRED' && !(o as any).expiredNotifiedAt && o.expiresAt <= now,
+     );
+     for (const o of expiredOffers) {
+       (o as any).expiredNotifiedAt = now;
+       changed = true;
+     }
+   });
+   if (queued) void this.push?.flush();
+   if (changed) this.gateway?.changed();
+   return changed;
+ }
  private requestCategories(m:any){return m.query("SELECT id,name,slug FROM public.service_categories WHERE is_active AND slug<>'di-chuyen-van-tai' ORDER BY name,id");}
  private radius(value:unknown=3):number {
   const radius=Number(value);if(!Number.isFinite(radius)||radius<0.1||radius>50)throw new BadRequestException('Radar phải từ 0.1 đến 50 km');return radius;
@@ -41,7 +96,7 @@ export class BookingService {
   const cmd = { ...input } as Record<string, unknown>, fields = commandFields[String(cmd.type)];
   if (!fields || Object.keys(cmd).some(k => !fields.includes(k))) throw new BadRequestException('Thao tác hoặc dữ liệu không hợp lệ');
   for (const name of ['requestId','offerId','serviceId','serviceTypeId','categoryId']) if (cmd[name] !== undefined && (typeof cmd[name] !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cmd[name] as string))) throw new BadRequestException('Định danh không hợp lệ');
-  if ((['edit','offer','accept','reject','cancel','confirm','progress','position','stopPosition'].includes(String(cmd.type)) && !cmd.requestId) || (['select','rejectOffer','withdrawOffer'].includes(String(cmd.type)) && !cmd.offerId) || (['offer','ready'].includes(String(cmd.type)) && !cmd.serviceId)) throw new BadRequestException('Thiếu định danh');
+  if ((['edit','offer','accept','reject','cancel','confirm','progress','position','stopPosition','message'].includes(String(cmd.type)) && !cmd.requestId) || (['select','rejectOffer','withdrawOffer'].includes(String(cmd.type)) && !cmd.offerId) || (['offer','ready'].includes(String(cmd.type)) && !cmd.serviceId)) throw new BadRequestException('Thiếu định danh');
   if (cmd.type === 'position') {
    if (cmd.source !== undefined && !['gps','simulation'].includes(String(cmd.source))) throw new BadRequestException('Nguồn vị trí không hợp lệ');
    if (cmd.source !== 'gps' && ((!simulationAdmin && process.env.BOOKING_SIMULATION !== 'true')||process.env.NODE_ENV==='production')) throw new ForbiddenException('Giả lập vị trí chỉ được bật trong môi trường thử nghiệm');
@@ -101,7 +156,7 @@ export class BookingService {
     }
     const command = cmd as BookingCommand;
     if (!this.push || s.commands[actor+':'+key] ||
-        !['create','offer','accept','select','reject','rejectOffer','withdrawOffer','cancel','progress','confirm'].includes(command.type)) {
+        !['create','edit','offer','accept','select','reject','rejectOffer','withdrawOffer','cancel','progress','confirm'].includes(command.type)) {
       return executeBooking(s, actor, key, command, now, policy);
     }
     const requestId = 'requestId' in command ? command.requestId
@@ -130,14 +185,16 @@ export class BookingService {
   return this.store.transaction(async(s, now, policy,m) => {
    await this.requireActive(actor,m);
    const ownServices = Object.values(s.services).filter(x => x.ownerId === actor);
+   const ownServiceIds = new Set(ownServices.map(x => x.id));
+   const hasOwnOffer = (r: any) => Object.values(s.offers).some(o => o.requestId === r.id && ownServiceIds.has(o.serviceId));
    const participant = (r: any) => r.customerId === actor || (r.serviceId && s.services[r.serviceId]?.ownerId === actor);
-   const requests = Object.values(s.requests).filter(r => participant(r) || (r.status==='PENDING_OFFERS' && now<r.expiresAt && ownServices.some(x=>withinRequestRadar(r,x,radius))));
+   const requests = Object.values(s.requests).filter(r => participant(r) || hasOwnOffer(r) || (r.status==='PENDING_OFFERS' && now<r.expiresAt && ownServices.some(x=>withinRequestRadar(r,x,radius))));
    const ids = new Set(requests.map(r=>r.id));
    return {
     serviceTypes:await this.requestTypes(m),
     requestCategories:await this.requestCategories(m),
     serverTime:now, policy, simulationEnabled:process.env.BOOKING_SIMULATION==='true'&&process.env.NODE_ENV!=='production',
-    services:Object.values(s.services).map(x=>({id:x.id,name:x.name,serviceTypeId:x.serviceTypeId,categoryId:x.categoryId,categorySlug:x.categorySlug,enabledModules:x.enabledModules ?? [],operatingStatus:x.operatingStatus,mine:x.ownerId===actor,requestKind:x.categorySlug==='sua-chua-cuu-ho'?'ASSISTANCE':'RIDE',bookingEnabled:x.eligible&&x.enabled,publicRequestAvailable:x.eligible&&x.publicEnabled&&x.available&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),available:x.eligible&&x.enabled&&x.available&&x.operatingStatus!=='BUSY'&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),capacity:x.limit,remaining:Math.max(0,x.limit-x.occupied.length)})),
+    services:Object.values(s.services).map(x=>({id:x.id,name:x.name,serviceTypeId:x.serviceTypeId,categoryId:x.categoryId,categorySlug:x.categorySlug,enabledModules:x.enabledModules ?? [],operatingStatus:x.operatingStatus,mine:x.ownerId===actor,requestKind:x.categorySlug==='sua-chua-cuu-ho'?'ASSISTANCE':'RIDE',bookingEnabled:x.eligible&&x.enabled,publicRequestAvailable:x.eligible&&x.publicEnabled&&x.available&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),available:x.eligible&&x.enabled&&x.available&&x.operatingStatus!=='BUSY'&&(x.categorySlug==='an-uong'||x.occupied.length<x.limit),capacity:x.limit,remaining:Math.max(0,x.limit-x.occupied.length),point:x.point??null})),
     requests:requests.map(r=> participant(r) ? r : { ...r, customerId:undefined, eligibleServiceIds:ownServices.filter(x=>withinRequestRadar(r,x,radius)).map(x=>x.id) }),
     offers:Object.values(s.offers).filter(o=>ids.has(o.requestId) && (s.requests[o.requestId].customerId===actor || s.services[o.serviceId]?.ownerId===actor)),
     bookings:Object.values(s.bookings).filter(b=>participant(s.requests[b.requestId])),
@@ -158,6 +215,7 @@ export class BookingService {
    if(previous){if(previous.payload!==payload)throw new BadRequestException('Mã thao tác đã dùng');return previous.result;}
    const c=s.cancellations[input.requestId], r=s.requests[input.requestId];
    if(!c||!r||!c.afterMatching)throw new BadRequestException('Chỉ xem xét vi phạm hủy sau ghép nối');
+   if(actor===r.customerId || (r.serviceId && s.services[r.serviceId]?.ownerId===actor))throw new ForbiddenException('Bạn là bên liên quan trong phiên này, cần quản trị viên khác xét duyệt');
    if(input.responsibleId!==r.customerId && (!r.serviceId||s.services[r.serviceId]?.ownerId!==input.responsibleId))throw new BadRequestException('Người chịu trách nhiệm phải thuộc phiên');
    await m.query(`INSERT INTO booking.violations(request_id,responsible_id,qualified,reviewer_id,reason,reviewed_at) VALUES($1,$2,$3,$4,$5,to_timestamp($6/1000.0))
     ON CONFLICT(request_id,responsible_id) DO UPDATE SET qualified=excluded.qualified,reviewer_id=excluded.reviewer_id,reason=excluded.reason,reviewed_at=excluded.reviewed_at`,[r.id,input.responsibleId,input.qualified,actor,input.reason,now]);
@@ -180,8 +238,11 @@ export class BookingService {
   return this.store.transaction(async(s,now,p,m)=>{
    const [admin]=await m.query("SELECT id FROM users WHERE id=$1 AND role='ADMIN' AND status='ACTIVE' AND deleted_at IS NULL",[actor]);
    if(!admin)throw new ForbiddenException('Cần quyền quản trị');
+   const [target]=await m.query('SELECT id, user_id FROM booking.restrictions WHERE id=$1',[id]);
+   if(!target)throw new NotFoundException('Không có hạn chế');
+   if(target.user_id===actor)throw new ForbiddenException('Không thể tự gỡ hạn chế cho chính mình');
    const changed=await m.query('UPDATE booking.restrictions SET revoked_at=clock_timestamp(),revoked_by=$2,revocation_reason=$3 WHERE id=$1 AND revoked_at IS NULL RETURNING id',[id,actor,reason]);
-   if(!changed.length){const [existing]=await m.query('SELECT id FROM booking.restrictions WHERE id=$1',[id]);if(!existing)throw new NotFoundException('Không có hạn chế');return {revoked:true};}
+   if(!changed.length){return {revoked:true};}
    await m.query("INSERT INTO booking.audit(id,actor_id,action,subject_id,data) VALUES($1,$2,'revocation',$3,$4)",[randomUUID(),actor,id,JSON.stringify({reason})]);
    return {revoked:true};
   });
@@ -218,9 +279,9 @@ export class BookingService {
      pendingOffers:Object.values(s.offers).filter(o=>o.serviceId===service.id&&o.status==='PENDING').length,
      activeBookings:Object.values(s.requests).filter(r=>r.serviceId===service.id&&r.status==='ACCEPTED').length,
     })),policy,admin:user.role==='ADMIN',
-    cancellations:user.role==='ADMIN'?Object.values(s.cancellations).map(c=>({...c,customerId:s.requests[c.requestId].customerId,providerId:s.services[s.requests[c.requestId].serviceId??'']?.ownerId})):[],
+    cancellations:user.role==='ADMIN'?Object.values(s.cancellations).map(c=>{const req=s.requests[c.requestId];const svc=s.services[req?.serviceId??''];return {...c,customerId:req.customerId,providerId:svc?.ownerId,pickup:req.pickup??null,destination:req.destination??null,servicePoint:svc?.point??null,progress:req.progress??null}}):[],
     assessments:user.role==='ADMIN'?await m.query('SELECT * FROM booking.violations ORDER BY reviewed_at DESC'):[],
-    audit:user.role==='ADMIN'?await m.query('SELECT actor_id,action,subject_id,data,created_at FROM booking.audit ORDER BY created_at DESC LIMIT 100'):[],
+    audit:user.role==='ADMIN'?await m.query(`SELECT a.actor_id,COALESCE(NULLIF(TRIM(p.full_name),''),u.email) AS actor_name,a.action,a.subject_id,a.data,a.created_at FROM booking.audit a LEFT JOIN public.user_profiles p ON p.user_id=a.actor_id LEFT JOIN public.users u ON u.id=a.actor_id ORDER BY a.created_at DESC LIMIT 100`):[],
     restrictions:user.role==='ADMIN'?await m.query('SELECT * FROM booking.restrictions ORDER BY starts_at DESC'):[]};
   });
  }
@@ -274,6 +335,518 @@ export class BookingService {
    const r=s.requests[id];
    if (!r || r.status!=='ACCEPTED' || (r.customerId!==actor && (!r.serviceId || s.services[r.serviceId]?.ownerId!==actor))) throw new ForbiddenException('Không có quyền xem vị trí phiên');
    return Object.fromEntries(Object.entries(s.positions[id]??{}).filter(([,pos])=>now-pos.at<=30000));
+  });
+ }
+
+ async adminHistory(
+  actor: string,
+  query: { source?: string; status?: string; search?: string; page?: number; pageSize?: number } = {},
+ ) {
+  return this.store.transaction(async (s, _now, _policy, m) => {
+   const [admin] = await m.query(
+    "SELECT id FROM users WHERE id=$1 AND role='ADMIN' AND status='ACTIVE' AND deleted_at IS NULL",
+    [actor],
+   );
+   if (!admin) throw new ForbiddenException('Cần quyền quản trị');
+
+   const userRows: Array<{ id: string; full_name: string | null; email: string | null }> = await m.query(
+    `SELECT u.id, p.full_name, u.email FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id`,
+   );
+   const userNames = new Map<string, string>(
+    userRows.map((u) => [u.id, u.full_name?.trim() || u.email?.trim() || u.id.slice(0, 8)]),
+   );
+
+   const serviceRows: Array<{ id: string; name: string; owner_id: string; category_name: string | null; category_slug: string | null }> = await m.query(
+    `SELECT s.id, COALESCE(pub.name, s.name) AS name, s.owner_id, c.name AS category_name, c.slug AS category_slug
+     FROM services s
+     LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
+     LEFT JOIN service_types st ON st.id = s.service_type_id
+     LEFT JOIN service_categories c ON c.id = st.category_id`,
+   );
+   const serviceMap = new Map(serviceRows.map((r) => [r.id, r]));
+
+   const categoryRows: Array<{ id: string; name: string; slug: string }> = await m.query(
+    `SELECT id, name, slug FROM service_categories`,
+   );
+   const categoryMap = new Map(categoryRows.map((c) => [c.id, c]));
+
+   type HistorySummary = {
+    source: 'request' | 'session';
+    id: string;
+    kind: string;
+    kindLabel: string;
+    status: string;
+    customerId: string;
+    customerName: string;
+    providerId: string | null;
+    providerName: string | null;
+    serviceId: string | null;
+    serviceName: string | null;
+    summary: string;
+    messageCount: number;
+    createdAt: string;
+    updatedAt: string;
+   };
+
+   const items: HistorySummary[] = [];
+
+   for (const r of Object.values(s.requests)) {
+    const svc = r.serviceId ? serviceMap.get(r.serviceId) : undefined;
+    const b = s.bookings[r.id];
+    const c = s.cancellations[r.id];
+    const cat = r.categoryId ? categoryMap.get(r.categoryId) : undefined;
+    const kind =
+     r.requestKind === 'ASSISTANCE' || svc?.category_slug === 'sua-chua-cuu-ho' || cat?.slug === 'sua-chua-cuu-ho'
+      ? 'ASSISTANCE'
+      : 'RIDE';
+    const kindLabel =
+     kind === 'ASSISTANCE'
+      ? 'Sửa chữa & Cứu hộ'
+      : cat?.name || svc?.category_name || 'Di chuyển / Yêu cầu dịch vụ';
+    const updatedMs = Math.max(
+     r.createdAt || 0,
+     b?.acceptedAt || 0,
+     r.progressAt || 0,
+     b?.customerConfirmedAt || 0,
+     b?.providerConfirmedAt || 0,
+     b?.completedAt || 0,
+     r.cancelledAt || 0,
+     r.rejectedAt || 0,
+     c?.at || 0,
+     ...(b?.messages ?? []).map((msg) => msg.at || 0),
+    );
+    items.push({
+     source: 'request',
+     id: r.id,
+     kind,
+     kindLabel,
+     status: r.status,
+     customerId: r.customerId,
+     customerName: userNames.get(r.customerId) ?? r.customerId.slice(0, 8),
+     providerId: svc?.owner_id ?? null,
+     providerName: svc?.owner_id ? (userNames.get(svc.owner_id) ?? svc.owner_id.slice(0, 8)) : null,
+     serviceId: r.serviceId,
+     serviceName: svc?.name ?? null,
+     summary: r.requirement?.trim() || (kind === 'ASSISTANCE' ? 'Yêu cầu hỗ trợ trực tiếp' : 'Kết nối dịch vụ'),
+     messageCount: Array.isArray(b?.messages) ? b.messages.length : 0,
+     createdAt: new Date(r.createdAt).toISOString(),
+     updatedAt: new Date(updatedMs || r.createdAt).toISOString(),
+    });
+   }
+
+   const [hasSessions] = await m.query("SELECT to_regclass('connection_workflows.sessions') IS NOT NULL AS ready");
+   if (hasSessions?.ready) {
+    const sessionRows: Array<{
+     id: string;
+     kind: string;
+     customer_id: string;
+     provider_id: string | null;
+     service_id: string | null;
+     status: string;
+     data: any;
+     created_at: string;
+     updated_at: string;
+     message_count: number;
+    }> = await m.query(
+     `SELECT s.id, s.kind, s.customer_id, s.provider_id, s.service_id, s.status, s.data, s.created_at, s.updated_at,
+       COALESCE(ev.message_count, 0)::int AS message_count
+      FROM connection_workflows.sessions s
+      LEFT JOIN (
+       SELECT session_id, COUNT(*)::int AS message_count
+       FROM connection_workflows.events
+       WHERE type = 'message'
+       GROUP BY session_id
+      ) ev ON ev.session_id = s.id
+      ORDER BY s.updated_at DESC
+      LIMIT 300`,
+    );
+    for (const row of sessionRows) {
+     const svc = row.service_id ? serviceMap.get(row.service_id) : undefined;
+     const workflow = row.data?.details?.workflow;
+     const kind = row.kind === 'PREORDER' ? 'PREORDER' : workflow === 'CONNECTION_ONLY' ? 'CONNECTION_ONLY' : 'COLLECTION';
+     const kindLabel =
+      kind === 'PREORDER'
+       ? 'Đặt món trước'
+       : kind === 'CONNECTION_ONLY'
+         ? 'Kết nối trực tiếp'
+         : 'Giao nhận / Vận tải';
+     const summary =
+      row.data?.details?.itemSummary ||
+      row.data?.details?.note ||
+      row.data?.details?.items?.map((i: any) => `${i.name} x${i.quantity}`).join(', ') ||
+      kindLabel;
+     items.push({
+      source: 'session',
+      id: row.id,
+      kind,
+      kindLabel,
+      status: row.status,
+      customerId: row.customer_id,
+      customerName: userNames.get(row.customer_id) ?? row.customer_id.slice(0, 8),
+      providerId: row.provider_id,
+      providerName: row.provider_id ? (userNames.get(row.provider_id) ?? row.provider_id.slice(0, 8)) : null,
+      serviceId: row.service_id,
+      serviceName: svc?.name ?? null,
+      summary: String(summary).slice(0, 160),
+      messageCount: Number(row.message_count) || 0,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+     });
+    }
+   }
+
+   const sourceFilter = (query.source || '').trim().toLowerCase();
+   const statusFilter = (query.status || '').trim().toUpperCase();
+   const searchFilter = (query.search || '').trim().toLowerCase();
+
+   const filtered = items
+    .filter((item) => {
+     if (sourceFilter && sourceFilter !== 'all') {
+      if (sourceFilter === 'request' && item.source !== 'request') return false;
+      if (sourceFilter === 'session' && item.source !== 'session') return false;
+      if (['preorder', 'collection', 'connection_only', 'ride', 'assistance'].includes(sourceFilter) && item.kind.toLowerCase() !== sourceFilter) return false;
+     }
+     if (statusFilter && statusFilter !== 'ALL') {
+      if (statusFilter === 'ACTIVE' && !['ACCEPTED', 'PICKED_UP', 'PENDING', 'PENDING_ACCEPTANCE', 'PENDING_OFFERS', 'READY', 'DELIVERED'].includes(item.status)) return false;
+      else if (statusFilter === 'DONE' && !['COMPLETED', 'READY', 'DELIVERED'].includes(item.status)) return false;
+      else if (statusFilter === 'CANCELLED' && !['CANCELLED', 'REJECTED', 'EXPIRED'].includes(item.status)) return false;
+      else if (!['ACTIVE', 'DONE', 'CANCELLED'].includes(statusFilter) && item.status !== statusFilter) return false;
+     }
+     if (searchFilter) {
+      const hay = `${item.id} ${item.customerName} ${item.providerName ?? ''} ${item.serviceName ?? ''} ${item.summary} ${item.kindLabel}`.toLowerCase();
+      if (!hay.includes(searchFilter)) return false;
+     }
+     return true;
+    })
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+
+   const pageSize = Math.max(1, Math.min(100, Number(query.pageSize) || 20));
+   const page = Math.max(1, Number(query.page) || 1);
+   const start = (page - 1) * pageSize;
+
+   return {
+    total: filtered.length,
+    page,
+    pageSize,
+    items: filtered.slice(start, start + pageSize),
+   };
+  });
+ }
+
+ async adminHistoryDetail(actor: string, source: 'request' | 'session', id: string) {
+  if (!['request', 'session'].includes(source)) throw new BadRequestException('Nguồn kết nối không hợp lệ');
+  return this.store.transaction(async (s, _now, _policy, m) => {
+   const [admin] = await m.query(
+    "SELECT id FROM users WHERE id=$1 AND role='ADMIN' AND status='ACTIVE' AND deleted_at IS NULL",
+    [actor],
+   );
+   if (!admin) throw new ForbiddenException('Cần quyền quản trị');
+
+   const userRows: Array<{ id: string; full_name: string | null; email: string | null }> = await m.query(
+    `SELECT u.id, p.full_name, u.email FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id`,
+   );
+   const userNames = new Map<string, string>(
+    userRows.map((u) => [u.id, u.full_name?.trim() || u.email?.trim() || u.id.slice(0, 8)]),
+   );
+
+   const serviceRows: Array<{ id: string; name: string; owner_id: string; category_name: string | null; category_slug: string | null }> = await m.query(
+    `SELECT s.id, COALESCE(pub.name, s.name) AS name, s.owner_id, c.name AS category_name, c.slug AS category_slug
+     FROM services s
+     LEFT JOIN service_profiles pub ON pub.id = s.published_profile_id
+     LEFT JOIN service_types st ON st.id = s.service_type_id
+     LEFT JOIN service_categories c ON c.id = st.category_id`,
+   );
+   const serviceMap = new Map(serviceRows.map((r) => [r.id, r]));
+
+   const roleOf = (actorId: string | null | undefined, customerId: string, providerId: string | null) => {
+    if (!actorId) return 'Hệ thống';
+    if (actorId === customerId) return 'Khách hàng';
+    if (providerId && actorId === providerId) return 'Dịch vụ';
+    return 'Quản trị / Khác';
+   };
+
+   if (source === 'request') {
+    const r = s.requests[id];
+    if (!r) throw new NotFoundException('Không tìm thấy yêu cầu kết nối');
+    const b = s.bookings[id] ?? null;
+    const c = s.cancellations[id] ?? null;
+    const svc = r.serviceId ? serviceMap.get(r.serviceId) : undefined;
+    const providerId = svc?.owner_id ?? null;
+    const offers = Object.values(s.offers).filter((o) => o.requestId === id);
+
+    const timeline: Array<{
+     id: string;
+     at: string;
+     type: string;
+     label: string;
+     actorId: string | null;
+     actorName: string;
+     actorRole: string;
+     detail?: string;
+    }> = [];
+
+    timeline.push({
+     id: `create:${r.id}`,
+     at: new Date(r.createdAt).toISOString(),
+     type: 'create',
+     label: 'Khách hàng tạo yêu cầu kết nối',
+     actorId: r.customerId,
+     actorName: userNames.get(r.customerId) ?? r.customerId.slice(0, 8),
+     actorRole: 'Khách hàng',
+     ...(r.requirement ? { detail: r.requirement } : {}),
+    });
+
+    for (const o of offers) {
+     const oSvc = serviceMap.get(o.serviceId);
+     const oOwner = oSvc?.owner_id ?? null;
+     timeline.push({
+      id: `offer:${o.id}`,
+      at: new Date(o.createdAt).toISOString(),
+      type: 'offer',
+      label: `Dịch vụ gửi đề nghị nhận yêu cầu (${o.status})`,
+      actorId: oOwner,
+      actorName: oOwner ? (userNames.get(oOwner) ?? oOwner.slice(0, 8)) : (oSvc?.name ?? 'Dịch vụ'),
+      actorRole: 'Dịch vụ',
+      ...(oSvc?.name ? { detail: oSvc.name } : {}),
+     });
+    }
+
+    if (b?.acceptedAt) {
+     timeline.push({
+      id: `accept:${r.id}`,
+      at: new Date(b.acceptedAt).toISOString(),
+      type: 'accept',
+      label: 'Hai bên đã kết nối dịch vụ',
+      actorId: providerId,
+      actorName: providerId ? (userNames.get(providerId) ?? providerId.slice(0, 8)) : 'Hệ thống',
+      actorRole: roleOf(providerId, r.customerId, providerId),
+      ...(svc?.name ? { detail: svc.name } : {}),
+     });
+    }
+
+    if (r.progress && r.progressAt) {
+     timeline.push({
+      id: `progress:${r.id}`,
+      at: new Date(r.progressAt).toISOString(),
+      type: 'progress',
+      label: r.progress === 'READY' ? 'Quán xác nhận chuẩn bị xong món' : 'Dịch vụ xác nhận đã đến điểm hẹn',
+      actorId: providerId,
+      actorName: providerId ? (userNames.get(providerId) ?? providerId.slice(0, 8)) : 'Dịch vụ',
+      actorRole: 'Dịch vụ',
+     });
+    }
+
+    if (b?.customerConfirmedAt) {
+     timeline.push({
+      id: `confirm-customer:${r.id}`,
+      at: new Date(b.customerConfirmedAt).toISOString(),
+      type: 'confirm',
+      label: r.requestKind === 'ASSISTANCE' ? 'Khách hàng xác nhận đã gặp nhau' : 'Khách hàng xác nhận hoàn tất',
+      actorId: r.customerId,
+      actorName: userNames.get(r.customerId) ?? r.customerId.slice(0, 8),
+      actorRole: 'Khách hàng',
+     });
+    }
+
+    if (b?.providerConfirmedAt) {
+     timeline.push({
+      id: `confirm-provider:${r.id}`,
+      at: new Date(b.providerConfirmedAt).toISOString(),
+      type: 'confirm',
+      label: r.requestKind === 'ASSISTANCE' ? 'Dịch vụ xác nhận đã gặp nhau' : 'Dịch vụ xác nhận hoàn tất',
+      actorId: providerId,
+      actorName: providerId ? (userNames.get(providerId) ?? providerId.slice(0, 8)) : 'Dịch vụ',
+      actorRole: 'Dịch vụ',
+     });
+    }
+
+    if (b?.completedAt) {
+     timeline.push({
+      id: `complete:${r.id}`,
+      at: new Date(b.completedAt).toISOString(),
+      type: 'complete',
+      label: 'Phiên kết nối hoàn tất',
+      actorId: null,
+      actorName: 'Hệ thống',
+      actorRole: 'Hệ thống',
+     });
+    }
+
+    if (r.rejectedAt) {
+     timeline.push({
+      id: `reject:${r.id}`,
+      at: new Date(r.rejectedAt).toISOString(),
+      type: 'reject',
+      label: 'Dịch vụ từ chối yêu cầu',
+      actorId: providerId,
+      actorName: providerId ? (userNames.get(providerId) ?? providerId.slice(0, 8)) : 'Dịch vụ',
+      actorRole: 'Dịch vụ',
+      ...(r.rejectionReason ? { detail: r.rejectionReason } : {}),
+     });
+    }
+
+    if (c || r.cancelledAt) {
+     const cancelActor = c?.actorId ?? r.cancelledBy ?? null;
+     timeline.push({
+      id: `cancel:${r.id}`,
+      at: new Date(c?.at ?? r.cancelledAt ?? r.createdAt).toISOString(),
+      type: 'cancel',
+      label: (c?.afterMatching ?? r.cancelledAfterMatching) ? 'Hủy kết nối sau khi ghép nối' : 'Hủy yêu cầu trước khi ghép nối',
+      actorId: cancelActor,
+      actorName: cancelActor ? (userNames.get(cancelActor) ?? cancelActor.slice(0, 8)) : 'Hệ thống',
+      actorRole: roleOf(cancelActor, r.customerId, providerId),
+      detail: c?.reason?.trim() || r.cancellationReason?.trim() || undefined,
+     });
+    }
+
+    const messages = (b?.messages ?? []).map((msg) => ({
+     id: msg.id,
+     at: new Date(msg.at).toISOString(),
+     actorId: msg.actorId,
+     actorName: userNames.get(msg.actorId) ?? msg.actorId.slice(0, 8),
+     actorRole: roleOf(msg.actorId, r.customerId, providerId),
+     text: msg.text,
+    }));
+
+    for (const msg of messages) {
+     timeline.push({
+      id: `message:${msg.id}`,
+      at: msg.at,
+      type: 'message',
+      label: 'Gửi tin nhắn trong kênh chat',
+      actorId: msg.actorId,
+      actorName: msg.actorName,
+      actorRole: msg.actorRole,
+      detail: msg.text,
+     });
+    }
+
+    timeline.sort((a, bItem) => Date.parse(a.at) - Date.parse(bItem.at));
+
+    return {
+     source: 'request' as const,
+     id: r.id,
+     kind: r.requestKind === 'ASSISTANCE' || svc?.category_slug === 'sua-chua-cuu-ho' ? 'ASSISTANCE' : 'RIDE',
+     kindLabel: r.requestKind === 'ASSISTANCE' || svc?.category_slug === 'sua-chua-cuu-ho' ? 'Sửa chữa & Cứu hộ' : (svc?.category_name || 'Di chuyển / Yêu cầu dịch vụ'),
+     status: r.status,
+     customerId: r.customerId,
+     customerName: userNames.get(r.customerId) ?? r.customerId.slice(0, 8),
+     providerId,
+     providerName: providerId ? (userNames.get(providerId) ?? providerId.slice(0, 8)) : null,
+     serviceId: r.serviceId,
+     serviceName: svc?.name ?? null,
+     summary: r.requirement?.trim() || '',
+     pickup: r.pickup ?? null,
+     destination: r.destination ?? null,
+     createdAt: new Date(r.createdAt).toISOString(),
+     timeline,
+     messages,
+    };
+   }
+
+   const [hasSessions] = await m.query("SELECT to_regclass('connection_workflows.sessions') IS NOT NULL AS ready");
+   if (!hasSessions?.ready) throw new NotFoundException('Không có dữ liệu phiên kết nối');
+
+   const [row] = await m.query(
+    `SELECT id, kind, customer_id, provider_id, service_id, status, data, created_at, updated_at
+     FROM connection_workflows.sessions WHERE id = $1`,
+    [id],
+   );
+   if (!row) throw new NotFoundException('Không tìm thấy phiên kết nối');
+
+   const eventRows: Array<{
+    version: number;
+    actor_id: string;
+    type: string;
+    data: any;
+    created_at: string;
+   }> = await m.query(
+    `SELECT version, actor_id, type, data, created_at
+     FROM connection_workflows.events
+     WHERE session_id = $1
+     ORDER BY version ASC`,
+    [id],
+   );
+
+   const svc = row.service_id ? serviceMap.get(row.service_id) : undefined;
+   const eventLabels: Record<string, string> = {
+    create: 'Tạo yêu cầu kết nối',
+    edit: 'Cập nhật thông tin yêu cầu',
+    offer: 'Dịch vụ gửi đề nghị',
+    withdrawOffer: 'Dịch vụ rút đề nghị',
+    acceptOffer: 'Khách chọn đề nghị',
+    accept: 'Dịch vụ chấp nhận kết nối',
+    reject: 'Dịch vụ từ chối',
+    cancel: 'Hủy kết nối',
+    ready: 'Quán báo đã chuẩn bị xong',
+    pickUp: 'Đã lấy hàng / đón khách',
+    deliver: 'Đã giao hàng',
+    complete: 'Hoàn tất phiên kết nối',
+    endConnection: 'Kết thúc phiên kết nối',
+    message: 'Gửi tin nhắn trong kênh chat',
+    report: 'Gửi báo cáo kết nối',
+   };
+
+   const timeline = eventRows.map((ev) => {
+    const detail =
+     typeof ev.data?.text === 'string'
+      ? ev.data.text
+      : typeof ev.data?.reason === 'string'
+        ? ev.data.reason
+        : typeof ev.data?.terms === 'string'
+          ? ev.data.terms
+          : undefined;
+    return {
+     id: `${row.id}:${ev.version}`,
+     at: new Date(ev.created_at).toISOString(),
+     type: ev.type,
+     label: eventLabels[ev.type] || ev.type,
+     actorId: ev.actor_id,
+     actorName: userNames.get(ev.actor_id) ?? ev.actor_id.slice(0, 8),
+     actorRole: roleOf(ev.actor_id, row.customer_id, row.provider_id),
+     ...(detail ? { detail } : {}),
+    };
+   });
+
+   const messages = eventRows
+    .filter((ev) => ev.type === 'message' && typeof ev.data?.text === 'string')
+    .map((ev) => ({
+     id: `${row.id}:${ev.version}`,
+     at: new Date(ev.created_at).toISOString(),
+     actorId: ev.actor_id,
+     actorName: userNames.get(ev.actor_id) ?? ev.actor_id.slice(0, 8),
+     actorRole: roleOf(ev.actor_id, row.customer_id, row.provider_id),
+     text: String(ev.data.text),
+    }));
+
+   const workflow = row.data?.details?.workflow;
+   const kind = row.kind === 'PREORDER' ? 'PREORDER' : workflow === 'CONNECTION_ONLY' ? 'CONNECTION_ONLY' : 'COLLECTION';
+   const kindLabel =
+    kind === 'PREORDER'
+     ? 'Đặt món trước'
+     : kind === 'CONNECTION_ONLY'
+       ? 'Kết nối trực tiếp'
+       : 'Giao nhận / Vận tải';
+
+   return {
+    source: 'session' as const,
+    id: row.id,
+    kind,
+    kindLabel,
+    status: row.status,
+    customerId: row.customer_id,
+    customerName: userNames.get(row.customer_id) ?? row.customer_id.slice(0, 8),
+    providerId: row.provider_id,
+    providerName: row.provider_id ? (userNames.get(row.provider_id) ?? row.provider_id.slice(0, 8)) : null,
+    serviceId: row.service_id,
+    serviceName: svc?.name ?? null,
+    summary: String(row.data?.details?.itemSummary || row.data?.details?.note || '').trim(),
+    pickup: row.data?.details?.pickup ?? null,
+    destination: row.data?.details?.dropoff ?? null,
+    createdAt: new Date(row.created_at).toISOString(),
+    timeline,
+    messages,
+   };
   });
  }
 }

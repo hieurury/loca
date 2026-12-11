@@ -40,12 +40,19 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "takeRequest" -> {
+                        val alertId = intent.getStringExtra(BookingAlerts.alertExtra)
                         val id = intent.getStringExtra(BookingAlerts.requestExtra)
                         val actor = intent.getStringExtra(BookingAlerts.accountExtra)
                         val destination = intent.getStringExtra(BookingAlerts.destinationExtra) ?: "booking"
+                        intent.removeExtra(BookingAlerts.alertExtra)
                         intent.removeExtra(BookingAlerts.requestExtra)
                         intent.removeExtra(BookingAlerts.accountExtra)
                         intent.removeExtra(BookingAlerts.destinationExtra)
+                        if (alertId != null && actor != null) {
+                            BookingAlerts.stop(this@MainActivity, alertId, actor)
+                        } else if (id != null && actor != null) {
+                            BookingAlerts.markViewed(this@MainActivity, actor, destination, id)
+                        }
                         result.success(if (id != null && actor != null) mapOf("id" to id, "actor" to actor, "destination" to destination) else null)
                     }
                     "activeNotices" -> result.success(BookingAlerts.active(this@MainActivity))

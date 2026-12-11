@@ -218,7 +218,12 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   bool _locating = false;
   bool _nearNavigation = false;
   bool _deliveryOpen = false, _routeSelected = false;
-  String? _deliveryServiceId, _deliveryName, _deliverySessionId;
+  String? _deliveryServiceId,
+      _deliveryName,
+      _deliverySessionId,
+      _linkedPreorderId,
+      _deliveryInitialSummary,
+      _deliveryInitialPickupAddress;
   LatLng? _deliveryPickup, _deliveryDropoff, _seedPickup, _seedDropoff;
   List<DirectionsRoute> _deliveryRoutes = [];
   GlobalKey<DeliveryPanelState> _deliveryPanelKey =
@@ -256,6 +261,34 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _api.onSessionExpired = () {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _locationActor = null;
+        _resetLocationActor();
+        _snapshot = {};
+        _preorders = [];
+        _preorderError = null;
+        _restored = false;
+        _requests = false;
+        _sharing = false;
+        _route = null;
+        _focused = null;
+        _pushLaunch = null;
+        _notificationRequestId = null;
+        _deliveryOpensChat = false;
+        _mobileNotices = [];
+        _deliverySessionId = null;
+        _deliveryOpen = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    };
     BookingPushClient.listen(
       () => unawaited(_openPushRequest()),
       () => unawaited(_refreshMobileNotices()),
@@ -643,23 +676,26 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
   void _showNoticeDestination(Json snapshot) {
     final launch = _pushLaunch;
     if (launch == null || !mounted) return;
-    _pushLaunch = null;
     final destination = launch['destination'] ?? 'booking';
     final id = launch['id'];
-    if (id == null || launch['actor'] != _api.user?['id']) return;
+    if (id == null || launch['actor'] != _api.user?['id']) {
+      _pushLaunch = null;
+      return;
+    }
     if (destination == 'feedback_request' ||
         destination == 'feedback_connection') {
+      _pushLaunch = null;
+      _restored = true;
       _noticeViewed(destination, id);
       unawaited(
-        Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => FeedbackHistory(
-              api: _api,
-              sourceId: id,
-              kind: destination == 'feedback_request'
-                  ? 'REQUEST'
-                  : 'CONNECTION',
-            ),
+        showDialog<void>(
+          context: context,
+          builder: (_) => FeedbackHistory(
+            api: _api,
+            sourceId: id,
+            kind: destination == 'feedback_request'
+                ? 'REQUEST'
+                : 'CONNECTION',
           ),
         ),
       );
@@ -670,6 +706,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
           .where((item) => item['id'] == id && item['kind'] == 'COLLECTION')
           .firstOrNull;
       if (session != null) {
+        _pushLaunch = null;
+        _restored = true;
+        _noticeViewed(destination, id);
         Navigator.of(context).popUntil((route) => route.isFirst);
         unawaited(
           _openDelivery(
@@ -677,6 +716,8 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             openChat: destination == 'delivery_chat',
           ),
         );
+      } else if (_preorderError == null) {
+        _pushLaunch = null;
       }
       return;
     }
@@ -685,7 +726,12 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             (session) => session['id'] == id && session['kind'] == 'PREORDER',
           )
         : rows(snapshot['requests']).any((request) => request['id'] == id);
-    if (!matches) return;
+    if (!matches) {
+      if (_preorderError == null) _pushLaunch = null;
+      return;
+    }
+    _pushLaunch = null;
+    _restored = true;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _noticeViewed(destination, id);
     _notificationRequestId = id;
@@ -848,7 +894,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         try {
           final local = await _api.call('/service-connections/mine');
           if (!mounted) return;
-          final discovery = await _api.call('/service-connections/discovery');
+          final discovery = await _api.call(
+            '/service-connections/discovery?radarKm=${Uri.encodeQueryComponent('$_radius')}',
+          );
           if (!mounted) return;
           final own = rows(local['sessions']);
           _preorders = [
@@ -901,6 +949,12 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             _sharing = false;
             _requests = false;
             _restored = false;
+            _pushLaunch = null;
+            _notificationRequestId = null;
+            _deliveryOpensChat = false;
+            _mobileNotices = [];
+            _deliverySessionId = null;
+            _deliveryOpen = false;
           }
         });
       }
@@ -1139,7 +1193,18 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       _error = null;
     });
     try {
-      await _api.command(command);
+      final type = command['type'];
+      final baseCommand =
+          type == 'offer' && !command.containsKey('radarKm')
+          ? <String, dynamic>{...command, 'radarKm': _radius}
+          : command;
+      final payload =
+          _hasLocation &&
+              (type == 'progress' || type == 'confirm') &&
+              !baseCommand.containsKey('point')
+          ? <String, dynamic>{...baseCommand, 'point': pointJson(_position)}
+          : baseCommand;
+      await _api.command(payload);
       final actor = _api.user?['id'];
       if (actor is String) {
         final type = command['type'];
@@ -1568,6 +1633,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     Json? session,
     LatLng? pickup,
     LatLng? dropoff,
+    String? linkedPreorderId,
+    String? initialSummary,
+    String? initialPickupAddress,
     bool openChat = false,
   }) async {
     if (!await _login() || !mounted) return;
@@ -1580,6 +1648,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       _deliveryServiceId = service?.id;
       _deliveryName = service?.name;
       _deliverySessionId = session?['id'];
+      _linkedPreorderId = linkedPreorderId;
+      _deliveryInitialSummary = initialSummary;
+      _deliveryInitialPickupAddress = initialPickupAddress;
       _seedPickup = pickup;
       _seedDropoff = dropoff;
       _deliveryRoutes = [];
@@ -1590,12 +1661,53 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
     });
   }
 
+  Future<void> _openDeliveryFromPreorder(Json session) async {
+    final preorderId = session['id']?.toString();
+    if (preorderId == null || preorderId.isEmpty) return;
+    final serviceId = session['serviceId']?.toString();
+    LatLng? pickup;
+    String? pickupAddress;
+    if (serviceId != null && serviceId.isNotEmpty) {
+      final localMatch = _services.where((s) => s.id == serviceId).firstOrNull;
+      if (localMatch != null) {
+        pickup = LatLng(localMatch.latitude, localMatch.longitude);
+        pickupAddress = localMatch.address;
+      } else {
+        try {
+          final detail = await _api.call('/services/$serviceId');
+          final lat = (detail['latitude'] as num?)?.toDouble();
+          final lng = (detail['longitude'] as num?)?.toDouble();
+          if (lat != null && lng != null) pickup = LatLng(lat, lng);
+          final addr = detail['address']?.toString().trim();
+          if (addr != null && addr.isNotEmpty) pickupAddress = addr;
+        } catch (_) {
+          // User can still pick pickup point manually on map if service lookup fails.
+        }
+      }
+    }
+    final items = rows(session['details']?['items']);
+    final itemSummary = items.isEmpty
+        ? 'Lấy món từ đơn #${preorderId.substring(0, preorderId.length < 8 ? preorderId.length : 8)}'
+        : items.map((i) => '${i['quantity']} × ${i['name']}').join(', ');
+    if (!mounted) return;
+    await _openDelivery(
+      pickup: pickup,
+      dropoff: _hasLocation ? _position : null,
+      linkedPreorderId: preorderId,
+      initialSummary: itemSummary,
+      initialPickupAddress: pickupAddress,
+    );
+  }
+
   void _closeDelivery() {
     setState(() {
       _deliveryOpen = false;
       _deliveryRoutes = [];
       _deliveryPickup = null;
       _deliveryDropoff = null;
+      _linkedPreorderId = null;
+      _deliveryInitialSummary = null;
+      _deliveryInitialPickupAddress = null;
       _routeSelected = false;
     });
     _load();
@@ -2353,6 +2465,12 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                 _sharing = false;
                 _route = null;
                 _focused = null;
+                _pushLaunch = null;
+                _notificationRequestId = null;
+                _deliveryOpensChat = false;
+                _mobileNotices = [];
+                _deliverySessionId = null;
+                _deliveryOpen = false;
               });
             }
           },
@@ -2626,25 +2744,44 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             if (_layer != 'tourism') ...filtered,
             if (_layer != 'services') ...filteredPlaces.map((p) => p.marker),
           ];
+    final actorId = _api.user?['id']?.toString() ?? '';
     final count =
         rows(_snapshot['requests']).where(liveRequest).length +
         _preorders
-            .where((s) => ['PENDING', 'ACCEPTED'].contains(s['status']))
+            .where((s) => localRequestGroup(s, actorId) != 'history')
             .length;
     final capability = rows(_snapshot['services'])
         .where((s) => s['id'] == _selected?.id)
         .firstOrNull;
     final types = rows(_snapshot['serviceTypes']);
+    final categories = rows(_snapshot['requestCategories']);
     final requests = rows(_snapshot['requests'])
         .where((r) => r['status'] == 'PENDING_OFFERS')
         .map(
           (r) => <String, dynamic>{
             ...r,
             'mapLabel':
-                '${types.where((t) => t['id'] == r['serviceTypeId']).firstOrNull?['name'] ?? 'Yêu cầu dịch vụ'}\n${r['requirement'] ?? ''}',
+                '${categories.where((c) => c['id'] == r['categoryId']).firstOrNull?['name'] ?? types.where((t) => t['id'] == r['serviceTypeId']).firstOrNull?['name'] ?? 'Yêu cầu dịch vụ'}\n${r['requirement'] ?? ''}',
           },
         )
         .toList();
+    for (final s in _preorders.where(
+      (item) =>
+          item['kind'] == 'COLLECTION' &&
+          item['status'] == 'PENDING' &&
+          item['serviceId'] == null,
+    )) {
+      final details = s['details'] is Map ? s['details'] as Map : const {};
+      final point = details['pickup'] ?? details['pickupArea'];
+      if (point is Map && point['lat'] != null && point['lng'] != null) {
+        requests.add({
+          'id': s['id'],
+          'mapKind': 'delivery',
+          'pickup': point,
+          'mapLabel': 'Lấy–giao hộ\n${details['summary'] ?? ''}',
+        });
+      }
+    }
     for (final r in rows(
       _snapshot['requests'],
     ).where((r) => r['status'] == 'ACCEPTED')) {
@@ -2719,6 +2856,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                       history: tab == 'history',
                       initialSessionId: _notificationRequestId,
                       onViewed: (id) => _noticeViewed('preorder', id),
+                      onRequestDelivery: _openDeliveryFromPreorder,
                       command: (command) async {
                         await _api.call(
                           '/service-connections/commands',
@@ -2820,6 +2958,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                     key: ValueKey(_selected!.id),
                     api: _api,
                     serviceId: _selected!.id,
+                    owner: capability?['mine'] == true,
                     login: _login,
                     onCreated: () {
                       setState(() {
@@ -2866,7 +3005,8 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
             onDelivery:
                 (capability?['enabledModules'] as List? ?? []).contains(
                   'delivery',
-                )
+                ) &&
+                    _selected!.operatingStatus.toUpperCase() == 'AVAILABLE'
                 ? () => _openDelivery(service: _selected)
                 : null,
             onBook: () => _create(service: _selected),
@@ -3034,6 +3174,10 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                       _route == null &&
                       (_selected?.servingRoute.isNotEmpty ?? false) &&
                       _visibleServingRouteId == _selected?.id,
+                  waterwayServiceRoute:
+                      _route == null &&
+                      (_selected?.isWaterwayServingRoute ?? false) &&
+                      _visibleServingRouteId == _selected?.id,
                   routeLegs: _deliveryRoutes.isNotEmpty
                       ? _deliveryRoutes.map((r) => r.points).toList()
                       : _aiTourRouteLegs,
@@ -3050,7 +3194,20 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                   onPointTap: _pointTap,
                   requests: requests,
                   onRequestTap: (r) {
-                    setState(() => _requests = true);
+                    if (r['mapKind'] == 'delivery') {
+                      final session = _preorders
+                          .where((item) => item['id'] == r['id'])
+                          .firstOrNull;
+                      if (session != null) {
+                        unawaited(_openDelivery(session: session));
+                      }
+                      return;
+                    }
+                    setState(() {
+                      _notificationRequestId = r['id']?.toString();
+                      _notificationOpenCount++;
+                      _requests = true;
+                    });
                     final original = rows(_snapshot['requests'])
                         .where((item) => item['id'] == r['id'])
                         .firstOrNull;
@@ -3103,6 +3260,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                         key: _deliveryPanelKey,
                         api: _api,
                         openChat: _deliveryOpensChat,
+                        linkedPreorderId: _linkedPreorderId,
+                        initialSummary: _deliveryInitialSummary,
+                        initialPickupAddress: _deliveryInitialPickupAddress,
                         onChatViewed: (id) =>
                             _noticeViewed('delivery_chat', id),
                         onSession: (id) {
@@ -3465,6 +3625,7 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
                           onCreate: _openRequestHub,
                           onLocate: () => _locate(),
                           onAi: _openAiAssistant,
+                          pending: count,
                         ),
                       ),
                     ),

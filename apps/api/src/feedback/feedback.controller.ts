@@ -59,6 +59,10 @@ export class FeedbackController {
   decisions(@CurrentUser('id') actor: string) {
     return this.service.decisions(actor);
   }
+  @Get('notifications') @UseGuards(JwtAuthGuard)
+  notifications(@CurrentUser('id') actor: string) {
+    return this.service.notifications(actor);
+  }
   @Get('capabilities')
   @UseGuards(JwtAuthGuard)
   capabilities(@CurrentUser('id') actor: string) {

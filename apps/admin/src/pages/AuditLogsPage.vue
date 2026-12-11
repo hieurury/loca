@@ -47,11 +47,14 @@ const labels: Record<string, string> = {
   update_service_type_module: "Đổi quyền chức năng loại hình",
   approve_service: "Duyệt dịch vụ",
   reject_service: "Từ chối dịch vụ",
+  approve_service_revision: "Duyệt bản sửa dịch vụ",
+  reject_service_revision: "Từ chối bản sửa dịch vụ",
   suspend_service: "Đình chỉ dịch vụ",
   unsuspend_service: "Gỡ đình chỉ",
   delete_service: "Xóa dịch vụ",
   lock_user: "Khóa tài khoản",
   unlock_user: "Mở khóa tài khoản",
+  delete_user: "Xóa tài khoản",
   update_user_role: "Đổi quyền tài khoản",
   create_service_category: "Tạo danh mục",
   update_service_category: "Sửa danh mục",
@@ -62,13 +65,36 @@ const labels: Record<string, string> = {
   create_config_module: "Tạo chức năng",
   update_config_module: "Sửa chức năng",
   delete_config_module: "Xóa chức năng",
+  decide_feedback_report: "Xử lý báo cáo yêu cầu",
+  review_feedback_appeal: "Xét kháng cáo yêu cầu",
+  decide_connection_report: "Xử lý báo cáo kết nối",
+  review_connection_appeal: "Xét kháng cáo kết nối",
+  hide_review: "Ẩn đánh giá",
+  unhide_review: "Hiện đánh giá",
+  simulation_start: "Bắt đầu giả lập",
+  simulation_stop: "Dừng giả lập",
+  simulation_position: "Cập nhật vị trí giả lập",
+  simulation_reset_position: "Đặt lại vị trí giả lập",
+  simulation_service_status: "Đổi trạng thái dịch vụ giả lập",
+  simulation_services_bulk_status: "Đổi hàng loạt trạng thái giả lập",
+  simulation_account_status: "Đổi trạng thái tài khoản giả lập",
+  simulation_motion_start: "Bắt đầu di chuyển giả lập",
+  simulation_motion_pause: "Tạm dừng di chuyển giả lập",
+  simulation_motion_resume: "Tiếp tục di chuyển giả lập",
+  simulation_motion_stop: "Dừng di chuyển giả lập",
+  simulation_motion_speed: "Đổi tốc độ giả lập",
 };
 const targets: Record<string, string> = {
   services: "Dịch vụ",
+  service_profiles: "Hồ sơ chỉnh sửa dịch vụ",
   users: "Người dùng",
   service_categories: "Danh mục",
   service_types: "Loại hình",
   config_modules: "Chức năng",
+  feedback_reports: "Báo cáo yêu cầu",
+  connection_reports: "Báo cáo kết nối",
+  reviews: "Đánh giá",
+  simulation: "Giả lập",
 };
 const date = (s: string) => new Date(s).toLocaleString("vi-VN");
 async function load() {
@@ -227,7 +253,7 @@ onMounted(load);
         <p class="admin-muted audit-summary">Tối đa 100 thay đổi gần nhất.</p>
         <article v-for="(entry, index) in bookingRows" :key="entry.created_at + entry.subject_id + index" class="booking-audit-entry">
           <strong>{{bookingActions[entry.action] || entry.action}}</strong>
-          <p class="admin-muted">{{date(entry.created_at)}} · Người thực hiện {{entry.actor_id?.slice(0, 8) || 'Tài khoản đã xóa'}}</p>
+          <p class="admin-muted">{{date(entry.created_at)}} · Người thực hiện {{(entry as any).actor_name || entry.actor_id?.slice(0, 8) || 'Tài khoản đã xóa'}}</p>
           <details>
             <summary>Chi tiết thay đổi</summary>
             <p class="admin-muted">Đối tượng {{entry.subject_id}}</p>

@@ -73,6 +73,18 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return data as T
 }
 
+function notifyAdminMutated(path: string) {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.dispatchEvent !== 'function' ||
+    typeof CustomEvent !== 'function'
+  ) {
+    return
+  }
+  if (path.startsWith('/auth/') || path.startsWith('/simulation')) return
+  window.dispatchEvent(new CustomEvent('loca-admin:mutated'))
+}
+
 // ============================================================
 // Fetch wrapper — Admin API client
 // ============================================================
@@ -103,7 +115,9 @@ export const adminApi = {
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-    return parseResponse<T>(res)
+    const parsed = await parseResponse<T>(res)
+    notifyAdminMutated(path)
+    return parsed
   },
 
   async patch<T>(
@@ -120,7 +134,9 @@ export const adminApi = {
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-    return parseResponse<T>(res)
+    const parsed = await parseResponse<T>(res)
+    notifyAdminMutated(path)
+    return parsed
   },
 
   async delete_<T>(
@@ -136,7 +152,9 @@ export const adminApi = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     })
-    return parseResponse<T>(res)
+    const parsed = await parseResponse<T>(res)
+    notifyAdminMutated(path)
+    return parsed
   },
 }
 

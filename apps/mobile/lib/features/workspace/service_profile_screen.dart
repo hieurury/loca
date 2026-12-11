@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'feedback_file_picker.dart';
 import 'location_picker.dart';
 import 'transport_profile_fields.dart';
 import '../../core/services/mobile_error.dart';
@@ -44,6 +45,7 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
       : _types.where((t) => categoryKey(t) == _categoryKey).toList();
   Json _details = {};
   String _locationType = 'fixed';
+  String? _avatarUrl, _backgroundUrl;
   LatLng? _point;
   bool _loading = true, _busy = false, _loaded = false;
   String? _error;
@@ -127,6 +129,10 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
             ? (draft['baseLocation'] == null ? 'mobile' : 'fixed')
             : '${service['locationType'] ?? 'fixed'}'.toLowerCase();
         _details = Map<String, dynamic>.from(draft['connectionDetails'] ?? {});
+        _avatarUrl = draft['avatarUrl']?.toString() ?? service['avatarUrl']?.toString();
+        _backgroundUrl = draft['backgroundUrl']?.toString() ??
+            service['backgroundUrl']?.toString() ??
+            service['coverImageUrl']?.toString();
         _business.text = _details['businessType'] ?? '';
         _notes.text = _details['notes'] ?? '';
         _rideCapacity.text = _details['rideCapacity']?.toString() ?? '';
@@ -223,12 +229,13 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
           'schemaVersion': 2,
           'profileKind': group ?? 'generic',
           'group': group ?? 'generic',
-          if (_hasRide && _rideCapacity.text.trim().isNotEmpty)
-            'rideCapacity': int.parse(_rideCapacity.text.trim()),
+          if (_hasRide) 'rideCapacity': 1,
           'businessType': _business.text.trim(),
           'notes': _notes.text.trim(),
           if (group == 'transport') ...?_transport.currentState?.details(),
         },
+      if (_avatarUrl != null) 'avatarUrl': _avatarUrl,
+      if (_backgroundUrl != null) 'coverImageUrl': _backgroundUrl,
     };
     if (payload['connectionDetails'] case final Map details) {
       if (_locationType == 'fixed' || details['movementPattern'] == null) {
@@ -252,6 +259,40 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
           () => _error = mobileErrorMessage(
             error,
             fallback: 'Chưa lưu được hồ sơ dịch vụ. Vui lòng thử lại.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickImage({required bool isCover}) async {
+    setState(() => _busy = true);
+    try {
+      final file = await pickFeedbackFile();
+      if (file == null) return;
+      if (!RegExp(r'\.(jpe?g|png|webp)$', caseSensitive: false)
+          .hasMatch(file.$1)) {
+        throw const FormatException('Chọn ảnh JPG, PNG hoặc WebP.');
+      }
+      final url = await widget.api.uploadServiceImage(file.$1, file.$2);
+      if (mounted) {
+        setState(() {
+          if (isCover) {
+            _backgroundUrl = url;
+          } else {
+            _avatarUrl = url;
+          }
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = mobileErrorMessage(
+            error,
+            fallback: 'Chưa tải được ảnh dịch vụ.',
           ),
         );
       }
@@ -384,25 +425,26 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (_hasRide)
-                      TextFormField(
-                        controller: _rideCapacity,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: _assistance
-                              ? 'Số yêu cầu hỗ trợ đồng thời'
-                              : 'Số chuyến đặt xe phục vụ đồng thời',
-                          helperText: 'Admin sẽ xem mức này khi duyệt hồ sơ.',
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerLow,
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            _assistance
+                                ? 'Mức tiếp nhận hỗ trợ đồng thời mặc định là 1 yêu cầu và do Quản trị viên điều chỉnh sau khi duyệt.'
+                                : 'Sức chứa đặt xe đồng thời mặc định là 1 chuyến và do Quản trị viên điều chỉnh sau khi duyệt.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ),
-                        validator: (value) {
-                          final input = value?.trim() ?? '';
-                          if (input.isEmpty) return null;
-                          final capacity = int.tryParse(input);
-                          return capacity == null ||
-                                  capacity < 1 ||
-                                  capacity > 100
-                              ? 'Nhập số yêu cầu từ 1 đến 100.'
-                              : null;
-                        },
                       ),
                     _field(_name, 'Tên dịch vụ', required: true),
                     _field(_description, 'Giới thiệu', max: 5000, lines: 3),
@@ -433,43 +475,37 @@ class _ServiceProfileScreenState extends State<ServiceProfileScreen> {
                             )
                           : const SizedBox(),
                     ),
-                    if (!_editing)
-                      if ({
-                            for (final t in _types)
-                              categoryKey(t): t['categoryName'],
-                          }.length >
-                          1) ...[
-                        DropdownButtonFormField<String>(
-                          initialValue: _editing
-                              ? categoryKey(_type ?? {})
-                              : _categoryKey,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Danh mục dịch vụ',
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _pickImage(isCover: false),
+                            icon: const Icon(Icons.account_circle_outlined),
+                            label: Text(
+                              (_avatarUrl ?? '').isNotEmpty
+                                  ? 'Đổi ảnh đại diện'
+                                  : 'Tải ảnh đại diện',
+                            ),
                           ),
-                          items: [
-                            for (final entry in {
-                              for (final t in _types)
-                                categoryKey(t): t['categoryName'],
-                            }.entries)
-                              DropdownMenuItem(
-                                value: entry.key,
-                                child: Text('${entry.value}'),
-                              ),
-                          ],
-                          onChanged: _editing || _busy
-                              ? null
-                              : (value) => setState(() {
-                                  _categoryKey = value;
-                                  _type = null;
-                                  _details = {};
-                                  _business.clear();
-                                  _notes.clear();
-                                  _rideCapacity.clear();
-                                }),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                          OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _pickImage(isCover: true),
+                            icon: const Icon(Icons.image_outlined),
+                            label: Text(
+                              (_backgroundUrl ?? '').isNotEmpty
+                                  ? 'Đổi ảnh bìa'
+                                  : 'Tải ảnh bìa',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     DropdownButtonFormField<String>(
                       key: ValueKey('location-$_locationType'),
                       initialValue: _locationType,

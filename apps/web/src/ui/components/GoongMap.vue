@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { routeMarkers } from '../../utils/service-route-stops'
+import { buildGoogleMapsDirectionsUrl } from '../../utils/google-maps-route'
+import { ensureWaterwayChevronImage, isWaterwayRoute, WATERWAY_CHEVRON_IMAGE_ID } from '../../utils/waterway-route-chevron'
 import { api, API_BASE_URL } from "../../services/api";
 import {deliveryLegColor,deliveryMarkerColor} from '../../utils/delivery-presentation'
 import { hideBasemapPois } from '../../utils/basemap'
@@ -90,7 +92,7 @@ interface Props {
   /**
    * ID của dịch vụ đang được chọn / xem chi tiết
    */
-  serviceRoute?: { movementPattern?: string; geometry: {type: string; coordinates: number[][]}; waypoints?: number[][]; stops?: unknown[] } | null
+  serviceRoute?: { movementPattern?: string; vehicle?: string; pathSource?: string; geometry: {type: string; coordinates: number[][]}; waypoints?: number[][]; stops?: unknown[] } | null
   selectedServiceId?: string | null
   /**
    * Danh sách người dùng khác / tài xế lân cận hiển thị trên bản đồ
@@ -526,6 +528,7 @@ function renderServiceRoute(){
  const geometry=props.serviceRoute?.geometry
  const coords=geometry?.type==='LineString'&&Array.isArray(geometry.coordinates)?geometry.coordinates:[]
  const valid=coords.length>=2&&coords.every(p=>p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0]!)<=180&&Math.abs(p[1]!)<=90)
+ const waterway=valid&&isWaterwayRoute(props.serviceRoute)
  const data:any={type:'FeatureCollection',features:valid?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]:[]}
  const source=map.getSource(SERVICE_ROUTE_SOURCE)
  if(source)source.setData(data)
@@ -533,6 +536,34 @@ function renderServiceRoute(){
   map.addSource(SERVICE_ROUTE_SOURCE,{type:'geojson',data})
   map.addLayer({id:SERVICE_ROUTE_SOURCE+'-casing',type:'line',source:SERVICE_ROUTE_SOURCE,paint:{'line-color':'#ffffff','line-width':8,'line-opacity':.9}})
   map.addLayer({id:SERVICE_ROUTE_SOURCE+'-line',type:'line',source:SERVICE_ROUTE_SOURCE,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0f766e','line-width':4}})
+ }
+ if(map.getSource(SERVICE_ROUTE_SOURCE)){
+  if(waterway){
+   ensureWaterwayChevronImage(map)
+   if(!map.getLayer(SERVICE_ROUTE_SOURCE+'-waterway-arrows')){
+    map.addLayer({
+     id:SERVICE_ROUTE_SOURCE+'-waterway-arrows',
+     type:'symbol',
+     source:SERVICE_ROUTE_SOURCE,
+     layout:{
+      'symbol-placement':'line',
+      'symbol-spacing':22,
+      'icon-image':WATERWAY_CHEVRON_IMAGE_ID,
+      'icon-size':1,
+      'icon-allow-overlap':true,
+      'icon-ignore-placement':true,
+      'icon-rotation-alignment':'map',
+      'icon-pitch-alignment':'map',
+      'icon-keep-upright':false,
+     },
+    })
+   }
+  }
+  const lineVis=waterway?'none':'visible'
+  const arrowVis=waterway?'visible':'none'
+  if(map.getLayer(SERVICE_ROUTE_SOURCE+'-casing'))map.setLayoutProperty(SERVICE_ROUTE_SOURCE+'-casing','visibility',lineVis)
+  if(map.getLayer(SERVICE_ROUTE_SOURCE+'-line'))map.setLayoutProperty(SERVICE_ROUTE_SOURCE+'-line','visibility',lineVis)
+  if(map.getLayer(SERVICE_ROUTE_SOURCE+'-waterway-arrows'))map.setLayoutProperty(SERVICE_ROUTE_SOURCE+'-waterway-arrows','visibility',arrowVis)
  }
 }
 watch(()=>props.serviceRoute,()=>{renderServiceRoute();if(props.serviceRoute&&mapInstance.value){const bounds=new goongjs.LngLatBounds();for(const p of props.serviceRoute.geometry.coordinates)bounds.extend(p as [number,number]);if(!bounds.isEmpty())mapInstance.value.fitBounds(bounds,{padding:bookingMapPadding(window.innerWidth,window.innerHeight,mapInstance.value.getContainer()?.closest('.map-page')?.querySelector('.service-detail')?.getBoundingClientRect()),maxZoom:16,duration:500})}},{deep:true})
@@ -704,7 +735,9 @@ function selectRouteForRequest(e:any){
  const parent=document.createElement('button');parent.type='button';parent.textContent='Yêu cầu dịch vụ';parent.setAttribute('aria-expanded','false');parent.setAttribute('aria-haspopup','menu')
  const submenu=document.createElement('div');submenu.hidden=true;submenu.setAttribute('role','menu');submenu.setAttribute('aria-label','Loại yêu cầu dịch vụ')
  for(const [kind,label] of [['ride','Yêu cầu di chuyển'],['delivery','Yêu cầu vận chuyển']] as const){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.onclick=()=>{routeSelectionLocked=true;routeActionPopup?.remove();routeActionPopup=null;emit('route-request',{kind,start:[...coords[0]!] as [number,number],end:[...coords[coords.length-1]!] as [number,number]})};submenu.append(button)}
- parent.onclick=()=>{submenu.hidden=!submenu.hidden;parent.setAttribute('aria-expanded',String(!submenu.hidden));if(!submenu.hidden)(submenu.firstChild as HTMLElement)?.focus()};root.append(parent,submenu);root.onkeydown=ev=>{if(ev.key==='Escape'){clearRouteSelection(true);ev.stopPropagation()}}
+ parent.onclick=()=>{submenu.hidden=!submenu.hidden;parent.setAttribute('aria-expanded',String(!submenu.hidden));if(!submenu.hidden)(submenu.firstChild as HTMLElement)?.focus()}
+ const gmapButton=document.createElement('button');gmapButton.type='button';gmapButton.className='route-open-gmaps';gmapButton.textContent='Mở bằng Google Maps';gmapButton.onclick=()=>{const url=buildGoogleMapsDirectionsUrl(coords,userLocation.value);if(url)window.open(url,'_blank','noopener,noreferrer');clearRouteSelection(true)}
+ root.append(parent,submenu,gmapButton);root.onkeydown=ev=>{if(ev.key==='Escape'){clearRouteSelection(true);ev.stopPropagation()}}
  routeActionPopup=new goongjs.Popup({closeButton:true,closeOnClick:false,offset:10,className:'loca-route-action-popup',maxWidth:'228px'}).setLngLat(e.lngLat).setDOMContent(root).addTo(map)
  return true
 }
@@ -1367,10 +1400,12 @@ watch(()=>[props.connectionNavigation,props.connectionExclusive],renderConnectio
 
 function rightSidebarLeftEdge(): number | undefined {
   const page = mapInstance.value?.getContainer()?.closest('.map-page')
-  const sidebar = Array.from<Element>(page?.querySelectorAll('.ai-sidebar, .tour-sidebar') || [])
+  const sidebar = Array.from<Element>(page?.querySelectorAll('.ai-sidebar') || [])
     .find((el) => el.getClientRects().length > 0)
   if (!sidebar) return undefined
-  return sidebar.getBoundingClientRect().left
+  const rect = sidebar.getBoundingClientRect()
+  if (rect.left <= window.innerWidth / 2) return undefined
+  return rect.left
 }
 
 const TOUR_APPROACH_SOURCE_ID = 'loca-tour-approach-source'
@@ -2404,10 +2439,11 @@ watch(
 function bookingPadding() {
   const container=mapInstance.value?.getContainer();
   const page=container?.closest('.map-page');
-  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.connection-panel') || [])
+  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.connection-panel,.tour-sidebar') || [])
     .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
-  const dock=page?.querySelector('.map-navigation-hud .navigation-panel')?.getBoundingClientRect();
+  const dock=Array.from<Element>(page?.querySelectorAll('.map-navigation-hud .navigation-panel,.tour-map-banner') || [])
+    .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   return bookingMapPadding(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,dock?.top,rightSidebarLeftEdge());
 }
 function fitBookingPoints(points: [number, number][]) {
@@ -3239,7 +3275,7 @@ function updateOtherUserMarkers() {
   // Ordinary customer locations stay private. Consented public request points come only from the server-filtered request projection.
   const eligibleUsers = (props.otherUsers || []).filter(
     (u) => u.role === 'driver' && u.status === 'online'
-  ).concat((props.connectionMarkers || []).filter(p=>p.draggable||!((p.markerKind==='pickup'||(p.markerKind==='request'&&p.requestOwner))&&!props.hideUserMarker&&!props.userPositionNote&&userLocation.value&&distanceM(userLocation.value,[p.longitude,p.latitude])<5)))
+  ).concat((props.connectionMarkers || []).filter(p=>p.draggable||p.id.startsWith('request-detail-')||p.id.startsWith('pickup-')||!((p.markerKind==='pickup'||(p.markerKind==='request'&&p.requestOwner))&&!props.hideUserMarker&&!props.userPositionNote&&userLocation.value&&distanceM(userLocation.value,[p.longitude,p.latitude])<5)))
 
   const currentIds = new Set(eligibleUsers.map((u) => u.id))
 
@@ -3537,7 +3573,7 @@ function focusDetailLocation(coords:[number,number],rememberViewport=true) {
   if(rememberViewport && !previousViewport){const center=map.getCenter();previousViewport={center:[center.lng,center.lat],zoom:map.getZoom()};}
   map.resize();
   const page=map.getContainer()?.closest('.map-page');
-  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel') || [])
+  const panel=Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel,.tour-sidebar') || [])
     .find(element=>element.getClientRects().length>0)?.getBoundingClientRect();
   const toolbar=page?.querySelector('.map-top-stack')?.getBoundingClientRect();
   map.easeTo({center:coords,offset:detailMapOffset(window.innerWidth,window.innerHeight,panel,toolbar?.bottom,rightSidebarLeftEdge()),duration:600});
@@ -3551,7 +3587,7 @@ function flyToService(serviceId: string, zoom = 16) {
   let offset: [number, number] | undefined
   if (rightLeft !== undefined && window.innerWidth >= 768) {
     const page = mapInstance.value?.getContainer()?.closest('.map-page')
-    const panel = Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel,.map-results,.tourism-panel') || [])
+    const panel = Array.from<Element>(page?.querySelectorAll('.request-hub,.service-detail,.connection-panel,.map-results,.tourism-panel,.tour-sidebar') || [])
       .find((element) => element.getClientRects().length > 0)?.getBoundingClientRect()
     const toolbar = page?.querySelector('.map-top-stack')?.getBoundingClientRect()
     offset = detailMapOffset(window.innerWidth, window.innerHeight, panel ?? null, toolbar?.bottom, rightLeft)
@@ -4814,7 +4850,7 @@ defineExpose({
 </style>
 
 <style>
-.loca-route-action-popup .mapboxgl-popup-content,.loca-route-action-popup .goongjs-popup-content{padding:8px!important;border-radius:10px!important;background:var(--bg-surface,#fff);box-shadow:0 4px 18px #0002;min-width:0!important}.loca-route-action-popup .mapboxgl-popup-close-button{right:3px;top:3px;width:24px;height:24px;font-size:16px}.route-request-menu{min-width:180px;padding:0;font-family:inherit;font-size:13px}.route-request-menu>button{padding:10px 28px 10px 10px;font-weight:650}.route-request-menu [role=menu]{padding-top:4px}.route-request-menu [role=menu] button{padding:9px 10px}.is-delivery-marker .delivery-disc{background:var(--delivery-marker-color);color:white;border:3px solid white;box-shadow:0 2px 6px #0003}.is-delivery-marker .loca-svc-label-pill{border:1px solid var(--delivery-marker-color);color:var(--delivery-marker-color);font-weight:650}.is-delivery-marker .loca-svc-label-pill:after{border-top-color:var(--delivery-marker-color)}
+.loca-route-action-popup .mapboxgl-popup-content,.loca-route-action-popup .goongjs-popup-content{padding:8px!important;border-radius:10px!important;background:var(--bg-surface,#fff);box-shadow:0 4px 18px #0002;min-width:0!important}.loca-route-action-popup .mapboxgl-popup-close-button{right:3px;top:3px;width:24px;height:24px;font-size:16px}.route-request-menu{min-width:180px;padding:0;font-family:inherit;font-size:13px}.route-request-menu>button{padding:10px 28px 10px 10px;font-weight:650}.route-request-menu .route-open-gmaps{border-top:1px solid var(--border-subtle,#d9e5df);margin-top:4px;padding:10px;color:var(--map-primary-text,#0f6e56);border-radius:0 0 5px 5px}.route-request-menu [role=menu]{padding-top:4px}.route-request-menu [role=menu] button{padding:9px 10px}.is-delivery-marker .delivery-disc{background:var(--delivery-marker-color);color:white;border:3px solid white;box-shadow:0 2px 6px #0003}.is-delivery-marker .loca-svc-label-pill{border:1px solid var(--delivery-marker-color);color:var(--delivery-marker-color);font-weight:650}.is-delivery-marker .loca-svc-label-pill:after{border-top-color:var(--delivery-marker-color)}
 </style>
 <style>
 .dark .is-delivery-marker .loca-svc-label-pill{color:#f0f7f3;border-color:color-mix(in srgb,var(--delivery-marker-color) 65%,white)}

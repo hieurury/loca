@@ -22,6 +22,13 @@ class NearbyService {
   final String? categorySlug, serviceTypeSlug;
   final Map<String, dynamic> connectionDetails;
   final List<LatLng> servingRoute;
+  bool get isWaterwayServingRoute {
+    final route = connectionDetails['serviceRoute'];
+    return connectionDetails['vehicleType'] == 'boat' ||
+        (route is Map &&
+            (route['vehicle'] == 'boat' ||
+                route['pathSource'] == 'provider_waterway'));
+  }
   List<({String label, LatLng point, bool start})> get servingEndpoints {
     if (connectionDetails['movementPattern'] != 'itinerary' ||
         servingRoute.length < 2) {

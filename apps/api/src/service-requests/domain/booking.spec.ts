@@ -4,7 +4,7 @@ import { DEFAULT_POLICY, validBookingPolicy, emptyBookingState, executeBooking, 
 describe('Service Request business invariants', () => {
   let state: BookingState, seq: number;
   const t = 1_000_000, pickup = { lat: 10.03, lng: 105.77 };
-  const service = (id: string, ownerId: string, limit = 1) => ({ id, ownerId, serviceTypeId: 'ride', eligible: true, enabled: true, publicEnabled: true, available: true, limit, occupied: [] as string[] });
+  const service = (id: string, ownerId: string, limit = 1) => ({ id, ownerId, serviceTypeId: 'ride', eligible: true, enabled: true, publicEnabled: true, available: true, point: { ...pickup }, limit, occupied: [] as string[] });
   function run(actor: string, cmd: BookingCommand, at = t, key = `command_${++seq}`): any {
     // Mirrors durable transaction rollback: errors must not leak partial changes.
     const draft = structuredClone(state); const result = executeBooking(draft, actor, key, cmd, at); state = draft; return result;
@@ -217,7 +217,7 @@ describe('Service Request business invariants', () => {
 describe('Public parent-category requests',()=>{
  it('matches providers across different child types in the selected parent category',()=>{
   const state=emptyBookingState(),now=1000000;
-  state.services.food={id:'food',ownerId:'provider',serviceTypeId:'bakery',categoryId:'food-category',eligible:true,enabled:false,publicEnabled:false,available:true,limit:1,occupied:[]};
+  state.services.food={id:'food',ownerId:'provider',serviceTypeId:'bakery',categoryId:'food-category',eligible:true,enabled:false,publicEnabled:false,available:true,point:{lat:10,lng:105},limit:1,occupied:[]};
   const request=executeBooking(state,'customer','create-key-001',{type:'create',categoryId:'food-category',pickup:{lat:10,lng:105},requirement:'Cần đồ ăn mang đến',durationSeconds:300},now,DEFAULT_POLICY) as BookingRequest;
   expect(request.serviceTypeId).toBeUndefined();expect(request.categoryId).toBe('food-category');
   expect(() => executeBooking(state,'provider','offer-key-001',{type:'offer',requestId:request.id,serviceId:'food'},now+1,DEFAULT_POLICY)).toThrow('Dịch vụ không nhận yêu cầu');
@@ -256,5 +256,156 @@ describe('Public parent-category requests',()=>{
   executeBooking(state,'cust-2','select-food-002',{type:'select',offerId:o2.id},now+5,DEFAULT_POLICY);
   expect(state.requests[r2.id].status).toBe('ACCEPTED');
   expect(state.services.food.occupied).toEqual([r1.id,r2.id]);
+ });
+
+ it('enforces proximity on ARRIVED and confirm while allowing READY for food', () => {
+  const state = emptyBookingState(), now = 1_000_000;
+  const pickup = { lat: 10.0299, lng: 105.7706 };
+  const farPoint = { lat: 10.045, lng: 105.785 }; // ~2.3 km away
+  const nearPoint = { lat: 10.0301, lng: 105.7708 }; // ~31 m away
+
+  state.services.rescue = {
+    id: 'rescue', ownerId: 'provider', serviceTypeId: 'sua-xe', categoryId: 'cat-rescue',
+    categorySlug: 'sua-chua-cuu-ho', eligible: true, enabled: true, publicEnabled: true,
+    available: true, point: farPoint, limit: 1, occupied: [],
+  };
+  const req = executeBooking(state, 'customer', 'prox-create-001', {
+    type: 'create', requestKind: 'ASSISTANCE', serviceId: 'rescue', serviceTypeId: 'sua-xe',
+    pickup, requirement: 'Vá xe thủng bánh',
+  }, now, DEFAULT_POLICY) as BookingRequest;
+  executeBooking(state, 'provider', 'prox-accept-001', { type: 'accept', requestId: req.id }, now + 1, DEFAULT_POLICY);
+
+  // Out-of-order confirm before ARRIVED must fail immediately
+  expect(() => executeBooking(state, 'customer', 'prox-confirm-early-c', {
+    type: 'confirm', requestId: req.id, point: pickup,
+  }, now + 2, DEFAULT_POLICY)).toThrow('Cần xác nhận đã đến chỗ khách trước khi xác nhận đã gặp nhau.');
+  expect(() => executeBooking(state, 'provider', 'prox-confirm-early-p', {
+    type: 'confirm', requestId: req.id, point: pickup,
+  }, now + 2, DEFAULT_POLICY)).toThrow('Cần xác nhận đã đến chỗ khách trước khi xác nhận đã gặp nhau.');
+
+  // Far away -> ARRIVED must fail
+  const proximityError = 'Hệ thống xác nhận vị trí hiện tại của bạn không hợp lệ để hoàn thành thao tác này.';
+  expect(() => executeBooking(state, 'provider', 'prox-arrived-far', {
+    type: 'progress', requestId: req.id, progress: 'ARRIVED', expectedStatus: 'ACCEPTED',
+  }, now + 3, DEFAULT_POLICY)).toThrow(proximityError);
+
+  // Provider moves within 100m via live position -> ARRIVED succeeds
+  executeBooking(state, 'provider', 'prox-pos-near', {
+    type: 'position', requestId: req.id, point: nearPoint, source: 'gps',
+  }, now + 4, DEFAULT_POLICY);
+  executeBooking(state, 'provider', 'prox-arrived-near', {
+    type: 'progress', requestId: req.id, progress: 'ARRIVED', expectedStatus: 'ACCEPTED',
+  }, now + 5, DEFAULT_POLICY);
+  expect(state.requests[req.id].progress).toBe('ARRIVED');
+
+  // If provider moves far again after ARRIVED, confirm still enforces proximity
+  executeBooking(state, 'provider', 'prox-pos-far-again', {
+    type: 'position', requestId: req.id, point: farPoint, source: 'gps',
+  }, now + 6, DEFAULT_POLICY);
+  expect(() => executeBooking(state, 'customer', 'prox-confirm-far-c', {
+    type: 'confirm', requestId: req.id,
+  }, now + 7, DEFAULT_POLICY)).toThrow(proximityError);
+  expect(() => executeBooking(state, 'provider', 'prox-confirm-far-p', {
+    type: 'confirm', requestId: req.id,
+  }, now + 8, DEFAULT_POLICY)).toThrow(proximityError);
+
+  // Provider moves back within 100m -> both confirms succeed
+  executeBooking(state, 'provider', 'prox-pos-near-again', {
+    type: 'position', requestId: req.id, point: nearPoint, source: 'gps',
+  }, now + 9, DEFAULT_POLICY);
+  executeBooking(state, 'customer', 'prox-confirm-near-c', {
+    type: 'confirm', requestId: req.id,
+  }, now + 10, DEFAULT_POLICY);
+  executeBooking(state, 'provider', 'prox-confirm-near-p', {
+    type: 'confirm', requestId: req.id,
+  }, now + 11, DEFAULT_POLICY);
+  expect(state.requests[req.id].status).toBe('COMPLETED');
+
+  // Food READY is not blocked by distance, but confirm requires READY first and then proximity
+  state.services.food = {
+    id: 'food', ownerId: 'chef', serviceTypeId: 'quan-com', categoryId: 'cat-food',
+    categorySlug: 'an-uong', eligible: true, enabled: false, publicEnabled: true,
+    available: true, point: farPoint, limit: 1, occupied: [],
+  };
+  const foodReq = executeBooking(state, 'customer', 'prox-food-create', {
+    type: 'create', categoryId: 'cat-food', pickup, requirement: '1 phần cơm', durationSeconds: 300,
+  }, now + 12, DEFAULT_POLICY) as BookingRequest;
+  const offer = executeBooking(state, 'chef', 'prox-food-offer', {
+    type: 'offer', requestId: foodReq.id, serviceId: 'food',
+  }, now + 13, DEFAULT_POLICY) as Offer;
+  executeBooking(state, 'customer', 'prox-food-select', { type: 'select', offerId: offer.id }, now + 14, DEFAULT_POLICY);
+  expect(() => executeBooking(state, 'customer', 'prox-food-confirm-early', {
+    type: 'confirm', requestId: foodReq.id, point: farPoint,
+  }, now + 15, DEFAULT_POLICY)).toThrow('Cần xác nhận đã chuẩn bị xong món trước khi xác nhận hoàn tất.');
+  executeBooking(state, 'chef', 'prox-food-ready', {
+    type: 'progress', requestId: foodReq.id, progress: 'READY', expectedStatus: 'ACCEPTED',
+  }, now + 16, DEFAULT_POLICY);
+  expect(state.requests[foodReq.id].progress).toBe('READY');
+  expect(() => executeBooking(state, 'customer', 'prox-food-confirm-far', {
+    type: 'confirm', requestId: foodReq.id, point: pickup,
+  }, now + 17, DEFAULT_POLICY)).toThrow(proximityError);
+  // Customer arrives at the restaurant -> confirm succeeds
+  executeBooking(state, 'customer', 'prox-food-confirm-near', {
+    type: 'confirm', requestId: foodReq.id, point: farPoint,
+  }, now + 18, DEFAULT_POLICY);
+  expect(state.bookings[foodReq.id].customerConfirmedAt).toBe(now + 18);
+ });
+
+ it('supports private chat messages during an active ACCEPTED booking and blocks outsiders or closed sessions', () => {
+  const state = emptyBookingState();
+  const pickup = { lat: 10.0299, lng: 105.7706 };
+  state.services.rescue = {
+    id: 'rescue', ownerId: 'helper', serviceTypeId: 'cuu-ho', categoryId: 'cat-rescue',
+    categorySlug: 'sua-chua-cuu-ho', eligible: true, enabled: true, publicEnabled: true,
+    available: true, point: pickup, limit: 1, occupied: [],
+  };
+  const now = 1_700_000_000_000;
+  const req = executeBooking(state, 'customer', 'chat-create-1', {
+    type: 'create', requestKind: 'ASSISTANCE', serviceId: 'rescue', serviceTypeId: 'cuu-ho', pickup, requirement: 'Vá lốp',
+  }, now, DEFAULT_POLICY) as BookingRequest;
+
+  // Before ACCEPTED -> cannot chat
+  expect(() => executeBooking(state, 'customer', 'chat-early-1', {
+    type: 'message', requestId: req.id, text: 'Alo',
+  }, now + 1, DEFAULT_POLICY)).toThrow();
+
+  executeBooking(state, 'helper', 'chat-accept-1', { type: 'accept', requestId: req.id }, now + 2, DEFAULT_POLICY);
+
+  // Outsider cannot chat
+  expect(() => executeBooking(state, 'stranger', 'chat-outsider-1', {
+    type: 'message', requestId: req.id, text: 'Spam',
+  }, now + 3, DEFAULT_POLICY)).toThrow();
+
+  // Blank message rejected
+  expect(() => executeBooking(state, 'customer', 'chat-blank-1', {
+    type: 'message', requestId: req.id, text: '   ',
+  }, now + 4, DEFAULT_POLICY)).toThrow();
+
+  // Customer & provider exchange messages
+  executeBooking(state, 'customer', 'chat-msg-1', {
+    type: 'message', requestId: req.id, text: 'Mình đang đứng gần cổng chính',
+  }, now + 5, DEFAULT_POLICY);
+  executeBooking(state, 'helper', 'chat-msg-2', {
+    type: 'message', requestId: req.id, text: 'Mình tới sau 5 phút nhé',
+  }, now + 6, DEFAULT_POLICY);
+
+  expect(state.bookings[req.id].messages).toHaveLength(2);
+  expect(state.bookings[req.id].messages?.[0]).toMatchObject({
+    actorId: 'customer',
+    text: 'Mình đang đứng gần cổng chính',
+  });
+  expect(state.bookings[req.id].messages?.[1]).toMatchObject({
+    actorId: 'helper',
+    text: 'Mình tới sau 5 phút nhé',
+  });
+
+  // After cancel -> chat is closed, history preserved
+  executeBooking(state, 'customer', 'chat-cancel-1', {
+    type: 'cancel', requestId: req.id, expectedStatus: 'ACCEPTED', reason: 'Đã tự xử lý được',
+  }, now + 7, DEFAULT_POLICY);
+  expect(() => executeBooking(state, 'customer', 'chat-after-1', {
+    type: 'message', requestId: req.id, text: 'Gửi sau khi hủy',
+  }, now + 8, DEFAULT_POLICY)).toThrow();
+  expect(state.bookings[req.id].messages).toHaveLength(2);
  });
 });

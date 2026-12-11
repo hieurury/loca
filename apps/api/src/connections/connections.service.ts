@@ -3,6 +3,7 @@ import { completedConnection, reportSelection } from '../feedback/report-options
 import {DEFAULT_CONNECTION_POLICIES, normalizeConnectionPolicy, validConnectionPolicy, type ConnectionPolicies} from './connection-policy.js';
 import {chatOpen,visibleConnectionEvents} from './connection-chat.js';
 import {OnlinePresenceService} from '../tracking/online-presence.service.js';
+import { ConnectionUpdatesGateway } from './connection-updates.gateway.js';
 import {
   BadRequestException,
   ConflictException,
@@ -19,7 +20,12 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { BookingPushService } from '../service-requests/booking-push.service.js';
 import { mobileNotice } from '../service-requests/booking-alerts.js';
-import { connectionUpdate, pendingConnectionNotices, reportDecisionNotices } from './connection-mobile-notices.js';
+import {
+  connectionUpdate,
+  pendingConnectionNotices,
+  reportDecisionNotices,
+  reportFiledNotices,
+} from './connection-mobile-notices.js';
 import {
   ConnectionError,
   createSession,
@@ -42,7 +48,7 @@ import {
 export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
   private expirationTimer?: ReturnType<typeof setInterval>;
   private completionRunning=false;
-  onModuleInit(){this.expirationTimer=setInterval(()=>{if(!this.completionRunning){this.completionRunning=true;void this.run(async (m,now)=>{const ids=await this.completeDelivered(m,now);await this.completeReadyPreorders(m,now);return ids}).then(ids=>ids.length?this.online?.publishOperatingStatus?.(ids):undefined).catch(()=>undefined).finally(()=>{this.completionRunning=false})}},1000);this.expirationTimer.unref?.()}
+  onModuleInit(){this.expirationTimer=setInterval(()=>{if(!this.completionRunning){this.completionRunning=true;void this.run(async (m,now)=>{const delivered=await this.completeDelivered(m,now);const readyIds=await this.completeReadyPreorders(m,now);return { serviceIds: delivered.serviceIds, sessionIds: [...delivered.sessionIds, ...readyIds] }}).then(({ serviceIds, sessionIds })=>{if(serviceIds.length)void this.online?.publishOperatingStatus?.(serviceIds);for(const sid of sessionIds)void this.updates?.changed(sid).catch(()=>{});}).catch(()=>undefined).finally(()=>{this.completionRunning=false})}},1000);this.expirationTimer.unref?.()}
   onModuleDestroy(){clearInterval(this.expirationTimer)}
   private async expirePending(m:EntityManager,now:string){
     const rows = await m.query(`SELECT data FROM connection_workflows.sessions
@@ -64,10 +70,12 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
         mobileNotice(s.customerId, s.id, s.kind === 'PREORDER' ? 'preorder' : 'delivery',
           'Yêu cầu đã hết hạn phản hồi', Date.parse(now)),
       ]);
+      void this.updates?.changed(s.id).catch(() => {});
     }
   }
   private async completeDelivered(m:EntityManager, now:string) {
     const changed=new Set<string>();
+    const sessionIds: string[] = [];
     const older=await m.query(`SELECT data FROM connection_workflows.sessions
       WHERE kind='COLLECTION' AND status='DELIVERED' AND NOT (data->'details' ? 'deliveredAt')
       ORDER BY updated_at LIMIT 50 FOR UPDATE SKIP LOCKED`);
@@ -81,33 +89,35 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
     const rows=await m.query(`SELECT s.data FROM connection_workflows.sessions s
       WHERE s.kind='COLLECTION' AND s.status='DELIVERED'
         AND COALESCE((s.data->'details'->>'confirmBy')::timestamptz,s.updated_at+interval '72 hours') <= $1::timestamptz
-        AND NOT EXISTS(SELECT 1 FROM connection_workflows.reports r WHERE r.session_id=s.id AND r.reporter_id=s.customer_id)
+        AND NOT EXISTS(SELECT 1 FROM connection_workflows.reports r WHERE r.session_id=s.id AND r.reporter_id=s.customer_id AND r.status NOT IN ('DECIDED','CLOSED'))
       ORDER BY s.updated_at LIMIT 50 FOR UPDATE OF s SKIP LOCKED`,[now]);
     for(const {data:s} of rows as {data:Session}[]){
       // Recheck in a fresh statement after acquiring the session lock used by reporting.
-      const [report]=await m.query('SELECT 1 FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 LIMIT 1',[s.id,s.customerId]);
+      const [report]=await m.query("SELECT 1 FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 AND status NOT IN ('DECIDED','CLOSED') LIMIT 1",[s.id,s.customerId]);
       if(report)continue;
       const next:Session={...s,status:'COMPLETED',version:s.version+1,updatedAt:now,details:{...s.details,providerBusy:false,completionMethod:'AUTO'}};
       await m.query("UPDATE connection_workflows.sessions SET status='COMPLETED',version=$2,data=$3::jsonb,updated_at=$4 WHERE id=$1",[s.id,next.version,JSON.stringify(next),now]);
       await m.query("INSERT INTO connection_workflows.events(session_id,version,actor_id,type,data,created_at) VALUES($1,$2,$3,'autoComplete',$4::jsonb,$5)",[s.id,next.version,s.customerId,JSON.stringify({automatic:true}),now]);
+      sessionIds.push(s.id);
       if (this.push) {
         const recipients = [...new Set([s.customerId, s.providerId])].filter((id): id is string => !!id);
         await this.push.enqueue(m, [], recipients.map(id =>
           mobileNotice(id, s.id, 'delivery', 'Đơn giao hàng đã tự hoàn tất', Date.parse(now))));
       }
     }
-    return [...changed];
+    return { serviceIds: [...changed], sessionIds };
   }
   private async completeReadyPreorders(m: EntityManager, now: string) {
+    const sessionIds: string[] = [];
     const rows = await m.query(`SELECT s.data FROM connection_workflows.sessions s
       WHERE s.kind='PREORDER' AND s.status='READY'
         AND COALESCE(s.data->'details'->>'receivedAt', '') = ''
         AND COALESCE((s.data->'details'->>'confirmBy')::timestamptz, s.updated_at + interval '72 hours') <= $1::timestamptz
-        AND NOT EXISTS(SELECT 1 FROM connection_workflows.reports r WHERE r.session_id=s.id AND r.reporter_id=s.customer_id)
+        AND NOT EXISTS(SELECT 1 FROM connection_workflows.reports r WHERE r.session_id=s.id AND r.reporter_id=s.customer_id AND r.status NOT IN ('DECIDED','CLOSED'))
       ORDER BY s.updated_at LIMIT 50 FOR UPDATE OF s SKIP LOCKED`, [now]);
     for (const { data: s } of rows as { data: Session }[]) {
       // Recheck in a fresh statement after acquiring the session lock used by reporting.
-      const [report] = await m.query('SELECT 1 FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 LIMIT 1', [s.id, s.customerId]);
+      const [report] = await m.query("SELECT 1 FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 AND status NOT IN ('DECIDED','CLOSED') LIMIT 1", [s.id, s.customerId]);
       if (report) continue;
       const next: Session = {
         ...s,
@@ -118,17 +128,20 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
       };
       await m.query("UPDATE connection_workflows.sessions SET status='READY',version=$2,data=$3::jsonb,updated_at=$4 WHERE id=$1", [s.id, next.version, JSON.stringify(next), now]);
       await m.query("INSERT INTO connection_workflows.events(session_id,version,actor_id,type,data,created_at) VALUES($1,$2,$3,'autoComplete',$4::jsonb,$5)", [s.id, next.version, s.customerId, JSON.stringify({ automatic: true }), now]);
+      sessionIds.push(s.id);
       if (this.push) {
         const recipients = [...new Set([s.customerId, s.providerId])].filter((id): id is string => !!id);
         await this.push.enqueue(m, [], recipients.map(id =>
           mobileNotice(id, s.id, 'preorder', 'Đơn đặt món đã tự hoàn tất', Date.parse(now))));
       }
     }
+    return sessionIds;
   }
   constructor(
     @Inject(DataSource) private readonly db: DataSource,
     @Inject(OnlinePresenceService) private readonly online?:OnlinePresenceService,
     @Optional() @Inject(BookingPushService) private readonly push?: BookingPushService,
+    @Optional() @Inject(ConnectionUpdatesGateway) private readonly updates?: ConnectionUpdatesGateway,
   ) {}
   private async ready(m: EntityManager) {
     const [r] =
@@ -258,7 +271,9 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
     if (!s) throw new NotFoundException('Không tìm thấy dịch vụ');
     const busy=kind==='COLLECTION'&&await this.collectionBusy(m,s.ownerId,true);
     if(busy)throw new ConflictException('Tài xế đang phục vụ một kết nối khác. Vui lòng chờ kết nối đó kết thúc');
-    return { id: s.id, ownerId: s.ownerId, contact: s.contactName||s.contactPhone?{name:s.contactName||undefined,phone:s.contactPhone||undefined}:undefined, eligible: s.eligible === true && (await this.online?.acceptingIds(kind === 'PREORDER') || []).includes(s.id) };
+    const acceptingIds = await this.online?.acceptingIds(kind === 'PREORDER');
+    const accepting = acceptingIds ? acceptingIds.includes(s.id) : true;
+    return { id: s.id, ownerId: s.ownerId, contact: s.contactName||s.contactPhone?{name:s.contactName||undefined,phone:s.contactPhone||undefined}:undefined, eligible: s.eligible === true, accepting };
   }
   private async load(m: EntityManager, id: unknown): Promise<Session> {
     const [r] = await m.query(
@@ -378,13 +393,16 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
     if (!status || command.location !== undefined || session.kind !== 'COLLECTION' ||
         session.details.workflow !== 'CONNECTION_ONLY' || session.status !== status ||
         session.providerId !== actorId || !session.serviceId || session.version !== command.expectedVersion) return;
-    const [position] = await m.query(`SELECT ST_Y(p.live_location::geometry) AS lat,
-      ST_X(p.live_location::geometry) AS lng, p.location_accuracy_m::double precision AS accuracy,
-      p.location_updated_at AS "reportedAt"
-      FROM service_presence p JOIN services s ON s.id=p.service_id
-      WHERE p.service_id=$1 AND s.owner_id=$2 AND s.is_active AND s.deleted_at IS NULL
+    const [position] = await m.query(`SELECT al.latitude::double precision AS lat,
+      al.longitude::double precision AS lng, al.accuracy::double precision AS accuracy,
+      al.captured_at AS "reportedAt"
+      FROM account_locations al
+      JOIN refresh_tokens rt ON rt.id=al.session_id AND rt.user_id=al.user_id AND rt.revoked_at IS NULL AND rt.expires_at>clock_timestamp()
+      JOIN services s ON s.id=$1 AND s.owner_id=al.user_id
+      JOIN service_presence p ON p.service_id=s.id
+      WHERE al.user_id=$2 AND s.is_active AND s.deleted_at IS NULL
         AND s.approval_status='APPROVED' AND (s.suspended_at IS NULL OR s.suspended_until<=clock_timestamp())
-        AND p.location_sharing_enabled AND p.status IN ('AVAILABLE','BUSY') AND p.live_location IS NOT NULL`,
+        AND p.status IN ('AVAILABLE','BUSY')`,
       [session.serviceId, actorId]);
     if (!position) return;
     return { lat: position.lat, lng: position.lng, accuracy: position.accuracy, reportedAt: new Date(position.reportedAt).getTime() };
@@ -498,7 +516,7 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
       const counts=chatIds.length?await m.query(`SELECT session_id,count(*)::int AS incoming FROM connection_workflows.events WHERE session_id=ANY($1::uuid[]) AND type='message' AND actor_id<>$2 GROUP BY session_id`,[chatIds,actor]):[];
       const incoming=new Map(counts.map((r:any)=>[r.session_id,r.incoming]));
       const reports = await m.query(
-        "SELECT data FROM connection_workflows.reports WHERE reporter_id=$1 OR (subject_id=$1 AND (status<>'OPEN')) ORDER BY created_at DESC LIMIT 100",
+        'SELECT data FROM connection_workflows.reports WHERE reporter_id=$1 OR subject_id=$1 ORDER BY created_at DESC LIMIT 100',
         [actor],
       );
       return {
@@ -526,7 +544,13 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
       if (!participant(s, actorId) && !actor.admin)
         return { session: project(s, actorId, false, s.kind==='COLLECTION'&&s.status==='PENDING'&&!s.serviceId&&await this.collectionProvider(m,actorId)), events: [] };
       const events = await m.query(
-        'SELECT version,actor_id AS "actorId",type,data,created_at AS "createdAt" FROM connection_workflows.events WHERE session_id=$1 ORDER BY version',
+        `SELECT e.version,e.actor_id AS "actorId",
+                COALESCE(NULLIF(TRIM(p.full_name),''),u.email) AS "actorName",
+                e.type,e.data,e.created_at AS "createdAt"
+         FROM connection_workflows.events e
+         LEFT JOIN users u ON u.id=e.actor_id
+         LEFT JOIN user_profiles p ON p.user_id=e.actor_id
+         WHERE e.session_id=$1 ORDER BY e.version`,
         [id],
       );
       return {
@@ -535,31 +559,77 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
       };
     });
   }
+  private async acceptingDeliveryProviders(
+    m: EntityManager,
+    actor: string,
+  ): Promise<{ id: string; lat: number | null; lng: number | null }[]> {
+    const busy = await this.collectionBusy(m, actor);
+    if (busy) return [];
+    const acceptingIds = await this.online?.acceptingIds(false);
+    const rows = await m.query(
+      `SELECT s.id,
+              ST_Y(COALESCE(sp.live_location::geometry, s.base_location::geometry)) AS lat,
+              ST_X(COALESCE(sp.live_location::geometry, s.base_location::geometry)) AS lng
+       FROM services s
+       JOIN service_types st ON st.id=s.service_type_id
+       JOIN service_categories cat ON cat.id=st.category_id
+       JOIN service_profiles p ON p.id=s.published_profile_id AND p.service_id=s.id AND p.status='APPROVED'
+       JOIN service_type_modules stm ON stm.service_type_id=st.id AND stm.is_enabled
+       JOIN config_modules cm ON cm.id=stm.config_module_id AND cm.code='delivery' AND cm.is_active
+       JOIN service_module_configs mc ON mc.service_id=s.id AND mc.module_code=cm.code AND mc.is_enabled
+       JOIN service_presence sp ON sp.service_id=s.id AND sp.status='AVAILABLE'
+       WHERE s.owner_id=$1 AND s.deleted_at IS NULL AND s.is_active AND st.is_active AND cat.is_active
+         AND (s.suspended_at IS NULL OR (s.suspended_until IS NOT NULL AND s.suspended_until<=clock_timestamp()))`,
+      [actor],
+    );
+    return (rows || [])
+      .filter((r: any) => !acceptingIds || acceptingIds.includes(r.id))
+      .map((r: any) => ({
+        id: String(r.id),
+        lat: r.lat != null && Number.isFinite(Number(r.lat)) ? Number(r.lat) : null,
+        lng: r.lng != null && Number.isFinite(Number(r.lng)) ? Number(r.lng) : null,
+      }));
+  }
   private async collectionProvider(
     m: EntityManager,
     actor: string,
   ): Promise<boolean> {
-    const [allowed] = await m.query(
-      `SELECT EXISTS(SELECT 1 FROM services s JOIN service_types st ON st.id=s.service_type_id JOIN service_categories cat ON cat.id=st.category_id
-   JOIN service_profiles p ON p.id=s.published_profile_id AND p.service_id=s.id AND p.status='APPROVED'
-   JOIN service_type_modules stm ON stm.service_type_id=st.id AND stm.is_enabled JOIN config_modules cm ON cm.id=stm.config_module_id AND cm.code='delivery' AND cm.is_active
-   JOIN service_module_configs mc ON mc.service_id=s.id AND mc.module_code=cm.code AND mc.is_enabled
-   WHERE s.owner_id=$1 AND s.deleted_at IS NULL AND s.is_active AND st.is_active AND cat.is_active
-   AND (s.suspended_at IS NULL OR (s.suspended_until IS NOT NULL AND s.suspended_until<=clock_timestamp()))) AS allowed`,
-      [actor],
-    );
-    return allowed?.allowed === true;
+    const providers = await this.acceptingDeliveryProviders(m, actor);
+    return providers.length > 0;
   }
-  async discovery(actor: string) {
+  async discovery(actor: string, radarKmRaw?: string | number) {
     return this.run(async (m) => {
       await this.actor(m, actor);
-      const allowed = await this.collectionProvider(m, actor);
-      if (!allowed) return { sessions: [] };
+      const providers = await this.acceptingDeliveryProviders(m, actor);
+      if (!providers.length) return { sessions: [] };
+      const parsedRadar = Number(radarKmRaw);
+      const radiusKm = Number.isFinite(parsedRadar)
+        ? Math.min(50, Math.max(0.1, parsedRadar))
+        : 3;
       const rows = await m.query(
         "SELECT data FROM connection_workflows.sessions WHERE kind='COLLECTION' AND status='PENDING' AND service_id IS NULL AND customer_id<>$1 ORDER BY created_at DESC LIMIT 100",
         [actor],
       );
-      return { sessions: rows.map((r: any) => project(r.data, actor, false, true)) };
+      const haversineKm = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+        const rad = (d: number) => (d * Math.PI) / 180;
+        const dLat = rad(b.lat - a.lat);
+        const dLng = rad(b.lng - a.lng);
+        const x =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+      };
+      const filtered = (rows || []).filter((r: any) => {
+        const pickup = r.data?.details?.pickup as { lat?: number; lng?: number } | undefined;
+        if (!pickup || !Number.isFinite(pickup.lat) || !Number.isFinite(pickup.lng)) {
+          return false;
+        }
+        return providers.some((p) => {
+          if (p.lat === null || p.lng === null) return false;
+          return haversineKm({ lat: p.lat, lng: p.lng }, { lat: pickup.lat!, lng: pickup.lng! }) <= radiusKm;
+        });
+      });
+      return { sessions: filtered.map((r: any) => project(r.data, actor, false, true)) };
     });
   }
   async positions(actorId: string, id: string) {
@@ -616,7 +686,8 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
     });
   }
   async report(actor: string, key: string, input: unknown) {
-    return this.run(async (m, now) => {
+    let queued = false;
+    const response = await this.run(async (m, now) => {
       await this.actor(m, actor);
       if (!input || typeof input !== 'object' || Array.isArray(input))
         throw new BadRequestException('Phản ánh không hợp lệ');
@@ -644,7 +715,7 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
             throw new ForbiddenException(
               'Chỉ phản ánh bên đối tác trong phiên',
             );
-          const deliveryDispute = s.kind === 'COLLECTION' && s.status === 'DELIVERED' && actor === s.customerId && c.target === undefined;
+          const deliveryDispute = s.kind === 'COLLECTION' && s.status === 'DELIVERED' && actor === s.customerId;
           if (!deliveryDispute && !completedConnection(s))
             throw new ConflictException('Chỉ báo cáo sau khi kết nối hoàn tất');
           const customer = s.customerId === actor;
@@ -657,7 +728,7 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
           }
           const statement = selection && selection.reason !== 'OTHER' && !c.statement
             ? selection.reasonLabel : text(c.statement, 'Nội dung phản ánh', 5000);
-          if (selection?.reason === 'OTHER' && statement.length < 10)
+          if ((!selection || selection.reason === 'OTHER') && statement.length < 10)
             throw new BadRequestException('Nội dung cần ít nhất 10 ký tự');
           const evidence = c.evidence ?? [];
           if (!Array.isArray(evidence) || evidence.length > 10)
@@ -669,13 +740,14 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
             "SELECT id FROM connection_workflows.reports WHERE session_id=$1 AND reporter_id=$2 AND subject_id=$3 AND ($4 OR status<>'CLOSED') LIMIT 1",
             [s.id, actor, subjectId, !!selection],
           );
-          if (existing) throw new ConflictException('Đã có báo cáo cho bên này trong phiên. Theo dõi hoặc kháng cáo hồ sơ hiện có.');
+          if (existing) throw new ConflictException('Đã có báo cáo cho bên này trong phiên. Hãy theo dõi tiến trình xử lý hồ sơ hiện có.');
           const [rate] = await m.query(
             "SELECT count(*)::int AS total FROM connection_workflows.reports WHERE reporter_id=$1 AND created_at>=$2::timestamptz-interval '1 hour'",
             [actor, now],
           );
           if (Number(rate?.total || 0) >= 10)
             throw new HttpException('Bạn đã gửi nhiều báo cáo. Vui lòng thử lại sau.', 429);
+          const hasMediaRefs = evidence.some((x) => typeof x === 'string' && x.startsWith('media:'));
           const report: Report = {
             id: randomUUID(),
             sessionId: s.id,
@@ -683,10 +755,10 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
             subjectId,
             status: 'OPEN',
             version: 1,
-            ...(!deliveryDispute && { target: customer ? 'SERVICE' : 'ACCOUNT' }),
+            target: selection?.target ?? (customer ? 'SERVICE' : 'ACCOUNT'),
             ...selection,
             statement,
-            evidence: selection ? await verifyMedia(m, actor, evidence, "report") : evidence.map((x) => text(x, 'Chứng cứ', 2000)).filter(ref => !ref.startsWith('media:')),
+            evidence: selection || hasMediaRefs ? await verifyMedia(m, actor, evidence, "report") : evidence.map((x) => text(x, 'Chứng cứ', 2000)),
             createdAt: now,
             history: [],
           };
@@ -703,10 +775,19 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
               now,
             ],
           );
+          if (this.push) {
+            queued = await this.push.enqueue(
+              m,
+              [],
+              reportFiledNotices(report, s.id, 'feedback_connection', now),
+            );
+          }
           return report;
         },
       );
     });
+    if (queued) void this.push?.flush();
+    return response;
   }
   async reports(actorId: string, admin = false, options: { page?: string; status?: string; search?: string; kind?: string; sessionId?: string } = {}) {
     return this.run(async (m) => {
@@ -715,10 +796,21 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
         throw new ForbiddenException('Cần quyền quản trị');
       if (!admin) {
         const rows = await m.query(
-          "SELECT data FROM connection_workflows.reports WHERE (reporter_id=$1 OR (subject_id=$1 AND (status<>'OPEN'))) AND ($2::uuid IS NULL OR session_id=$2) ORDER BY created_at DESC,id DESC LIMIT 100",
+          `SELECT r.data, COALESCE(profile.name, service.name) AS "serviceName"
+           FROM connection_workflows.reports r
+           LEFT JOIN connection_workflows.sessions session ON session.id=r.session_id
+           LEFT JOIN services service ON service.id=session.service_id
+           LEFT JOIN service_profiles profile ON profile.id=service.published_profile_id AND profile.service_id=service.id
+           WHERE (r.reporter_id=$1 OR r.subject_id=$1) AND ($2::uuid IS NULL OR r.session_id=$2)
+           ORDER BY r.created_at DESC,r.id DESC LIMIT 100`,
           [actorId, options.sessionId === undefined ? null : uuid(options.sessionId, 'Phiên')],
         );
-        return { reports: rows.map((r: any) => participantReport(r.data, actorId)) };
+        return {
+          reports: rows.map((r: any) => ({
+            ...participantReport(r.data, actorId),
+            ...(r.serviceName ? { serviceName: r.serviceName } : {}),
+          })),
+        };
       }
       if ([options.page, options.status, options.search, options.kind].some(value => value !== undefined && typeof value !== 'string'))
         throw new BadRequestException('Bộ lọc báo cáo không hợp lệ');
@@ -781,6 +873,22 @@ export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
             'UPDATE connection_workflows.reports SET status=$2,version=$3,data=$4::jsonb WHERE id=$1',
             [id, report.status, report.version, JSON.stringify(report)],
           );
+          if (actor.admin && ['decide', 'reviewAppeal'].includes(String(c.type))) {
+            await m.query(
+              'INSERT INTO public.admin_audit_logs(admin_id,action,target_type,target_id,metadata) VALUES($1,$2,$3,$4,$5::jsonb)',
+              [
+                actorId,
+                String(c.type) === 'decide' ? 'decide_connection_report' : 'review_connection_appeal',
+                'connection_reports',
+                id,
+                JSON.stringify({
+                  outcome: c.outcome,
+                  sanction: c.sanction,
+                  reason: c.statement,
+                }),
+              ],
+            ).catch(() => {});
+          }
           if (this.push) queued = await this.push.enqueue(m, [],
             reportDecisionNotices(report, report.sessionId, 'feedback_connection', String(c.type), actorId, now));
           return report;
@@ -846,7 +954,7 @@ export function project(
     details: {
       workflow: s.details.workflow,
       summary: s.details.summary,
-      ...(providerPreview?{pickup:s.details.pickup,dropoff:s.details.dropoff,pickupAddress:s.details.pickupAddress,dropoffAddress:s.details.dropoffAddress,estimate:s.details.estimate,terms:s.details.terms}:{}),
+      ...(providerPreview?{pickup:coarse(s.details.pickup),dropoff:coarse(s.details.dropoff),estimate:s.details.estimate}:{}),
       pickupArea: coarse(s.details.pickup),
       dropoffArea: coarse(s.details.dropoff),
     },

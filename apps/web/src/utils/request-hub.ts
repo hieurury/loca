@@ -23,15 +23,18 @@ export interface HubRequest {
  expiresAt?:string; autoCompleted?:boolean; unreadChat?:number; connectionOnly?:boolean; title:string; summary:string; createdAt:number; publicRequest?:boolean; providerOwned?:boolean;
 }
 const finished=new Set(['COMPLETED','REJECTED','CANCELLED','EXPIRED','RESOLVED'])
-export function requestHubTab(request:HubRequest):RequestHubTab|null {
+export function requestHubTab(request:HubRequest, userId?:string):RequestHubTab|null {
  if(finished.has(request.status))return 'history'
- if(request.kind!=='food' && request.publicRequest && request.status==='PENDING_OFFERS')return 'current'
+ if(request.kind!=='food' && request.publicRequest && request.status==='PENDING_OFFERS') {
+  if (userId && request.customerId !== userId && request.providerOwned) return 'processing'
+  return 'current'
+ }
  if(['PENDING','PENDING_ACCEPTANCE','ACCEPTED','READY','PICKED_UP','DELIVERED','NEEDS_RESOLUTION'].includes(request.status))return 'processing'
  return null
 }
 export function ownHubRequests(requests:HubRequest[],userId:string|undefined,tab:RequestHubTab){
  if(!userId)return []
- return requests.filter(r=>(r.customerId===userId || (tab!=='current' && r.providerOwned===true)) && requestHubTab(r)===tab).sort((a,b)=>b.createdAt-a.createdAt)
+ return requests.filter(r=>(r.customerId===userId || (tab!=='current' && r.providerOwned===true)) && requestHubTab(r,userId)===tab).sort((a,b)=>b.createdAt-a.createdAt)
 }
 export function hubStatus(request:HubRequest){
  if(request.connectionOnly&&request.status==='ACCEPTED')return 'Đã kết nối'

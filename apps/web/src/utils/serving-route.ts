@@ -10,6 +10,8 @@ export type ServingRouteStop = {
 }
 export type ServingRoute = {
   movementPattern?: string
+  vehicle?: string
+  pathSource?: string
   geometry: { type: 'LineString'; coordinates: [number, number][] }
   waypoints?: [number, number][]
   stops?: ServingRouteStop[]
@@ -52,5 +54,14 @@ export function servingRoute(details: unknown): ServingRoute | null {
           ...(s.dwellSeconds === undefined ? {} : { dwellSeconds: s.dwellSeconds }),
         }))
     : undefined
-  return { movementPattern:d.movementPattern, geometry: { type: 'LineString', coordinates: coordinates.map((p: [number, number]) => [...p] as [number, number]) }, ...(waypoints ? { waypoints } : {}), ...(stops ? { stops } : {}) }
+  const vehicle = typeof r.vehicle === 'string' ? r.vehicle : d.vehicleType === 'boat' ? 'boat' : undefined
+  const pathSource = typeof r.pathSource === 'string' ? r.pathSource : undefined
+  return {
+    movementPattern: d.movementPattern,
+    ...(vehicle ? { vehicle } : {}),
+    ...(pathSource ? { pathSource } : {}),
+    geometry: { type: 'LineString', coordinates: coordinates.map((p: [number, number]) => [...p] as [number, number]) },
+    ...(waypoints ? { waypoints } : {}),
+    ...(stops ? { stops } : {}),
+  }
 }

@@ -15,6 +15,7 @@ import {
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '../../store/auth.js'
 import ActionModal from './ActionModal.vue'
+import NotificationBell from './NotificationBell.vue'
 import { toastSuccess } from '../../utils/toast.js'
 
 export interface NavItem {
@@ -45,6 +46,10 @@ const emit = defineEmits<{
   (e: 'clear-search'): void
   (e: 'change-language', lang: 'vi' | 'en'): void
   (e: 'user-action', action: 'profile' | 'bookmarks' | 'settings' | 'logout'): void
+  (
+    e: 'open-feedback',
+    scope: { sourceKind?: 'REQUEST' | 'CONNECTION'; sourceId?: string },
+  ): void
 }>()
 
 // Danh mục các trang điều hướng
@@ -89,6 +94,7 @@ const userDisplayContact = computed(() => {
 // Template refs để xử lý click-outside
 const userDropdownRef = ref<HTMLElement | null>(null)
 const mobileNavRef = ref<HTMLElement | null>(null)
+const notificationBellRef = ref<InstanceType<typeof NotificationBell> | null>(null)
 
 // Đồng bộ từ khóa tìm kiếm khi component cha thay đổi
 import { watch } from 'vue'
@@ -115,6 +121,7 @@ function openSearchInput() {
   isSearchExpanded.value = true
   isUserMenuOpen.value = false
   isMobileNavOpen.value = false
+  notificationBellRef.value?.close()
 
   nextTick(() => {
     searchInputRef.value?.focus()
@@ -145,6 +152,7 @@ function toggleUserMenu() {
   isUserMenuOpen.value = !isUserMenuOpen.value
   if (isUserMenuOpen.value) {
     isMobileNavOpen.value = false
+    notificationBellRef.value?.close()
   }
 }
 
@@ -174,6 +182,7 @@ function toggleMobileNav() {
   isMobileNavOpen.value = !isMobileNavOpen.value
   if (isMobileNavOpen.value) {
     isUserMenuOpen.value = false
+    notificationBellRef.value?.close()
   }
 }
 
@@ -207,6 +216,7 @@ function handleKeyDown(e: KeyboardEvent) {
     closeSearchInput()
     isUserMenuOpen.value = false
     isMobileNavOpen.value = false
+    notificationBellRef.value?.close()
   }
 }
 
@@ -239,6 +249,13 @@ onUnmounted(() => {
       <template v-else><Search :size="20" /><input ref="searchInputRef" :value="internalSearchQuery" type="search" :aria-label="searchLabel" :placeholder="searchLabel" @input="handleSearchInput" @keydown.esc="closeSearchInput" /><button v-if="internalSearchQuery" type="button" class="map-icon-button" aria-label="Xóa từ khóa tìm kiếm" @click="handleClearSearch"><X :size="18" /></button><button v-else type="button" class="map-icon-button" aria-label="Thu nhỏ tìm kiếm" @click="closeSearchInput"><X :size="18" /></button></template>
     </div>
     <div class="map-account-island">
+      <NotificationBell
+        v-if="authStore.isAuthenticated"
+        ref="notificationBellRef"
+        @opened="isUserMenuOpen = false; isMobileNavOpen = false"
+        @open-feedback="emit('open-feedback', $event)"
+        @open-profile="handleUserAction('profile')"
+      />
       <div v-if="authStore.isAuthenticated" ref="userDropdownRef" class="map-menu-anchor">
         <button type="button" class="map-account-avatar" aria-label="Tài khoản người dùng" :title="`Tài khoản: ${userDisplayName}`" :aria-expanded="isUserMenuOpen" @click="toggleUserMenu">{{userInitial}}</button>
         <div v-if="isUserMenuOpen" class="map-menu map-user-menu"><div class="map-account-summary"><strong>{{userDisplayName}}</strong><span v-if="userDisplayContact">{{userDisplayContact}}</span></div><button type="button" @click="handleUserAction('profile')"><User :size="18" />Hồ sơ cá nhân</button><button type="button" class="map-logout" @click="handleUserAction('logout')"><LogOut :size="18" />Đăng xuất</button></div>

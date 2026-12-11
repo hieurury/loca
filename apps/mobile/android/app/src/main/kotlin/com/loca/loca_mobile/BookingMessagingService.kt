@@ -116,6 +116,7 @@ internal object BookingAlerts {
         val open = Intent(context, MainActivity::class.java)
             .setData(Uri.parse("loca://booking/$alertId"))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(alertExtra, alertId)
             .putExtra(requestExtra, requestId)
             .putExtra(accountExtra, actor)
             .putExtra(destinationExtra, destination)
@@ -137,6 +138,12 @@ internal object BookingAlerts {
             putString(accountExtra, actor)
             putString(destinationExtra, destination)
         }
+        val openLabel = when (destination) {
+            "delivery_chat" -> "Mở chat"
+            "feedback_request", "feedback_connection" -> "Xem báo cáo"
+            "preorder", "delivery" -> "Xem đơn"
+            else -> context.getString(R.string.booking_alert_open)
+        }
         val channel = if (ring) R.string.response_notification_channel_id else R.string.update_notification_channel_id
         val builder = Notification.Builder(context, context.getString(channel))
             .setSmallIcon(R.drawable.ic_notification_loca)
@@ -148,7 +155,7 @@ internal object BookingAlerts {
             .setDeleteIntent(dismissAction)
             .setExtras(metadata)
             .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(null, context.getString(R.string.booking_alert_open), openAction).build())
+            .addAction(Notification.Action.Builder(null, openLabel, openAction).build())
             .addAction(Notification.Action.Builder(null, context.getString(R.string.booking_alert_ignore), dismissAction).build())
         if (ring) builder.setTimeoutAfter(timeLeft)
         val notification = builder.build()

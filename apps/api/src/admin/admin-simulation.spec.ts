@@ -236,4 +236,40 @@ describe('authenticated Admin simulation', () => {
     expect(routePoint(path, path.total / 2)).not.toEqual(points[0]);
     expect(() => decodeRoute('~')).toThrow();
   });
+  it('bulkServiceStatus AVAILABLE activates offline approved services without filtering by is_active', async () => {
+    const state = new SimulationState();
+    state.start(actor.id, actor.sessionId);
+    const offlineId = '33333333-3333-4333-8333-333333333333';
+    const onlineId = '44444444-4444-4444-8444-444444444444';
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM services s') && sql.includes('JOIN users u')) {
+        expect(sql).not.toContain('is_active = true');
+        expect(sql).toContain("approval_status = 'APPROVED'");
+        return [{ id: offlineId }, { id: onlineId }];
+      }
+      return [];
+    });
+    const updateOperatingStatus = vi.fn(async () => ({}));
+    const simulationHeartbeat = vi.fn(async () => {});
+    const stop = vi.fn(async () => {});
+    const service: any = Object.assign(
+      Object.create(AdminSimulationService.prototype),
+      {
+        state,
+        motion: new Map(),
+        queue: Promise.resolve(),
+        db: { query },
+        admin: { updateOperatingStatus },
+        presence: { simulationHeartbeat, stop },
+        list: vi.fn(async () => ({ ok: true })),
+      },
+    );
+    await service.bulkServiceStatus(actor, 'AVAILABLE');
+    expect(updateOperatingStatus).toHaveBeenCalledTimes(2);
+    expect(updateOperatingStatus).toHaveBeenCalledWith(offlineId, actor.id, 'AVAILABLE');
+    expect(updateOperatingStatus).toHaveBeenCalledWith(onlineId, actor.id, 'AVAILABLE');
+    expect(simulationHeartbeat).toHaveBeenCalledWith([offlineId, onlineId]);
+    expect(state.managed.has(offlineId)).toBe(true);
+    expect(state.managed.has(onlineId)).toBe(true);
+  });
 });

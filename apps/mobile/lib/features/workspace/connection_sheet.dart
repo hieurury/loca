@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
@@ -457,9 +459,27 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                                 label: const Text('Xem vị trí và tuyến đường'),
                               ),
                               if (r['status'] != 'ACCEPTED')
-                                Text(
-                                  'Còn ${((r['expiresAt'] as num) - ((snap['serverTime'] ?? DateTime.now().millisecondsSinceEpoch) as num)) ~/ 60000 + 1} phút',
-                                  style: theme.textTheme.bodySmall,
+                                Builder(
+                                  builder: (context) {
+                                    final serverMs =
+                                        (snap['serverTime'] ??
+                                                DateTime.now()
+                                                    .millisecondsSinceEpoch)
+                                            as num;
+                                    final remainingSec = math.max(
+                                      0,
+                                      (((r['expiresAt'] as num) - serverMs) /
+                                              1000)
+                                          .ceil(),
+                                    );
+                                    final label = remainingSec < 60
+                                        ? 'Còn $remainingSec giây'
+                                        : 'Còn ${(remainingSec / 60).ceil()} phút';
+                                    return Text(
+                                      label,
+                                      style: theme.textTheme.bodySmall,
+                                    );
+                                  },
                                 ),
                               if (r['customerId'] == widget.actor) ...[
                                 TextButton.icon(
@@ -476,26 +496,107 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                                         o['requestId'] == r['id'] &&
                                         o['status'] == 'PENDING',
                                   ))
-                                    ListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text(
-                                        services
-                                                .where(
-                                                  (s) =>
-                                                      s['id'] == o['serviceId'],
-                                                )
-                                                .firstOrNull?['name'] ??
-                                            'Dịch vụ',
-                                      ),
-                                      trailing: FilledButton(
-                                        onPressed: widget.busy
-                                            ? null
-                                            : () => widget.act({
-                                                'type': 'select',
-                                                'offerId': o['id'],
-                                              }),
-                                        child: const Text('Chọn'),
-                                      ),
+                                    Builder(
+                                      builder: (context) {
+                                        final svc = services
+                                            .where(
+                                              (s) => s['id'] == o['serviceId'],
+                                            )
+                                            .firstOrNull;
+                                        final serverMs =
+                                            (snap['serverTime'] ??
+                                                    DateTime.now()
+                                                        .millisecondsSinceEpoch)
+                                                as num;
+                                        final offerExp = math.min(
+                                          (o['expiresAt'] as num?)?.toInt() ??
+                                              (r['expiresAt'] as num).toInt(),
+                                          (r['expiresAt'] as num).toInt(),
+                                        );
+                                        final offerSec = math.max(
+                                          0,
+                                          ((offerExp - serverMs) / 1000).ceil(),
+                                        );
+                                        final isBusy =
+                                            svc?['operatingStatus'] == 'BUSY';
+                                        return ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            svc?['name'] ?? 'Dịch vụ',
+                                          ),
+                                          subtitle: Text(
+                                            '${offerSec < 60 ? 'Còn $offerSec giây' : 'Còn ${(offerSec / 60).ceil()} phút'}${isBusy ? ' · Quán/dịch vụ đang bận' : ''}',
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              TextButton(
+                                                onPressed: widget.busy
+                                                    ? null
+                                                    : () => widget.act({
+                                                        'type': 'rejectOffer',
+                                                        'offerId': o['id'],
+                                                      }),
+                                                child: const Text('Từ chối'),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              FilledButton(
+                                                onPressed: widget.busy
+                                                    ? null
+                                                    : () async {
+                                                        if (isBusy) {
+                                                          final ok =
+                                                              await showDialog<
+                                                                bool
+                                                              >(
+                                                                context:
+                                                                    context,
+                                                                builder: (ctx) => AlertDialog(
+                                                                  title: const Text(
+                                                                    'Dịch vụ đang bận',
+                                                                  ),
+                                                                  content: const Text(
+                                                                    'Dịch vụ này hiện đang bận và bạn có thể phải chờ lâu hơn. Bạn vẫn muốn chọn?',
+                                                                  ),
+                                                                  actions: [
+                                                                    TextButton(
+                                                                      onPressed: () =>
+                                                                          Navigator.pop(
+                                                                            ctx,
+                                                                            false,
+                                                                          ),
+                                                                      child: const Text(
+                                                                        'Quay lại',
+                                                                      ),
+                                                                    ),
+                                                                    FilledButton(
+                                                                      onPressed: () =>
+                                                                          Navigator.pop(
+                                                                            ctx,
+                                                                            true,
+                                                                          ),
+                                                                      child: const Text(
+                                                                        'Vẫn chọn',
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              );
+                                                          if (ok != true) {
+                                                            return;
+                                                          }
+                                                        }
+                                                        widget.act({
+                                                          'type': 'select',
+                                                          'offerId': o['id'],
+                                                        });
+                                                      },
+                                                child: const Text('Chọn'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
                                     ),
                                 Wrap(
                                   spacing: AppLayout.sm,
@@ -598,81 +699,243 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                                   ),
                               ],
                               if (r['status'] == 'ACCEPTED') ...[
-                                if (r['progress'] != null)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    child: Text(
-                                      r['progress'] == 'READY'
-                                          ? 'Dịch vụ đã sẵn sàng'
-                                          : r['requestKind'] == 'ASSISTANCE'
-                                          ? 'Người hỗ trợ đã đến chỗ khách'
-                                          : 'Dịch vụ đã đến điểm hẹn',
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                  ),
-                                if (r['customerId'] != widget.actor &&
-                                    r['progress'] == null)
-                                  OutlinedButton(
-                                    onPressed: widget.busy
-                                        ? null
-                                        : () => widget.act({
-                                            'type': 'progress',
-                                            'requestId': r['id'],
-                                            'progress':
-                                                rows(
-                                                  snap['requestCategories'],
-                                                ).any(
-                                                  (c) =>
-                                                      c['id'] ==
-                                                          r['categoryId'] &&
-                                                      c['slug'] == 'an-uong',
-                                                )
-                                                ? 'READY'
-                                                : 'ARRIVED',
-                                            'expectedStatus': 'ACCEPTED',
-                                          }),
-                                    child: Text(
-                                      r['requestKind'] == 'ASSISTANCE'
-                                          ? 'Đã đến chỗ khách'
-                                          : 'Thông báo đã sẵn sàng',
-                                    ),
-                                  ),
-                                if (r['categoryId'] == null)
-                                  SwitchListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: const Text(
-                                      'Chia sẻ vị trí trực tiếp',
-                                    ),
-                                    value: widget.sharing,
-                                    onChanged: widget.busy
-                                        ? null
-                                        : widget.onShare,
-                                  ),
                                 Builder(
                                   builder: (context) {
+                                    final isCustomer =
+                                        r['customerId'] == widget.actor;
+                                    final svc = rows(snap['services'])
+                                        .where((s) => s['id'] == r['serviceId'])
+                                        .firstOrNull;
+                                    final type = rows(snap['serviceTypes'])
+                                        .where(
+                                          (t) =>
+                                              t['id'] ==
+                                              (r['serviceTypeId'] ??
+                                                  svc?['serviceTypeId']),
+                                        )
+                                        .firstOrNull;
+                                    final category = rows(
+                                      snap['requestCategories'],
+                                    )
+                                        .where(
+                                          (c) =>
+                                              c['id'] == r['categoryId'] ||
+                                              c['id'] == svc?['categoryId'] ||
+                                              c['id'] == type?['categoryId'],
+                                        )
+                                        .firstOrNull;
+                                    final categorySlug =
+                                        (category?['slug'] ??
+                                                svc?['categorySlug'] ??
+                                                type?['categorySlug'])
+                                            ?.toString();
+                                    final stage = categorySlug == 'an-uong'
+                                        ? 'READY'
+                                        : (r['requestKind'] == 'ASSISTANCE' ||
+                                              const [
+                                                'di-chuyen',
+                                                'van-tai',
+                                                'di-chuyen-van-tai',
+                                                'sua-chua-cuu-ho',
+                                              ].contains(categorySlug))
+                                        ? 'ARRIVED'
+                                        : null;
+                                    final readyForConfirm =
+                                        stage == null ||
+                                        r['progress'] == stage;
                                     final booking = rows(snap['bookings'])
                                         .where((b) => b['requestId'] == r['id'])
                                         .firstOrNull;
                                     final confirmed =
-                                        booking?[r['customerId'] == widget.actor
+                                        booking?[isCustomer
                                             ? 'customerConfirmedAt'
                                             : 'providerConfirmedAt'] !=
                                         null;
-                                    return FilledButton.icon(
-                                      onPressed: widget.busy || confirmed
-                                          ? null
-                                          : () => widget.act({
-                                              'type': 'confirm',
-                                              'requestId': r['id'],
-                                            }),
-                                      icon: const Icon(LucideIcons.check),
-                                      label: Text(
-                                        confirmed
-                                            ? 'Đã xác nhận · Chờ bên còn lại'
-                                            : 'Xác nhận đã gặp nhau',
+                                    final otherConfirmed =
+                                        booking?[isCustomer
+                                            ? 'providerConfirmedAt'
+                                            : 'customerConfirmedAt'] !=
+                                        null;
+                                    Widget milestoneCard(
+                                      IconData icon,
+                                      String label,
+                                      String message,
+                                    ) => Container(
+                                      margin: const EdgeInsets.symmetric(
+                                        vertical: 6,
                                       ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 11,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: theme.colorScheme.primary
+                                              .withValues(alpha: 0.45),
+                                          width: 1.4,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Container(
+                                            width: 28,
+                                            height: 28,
+                                            decoration: BoxDecoration(
+                                              color: theme.colorScheme.primary,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              icon,
+                                              size: 15,
+                                              color:
+                                                  theme.colorScheme.onPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  label.toUpperCase(),
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme
+                                                            .primary,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        letterSpacing: 0.4,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  message,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (r['progress'] != null)
+                                          milestoneCard(
+                                            LucideIcons.bell_ring,
+                                            'Cập nhật tiến độ',
+                                            r['progress'] == 'READY'
+                                                ? 'Quán đã xác nhận chuẩn bị xong món.'
+                                                : r['requestKind'] ==
+                                                      'ASSISTANCE'
+                                                ? 'Người hỗ trợ đã xác nhận đến chỗ khách.'
+                                                : 'Tài xế đã xác nhận đến điểm đón.',
+                                          ),
+                                        if (otherConfirmed)
+                                          milestoneCard(
+                                            LucideIcons.check,
+                                            'Xác nhận từ bên còn lại',
+                                            '${isCustomer ? 'Dịch vụ' : 'Khách hàng'} đã xác nhận ${r['requestKind'] == 'ASSISTANCE' ? 'gặp nhau' : 'hoàn tất'}.',
+                                          ),
+                                        if (r['categoryId'] == null)
+                                          SwitchListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            title: const Text(
+                                              'Chia sẻ vị trí trực tiếp',
+                                            ),
+                                            value: widget.sharing,
+                                            onChanged: widget.busy
+                                                ? null
+                                                : widget.onShare,
+                                          ),
+                                        if (!readyForConfirm && !isCustomer)
+                                          FilledButton.icon(
+                                            onPressed: widget.busy
+                                                ? null
+                                                : () => widget.act({
+                                                    'type': 'progress',
+                                                    'requestId': r['id'],
+                                                    'progress': stage,
+                                                    'expectedStatus':
+                                                        'ACCEPTED',
+                                                  }),
+                                            icon: const Icon(LucideIcons.check),
+                                            label: Text(
+                                              stage == 'READY'
+                                                  ? 'Đã chuẩn bị xong món'
+                                                  : r['requestKind'] ==
+                                                        'ASSISTANCE'
+                                                  ? 'Đã đến chỗ khách'
+                                                  : 'Đã đến điểm đón',
+                                            ),
+                                          )
+                                        else if (!readyForConfirm && isCustomer)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: theme
+                                                  .colorScheme
+                                                  .surfaceContainerHighest,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              stage == 'READY'
+                                                  ? 'Đang chờ quán xác nhận chuẩn bị xong món.'
+                                                  : r['requestKind'] ==
+                                                        'ASSISTANCE'
+                                                  ? 'Đang chờ người hỗ trợ xác nhận đã đến chỗ khách.'
+                                                  : 'Đang chờ tài xế xác nhận đã đến điểm đón.',
+                                              textAlign: TextAlign.center,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .primary,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          )
+                                        else
+                                          FilledButton.icon(
+                                            onPressed: widget.busy || confirmed
+                                                ? null
+                                                : () => widget.act({
+                                                    'type': 'confirm',
+                                                    'requestId': r['id'],
+                                                  }),
+                                            icon: const Icon(LucideIcons.check),
+                                            label: Text(
+                                              confirmed
+                                                  ? 'Đã xác nhận · Chờ bên còn lại'
+                                                  : (r['requestKind'] ==
+                                                            'ASSISTANCE' ||
+                                                        stage == 'ARRIVED')
+                                                  ? 'Xác nhận đã gặp nhau'
+                                                  : 'Xác nhận hoàn tất',
+                                            ),
+                                          ),
+                                      ],
                                     );
                                   },
                                 ),
@@ -695,11 +958,50 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                                       : 'Xem chi tiết',
                                 ),
                               ),
-                              if (_expanded == r['id'])
+                              if (_expanded == r['id']) ...[
                                 RequestFact(
                                   'Đã tạo',
                                   requestDate(r['createdAt']),
                                 ),
+                                if (r['status'] == 'CANCELLED')
+                                  Builder(
+                                    builder: (context) {
+                                      final c = rows(snap['cancellations'])
+                                          .where(
+                                            (item) =>
+                                                item['requestId'] == r['id'],
+                                          )
+                                          .firstOrNull;
+                                      final reason =
+                                          (r['cancellationReason']
+                                                      ?.toString()
+                                                      .trim()
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? r['cancellationReason']
+                                              : c?['reason'])
+                                          ?.toString() ??
+                                          'Đã hủy yêu cầu';
+                                      final actorId =
+                                          c?['actorId'] ?? r['cancelledBy'];
+                                      final actorLabel = actorId == null
+                                          ? 'Khách hàng'
+                                          : actorId == widget.actor
+                                          ? 'Bạn'
+                                          : actorId == r['customerId']
+                                          ? 'Khách hàng'
+                                          : 'Dịch vụ';
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          RequestFact('Người hủy', actorLabel),
+                                          RequestFact('Lý do hủy', reason),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                              ],
                             ],
                           ],
                         ),

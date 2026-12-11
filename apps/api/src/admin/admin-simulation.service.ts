@@ -392,12 +392,23 @@ export class AdminSimulationService implements OnModuleInit, OnModuleDestroy {
       this.state.require(actor.id, actor.sessionId);
       if (!['AVAILABLE', 'OFFLINE'].includes(status))
         throw new BadRequestException('Trạng thái không hợp lệ');
-      const rows: { id: string }[] = await this.db.query(
-        `SELECT id FROM services
-         WHERE deleted_at IS NULL
-           AND approval_status = 'APPROVED'
-           AND is_active = true`,
-      );
+      const rows: { id: string }[] =
+        status === 'AVAILABLE'
+          ? await this.db.query(
+              `SELECT s.id
+               FROM services s
+               JOIN users u ON u.id = s.owner_id
+               WHERE s.deleted_at IS NULL
+                 AND s.approval_status = 'APPROVED'
+                 AND (s.suspended_at IS NULL OR (s.suspended_until IS NOT NULL AND s.suspended_until <= NOW()))
+                 AND u.status = 'ACTIVE'
+                 AND u.deleted_at IS NULL`,
+            )
+          : await this.db.query(
+              `SELECT id FROM services
+               WHERE deleted_at IS NULL
+                 AND (approval_status = 'APPROVED' OR is_active = true)`,
+            );
       const ids = rows.map((r) => r.id);
       for (const id of ids) {
         await this.admin.updateOperatingStatus(id, actor.id, status as any);

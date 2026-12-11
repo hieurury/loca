@@ -10,6 +10,8 @@ import {
 import AdminAnalytics from '@/ui/components/AdminAnalytics.vue';
 import AnalyticsHelp from "@/ui/components/AnalyticsHelp.vue";
 import StatusBadge from "@/ui/components/StatusBadge.vue";
+import { useAdminBadgesStore } from "@/store/badges";
+const badges = useAdminBadgesStore();
 const analytics = ref<InstanceType<typeof AdminAnalytics> | null>(null);
 const stats = ref<DashboardStats | null>(null),
   pending = ref<ServiceItem[]>([]),
@@ -28,6 +30,8 @@ async function load() {
   const [a, b] = results;
   if (a.status === "fulfilled") {
     stats.value = a.value;
+    if (a.value.queues) badges.queues = a.value.queues;
+    else void badges.refresh();
     updatedAt.value = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
   } else
     statsError.value =
@@ -41,6 +45,7 @@ async function load() {
 onMounted(load);
 function refresh() {
   void load();
+  void badges.refresh(true);
   void analytics.value?.reload();
 }
 const metrics = computed(() => [
@@ -52,6 +57,7 @@ const metrics = computed(() => [
 const tools = [
   { name: "Báo cáo yêu cầu", path: "/feedback", icon: Flag },
   { name: "Báo cáo đặt món, giao hộ", path: "/connection-reports", icon: ClipboardList },
+  { name: "Hủy & hạn chế đặt xe", path: "/booking-incidents", icon: SlidersHorizontal },
   { name: "Bản đồ hệ thống", path: "/map", icon: Map },
   { name: "Địa điểm du lịch", path: "/tourism", icon: MapPin },
   { name: "Danh mục & chức năng", path: "/catalog", icon: Layers },
@@ -156,8 +162,9 @@ function showReports() {
         </header>
         <div class="overview-tools">
           <RouterLink v-for="tool in tools" :key="tool.path" :to="tool.path"
-            ><component :is="tool.icon" :size="17" aria-hidden="true" /><strong>{{ tool.name }}</strong>
-            <ArrowRight :size="16"
+            ><component :is="tool.icon" :size="17" aria-hidden="true" /><strong>{{ tool.name }}</strong
+            ><span v-if="badges.countForPath(tool.path) > 0" class="admin-count-badge">{{ badges.formatCount(badges.countForPath(tool.path)) }}</span
+            ><ArrowRight :size="16"
           /></RouterLink>
         </div>
       </section>

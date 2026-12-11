@@ -327,6 +327,44 @@ describe('Phase 4 Hybrid RAG & Permission-Aware Sync', () => {
       ids: serviceId,
     });
     indexer.onModuleDestroy();
+
+    // Upstream embedding failure (e.g. 404 invalid model name) returns 503 with redacted hint instead of raw 500
+    const badModelConfig = makeRagConfig({
+      AI_GEMINI_API_KEY: 'AIzaSyFakeRagSecretKey123456',
+      AI_GEMINI_EMBEDDING_MODEL: 'text-embedding-001',
+    });
+    const failingEmbService = new EmbeddingService({
+      config: badModelConfig,
+      clientFactory: () => ({
+        async embedQuery() {
+          throw new Error('not used');
+        },
+        async embedDocuments() {
+          throw new Error(
+            '[404 Not Found] models/text-embedding-001 is not found for API version v1beta (key=AIzaSyFakeRagSecretKey123456)',
+          );
+        },
+      }),
+    });
+    const failingIndexer = new RagIndexerService(
+      mockDataSource,
+      failingEmbService,
+      badModelConfig,
+    );
+    await expect(failingIndexer.reindexAll({ sourceType: 'tourism' })).rejects.toMatchObject({
+      status: 503,
+      response: {
+        code: 'RAG_REINDEX_FAILED',
+      },
+    });
+    try {
+      await failingIndexer.reindexAll({ sourceType: 'tourism' });
+    } catch (err: any) {
+      const msg = String(err?.getResponse?.()?.message ?? err?.message ?? '');
+      expect(msg).toContain('gemini/text-embedding-001');
+      expect(msg).toContain('gemini-embedding-001');
+      expect(msg).not.toContain('AIzaSyFakeRagSecretKey123456');
+    }
   });
 
   it('ranks semantic Vietnamese synonym matches via HybridRetriever with live SQL checks and falls back cleanly on embedding failure', async () => {

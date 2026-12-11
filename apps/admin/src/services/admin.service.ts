@@ -66,6 +66,7 @@ export interface ServiceProfileItem {
   phone?: string | null
   website?: string | null
   address?: string | null
+  baseLocation?: string | null
   latitude?: number | null
   longitude?: number | null
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'pending' | 'approved' | 'rejected' | 'cancelled'
@@ -143,6 +144,16 @@ export interface UserListParams {
 // ============================================================
 // Types — Dashboard Stats
 // ============================================================
+export interface AdminPendingQueues {
+  pendingServices: number
+  pendingRevisions: number
+  pendingApprovals: number
+  feedbackReports: number | null
+  connectionReports: number | null
+  tourismReports: number | null
+  bookingIncidents: number | null
+}
+
 export interface DashboardStats {
   services: {
     total: number
@@ -160,6 +171,7 @@ export interface DashboardStats {
   }
   pendingRequests: number
   unresolvedReports: number | null
+  queues?: AdminPendingQueues
 }
 
 // ============================================================

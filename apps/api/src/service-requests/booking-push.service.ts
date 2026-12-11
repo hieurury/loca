@@ -143,6 +143,7 @@ export class BookingPushService implements OnModuleInit, OnModuleDestroy {
       const devices: { fid: string }[] = await this.db.query(
         `SELECT device.fid FROM booking.push_devices device
          JOIN booking.push_events event ON event.user_id=device.user_id
+         JOIN public.users u ON u.id=device.user_id AND u.status='ACTIVE' AND u.deleted_at IS NULL
          WHERE event.alert_id=$1 AND event.action=$2 AND event.expires_at > clock_timestamp()`,
         [event.id, event.action],
       );
@@ -193,13 +194,27 @@ export class BookingPushService implements OnModuleInit, OnModuleDestroy {
         response?: { status?: number; data?: { error?: { details?: { errorCode?: string }[] } } };
       };
       const {response} = failure;
-      if (!response?.data?.error?.details?.some(detail => detail.errorCode === 'UNREGISTERED')) {
-        const code = typeof failure.code === 'string' && /^[A-Z0-9_]+$/.test(failure.code)
-          ? failure.code : response?.status ?? 'chưa xác định';
-        this.logger.warn(`FCM chưa nhận sự kiện thông báo đặt xe (${code})`);
-        throw error;
+      const details = response?.data?.error?.details ?? [];
+      const errorCodes = details.map((d) => d.errorCode).filter(Boolean);
+      const isUnregistered = errorCodes.includes('UNREGISTERED');
+      const isPermanentClientError =
+        [400, 401, 403, 404].includes(Number(response?.status)) ||
+        errorCodes.some((c) =>
+          ['INVALID_ARGUMENT', 'SENDER_ID_MISMATCH', 'THIRD_PARTY_AUTH_ERROR'].includes(String(c)),
+        );
+      if (isUnregistered || errorCodes.includes('INVALID_ARGUMENT')) {
+        await this.revoke(event.recipient, fid);
+        return;
       }
-      await this.revoke(event.recipient, fid);
+      if (isPermanentClientError) {
+        const code = errorCodes[0] ?? response?.status ?? '400';
+        this.logger.warn(`FCM từ chối vĩnh viễn sự kiện thông báo đặt xe (${code}), bỏ qua thử lại`);
+        return;
+      }
+      const code = typeof failure.code === 'string' && /^[A-Z0-9_]+$/.test(failure.code)
+        ? failure.code : response?.status ?? 'chưa xác định';
+      this.logger.warn(`FCM chưa nhận sự kiện thông báo đặt xe (${code})`);
+      throw error;
     }
   }
 }

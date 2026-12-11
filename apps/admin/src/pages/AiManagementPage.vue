@@ -386,6 +386,9 @@ const statusPieOption = computed<EChartsCoreOption>(() => {
         <small class="ai-kpi-sub">
           {{ status?.enabled ? 'AI đang bật' : 'AI đang tắt' }} ·
           {{ status?.ragMode === 'hybrid_vector' ? 'Hybrid pgvector' : 'PostGIS + Từ khóa' }}
+          <template v-if="status?.rag?.embedding?.modelName">
+            · {{ status.rag.embedding.modelName }}
+          </template>
           <template v-if="status?.rag?.indexedCounts">
             · DL {{ status.rag.indexedCounts.tourism }} / DV {{ status.rag.indexedCounts.service }}
           </template>

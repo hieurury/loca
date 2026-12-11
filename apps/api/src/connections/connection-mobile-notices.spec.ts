@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionUpdate, pendingConnectionNotices, reportDecisionNotices } from './connection-mobile-notices.js';
+import { connectionUpdate, pendingConnectionNotices, reportDecisionNotices, reportFiledNotices } from './connection-mobile-notices.js';
 import type { Session } from './connection.domain.js';
 
 const now = '2026-11-17T09:00:00.000Z';
@@ -48,5 +48,48 @@ describe('mobile updates from local service connections', () => {
         expect.objectContaining({recipient:'customer', destination:'feedback_connection'}),
         expect.objectContaining({recipient:'provider', destination:'feedback_connection'}),
       ]);
+  });
+
+  it('notifies the reported subject when a report is filed for SERVICE or ACCOUNT and skips self-report', () => {
+    expect(
+      reportFiledNotices(
+        { reporterId: 'customer', subjectId: 'provider', target: 'SERVICE' },
+        'req-1',
+        'feedback_request',
+        now,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        recipient: 'provider',
+        requestId: 'req-1',
+        destination: 'feedback_request',
+        notice: 'Dịch vụ của bạn có báo cáo mới đang chờ xem xét',
+      }),
+    ]);
+
+    expect(
+      reportFiledNotices(
+        { reporterId: 'provider', subjectId: 'customer', target: 'ACCOUNT' },
+        'sess-1',
+        'feedback_connection',
+        now,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        recipient: 'customer',
+        requestId: 'sess-1',
+        destination: 'feedback_connection',
+        notice: 'Tài khoản của bạn có báo cáo mới đang chờ xem xét',
+      }),
+    ]);
+
+    expect(
+      reportFiledNotices(
+        { reporterId: 'same', subjectId: 'same', target: 'ACCOUNT' },
+        'req-2',
+        'feedback_request',
+        now,
+      ),
+    ).toEqual([]);
   });
 });

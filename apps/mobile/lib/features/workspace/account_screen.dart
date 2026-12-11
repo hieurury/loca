@@ -202,7 +202,70 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  Future<void> _cancelRevision(Json service) async {
+    final serviceId = service['id']?.toString();
+    final revisionId = service['pendingProfileId']?.toString();
+    if (serviceId == null || revisionId == null || revisionId.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hủy đề xuất cập nhật'),
+        content: Text(
+          'Hủy bản chỉnh sửa đang chờ duyệt của "${service['name'] ?? 'dịch vụ này'}"? Dịch vụ đang hoạt động vẫn giữ nguyên thông tin hiện tại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hủy đề xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy.add(serviceId));
+    try {
+      await widget.api.call(
+        '/services/$serviceId/revisions/$revisionId',
+        method: 'DELETE',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đã hủy bản đề xuất cập nhật.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              mobileErrorMessage(
+                error,
+                fallback: 'Chưa hủy được đề xuất cập nhật.',
+              ),
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(serviceId));
+    }
+  }
+
   Future<void> _serviceActions(Json service) async {
+    final approvalStatus =
+        service['approvalStatus']?.toString().toUpperCase() ?? '';
+    final isSuspended = approvalStatus == 'SUSPENDED';
+    final hasPendingRev =
+        service['hasPendingRevision'] == true &&
+        (service['pendingProfileId']?.toString().isNotEmpty ?? false);
     final action = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
@@ -222,13 +285,19 @@ class _AccountScreenState extends State<AccountScreen> {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: const Text('Chỉnh sửa hồ sơ'),
-                  onTap: () => Navigator.pop(context, 'edit'),
-                ),
-                if (service['approvalStatus']?.toString().toUpperCase() ==
-                    'APPROVED')
+                if (!isSuspended)
+                  ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const Text('Chỉnh sửa hồ sơ'),
+                    onTap: () => Navigator.pop(context, 'edit'),
+                  ),
+                if (approvalStatus == 'APPROVED' && hasPendingRev)
+                  ListTile(
+                    leading: const Icon(Icons.undo_outlined),
+                    title: const Text('Hủy đề xuất cập nhật'),
+                    onTap: () => Navigator.pop(context, 'cancel_revision'),
+                  ),
+                if (approvalStatus == 'APPROVED')
                   ListTile(
                     leading: const Icon(Icons.tune),
                     title: const Text('Cài đặt nhận yêu cầu'),
@@ -255,6 +324,7 @@ class _AccountScreenState extends State<AccountScreen> {
     );
     if (!mounted) return;
     if (action == 'edit') await _edit(service['id'].toString());
+    if (action == 'cancel_revision') await _cancelRevision(service);
     if (action == 'settings') {
       await widget.onConfigureService(service);
       if (mounted) await _load();
@@ -362,6 +432,28 @@ class _AccountScreenState extends State<AccountScreen> {
                 onTap: _leaving
                     ? null
                     : () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Xác nhận đăng xuất'),
+                            content: const Text(
+                              'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản LOCA này không?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
+                                child: const Text('Hủy'),
+                              ),
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
+                                child: const Text('Đăng xuất'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
                         setState(() => _leaving = true);
                         await widget.onLogout();
                         if (context.mounted) Navigator.pop(context);
@@ -611,13 +703,39 @@ class _AccountScreenState extends State<AccountScreen> {
                     '$approval${service['hasPendingRevision'] == true ? ' · Bản sửa chờ duyệt' : ''}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if (!approved)
+                  if (service['approvalStatus']?.toString().toUpperCase() ==
+                      'SUSPENDED')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        service['suspensionReason']?.toString().trim().isNotEmpty ==
+                                true
+                            ? 'Lý do đình chỉ: ${service['suspensionReason']}'
+                            : 'Dịch vụ đang bị tạm đình chỉ.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    )
+                  else if (!approved)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         service['rejectionReason']?.toString() ??
                             'Chỉ bật sau khi được duyệt',
                         style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    )
+                  else if (service['hasPendingRevision'] != true &&
+                      (service['rejectionReason']?.toString().trim().isNotEmpty ??
+                          false))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        service['rejectionReason'].toString(),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                 ],

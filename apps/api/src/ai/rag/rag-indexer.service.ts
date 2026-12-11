@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -356,6 +357,29 @@ export class RagIndexerService implements OnModuleInit, OnModuleDestroy {
       };
       this.lastReindex = summary;
       return summary;
+    } catch (err) {
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      const rawMsg =
+        err instanceof Error ? err.message : 'Lỗi không xác định khi tạo embedding.';
+      const safeMsg = redactAiSecrets(rawMsg, this.config)
+        .slice(0, 240)
+        .replace(/\.+$/, '');
+      this.logger.warn(
+        `RAG reindex failed (${profile.providerId}/${profile.modelName}): ${safeMsg}`,
+      );
+      const isInvalidModelOrEmpty =
+        /\b404\b|not found|is not found for API version|nhận 0,\s*kỳ vọng/i.test(
+          rawMsg,
+        );
+      const hint = isInvalidModelOrEmpty
+        ? ` Kiểm tra lại tên mô hình embedding '${profile.modelName}' trên ${profile.providerId} (với Gemini dùng AI_GEMINI_EMBEDDING_MODEL=gemini-embedding-001).`
+        : '';
+      throw new ServiceUnavailableException({
+        code: 'RAG_REINDEX_FAILED',
+        message: `Không thể đồng bộ chỉ mục RAG bằng ${profile.providerId}/${profile.modelName}: ${safeMsg}.${hint}`,
+      });
     } finally {
       this.reindexing = false;
     }

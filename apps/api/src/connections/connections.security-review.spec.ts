@@ -78,6 +78,8 @@ function harness(
     if (sql.startsWith('SELECT data FROM connection_workflows.sessions'))
       return [{ data: structuredClone(session) }];
     if (sql.startsWith('SELECT EXISTS(SELECT 1 FROM services s')) return [{allowed:true}];
+    if (sql.includes('ST_Y(COALESCE(sp.live_location'))
+      return [{ id: SERVICE, lat: 10, lng: 105 }];
     if (sql.startsWith('SELECT s.id,s.owner_id'))
       return [{ id: SERVICE, ownerId: PROVIDER, eligible: true }];
     if (sql.startsWith('UPDATE connection_workflows.sessions')) {
@@ -92,7 +94,11 @@ function harness(
       return [];
     if (sql.startsWith('SELECT actor_id AS'))
       return [{ actorId: PROVIDER, lat: 10, lng: 105, updatedAt: NOW }];
-    if (sql.startsWith('SELECT version,actor_id')) return options.events ?? [];
+    if (
+      sql.startsWith('SELECT version,actor_id') ||
+      sql.startsWith('SELECT e.version,e.actor_id')
+    )
+      return options.events ?? [];
     if(sql.startsWith('SELECT session_id,count'))return [{session_id:SESSION,incoming:2}];
     if(sql.startsWith('SELECT data FROM connection_workflows.reports WHERE reporter_id'))return [];
     if (

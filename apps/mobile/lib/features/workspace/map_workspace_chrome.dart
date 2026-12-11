@@ -291,11 +291,13 @@ class WorkspaceExplorePeek extends StatelessWidget {
 class WorkspaceRequestAction extends StatelessWidget {
   final VoidCallback onCreate, onLocate;
   final VoidCallback? onAi;
+  final int pending;
   const WorkspaceRequestAction({
     super.key,
     required this.onCreate,
     required this.onLocate,
     this.onAi,
+    this.pending = 0,
   });
   @override
   Widget build(BuildContext context) {
@@ -377,11 +379,39 @@ class WorkspaceRequestAction extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
               icon: const Icon(LucideIcons.plus, size: 20),
-              label: const Text(
-                'Yêu cầu dịch vụ',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Flexible(
+                    child: Text(
+                      'Yêu cầu dịch vụ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (pending > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.onPrimary.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        pending > 99 ? '99+' : '$pending',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: c.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

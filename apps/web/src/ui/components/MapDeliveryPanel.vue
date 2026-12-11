@@ -25,10 +25,11 @@ import type { HubRequest } from '../../utils/request-hub'
 import {publicDeliveryMarkers} from '../../utils/public-delivery-markers'
 import type {LinkedDeliveryPrefill} from '../../utils/linked-delivery'
 import {toastError} from '../../utils/toast'
+import { toFallbackMapService, type ConnectionMapFocus } from '../../utils/connection-map-focus'
 type Point = {lat:number;lng:number}
 type GpsFix = Point & {accuracy:number;capturedAt:number}
 const props=defineProps<{embedded?:boolean;currentLocation?:Point|null;directService?:string;serviceLocations?:Array<{id:string;latitude:number;longitude:number}>}>()
-const emit=defineEmits<{(e:'public-requests',markers:any[]):void;(e:'draft-unavailable',service:{id:string;name:string}):void;(e:'chat-state',open:boolean):void;(e:'chat-close'):void;(e:'ended',id:string):void;(e:'panel-state',v:boolean):void;(e:'pick-point',v:'pickup'|'dropoff'|null):void;(e:'points',v:any[]):void;(e:'hub-requests',v:HubRequest[]):void;(e:'hub-focus',v:string):void;(e:'focus',v:Point):void;(e:'session-id',v:string):void;(e:'routes',v:any[]):void;(e:'route-summary',v:{point:[number,number];text:string}|null):void;(e:'courier-gps',v:{fix:GpsFix|null;status:'live'|'approximate'|'last-known'}|null):void}>()
+const emit=defineEmits<{(e:'public-requests',markers:any[]):void;(e:'draft-unavailable',service:{id:string;name:string}):void;(e:'chat-state',open:boolean):void;(e:'chat-close'):void;(e:'ended',id:string):void;(e:'panel-state',v:boolean):void;(e:'pick-point',v:'pickup'|'dropoff'|null):void;(e:'points',v:any[]):void;(e:'hub-requests',v:HubRequest[]):void;(e:'hub-focus',v:string):void;(e:'focus',v:Point):void;(e:'session-id',v:string):void;(e:'routes',v:any[]):void;(e:'route-summary',v:{point:[number,number];text:string}|null):void;(e:'courier-gps',v:{fix:GpsFix|null;status:'live'|'approximate'|'last-known'}|null):void;(e:'map-focus',v:ConnectionMapFocus|null):void}>()
 const auth=useAuthStore(),opened=ref(false),creating=ref(false),busy=ref(false),error=ref(''),loadError=ref(''),showStepErrors=ref(false)
 const step=ref(1),pickupAddress=ref(''),dropoffAddress=ref(''),approachData=ref<DirectionsResult|null>(null),routeData=ref<DirectionsResult|null>(null),routeLoading=ref(false),routeError=ref(''),reference=ref<DeliveryEstimate|null>(null),now=ref(Date.now())
 watch([error, routeError, loadError], ([e, re, le]) => {
@@ -243,6 +244,9 @@ watch([ownDeliveryId, courierGpsEnabled], ([id, enabled], _, onCleanup) => {
       if (active && resolved?.source === 'gps') {
         courierGpsFix.value = resolved
         courierGpsError.value = ''
+        if (ownDeliveryId.value && typeof client.position === 'function') {
+          await Promise.resolve(client.position(ownDeliveryId.value, { lat: resolved.lat, lng: resolved.lng })).catch(() => {})
+        }
       }
     } catch {
       if (active) courierGpsError.value = 'Chưa đồng bộ được GPS. Đang thử lại.'
@@ -256,6 +260,7 @@ watch([ownDeliveryId, courierGpsEnabled], ([id, enabled], _, onCleanup) => {
     active = false
     clearInterval(timer)
     if (watchId !== undefined) gps.clearWatch(watchId)
+    if (id && typeof client.stopPosition === 'function') void Promise.resolve(client.stopPosition(id)).catch(() => {})
   })
   watchId = gps.watchPosition(({coords, timestamp}) => {
     const {latitude:lat, longitude:lng, accuracy} = coords
@@ -470,6 +475,74 @@ watch([pickup,dropoff,selected,creating,opened,available,serviceId,privatePositi
  }
  emit('points', opened.value ? points : [])
 },{deep:true})
+const deliveryMapFocus = computed<ConnectionMapFocus | null>(() => {
+ if (!opened.value) return null
+ if (creating.value) {
+  if (!serviceId.value) return { active: true, serviceIds: [], fallbackServices: [] }
+  const target = available.value.find(s => s.id === serviceId.value)
+  const location = serviceLocation(target)
+  const fallback = target
+   ? toFallbackMapService({
+     id: target.id,
+     name: target.name,
+     latitude: location?.latitude,
+     longitude: location?.longitude,
+     categorySlug: 'van-tai',
+     operatingStatus: target.busy ? 'BUSY' : 'AVAILABLE',
+    })
+   : null
+  return {
+   active: true,
+   serviceIds: [serviceId.value],
+   fallbackServices: fallback ? [fallback] : [],
+  }
+ }
+ if (delivering.value && !provider.value && courier.value) {
+  return { active: true, serviceIds: [], fallbackServices: [] }
+ }
+ const targetId =
+  selected.value?.serviceId ||
+  (customer.value && selected.value?.status === 'PENDING' ? previewServiceId.value : '')
+ if (!targetId) {
+  return { active: true, serviceIds: [], fallbackServices: [] }
+ }
+ const target =
+  available.value.find(s => s.id === targetId) ||
+  (previewService.value?.id === targetId ? previewService.value : undefined)
+ const location = serviceLocation(target)
+ const fallback = target
+  ? toFallbackMapService({
+    id: target.id,
+    name: target.name,
+    latitude: location?.latitude,
+    longitude: location?.longitude,
+    categorySlug: 'van-tai',
+    operatingStatus: target.busy ? 'BUSY' : 'AVAILABLE',
+   })
+  : null
+ return {
+  active: true,
+  serviceIds: [targetId],
+  fallbackServices: fallback ? [fallback] : [],
+ }
+})
+let lastDeliveryMapFocusKey = ''
+watch(
+ deliveryMapFocus,
+ focus => {
+  const key = focus
+   ? JSON.stringify([
+     focus.active,
+     focus.serviceIds,
+     (focus.fallbackServices ?? []).map(s => [s.id, s.latitude, s.longitude]),
+    ])
+   : 'null'
+  if (key === lastDeliveryMapFocusKey) return
+  lastDeliveryMapFocusKey = key
+  emit('map-focus', focus)
+ },
+ { immediate: true },
+)
 function close(){linkedPreorderId.value='';linkedPreorderLabel.value='';editDraft.value=null;handoffLocationRequest?.abort();previewServiceId.value='';privatePositions.value=[];detailSerial++;loadSerial++;events.value=[];messageText.value='';chatVerified.value=false;confirmAction.value='';opened.value=false;routeGeneration++;clearTimeout(routeTimer);emit('routes',[]);emit('route-summary',null);picking.value=null;emit('pick-point',null);emit('panel-state',false)}
 function cancelUnavailableDraft(id:string){
  // Preserve an ambiguous create attempt until it is reconciled with the server.
@@ -643,7 +716,7 @@ function submit(){
   ...(pickupAddress.value?{pickupAddress:pickupAddress.value}:{}),...(dropoffAddress.value?{dropoffAddress:dropoffAddress.value}:{}),
   ...(reference.value?{estimate:reference.value}:{}),summary:summary.value.trim(),terms:terms.value.trim(),
   ...(linkedPreorderId.value&&!editDraft.value?{linkedPreorderId:linkedPreorderId.value}:{}),
-  ...(!editDraft.value?(serviceId.value?{serviceId:serviceId.value}:{durationSeconds:publicDuration.value}):{})
+  ...(!editDraft.value?(serviceId.value?{serviceId:serviceId.value}:{durationSeconds:publicDuration.value}):{durationSeconds:publicDuration.value})
  })
 }
 let timer:ReturnType<typeof setInterval>|undefined
@@ -654,7 +727,7 @@ onMounted(()=>{
 })
 onUnmounted(()=>{stopServiceStatus?.();stopServiceMoved?.()})
 onMounted(()=>{document.addEventListener?.('visibilitychange',visibilityRefresh);void load();let polls=0;timer=setInterval(()=>{now.value=Date.now();if(privatePositions.value.some(p=>now.value-Date.parse(p.updatedAt)>=30000))privatePositions.value=privatePositions.value.filter(p=>now.value-Date.parse(p.updatedAt)<30000);if(++polls%5===0&&!document.hidden&&!busy.value)void load()},1000)})
-onUnmounted(()=>{emit('public-requests',[]);handoffLocationRequest?.abort();emit('chat-state',false);stopUpdates?.();document.removeEventListener?.('visibilitychange',visibilityRefresh);clearInterval(timer);routeGeneration++;clearTimeout(routeTimer);emit('routes',[]);emit('route-summary',null);emit('pick-point',null)})
+onUnmounted(()=>{lastDeliveryMapFocusKey='';emit('map-focus',null);emit('public-requests',[]);handoffLocationRequest?.abort();emit('chat-state',false);stopUpdates?.();document.removeEventListener?.('visibilitychange',visibilityRefresh);clearInterval(timer);routeGeneration++;clearTimeout(routeTimer);emit('routes',[]);emit('route-summary',null);emit('pick-point',null)})
 watch(()=>auth.user?.id,(actor,old)=>{if(actor!==old){pendingCommand=null;loadSerial++;close();selected.value=null;sessions.value=[];if(actor)void load()}})
 watch(()=>auth.user?.id,(id,previous)=>{if(id===previous)return;listActor.value=undefined;sessions.value=[];discoveries.value=[];selected.value=null;close();if(auth.isAuthenticated)void load()})
 watch(()=>auth.isAuthenticated,v=>{if(v)void load();else{events.value=[];messageText.value='';chatVerified.value=false;sessions.value=[];discoveries.value=[];selected.value=null;close();emit('hub-requests',[])}})
@@ -681,7 +754,7 @@ defineExpose({setChatOpen,startFromRoute,startFromPreorder,start,close,cancelPoi
     <label v-if="linkedPreorderId&&!directService">Đơn vị giao hộ (tùy chọn)<select v-model="serviceId" aria-label="Đơn vị giao hộ"><option value="">Đăng yêu cầu công khai cho shipper</option><option v-for="s in couriers.filter(c=>c.ownerId!==auth.user?.id&&!c.busy)" :key="s.id" :value="s.id">{{s.name}}</option></select></label>
    </template>
    <template v-if="step===2"><label>Hàng cần giao<input v-model="summary" required maxlength="200" :aria-invalid="showStepErrors && !summary.trim()" placeholder="Ví dụ: Một túi tài liệu đã đóng gói"/></label><label>Ghi chú giao hàng<textarea v-model="terms" required maxlength="2000" :aria-invalid="showStepErrors && !terms.trim()" placeholder="Ví dụ: Có phí gửi xe, xíu anh tip thêm"/></label><small>Không ghi số điện thoại hoặc địa chỉ riêng vào mô tả công khai.</small></template>
-   <template v-if="step===3"><h4>Kiểm tra yêu cầu giao hàng</h4><div class="review-address"><span>1 · Lấy hàng</span><strong>{{pickupAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{pickup?.lat.toFixed(6)}}, {{pickup?.lng.toFixed(6)}}</small></div><div class="review-address"><span>2 · Giao hàng</span><strong>{{dropoffAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{dropoff?.lat.toFixed(6)}}, {{dropoff?.lng.toFixed(6)}}</small></div><p><strong>{{summary}}</strong></p><p>{{terms}}</p><p v-if="serviceId">Dịch vụ có <strong>{{deliveryPolicy.directSeconds}} giây</strong> để phản hồi.</p><p v-else-if="editDraft">Thời hạn công khai được giữ nguyên: {{new Date(selected!.expiresAt!).toLocaleTimeString('vi-VN')}}. Các đề nghị cũ sẽ hết hiệu lực khi lưu thay đổi.</p><fieldset v-else class="public-duration"><legend>Thời hạn công khai</legend><div class="public-duration-options"><button v-for="seconds in publicDurations" :key="seconds" type="button" :aria-pressed="publicDuration===seconds" @click="publicDuration=seconds">{{seconds/60}} phút</button></div><small>Tính từ lúc đăng. Hết hạn, dịch vụ không thể gửi đề nghị và bạn không thể chọn đề nghị.</small></fieldset></template>
+   <template v-if="step===3"><h4>Kiểm tra yêu cầu giao hàng</h4><div class="review-address"><span>1 · Lấy hàng</span><strong>{{pickupAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{pickup?.lat.toFixed(6)}}, {{pickup?.lng.toFixed(6)}}</small></div><div class="review-address"><span>2 · Giao hàng</span><strong>{{dropoffAddress||'Điểm đã chọn trên bản đồ'}}</strong><small>{{dropoff?.lat.toFixed(6)}}, {{dropoff?.lng.toFixed(6)}}</small></div><p><strong>{{summary}}</strong></p><p>{{terms}}</p><p v-if="serviceId">Dịch vụ có <strong>{{deliveryPolicy.directSeconds}} giây</strong> để phản hồi.</p><fieldset v-else class="public-duration"><legend>Thời hạn công khai</legend><div class="public-duration-options"><button v-for="seconds in publicDurations" :key="seconds" type="button" :aria-pressed="publicDuration===seconds" @click="publicDuration=seconds">{{seconds/60}} phút</button></div><small>{{editDraft?'Chỉ vô hiệu đề nghị cũ nếu bạn thay đổi nội dung hoặc thời hạn.':'Tính từ lúc đăng. Hết hạn, dịch vụ không thể gửi đề nghị và bạn không thể chọn đề nghị.'}}</small></fieldset></template>
    <div class="delivery-estimate" v-if="routeData"><span>{{(routeData.distanceMeters/1000).toFixed(1)}}<small> km</small></span><span>{{Math.ceil(routeData.durationSeconds/60)}}<small> phút</small></span><strong>{{deliveryPrice(reference)}}</strong><small>Phí tham khảo</small></div>
    <p v-if="approachData" class="approach-summary">Dịch vụ → điểm lấy: {{(approachData.distanceMeters/1000).toFixed(1)}} km · {{Math.ceil(approachData.durationSeconds/60)}} phút. Tổng hành trình: {{((approachData.distanceMeters+(routeData?.distanceMeters||0))/1000).toFixed(1)}} km · {{Math.ceil((approachData.durationSeconds+(routeData?.durationSeconds||0))/60)}} phút.</p><p v-if="routeLoading" role="status">Đang tính tuyến đường…</p><p v-if="routeError" role="alert">{{routeError}}</p>
    <p v-if="directService&&available.find(s=>s.id===serviceId)?.busy" class="delivery-error" role="status">Shipper đang phục vụ một kết nối khác. Bạn có thể hoàn thiện yêu cầu, nhưng cần chờ kết nối đó kết thúc để gửi.</p>
@@ -735,7 +808,7 @@ defineExpose({setChatOpen,startFromRoute,startFromPreorder,start,close,cancelPoi
     <h4>Đề nghị vận chuyển</h4>
     <p v-if="!selected.offers.length" role="status">Đang chờ dịch vụ gửi đề nghị.</p>
    </section>
-   <div v-for="o in selected.offers" :key="o.id" class="delivery-offer"><h4>{{available.find(service=>service.id===o.serviceId)?.name||'Dịch vụ vận chuyển'}}</h4>
+   <div v-for="o in selected.offers.filter(item=>['PENDING','SELECTED','ACCEPTED'].includes(item.status))" :key="o.id" class="delivery-offer"><h4>{{available.find(service=>service.id===o.serviceId)?.name||'Dịch vụ vận chuyển'}}</h4>
     <p><strong>Giá tham khảo · {{deliveryPrice(offerEstimate(o.serviceId))}}</strong></p>
     <p>{{o.terms}}</p>
     <template v-if="customer&&o.status==='PENDING'">
@@ -748,13 +821,12 @@ defineExpose({setChatOpen,startFromRoute,startFromPreorder,start,close,cancelPoi
     <p v-if="['DELIVERED','COMPLETED'].includes(selected.status)" class="channel-closed" role="status">Kênh chat đã đóng. Chỉ Admin được xem lại lịch sử.</p>
     <p v-if="selected.details.endReason">Lý do kết thúc: {{selected.details.endReason}}</p>
     <button v-if="canChat" class="danger-action" :disabled="busy" @click="confirmAction='endConnection'">Kết thúc kết nối</button>
-    <button v-if="customer&&selected.status==='DELIVERED'&&!reportSent" :disabled="busy" @click="confirmAction='report'">Báo vấn đề</button><p v-else-if="customer&&selected.status==='DELIVERED'&&reportSent" role="status">Đã gửi phản ánh để xem xét.</p>
    </section>
    <button v-if="canEditPublic" type="button" :disabled="busy" @click="editPublicRequest">Sửa yêu cầu</button>
    <button v-if="(!connectionOnly||selected.status==='PENDING')&&(customer||(provider&&selected.status!=='PENDING'))&&!terminal.has(selected.status)&&!['NEEDS_RESOLUTION','DELIVERED'].includes(selected.status)" class="danger-action" @click="confirmAction='cancel'">Hủy yêu cầu</button>
    <p v-if="selected.status==='DELIVERED'" role="status">Đã giao hàng · Chờ khách xác nhận. <template v-if="customer&&reportSent">Đã gửi phản ánh. Đơn sẽ chờ xử lý.</template><template v-else-if="confirmDeadline">Đơn tự hoàn tất lúc {{confirmDeadline}} nếu khách chưa gửi phản ánh.</template><template v-else>Đơn sẽ tự hoàn tất khi hết hạn xác nhận nếu khách chưa gửi phản ánh.</template></p>
    <p v-if="serviceContact&&['DELIVERED','COMPLETED'].includes(selected.status)"><strong>{{serviceContact.name||'Liên hệ dịch vụ'}}</strong><template v-if="serviceContact.phone"> · <a :href="'tel:'+serviceContact.phone">{{serviceContact.phone}}</a></template></p>
-   <ConnectionFeedback v-if="selected.status==='COMPLETED'&&(customer||provider)" :key="selected.id"
+   <ConnectionFeedback v-if="(selected.status==='COMPLETED' || (selected.status==='DELIVERED' && customer))&&(customer||provider)" :key="selected.id+':'+selected.status"
     :source-id="selected.id" source-kind="CONNECTION" :customer="customer" />
    <p v-if="selected.details.completionMethod==='AUTO'" role="status">Đơn tự hoàn tất sau thời hạn xác nhận.</p>
    <p v-if="selected.status==='NEEDS_RESOLUTION'">Hàng đã được nhận: hai bên cần trao đổi xử lý, yêu cầu không bị xóa.</p>
@@ -782,7 +854,7 @@ defineExpose({setChatOpen,startFromRoute,startFromPreorder,start,close,cancelPoi
  </section>
  <OfferReviewDialog v-if="reviewedOffer&&selected" :session="selected" :offer="reviewedOffer" :estimate="offerEstimate(reviewedOffer.serviceId)" :service-name="available.find(service=>service.id===reviewedOffer?.serviceId)?.name" :busy="busy" :error="error" @close="reviewOffer=''" @confirm="command('selectOffer',{offerId:reviewedOffer.id})"/>
  <DeliveryReasonDialog v-if="confirmAction" :action="confirmAction" :require-reason="confirmAction!=='cancel'||!customer||selected?.status!=='PENDING'" :busy="busy" :received="['PICKED_UP','DELIVERED'].includes(selected?.status||'')" :error="error" @close="confirmAction=''" @confirm="command(confirmAction,$event?{reason:$event}:{})"/>
- <div v-if="ownCouriers.length&&!opened&&discoveries.length" class="delivery-discovery"><h3>Đang tìm shipper</h3><button v-for="s in discoveries" :key="s.id" @click="openHubRequest(s.id)"><Truck :size="16"/>{{s.details.summary||'Yêu cầu giao hàng'}}</button></div>
+ <div v-if="!embedded&&ownCouriers.length&&!opened&&discoveries.length" class="delivery-discovery"><h3>Đang tìm shipper</h3><button v-for="s in discoveries" :key="s.id" @click="openHubRequest(s.id)"><Truck :size="16"/>{{s.details.summary||'Yêu cầu giao hàng'}}</button></div>
 </template>
 <style scoped>
 .delivery-panel{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;color:var(--text-main);font-size:13px}.delivery-panel header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.delivery-panel h3{display:flex;gap:8px;align-items:center;font-size:18px;margin:4px 0}.delivery-panel small{color:var(--text-muted);line-height:1.6}.delivery-panel p{line-height:1.65;margin:12px 0}.delivery-panel label{display:grid;gap:7px;margin:17px 0;font-weight:600}.delivery-panel input,.delivery-panel select,.delivery-panel textarea{width:100%;padding:11px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-surface);color:var(--text-main);font:inherit}.delivery-panel textarea{min-height:78px;resize:vertical}.delivery-panel button{cursor:pointer;padding:10px;border-radius:8px;min-height:40px}.delivery-panel button:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}.delivery-panel button:disabled{opacity:.5;cursor:wait}.delivery-panel .primary{display:block;background:var(--color-primary);color:white;width:100%;margin-top:18px;font-weight:650}.delivery-stop{position:relative;padding:16px 0 24px;border-bottom:1px solid var(--border-subtle)}.stop-heading{display:flex;align-items:center;gap:10px}.stop-heading>span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--bg-surface-subtle);font-weight:700}.point-choice{display:flex;text-align:left;align-items:center;gap:8px;width:100%;margin-top:10px;border:1px solid var(--border-subtle)}.location-choice{display:flex;align-items:center;gap:7px;color:var(--color-primary);font-size:12px}.stop-arrow{position:absolute;bottom:-8px;left:3px;background:var(--bg-surface)}.delivery-error{color:var(--color-danger,#b42318)}.point-summary{display:flex;gap:8px}.point-summary strong{display:block;font-size:12px}.delivery-status{color:var(--color-primary);font-weight:650}.delivery-offer{padding:12px 0;border-bottom:1px solid var(--border-subtle)}.delivery-discovery{padding:16px}.delivery-discovery button{display:flex;gap:9px;padding:12px 0;text-align:left;width:100%}

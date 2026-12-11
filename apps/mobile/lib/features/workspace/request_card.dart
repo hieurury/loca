@@ -4,16 +4,26 @@ import 'workspace_api.dart';
 
 /// Used by the tabs, empty state and local-session lists alike.
 String localRequestGroup(Json session, String actor) {
+  final status = session['status'];
+  if (session['kind'] == 'PREORDER' && status == 'READY') {
+    final receivedAt = session['details'] is Map
+        ? session['details']['receivedAt']
+        : null;
+    return receivedAt == null ? 'processing' : 'history';
+  }
+  if (status == 'DELIVERED') {
+    return 'processing';
+  }
   if (!const [
     'PENDING',
     'ACCEPTED',
     'PICKED_UP',
     'NEEDS_RESOLUTION',
-  ].contains(session['status'])) {
+  ].contains(status)) {
     return 'history';
   }
   if (session['kind'] == 'COLLECTION' &&
-      session['status'] == 'PENDING' &&
+      status == 'PENDING' &&
       session['serviceId'] == null &&
       session['customerId'] == actor) {
     return 'current';

@@ -188,7 +188,16 @@ void main() {
       await fill('Số điện thoại', '0900000000');
       await fill('Địa chỉ / khu vực hoạt động', 'Cần Thơ');
       final pick = find.text('Chọn vị trí trên bản đồ');
-      await tester.ensureVisible(pick);
+      await tester.scrollUntilVisible(
+        pick,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(pick);
       await tester.pumpAndSettle();
@@ -203,6 +212,8 @@ void main() {
             )
             .first,
       );
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(sent?['serviceTypeId'], 'food');

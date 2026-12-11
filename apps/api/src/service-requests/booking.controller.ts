@@ -33,6 +33,8 @@ export class BookingController {
  @Post('admin/assess') assess(@CurrentUser('id') actor:string,@Headers('idempotency-key') key:string,@Body() body:AssessmentBody){return this.booking.assess(actor,key,body);}
  @Post('admin/restrictions/:id/revoke') revoke(@CurrentUser('id') actor:string,@Param('id',new ParseUUIDPipe()) id:string,@Body() body:RevocationBody){return this.booking.revoke(actor,id,body.reason);}
  @Post('admin/policy') policy(@CurrentUser('id') actor:string,@Body() body:PolicyBody){return this.booking.configurePolicy(actor,body.policy);}
+ @Get('admin/history') adminHistory(@CurrentUser('id') actor:string,@Query('source') source?:string,@Query('status') status?:string,@Query('search') search?:string,@Query('page') page?:string,@Query('pageSize') pageSize?:string){return this.booking.adminHistory(actor,{source,status,search,page:page?Number(page):undefined,pageSize:pageSize?Number(pageSize):undefined});}
+ @Get('admin/history/:source/:id') adminHistoryDetail(@CurrentUser('id') actor:string,@Param('source') source:'request'|'session',@Param('id',new ParseUUIDPipe()) id:string){return this.booking.adminHistoryDetail(actor,source,id);}
  @Get('configuration') configuration(@CurrentUser('id') actor:string){return this.booking.configuration(actor);}
  @Post('services/:id/configuration') configure(@CurrentUser('id') actor:string,@Param('id',new ParseUUIDPipe()) id:string,@Body() body:ConfigurationBody){return this.booking.configure(actor,id,body);}
  @Get() snapshot(@CurrentUser('id') actor:string,@Query('radarKm') radarKm?:string) { return this.booking.snapshot(actor,radarKm); }

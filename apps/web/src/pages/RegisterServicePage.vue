@@ -76,7 +76,7 @@ const modalState = ref<{
   confirmText: string
   cancelText?: string
   isLoading?: boolean
-  action?: 'submit-success' | 'delete-confirm' | 'delete-success'
+  action?: 'submit-success' | 'delete-confirm' | 'cancel-revision-confirm' | 'delete-success'
 }>({
   isOpen: false,
   type: 'success',
@@ -278,13 +278,18 @@ const generalErrors = computed(() =>
     name: name.value,
     phone: phone.value,
     website: website.value,
-    requireContact: Boolean(connectionGroup.value),
+    requireContact: Boolean(
+      connectionGroup.value || hasRideModule.value || isAssistance.value,
+    ),
   }),
 )
 const step2Valid = computed(() => !!selectedCategory.value && !!selectedType.value)
 const step3Valid = computed(() => {
   if (locationTab.value === 'fixed') {
     return address.value.trim().length >= 3 && latitude.value !== 0 && longitude.value !== 0
+  }
+  if (isEditMode.value) {
+    return true
   }
   // Mô hình lưu động: Bắt buộc dùng tọa độ vị trí hiện tại làm điểm khởi tạo (không được để trống / bằng 0)
   return mobileLocationConfirmed.value && latitude.value !== 0 && longitude.value !== 0
@@ -791,11 +796,26 @@ async function handleCoverChange(e: Event) {
 
 // ─── Tải dữ liệu hồ sơ cũ khi chỉnh sửa ────────────────────────────────────
 
+const existingApprovalStatus = ref<string | null>(null)
+const existingPendingProfileId = ref<string | null>(null)
+
+function parseWktPoint(value: unknown): { lat: number; lng: number } | null {
+  if (typeof value !== 'string') return null
+  const match = value.match(/POINT\s*\(\s*([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s*\)/i)
+  if (!match) return null
+  const lng = Number(match[1])
+  const lat = Number(match[2])
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+}
+
 async function loadExistingService(id: string) {
   try {
     isLoadingCategories.value = true
     const s: any = await serviceApiService.getServiceById(id)
     if (!s) return
+
+    existingApprovalStatus.value = s.approvalStatus ? String(s.approvalStatus).toUpperCase() : null
+    existingPendingProfileId.value = s.pendingProfile?.id || s.pendingRevision?.id || null
 
     const draft = s.pendingProfile || s
     connectionDetails.value = {...(draft.connectionDetails || s.connectionDetails || {})}
@@ -818,15 +838,20 @@ async function loadExistingService(id: string) {
       }
     }
 
-
     locationTab.value = Object.prototype.hasOwnProperty.call(draft,'baseLocation')
       ? draft.baseLocation===null?'mobile':'fixed'
       : (s.locationType as 'fixed' | 'mobile') || (s.address === 'Dịch vụ di động' ? 'mobile' : 'fixed')
     address.value = draft.address || ''
+    if (locationTab.value === 'mobile') {
+      mobileLocationConfirmed.value = true
+    }
 
-    if (s.latitude && s.longitude) {
-      latitude.value = Number(s.latitude)
-      longitude.value = Number(s.longitude)
+    const draftCoords = parseWktPoint(draft.baseLocation)
+    const nextLat = draftCoords?.lat ?? (s.latitude != null ? Number(s.latitude) : 0)
+    const nextLng = draftCoords?.lng ?? (s.longitude != null ? Number(s.longitude) : 0)
+    if (nextLat && nextLng) {
+      latitude.value = nextLat
+      longitude.value = nextLng
       if (mapInstance) {
         mapInstance.flyTo({ center: [longitude.value, latitude.value], zoom: 16 })
         addOrMoveMarker(latitude.value, longitude.value)
@@ -845,14 +870,18 @@ async function loadExistingService(id: string) {
 // ─── Modal Actions ──────────────────────────────────────────────────────────
 
 function promptCancelService() {
+  const isRevisionOnly =
+    existingApprovalStatus.value === 'APPROVED' && Boolean(existingPendingProfileId.value)
   modalState.value = {
     isOpen: true,
     type: 'danger',
-    title: 'Hủy yêu cầu đăng ký dịch vụ',
-    message: `Bạn có chắc chắn muốn hủy yêu cầu đăng ký cho cơ sở "${name.value || 'này'}" không? Hồ sơ đang chờ duyệt sẽ bị xóa hoàn toàn khỏi hệ thống.`,
-    confirmText: 'Xác nhận hủy yêu cầu',
+    title: isRevisionOnly ? 'Hủy đề xuất cập nhật hồ sơ' : 'Hủy yêu cầu đăng ký dịch vụ',
+    message: isRevisionOnly
+      ? `Bạn có chắc chắn muốn hủy bản đề xuất chỉnh sửa đang chờ duyệt của cơ sở "${name.value || 'này'}" không? Cơ sở đang hoạt động của bạn vẫn sẽ được giữ nguyên.`
+      : `Bạn có chắc chắn muốn hủy yêu cầu đăng ký cho cơ sở "${name.value || 'này'}" không? Hồ sơ đang chờ duyệt sẽ bị xóa hoàn toàn khỏi hệ thống.`,
+    confirmText: isRevisionOnly ? 'Hủy bản cập nhật' : 'Xác nhận hủy yêu cầu',
     cancelText: 'Giữ lại hồ sơ',
-    action: 'delete-confirm',
+    action: isRevisionOnly ? 'cancel-revision-confirm' : 'delete-confirm',
   }
 }
 
@@ -863,7 +892,38 @@ async function handleModalConfirm() {
     return
   }
 
+  if (modalState.value.action === 'cancel-revision-confirm' && editServiceId.value) {
+    modalState.value.isLoading = true
+    try {
+      if (!existingPendingProfileId.value) {
+        throw new Error('Không tìm thấy mã bản đề xuất chỉnh sửa đang chờ duyệt.')
+      }
+      await serviceApiService.cancelRevision(
+        editServiceId.value,
+        existingPendingProfileId.value,
+      )
+      modalState.value = {
+        isOpen: true,
+        type: 'success',
+        title: 'Đã hủy đề xuất thành công',
+        message: 'Bản đề xuất cập nhật đã được hủy. Cơ sở tiếp tục hoạt động theo thông tin hiện tại.',
+        confirmText: 'Về trang cá nhân',
+        action: 'delete-success',
+        isLoading: false,
+      }
+    } catch (err: any) {
+      modalState.value.isLoading = false
+      errorMsg.value = `Hủy đề xuất thất bại: ${err.message}`
+    }
+    return
+  }
+
   if (modalState.value.action === 'delete-confirm' && editServiceId.value) {
+    if (existingApprovalStatus.value === 'APPROVED') {
+      modalState.value.isOpen = false
+      errorMsg.value = 'Không thể xóa dịch vụ đang hoạt động từ màn hình hủy đề xuất.'
+      return
+    }
     modalState.value.isLoading = true
     try {
       await serviceApiService.deleteService(editServiceId.value)
@@ -933,9 +993,15 @@ async function handleSubmit() {
     const group = connectionGroup.value ?? 'generic'
     const payload = {
       name: name.value.trim(),
-      description: description.value.trim() || undefined,
-      phone: phone.value.trim() || undefined,
-      website: website.value.trim() || undefined,
+      description: isEditMode.value
+        ? description.value.trim()
+        : (description.value.trim() || undefined),
+      phone: isEditMode.value
+        ? phone.value.trim()
+        : (phone.value.trim() || undefined),
+      website: isEditMode.value
+        ? website.value.trim()
+        : (website.value.trim() || undefined),
       categoryId: selectedCategoryApiId.value || undefined,
       serviceTypeSlug: selectedType.value?.slug || undefined,
       connectionDetails:
@@ -948,8 +1014,8 @@ async function handleSubmit() {
         : (address.value.trim() || 'Dịch vụ lưu động'),
       latitude: latitude.value,
       longitude: longitude.value,
-      avatarUrl: avatarUrl.value || undefined,
-      coverImageUrl: coverImageUrl.value || undefined,
+      avatarUrl: isEditMode.value ? avatarUrl.value : (avatarUrl.value || undefined),
+      coverImageUrl: isEditMode.value ? coverImageUrl.value : (coverImageUrl.value || undefined),
     }
 
     if (isEditMode.value && editServiceId.value) {

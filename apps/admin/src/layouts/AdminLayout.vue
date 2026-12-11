@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   LayoutDashboard,
@@ -19,10 +19,12 @@ import {
   Sparkles,
 } from "lucide-vue-next";
 import { useAdminAuthStore } from "@/store/auth";
+import { useAdminBadgesStore } from "@/store/badges";
 import { useAdminSimulationStore } from "@/store/simulation";
 import AdminAnalytics from '@/ui/components/AdminAnalytics.vue';
 import ConfirmDialog from "@/ui/components/ConfirmDialog.vue";
 const auth = useAdminAuthStore(),
+  badges = useAdminBadgesStore(),
   simulation = useAdminSimulationStore(),
   route = useRoute(),
   router = useRouter();
@@ -30,6 +32,20 @@ const menuOpen = ref(false),
   dark = ref(false),
   logoutOpen = ref(false),
   loggingOut = ref(false);
+let badgeMutationTimer: ReturnType<typeof setTimeout> | undefined;
+let badgePollTimer: ReturnType<typeof setInterval> | undefined;
+function handleAdminMutated() {
+  if (!auth.isAuthenticated || !auth.isAdmin) return;
+  clearTimeout(badgeMutationTimer);
+  badgeMutationTimer = setTimeout(() => {
+    void badges.refresh(true);
+  }, 250);
+}
+function handleWindowFocus() {
+  if (auth.isAuthenticated && auth.isAdmin) {
+    void badges.refresh();
+  }
+}
 onMounted(() => {
   dark.value =
     localStorage.getItem("loca_admin_theme") === "dark" ||
@@ -38,13 +54,30 @@ onMounted(() => {
   applyTheme();
   if (auth.isAuthenticated && auth.isAdmin) {
     void simulation.syncStatus();
+    void badges.refresh(true);
   }
+  window.addEventListener("loca-admin:mutated", handleAdminMutated);
+  window.addEventListener("focus", handleWindowFocus);
+  badgePollTimer = setInterval(() => {
+    if (auth.isAuthenticated && auth.isAdmin) {
+      void badges.refresh();
+    }
+  }, 30_000);
+});
+onUnmounted(() => {
+  clearTimeout(badgeMutationTimer);
+  clearInterval(badgePollTimer);
+  window.removeEventListener("loca-admin:mutated", handleAdminMutated);
+  window.removeEventListener("focus", handleWindowFocus);
 });
 watch(
   () => auth.user?.id,
   () => {
     if (auth.isAuthenticated && auth.isAdmin) {
       void simulation.syncStatus();
+      void badges.refresh(true);
+    } else {
+      badges.reset();
     }
   },
 );
@@ -60,6 +93,9 @@ watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false;
+    if (auth.isAuthenticated && auth.isAdmin) {
+      void badges.refresh();
+    }
   },
 );
 const groups = [
@@ -78,6 +114,7 @@ const groups = [
       {label:"Hàng đợi xét duyệt",path:"/services?review=pending",icon:BookOpen},
       { label: "Người dùng", path: "/users", icon: Users },
       { label: "Địa điểm du lịch", path: "/tourism", icon: Map },
+      { label: "Lịch sử kết nối", path: "/connection-history", icon: History },
     ],
   },
   {
@@ -121,6 +158,7 @@ async function logout() {
   loggingOut.value = true;
   try {
     await simulation.stopForLogout();
+    badges.reset();
     await auth.logout();
     await router.push("/login");
   } finally {
@@ -169,14 +207,19 @@ async function logout() {
             :to="item.path"
             :class="{ active: active(item.path) }"
             :aria-current="active(item.path) ? 'page' : undefined"
-            ><component :is="item.icon" :size="17" /><span>{{
+            ><component :is="item.icon" :size="17" /><span class="admin-nav-label">{{
               item.label
             }}</span><span
               v-if="item.path === '/simulation' && simulation.control"
               class="admin-nav-sim-dot"
               aria-label="Giả lập đang chạy"
               title="Giả lập đang chạy"
-            /></RouterLink
+            /><span
+              v-else-if="badges.countForPath(item.path) > 0"
+              class="admin-count-badge"
+              :title="`${badges.countForPath(item.path)} mục cần xử lý`"
+              >{{ badges.formatCount(badges.countForPath(item.path)) }}</span
+            ></RouterLink
           >
         </section>
       </nav>
@@ -261,7 +304,9 @@ async function logout() {
         class="admin-canvas"
         :class="{ 'is-fullscreen': route.meta.fullscreen }"
       >
-        <AdminAnalytics v-if="analyticsScope" :scope="analyticsScope" />
+        <div v-if="analyticsScope" class="admin-page admin-scoped-analytics">
+          <AdminAnalytics :scope="analyticsScope" />
+        </div>
         <router-view v-slot="{ Component }">
           <KeepAlive include="SystemMapPage">
             <component :is="Component" />
@@ -339,6 +384,13 @@ async function logout() {
   border-radius: 6px;
   color: var(--text-muted);
   font-size: 13px;
+}
+.admin-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .admin-sidebar nav a:hover,
 .admin-sidebar nav a.active {
@@ -513,6 +565,9 @@ a.admin-sim-link:hover {
   position: relative;
   display: flex;
   flex-direction: column;
+}
+.admin-scoped-analytics {
+  margin-bottom: 4px;
 }
 .admin-menu-button,
 .admin-mobile-close,

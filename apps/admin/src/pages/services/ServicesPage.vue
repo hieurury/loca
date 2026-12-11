@@ -10,8 +10,10 @@ import defaultServiceAvatar from '@/assets/default-service-avatar.png'
 import defaultServiceCover from '@/assets/default-service-cover.png'
 import AdminAnalytics from '@/ui/components/AdminAnalytics.vue'
 import { adminService, type ServiceItem, type ApprovalStatus, type OperatingStatus } from '@/services/admin.service'
+import { useAdminBadgesStore } from '@/store/badges'
 
 const route = useRoute()
+const badges = useAdminBadgesStore()
 const isQueue = computed(() => route.query.review === 'pending' || route.meta.filterPreset === 'pending')
 const error = ref('')
 const catalogError = ref(false)
@@ -127,7 +129,7 @@ const columns: Column[] = [
   <div class="admin-page service-list">
     <header class="admin-heading service-list-heading">
       <div><h1>{{ isQueue ? 'Hàng đợi xét duyệt' : 'Dịch vụ' }}</h1><p v-if="!loading && !error">{{ total }} {{ isQueue ? 'dịch vụ có hồ sơ chờ xử lý' : 'dịch vụ' }}</p></div>
-      <RouterLink v-if="!isQueue" class="admin-button service-primary" to="/services?review=pending"><ClipboardCheck :size="17" /> Hàng đợi xét duyệt</RouterLink>
+      <RouterLink v-if="!isQueue" class="admin-button service-primary admin-badge-host" to="/services?review=pending"><ClipboardCheck :size="17" /> Hàng đợi xét duyệt<span v-if="badges.pendingApprovals > 0" class="admin-corner-badge" :title="`${badges.pendingApprovals} hồ sơ chờ duyệt`">{{ badges.formatCount(badges.pendingApprovals) }}</span></RouterLink>
       <RouterLink v-else class="admin-button" to="/services">Tất cả dịch vụ <ArrowRight :size="16" /></RouterLink>
     </header>
 
@@ -135,7 +137,7 @@ const columns: Column[] = [
 
     <section class="service-register" aria-label="Danh sách dịch vụ">
       <div v-if="!isQueue" class="service-tabs" role="group" aria-label="Trạng thái kiểm duyệt">
-        <button v-for="tab in quickTabs" :key="tab.id" type="button" :aria-pressed="approvalFilter === tab.id" @click="selectQuickTab(tab.id)">{{ tab.label }}</button>
+        <button v-for="tab in quickTabs" :key="tab.id" type="button" class="admin-badge-host" :aria-pressed="approvalFilter === tab.id" @click="selectQuickTab(tab.id)">{{ tab.label }}<span v-if="tab.id === 'PENDING' && badges.pendingServices > 0" class="admin-corner-badge" :title="`${badges.pendingServices} dịch vụ chờ duyệt`">{{ badges.formatCount(badges.pendingServices) }}</span></button>
       </div>
       <div class="admin-filterbar" role="search" aria-label="Bộ lọc dịch vụ">
         <label class="admin-filter admin-filter--search">Tìm dịch vụ<input v-model="searchQuery" type="search" class="admin-input" placeholder="Tên dịch vụ, địa chỉ hoặc chủ sở hữu" @input="onSearchInput"/></label>
@@ -185,7 +187,7 @@ const columns: Column[] = [
 .service-primary { background: var(--color-primary); border-color: transparent; color: white; white-space: nowrap; }
 .service-primary:hover { background: var(--color-primary-hover); }
 .service-register { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; background: var(--bg-surface); min-width: 0; }
-.service-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+.service-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .service-tabs button { border-radius: 6px; padding: 7px 12px; min-height: 36px; color: var(--text-muted); }
 .service-tabs button[aria-pressed=true] { background: var(--color-primary-subtle); color: var(--text-main); font-weight: 600; }
 .service-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import FeedbackHistory from "./FeedbackHistory.vue";
+import FeedbackMedia from "./FeedbackMedia.vue";
 import { useAuthStore } from "../../store/auth";
 import { Star } from "lucide-vue-next";
 import { api } from "../../services/api";
@@ -11,7 +12,7 @@ type Form = {
   subjectId: string;
   subjectName: string;
   canReview: boolean;
-  review?: { rating: number; comment: string } | null;
+  review?: { rating: number; comment: string; media?: string[]; hidden?: boolean } | null;
   canReport: boolean;
   canTrackReport: boolean;
   targets: { target: string; reasons: { code: string; label: string }[] }[];
@@ -28,6 +29,7 @@ const form = ref<Form>();
 const mode = ref<Mode>("report");
 const loading = ref(false), busy = ref(false), error = ref(""), notice = ref("");
 const target = ref(""), reason = ref(""), statement = ref(""), rating = ref(0);
+const existingMedia = ref<string[]>([]);
 const files = ref<File[]>([]);
 const filePicker = ref<HTMLInputElement>();
 const uploaded = new Map<File, string>();
@@ -51,9 +53,11 @@ async function open(value: Mode) {
     const data = await api.get<Form>(`/feedback/forms/${props.sourceKind}/${props.sourceId}`);
     if (current !== generation) return;
     form.value = data;
+    existingMedia.value = [];
     if (value === "review" && data.review) {
       rating.value = data.review.rating;
       statement.value = data.review.comment;
+      existingMedia.value = Array.isArray(data.review.media) ? [...data.review.media] : [];
     }
     canTrack.value = data.canTrackReport;
     reported.value = !data.canReport;
@@ -68,11 +72,12 @@ async function open(value: Mode) {
 function chooseFiles(event: Event) {
   const input = event.target as HTMLInputElement;
   const selected = Array.from(input.files ?? []);
-  if (selected.length > 3 || selected.some(file => file.size > 15 * 1024 * 1024)) {
+  const maxNew = Math.max(0, 3 - (mode.value === "review" ? existingMedia.value.length : 0));
+  if (selected.length > maxNew || selected.some(file => file.size > 15 * 1024 * 1024)) {
     input.value = "";
     files.value = [];
     uploaded.clear();
-    error.value = "Chọn tối đa 3 tệp, mỗi tệp tối đa 15 MB.";
+    error.value = `Tổng tối đa 3 tệp (hiện có ${existingMedia.value.length}), mỗi tệp tối đa 15 MB.`;
     return;
   }
   uploaded.clear();
@@ -107,12 +112,20 @@ async function submit() {
       media.push(reference);
     }
     const review = mode.value === "review";
+    const mergedReviewMedia = review ? [...existingMedia.value, ...media] : media;
     const local = source.sourceKind === "CONNECTION";
     const path = review ? "/feedback/reviews" : local ? "/service-connections/reports" : "/feedback/reports";
-    const body = review ? { ...source, rating: rating.value, comment: statement.value.trim(), ...(media.length ? { media } : {}) } : {
-      ...(local ? { sessionId: source.sourceId, subjectId: selected.subjectId } : source),
-      target: target.value, reason: reason.value, statement: statement.value.trim(), evidence: media,
-    };
+    const body = review
+      ? {
+          ...source,
+          rating: rating.value,
+          comment: statement.value.trim(),
+          ...(form.value?.review || mergedReviewMedia.length ? { media: mergedReviewMedia } : {}),
+        }
+      : {
+          ...(local ? { sessionId: source.sourceId, subjectId: selected.subjectId } : source),
+          target: target.value, reason: reason.value, statement: statement.value.trim(), evidence: media,
+        };
     const payload = JSON.stringify({ path, body });
     if (attempt?.payload !== payload) attempt = { payload, key: crypto.randomUUID() };
     await api.post(path, body, { headers: { "Idempotency-Key": attempt.key } });
@@ -170,6 +183,7 @@ function close() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <template v-if="form">
           <p class="subject">{{ mode === "review" || target === "SERVICE" ? form.serviceName : form.subjectName }}</p>
+          <p v-if="mode === 'review' && form.review?.hidden" class="error" role="status">Đánh giá hiện đang bị quản trị viên ẩn khỏi hiển thị công khai.</p>
           <p v-if="mode === 'review' && !form.canReview">Bạn không có quyền đánh giá dịch vụ này.</p>
           <p v-else-if="mode === 'report' && !form.canReport">Bạn đã gửi báo cáo cho phiên này.</p>
           <fieldset v-else :disabled="busy">
@@ -193,8 +207,14 @@ function close() {
               <textarea v-model="statement" rows="3" :maxlength="mode === 'review' ? 2000 : 5000" :required="mode === 'report' && reason === 'OTHER'" :minlength="reason === 'OTHER' ? 10 : undefined" />
             </label>
             <div class="attachments">
+              <div v-if="mode === 'review' && existingMedia.length" class="existing-media" aria-label="Tệp đã đính kèm trước đó">
+                <div v-for="(refItem, idx) in existingMedia" :key="refItem" class="existing-media-item">
+                  <FeedbackMedia :reference="refItem" :index="idx" public />
+                  <button type="button" @click="existingMedia = existingMedia.filter(item => item !== refItem)">Gỡ tệp</button>
+                </div>
+              </div>
               <input :key="generation" ref="filePicker" type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4" multiple @change="chooseFiles">
-              <button type="button" @click="filePicker?.click()">Chọn ảnh hoặc video</button>
+              <button type="button" :disabled="mode === 'review' && existingMedia.length >= 3" @click="filePicker?.click()">Chọn ảnh hoặc video</button>
               <small>Tối đa 3 tệp, mỗi tệp 15 MB.</small>
               <ul v-if="files.length" aria-label="Tệp đã chọn"><li v-for="file in files" :key="file.name">{{ file.name }}</li></ul>
             </div>

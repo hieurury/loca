@@ -14,7 +14,8 @@ export interface BookingRequest {
   createdAt: number; expiresAt: number; cancelledAt: number | null;
 }
 export interface Offer { id: string; requestId: string; serviceId: string; status: OfferStatus; createdAt: number; expiresAt: number }
-export interface Booking { requestId: string; offerId: string | null; acceptedAt: number; customerConfirmedAt: number | null; providerConfirmedAt: number | null; completedAt: number | null }
+export interface BookingMessage { id: string; actorId: string; text: string; at: number }
+export interface Booking { requestId: string; offerId: string | null; acceptedAt: number; customerConfirmedAt: number | null; providerConfirmedAt: number | null; completedAt: number | null; messages?: BookingMessage[] }
 export interface ServiceCapacity { operatingStatus?:string;categorySlug?:string; publicEnabled?:boolean; enabledModules?:string[]; name?: string; id: string; ownerId: string; serviceTypeId: string; categoryId?: string; eligible: boolean; enabled: boolean; available: boolean; point?: Point | null; limit: number; occupied: string[] }
 export interface Cancellation { requestId: string; actorId: string; at: number; reason: string; afterMatching: boolean }
 export interface BookingState {
@@ -32,6 +33,32 @@ export function validBookingPolicy(p: BookingPolicy): boolean {
 export const emptyBookingState = (): BookingState => ({ requests: {}, offers: {}, bookings: {}, services: {}, cancellations: {}, commands: {}, positions: {} });
 export class BookingError extends Error {
   constructor(readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID' | 'CONFLICT' | 'EXPIRED', message: string) { super(message); }
+}
+export const MEETING_PROXIMITY_METERS = 100;
+const INVALID_PROXIMITY_MESSAGE =
+  'Hệ thống xác nhận vị trí hiện tại của bạn không hợp lệ để hoàn thành thao tác này.';
+export function requiredProgressForRequest(
+  r: Pick<BookingRequest, 'requestKind'>,
+  s: Pick<ServiceCapacity, 'categorySlug'> | null | undefined,
+): 'READY' | 'ARRIVED' | null {
+  if (s?.categorySlug === 'an-uong') return 'READY';
+  if (
+    r.requestKind === 'ASSISTANCE' ||
+    (s?.categorySlug !== undefined &&
+      ['di-chuyen', 'van-tai', 'di-chuyen-van-tai', 'sua-chua-cuu-ho'].includes(s.categorySlug))
+  ) {
+    return 'ARRIVED';
+  }
+  return null;
+}
+export function haversineMeters(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) *
+      Math.cos(b.lat * rad) *
+      Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 function fail(code: BookingError['code'], message: string): never { throw new BookingError(code, message); }
 function point(p: Point) {
@@ -51,10 +78,11 @@ export type BookingCommand =
   | { type: 'reject'; requestId: string; reason: string }
   | { type: 'rejectOffer' | 'withdrawOffer'; offerId: string }
   | { type: 'cancel'; requestId: string; reason?: string; expectedStatus: RequestStatus }
-  | { type: 'progress'; requestId: string; progress: 'ARRIVED' | 'READY'; expectedStatus: 'ACCEPTED' }
-  | { type: 'confirm'; requestId: string }
+  | { type: 'progress'; requestId: string; progress: 'ARRIVED' | 'READY'; expectedStatus: 'ACCEPTED'; point?: Point }
+  | { type: 'confirm'; requestId: string; point?: Point }
   | { type: 'position'; requestId: string; point: Point; source?: 'gps' | 'simulation' }
   | { type: 'stopPosition'; requestId: string }
+  | { type: 'message'; requestId: string; text: string }
   | { type: 'ready'; serviceId: string };
 
 /** Execute inside a durable serializable transaction. The caller must discard the draft on failure. */
@@ -105,6 +133,33 @@ export function executeBooking(state: BookingState, actorId: string, key: string
     if (restoreAvailable && s.categorySlug !== 'an-uong' && s.occupied.length < s.limit && (!s.operatingStatus || ['AVAILABLE', 'BUSY'].includes(s.operatingStatus))) {
       s.available = true;
       if (s.operatingStatus === 'BUSY') s.operatingStatus = 'AVAILABLE';
+    }
+  };
+  const verifyProximity = (r: BookingRequest, actorPoint: Point | undefined, kind: 'ARRIVED' | 'CONFIRM') => {
+    if (actorPoint !== undefined) point(actorPoint);
+    const s = r.serviceId ? service(r.serviceId) : null;
+    const isCustomer = r.customerId === actorId;
+    const freshPos = (id: string): Point | null => {
+      const p = state.positions[r.id]?.[id];
+      return p && now - p.at <= 60_000 ? p.point : null;
+    };
+    let providerPoint: Point | null = s ? freshPos(s.ownerId) : null;
+    if (!providerPoint && !isCustomer && actorPoint) providerPoint = actorPoint;
+    if (!providerPoint && s?.point) providerPoint = s.point;
+    let customerLivePoint: Point | null = freshPos(r.customerId);
+    if (!customerLivePoint && isCustomer && actorPoint) customerLivePoint = actorPoint;
+    if (!providerPoint) {
+      fail('CONFLICT', INVALID_PROXIMITY_MESSAGE);
+    }
+    const minDist =
+      kind === 'CONFIRM' && s?.categorySlug === 'an-uong' && customerLivePoint
+        ? haversineMeters(providerPoint, customerLivePoint)
+        : Math.min(
+            haversineMeters(providerPoint, r.pickup),
+            ...(customerLivePoint ? [haversineMeters(providerPoint, customerLivePoint)] : []),
+          );
+    if (minDist > MEETING_PROXIMITY_METERS) {
+      fail('CONFLICT', INVALID_PROXIMITY_MESSAGE);
     }
   };
   let result: unknown;
@@ -188,12 +243,28 @@ export function executeBooking(state: BookingState, actorId: string, key: string
       if (cmd.expectedStatus !== 'ACCEPTED' || r.status !== 'ACCEPTED') fail('CONFLICT', 'Phiên đã thay đổi; cần đồng bộ lại');
       if (!['ARRIVED','READY'].includes(cmd.progress)) fail('INVALID', 'Tiến độ không hợp lệ');
       if (r.progress && r.progress !== cmd.progress) fail('CONFLICT', 'Tiến độ đã được xác nhận');
+      if (cmd.progress === 'ARRIVED' && !r.progress) verifyProximity(r, cmd.point, 'ARRIVED');
       r.progress ??= cmd.progress; r.progressAt ??= now;
       result = r; break;
     }
     case 'confirm': {
       const r = request(cmd.requestId); participant(r); const b = state.bookings[r.id];
       if (!b || (r.status !== 'ACCEPTED' && r.status !== 'COMPLETED')) fail('CONFLICT', 'Không có phiên để xác nhận');
+      const alreadyConfirmed = r.customerId === actorId ? b.customerConfirmedAt !== null : b.providerConfirmedAt !== null;
+      if (r.status === 'ACCEPTED' && !alreadyConfirmed) {
+        const requiredStage = requiredProgressForRequest(r, r.serviceId ? service(r.serviceId) : null);
+        if (requiredStage && r.progress !== requiredStage) {
+          fail(
+            'CONFLICT',
+            requiredStage === 'READY'
+              ? 'Cần xác nhận đã chuẩn bị xong món trước khi xác nhận hoàn tất.'
+              : r.requestKind === 'ASSISTANCE'
+                ? 'Cần xác nhận đã đến chỗ khách trước khi xác nhận đã gặp nhau.'
+                : 'Cần xác nhận đã đến điểm đón trước khi xác nhận đã gặp nhau.',
+          );
+        }
+        verifyProximity(r, cmd.point, 'CONFIRM');
+      }
       if (r.customerId === actorId) b.customerConfirmedAt ??= now; else b.providerConfirmedAt ??= now;
       if (r.status === 'ACCEPTED' && b.customerConfirmedAt !== null && b.providerConfirmedAt !== null) {
         b.completedAt ??= now;
@@ -213,6 +284,17 @@ export function executeBooking(state: BookingState, actorId: string, key: string
       const r = request(cmd.requestId); participant(r); point(cmd.point);
       if (r.status !== 'ACCEPTED') fail('CONFLICT', 'Chia sẻ vị trí đã kết thúc');
       (state.positions[r.id] ??= {})[actorId] = { point: structuredClone(cmd.point), at: now }; result = { at: now }; break;
+    }
+    case 'message': {
+      const r = request(cmd.requestId); participant(r);
+      const b = state.bookings[r.id];
+      if (!b || r.status !== 'ACCEPTED') fail('CONFLICT', 'Chỉ trao đổi trong kết nối đang mở');
+      if (typeof cmd.text !== 'string') fail('INVALID', 'Tin nhắn không hợp lệ');
+      const text = cmd.text.trim();
+      if (!text || text.length > 2000) fail('INVALID', 'Tin nhắn cần từ 1 đến 2000 ký tự');
+      const msg: BookingMessage = { id: randomUUID(), actorId, text, at: now };
+      b.messages = [...(b.messages ?? []), msg];
+      result = msg; break;
     }
     case 'ready': {
       const s = service(cmd.serviceId); owner(s);

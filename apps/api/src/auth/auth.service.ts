@@ -20,6 +20,7 @@ import { VerificationTokenEntity } from './entities/verification-token.entity.js
 import { UserRole, UserStatus, UserGender, VerificationType } from './enums/auth.enums.js';
 import { PasswordService } from './password.service.js';
 import { TokenService, TokenPair } from './token.service.js';
+import { emitUserSessionsRevoked } from './session-events.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
@@ -358,6 +359,13 @@ export class AuthService {
               s.approval_status as "approvalStatus", s.is_active AS "isActive", sp.status AS status,
               s.rejection_reason as "rejectionReason",
               EXISTS (SELECT 1 FROM service_profiles pnd WHERE pnd.service_id = s.id AND pnd.status = 'PENDING') AS "hasPendingRevision",
+              (
+                SELECT pnd.id
+                FROM service_profiles pnd
+                WHERE pnd.service_id = s.id AND pnd.status = 'PENDING'
+                ORDER BY pnd.version_no DESC
+                LIMIT 1
+              ) AS "pendingProfileId",
               s.suspended_at AS "suspendedAt",
               s.suspended_until AS "suspendedUntil",
               CASE
@@ -571,6 +579,13 @@ export class AuthService {
     security.lockedBy = null;
     await manager.getRepository(UserSecurityEntity).save(security);
     await manager.getRepository(RefreshTokenEntity).update({ userId: security.userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    if (typeof manager.query === 'function') {
+      const [schema] = await manager.query("SELECT to_regclass('booking.push_devices') IS NOT NULL AS ready").catch(() => [null]);
+      if (schema?.ready) {
+        await manager.query('DELETE FROM booking.push_devices WHERE user_id=$1', [security.userId]);
+      }
+    }
+    emitUserSessionsRevoked(security.userId);
     // A code issued before any successful password change must no longer work.
     await manager.getRepository(VerificationTokenEntity).update({ userId: security.userId, type: VerificationType.PASSWORD_RESET, usedAt: IsNull() }, { usedAt: new Date() });
   }

@@ -70,11 +70,30 @@ function selectQuickSuspendReason(reason: string) {
   suspendReason.value = reason
 }
 
+const actionError = ref<string | null>(null)
+
 function showToast(msg: string) {
+  actionError.value = null
   successToast.value = msg
   setTimeout(() => {
     successToast.value = null
   }, 3500)
+}
+
+function showActionError(msg: string) {
+  actionError.value = msg
+}
+
+function formatProfileLocation(baseLocation: unknown): string {
+  if (!baseLocation) return 'Di động (không cố định tọa độ)'
+  if (typeof baseLocation === 'string') {
+    const match = baseLocation.match(/POINT\s*\(\s*([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s*\)/i)
+    if (match) {
+      return `Cố định (${Number(match[2]).toFixed(5)}, ${Number(match[1]).toFixed(5)})`
+    }
+    return baseLocation
+  }
+  return 'Cố định'
 }
 
 function toggleExpandProfile(id: string) {
@@ -87,8 +106,31 @@ function promptApproveProfile(profile: ServiceProfileItem) {
 }
 
 function promptRejectProfile(profile: ServiceProfileItem) {
+  rejectReason.value = ''
   targetProfileForAction.value = profile
   showRejectConfirm.value = true
+}
+
+function openRejectModal() {
+  rejectReason.value = ''
+  targetProfileForAction.value = null
+  showRejectConfirm.value = true
+}
+
+function closeRejectModal() {
+  showRejectConfirm.value = false
+  targetProfileForAction.value = null
+  rejectReason.value = ''
+}
+
+function openSuspendModal() {
+  suspendReason.value = ''
+  showSuspendModal.value = true
+}
+
+function closeSuspendModal() {
+  showSuspendModal.value = false
+  suspendReason.value = ''
 }
 
 async function loadData() {
@@ -150,7 +192,7 @@ async function handleApprove() {
     showToast('Đã phê duyệt hồ sơ dịch vụ thành công! Phiên bản mới đã kích hoạt.')
     await loadData()
   } catch (err: any) {
-    alert(`Lỗi phê duyệt: ${err.message}`)
+    showActionError(`Lỗi phê duyệt: ${err.message}`)
   } finally {
     actionLoading.value = false
     showApproveConfirm.value = false
@@ -169,13 +211,12 @@ async function handleReject() {
       await adminService.rejectService(service.value.id, rejectReason.value.trim())
     }
     showToast('Đã từ chối hồ sơ dịch vụ! Lý do đã được cập nhật.')
+    closeRejectModal()
     await loadData()
   } catch (err: any) {
-    alert(`Lỗi từ chối: ${err.message}`)
+    showActionError(`Lỗi từ chối: ${err.message}`)
   } finally {
     actionLoading.value = false
-    showRejectConfirm.value = false
-    targetProfileForAction.value = null
   }
 }
 
@@ -187,7 +228,7 @@ async function handleDelete() {
     showDeleteConfirm.value = false
     router.push('/services')
   } catch (err: any) {
-    alert(`Lỗi xóa dịch vụ: ${err.message}`)
+    showActionError(`Lỗi xóa dịch vụ: ${err.message}`)
     actionLoading.value = false
   }
 }
@@ -201,7 +242,7 @@ async function handleToggleStatus() {
     showToast(`Đã chuyển trạng thái vận hành sang: ${nextStatus === 'AVAILABLE' ? 'Cho phép hoạt động' : 'Đã tắt hoạt động'}`)
     await loadData()
   } catch (err: any) {
-    alert(`Lỗi cập nhật trạng thái: ${err.message}`)
+    showActionError(`Lỗi cập nhật trạng thái: ${err.message}`)
   } finally {
     actionLoading.value = false
     showToggleStatusConfirm.value = false
@@ -220,11 +261,10 @@ async function handleSuspend() {
   try {
     await adminService.suspendService(service.value.id, suspendReason.value.trim(), suspendedUntil)
     showToast('Đã đình chỉ dịch vụ thành công!')
-    showSuspendModal.value = false
-    suspendReason.value = ''
+    closeSuspendModal()
     await loadData()
   } catch (err: any) {
-    alert(`Lỗi đình chỉ dịch vụ: ${err.message}`)
+    showActionError(`Lỗi đình chỉ dịch vụ: ${err.message}`)
   } finally {
     actionLoading.value = false
   }
@@ -239,7 +279,7 @@ async function handleUnsuspend() {
     showUnsuspendConfirm.value = false
     await loadData()
   } catch (err: any) {
-    alert(`Lỗi hủy đình chỉ: ${err.message}`)
+    showActionError(`Lỗi hủy đình chỉ: ${err.message}`)
   } finally {
     actionLoading.value = false
   }
@@ -250,6 +290,7 @@ async function handleUnsuspend() {
   <div class="admin-page service-detail">
     <RouterLink class="service-back" to="/services"><ArrowLeft :size="16" /> Danh sách dịch vụ</RouterLink>
     <p v-if="successToast" class="admin-notice service-success" role="status">{{ successToast }}</p>
+    <p v-if="actionError" class="admin-notice admin-error" role="alert">{{ actionError }}</p>
     <p v-if="loading" class="admin-empty" role="status">Đang tải hồ sơ dịch vụ…</p>
     <div v-else-if="error" class="admin-notice admin-error" role="alert">{{ error }} <button class="admin-button" @click="loadData">Thử lại</button></div>
     <template v-else-if="service">
@@ -286,7 +327,10 @@ async function handleUnsuspend() {
                     <h3>{{ item.label }}</h3>
                     <ServiceArtwork :src="item.data.backgroundUrl" :fallback-src="defaultServiceCover" cover />
                     <div class="profile-name"><ServiceArtwork :src="item.data.avatarUrl" :fallback-src="defaultServiceAvatar" /><strong>{{ item.data.name }}</strong></div>
-                    <p>{{ item.data.address || 'Chưa có địa chỉ' }}</p><p v-if="item.data.phone">{{ item.data.phone }}</p>
+                    <p>{{ item.data.address || 'Chưa có địa chỉ' }}</p>
+                    <p class="detail-muted">Vị trí gốc: {{ formatProfileLocation(item.data.baseLocation) }}</p>
+                    <p v-if="item.data.phone">{{ item.data.phone }}</p>
+                    <p v-if="item.data.website">Website: {{ item.data.website }}</p>
                     <p v-if="item.data.description">{{ item.data.description }}</p>
                     <p v-if="item.data.connectionDetails?.rideCapacity">{{service?.categorySlug==='sua-chua-cuu-ho'?'Khả năng hỗ trợ':'Sức chứa đặt xe'}} · {{ item.data.connectionDetails.rideCapacity }} {{service?.categorySlug==='sua-chua-cuu-ho'?'yêu cầu hỗ trợ':'chuyến'}} đồng thời</p>
                     <ConnectionFacts :details="item.data.connectionDetails" />
@@ -295,7 +339,9 @@ async function handleUnsuspend() {
                 <template v-else>
                   <ServiceArtwork :src="profile.backgroundUrl" :fallback-src="defaultServiceCover" cover />
                   <div class="profile-name"><ServiceArtwork :src="profile.avatarUrl" :fallback-src="defaultServiceAvatar" /><span>{{ profile.address || 'Chưa có địa chỉ' }}</span></div>
+                  <p class="detail-muted">Vị trí gốc: {{ formatProfileLocation(profile.baseLocation) }}</p>
                   <p v-if="profile.phone">{{ profile.phone }}</p>
+                  <p v-if="profile.website">Website: {{ profile.website }}</p>
                   <p v-if="profile.description">{{ profile.description }}</p>
                   <p v-if="profile.connectionDetails?.rideCapacity">{{service?.categorySlug==='sua-chua-cuu-ho'?'Khả năng hỗ trợ':'Sức chứa đặt xe'}} · {{ profile.connectionDetails.rideCapacity }} {{service?.categorySlug==='sua-chua-cuu-ho'?'yêu cầu hỗ trợ':'chuyến'}} đồng thời</p>
                   <ConnectionFacts :details="profile.connectionDetails" />
@@ -353,10 +399,10 @@ async function handleUnsuspend() {
             <p v-if="isSuspended && service.suspendedUntil" class="detail-muted">Đình chỉ đến {{ dateTime(service.suspendedUntil) }}</p>
             <div v-if="canReview && !pendingProfile" class="detail-actions">
               <button type="button" class="admin-button detail-primary" @click="showApproveConfirm = true">{{ approveLabel }}</button>
-              <button type="button" class="admin-button danger" @click="showRejectConfirm = true">Từ chối hồ sơ</button>
+              <button type="button" class="admin-button danger" @click="openRejectModal">Từ chối hồ sơ</button>
             </div>
             <button v-if="isApproved" type="button" class="admin-button" @click="showToggleStatusConfirm = true"><Power :size="16" />{{ acceptsOperation ? 'Tắt hoạt động' : 'Cho phép hoạt động' }}</button>
-            <button v-if="isApproved && !canReview" type="button" class="admin-button detail-warning" @click="showSuspendModal = true"><AlertTriangle :size="16" /> Đình chỉ dịch vụ</button>
+            <button v-if="isApproved && !canReview" type="button" class="admin-button detail-warning" @click="openSuspendModal"><AlertTriangle :size="16" /> Đình chỉ dịch vụ</button>
             <button v-if="isSuspended" type="button" class="admin-button detail-primary" @click="showUnsuspendConfirm = true">Gỡ đình chỉ</button>
           </section>
           <section class="detail-card">
@@ -399,8 +445,9 @@ async function handleUnsuspend() {
       variant="danger"
       icon-type="reject"
       :loading="actionLoading"
+      :confirm-disabled="!rejectReason.trim()"
       @confirm="handleReject"
-      @cancel="showRejectConfirm = false; targetProfileForAction = null"
+      @cancel="closeRejectModal"
     >
       <div class="mt-4 space-y-3">
         <!-- Nút chọn nhanh lý do -->
@@ -479,8 +526,9 @@ async function handleUnsuspend() {
       variant="danger"
       icon-type="reject"
       :loading="actionLoading"
+      :confirm-disabled="!suspendReason.trim()"
       @confirm="handleSuspend"
-      @cancel="showSuspendModal = false"
+      @cancel="closeSuspendModal"
     >
       <div class="mt-4 space-y-3">
         <!-- Nút chọn nhanh lý do -->

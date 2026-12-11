@@ -62,8 +62,10 @@ describe('Technical assistance uses one customer site with ride-style matching',
   const h=setup(),s=h.state();const r:any=executeBooking(s,ids.customer,'assistance_direct',{...direct,type:'create',requestKind:'ASSISTANCE'},1000);
   executeBooking(s,ids.provider,'assistance_accept',{type:'accept',requestId:r.id},1001);
   s.services[ids.service].available=false;s.services[ids.service].operatingStatus='BUSY';
-  executeBooking(s,ids.customer,'assistance_c_done',{type:'confirm',requestId:r.id},1002);
-  executeBooking(s,ids.provider,'assistance_p_done',{type:'confirm',requestId:r.id},1003);
+  expect(()=>executeBooking(s,ids.customer,'assistance_c_early',{type:'confirm',requestId:r.id},1002)).toThrow('Cần xác nhận đã đến chỗ khách trước khi xác nhận đã gặp nhau.');
+  executeBooking(s,ids.provider,'assistance_arrived',{type:'progress',requestId:r.id,progress:'ARRIVED',expectedStatus:'ACCEPTED'},1002);
+  executeBooking(s,ids.customer,'assistance_c_done',{type:'confirm',requestId:r.id},1003);
+  executeBooking(s,ids.provider,'assistance_p_done',{type:'confirm',requestId:r.id},1004);
   expect(s.services[ids.service].occupied).toEqual([]);
   expect(s.services[ids.service].available).toBe(true);
  });

@@ -5,7 +5,7 @@ const requestId='11111111-1111-4111-8111-111111111111';
 function fixture(slug:string){
  const state=emptyBookingState();
  state.requests[requestId]={id:requestId,customerId:'customer',serviceId:'shop',categoryId:'food',status:'ACCEPTED',pickup:{lat:10,lng:105},destination:null,createdAt:1,expiresAt:2,cancelledAt:null};
- state.services.shop={id:'shop',ownerId:'provider',serviceTypeId:'fruit',eligible:true,enabled:false,available:false,limit:1,occupied:[requestId]};
+ state.services.shop={id:'shop',ownerId:'provider',serviceTypeId:'fruit',eligible:true,enabled:false,available:false,point:{lat:10,lng:105},limit:1,occupied:[requestId]};
  const service=new BookingService({transaction:async(action:any)=>{const draft=structuredClone(state);const result=await action(draft,1000,DEFAULT_POLICY,{query:async(sql:string)=>sql.includes('SELECT c.slug')?[{slug}]:[{id:'actor'}]});Object.assign(state,draft);return result}} as any);
  return {state,service};
 }

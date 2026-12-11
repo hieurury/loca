@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'booking_push_client.dart';
 import '../../core/services/mobile_error.dart';
 import 'workspace_api.dart';
 import 'connection_feedback.dart';
@@ -19,15 +22,60 @@ String preorderStatus(dynamic status) =>
     }[status] ??
     status.toString();
 
+String preorderDisplayStatus(Json session) {
+  final details = session['details'] is Map
+      ? session['details'] as Map
+      : const {};
+  if (details['completionMethod'] == 'AUTO') return 'Tự động hoàn tất';
+  if (details['receivedAt'] != null) return 'Đã lấy món';
+  if (session['expiredAt'] != null || session['status'] == 'EXPIRED') {
+    return 'Đã hết hạn';
+  }
+  return preorderStatus(session['status']);
+}
+
+String? preorderReason(Json session) {
+  final details = session['details'] is Map
+      ? session['details'] as Map
+      : const {};
+  for (final raw in [
+    session['cancellationReason'],
+    details['cancellationReason'],
+    details['rejectionReason'],
+    session['reason'],
+  ]) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isNotEmpty) return text;
+  }
+  return null;
+}
+
+String? preorderNote(Json session) {
+  final details = session['details'] is Map
+      ? session['details'] as Map
+      : const {};
+  for (final raw in [details['note'], details['notes']]) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isNotEmpty) return text;
+  }
+  return null;
+}
+
 class PreorderMenu extends StatefulWidget {
   final WorkspaceApi api;
   final String serviceId;
+  final bool owner;
+  final String? activityStatus;
+  final bool isActive;
   final Future<bool> Function() login;
   final VoidCallback onCreated;
   const PreorderMenu({
     super.key,
     required this.api,
     required this.serviceId,
+    this.owner = false,
+    this.activityStatus,
+    this.isActive = true,
     required this.login,
     required this.onCreated,
   });
@@ -38,15 +86,35 @@ class PreorderMenu extends StatefulWidget {
 class _PreorderMenuState extends State<PreorderMenu> {
   List<Json> _menu = [];
   final Map<int, int> _quantities = {};
+  final TextEditingController _noteController = TextEditingController();
   bool _loading = true, _busy = false, _review = false, _enabled = false;
+  late bool _isOwner = widget.owner;
+  late bool _isActive = widget.isActive;
+  late String? _activityStatus = widget.activityStatus;
   int _minutes = 15;
+  DateTime? _customReadyAt;
   Json? _pendingBody;
   String? _pendingSignature, _pendingKey;
   String? _error;
+
+  bool get _pausedOrOffline =>
+      !_isActive ||
+      const ['OFFLINE', 'PAUSED', 'UNAVAILABLE'].contains(_activityStatus);
+
+  bool get _isBusyShop => _activityStatus == 'BUSY';
+
+  bool get _canOrder => _enabled && !_isOwner && !_pausedOrOffline;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -57,12 +125,20 @@ class _PreorderMenuState extends State<PreorderMenu> {
     try {
       final detail = await widget.api.call('/services/${widget.serviceId}');
       final menu = rows(detail['connectionDetails']?['menu']);
+      final currentUserId = widget.api.user?['id'];
       if (mounted) {
         setState(() {
           _menu = menu;
           _enabled = (detail['enabledModules'] as List? ?? []).contains(
             'order_food',
           );
+          _isOwner =
+              widget.owner ||
+              (currentUserId != null && detail['ownerId'] == currentUserId);
+          if (detail['isActive'] is bool) _isActive = detail['isActive'] as bool;
+          if (detail['activityStatus'] is String) {
+            _activityStatus = detail['activityStatus'] as String;
+          }
         });
       }
     } catch (e) {
@@ -79,8 +155,56 @@ class _PreorderMenuState extends State<PreorderMenu> {
     }
   }
 
+  Future<void> _pickCustomTime() async {
+    final now = DateTime.now();
+    final initial = _customReadyAt ?? now.add(Duration(minutes: _minutes));
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+      helpText: 'Chọn giờ nhận món',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn',
+    );
+    if (picked == null || !mounted) return;
+    final candidate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (candidate.isBefore(now.subtract(const Duration(minutes: 1)))) {
+      setState(
+        () => _error = 'Thời gian nhận món phải từ hiện tại trở đi.',
+      );
+      return;
+    }
+    setState(() {
+      _error = null;
+      _customReadyAt = candidate;
+    });
+  }
+
   Future<void> _send() async {
     if (!await widget.login() || !mounted) return;
+    if (_isOwner) {
+      setState(() => _error = 'Bạn không thể tự đặt món tại quán của mình.');
+      return;
+    }
+    if (_pausedOrOffline) {
+      setState(
+        () => _error = 'Quán hiện đang tạm dừng hoặc ngoại tuyến, chưa nhận đơn.',
+      );
+      return;
+    }
+    final now = DateTime.now();
+    final readyAt = _customReadyAt ?? now.add(Duration(minutes: _minutes));
+    if (readyAt.isBefore(now.subtract(const Duration(minutes: 1)))) {
+      setState(
+        () => _error = 'Thời gian nhận món phải từ hiện tại trở đi.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -101,18 +225,24 @@ class _PreorderMenuState extends State<PreorderMenu> {
           if (entry.value > 0)
             {'name': _menu[entry.key]['name'], 'quantity': entry.value},
       ];
-      final signature = '${widget.serviceId}:$_minutes:$items';
-      if (_pendingSignature != signature) {
+      final note = _noteController.text.trim();
+      final signature =
+          '${widget.serviceId}:${_customReadyAt?.toIso8601String() ?? _minutes}:$note:$items';
+      final cachedReadyAt = _pendingBody?['readyAt'] is String
+          ? DateTime.tryParse(_pendingBody!['readyAt'] as String)
+          : null;
+      final cachedStale =
+          cachedReadyAt != null &&
+          cachedReadyAt.isBefore(now.subtract(const Duration(minutes: 1)));
+      if (_pendingSignature != signature || cachedStale) {
         _pendingSignature = signature;
         _pendingKey = WorkspaceApi.commandKey();
         _pendingBody = {
           'type': 'createPreorder',
           'serviceId': widget.serviceId,
           'items': items,
-          'readyAt': DateTime.now()
-              .add(Duration(minutes: _minutes))
-              .toUtc()
-              .toIso8601String(),
+          'readyAt': readyAt.toUtc().toIso8601String(),
+          if (note.isNotEmpty) 'note': note,
         };
       }
       await widget.api.call(
@@ -121,6 +251,9 @@ class _PreorderMenuState extends State<PreorderMenu> {
         key: _pendingKey,
         body: _pendingBody,
       );
+      _pendingSignature = null;
+      _pendingKey = null;
+      _pendingBody = null;
       if (mounted) widget.onCreated();
     } catch (e) {
       if (mounted) {
@@ -150,7 +283,30 @@ class _PreorderMenuState extends State<PreorderMenu> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 20),
-        if (_enabled)
+        if (_enabled && !_isOwner && _pausedOrOffline)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Quán hiện đang tạm dừng hoặc ngoại tuyến, chưa nhận đặt món.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (_canOrder && _isBusyShop)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'Quán hiện đang đông khách, thời gian chuẩn bị có thể lâu hơn.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+        if (_canOrder)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
@@ -193,7 +349,7 @@ class _PreorderMenuState extends State<PreorderMenu> {
                       ],
                     ),
                   ),
-                  if (_enabled)
+                  if (_canOrder)
                     IconButton(
                       tooltip: 'Giảm ${_menu[i]['name']}',
                       onPressed: _busy || (_quantities[i] ?? 0) == 0
@@ -203,8 +359,8 @@ class _PreorderMenuState extends State<PreorderMenu> {
                             ),
                       icon: const Icon(Icons.remove),
                     ),
-                  if (_enabled) Text('${_quantities[i] ?? 0}'),
-                  if (_enabled)
+                  if (_canOrder) Text('${_quantities[i] ?? 0}'),
+                  if (_canOrder)
                     IconButton(
                       tooltip: 'Thêm ${_menu[i]['name']}',
                       onPressed: _busy
@@ -217,22 +373,48 @@ class _PreorderMenuState extends State<PreorderMenu> {
                 ],
               ),
             ),
-        if (_review) ...[
+        if (_canOrder && _review) ...[
           const SizedBox(height: 8),
           DetailSection(
             title: 'Thời gian nhận món',
             child: Wrap(
               spacing: 8,
+              runSpacing: 6,
               children: [
                 for (final m in [15, 30, 60])
                   ChoiceChip(
                     label: Text('$m phút nữa'),
-                    selected: _minutes == m,
+                    selected: _customReadyAt == null && _minutes == m,
                     onSelected: _busy
                         ? null
-                        : (_) => setState(() => _minutes = m),
+                        : (_) => setState(() {
+                            _customReadyAt = null;
+                            _minutes = m;
+                          }),
                   ),
+                ChoiceChip(
+                  label: Text(
+                    _customReadyAt != null
+                        ? 'Lúc ${_customReadyAt!.hour.toString().padLeft(2, '0')}:${_customReadyAt!.minute.toString().padLeft(2, '0')}'
+                        : 'Chọn giờ khác',
+                  ),
+                  selected: _customReadyAt != null,
+                  onSelected: _busy ? null : (_) => _pickCustomTime(),
+                ),
               ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _noteController,
+            enabled: !_busy,
+            maxLength: 2000,
+            minLines: 2,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú cho quán (tùy chọn)',
+              hintText: 'Ít cay, không hành, yêu cầu riêng…',
+              border: OutlineInputBorder(),
             ),
           ),
           TextButton(
@@ -240,7 +422,7 @@ class _PreorderMenuState extends State<PreorderMenu> {
             child: const Text('Chọn lại món'),
           ),
         ],
-        if (_enabled)
+        if (_canOrder)
           FilledButton(
             onPressed: _busy || selected.isEmpty
                 ? null
@@ -271,6 +453,7 @@ class PreorderSessions extends StatefulWidget {
   final bool history;
   final String? initialSessionId;
   final ValueChanged<String>? onViewed;
+  final ValueChanged<Json>? onRequestDelivery;
   final Future<void> Function(Json) command;
   const PreorderSessions({
     super.key,
@@ -280,6 +463,7 @@ class PreorderSessions extends StatefulWidget {
     this.history = false,
     this.initialSessionId,
     this.onViewed,
+    this.onRequestDelivery,
     required this.command,
   });
   @override
@@ -299,7 +483,32 @@ class _PreorderSessionsState extends State<PreorderSessions> {
   String? _error;
   Future<void> _act(Json session, String type) async {
     String? reason;
-    if (type == 'reject' || type == 'cancel') {
+    final customerPendingCancel =
+        type == 'cancel' &&
+        session['customerId'] == widget.actor &&
+        session['status'] == 'PENDING';
+    if (customerPendingCancel) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Hủy đặt món'),
+          content: const Text(
+            'Bạn có chắc muốn hủy yêu cầu đặt món đang chờ quán xác nhận?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Xác nhận hủy'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    } else if (type == 'reject' || type == 'cancel') {
       final controller = TextEditingController();
       reason = await showDialog<String>(
         context: context,
@@ -340,6 +549,17 @@ class _PreorderSessionsState extends State<PreorderSessions> {
         'expectedVersion': session['version'],
         'reason': ?reason,
       });
+      if (const {'accept', 'reject', 'cancel', 'ready'}.contains(type)) {
+        final sid = session['id']?.toString() ?? '';
+        if (sid.isNotEmpty) {
+          final expiresAt = DateTime.now()
+              .add(const Duration(minutes: 10))
+              .millisecondsSinceEpoch;
+          unawaited(
+            BookingPushClient.dismissAnswered(widget.actor, sid, expiresAt),
+          );
+        }
+      }
     } catch (e) {
       if (mounted) {
         setState(
@@ -391,7 +611,7 @@ class _PreorderSessionsState extends State<PreorderSessions> {
           RequestCard(
             key: ValueKey(s['id']),
             title: 'Đặt món',
-            status: preorderStatus(s['status']),
+            status: preorderDisplayStatus(s),
             terminal: localRequestGroup(s, widget.actor) == 'history',
             icon: Icons.restaurant_outlined,
             child: Column(
@@ -412,15 +632,15 @@ class _PreorderSessionsState extends State<PreorderSessions> {
                     requestDate(s['details']['readyAt']),
                   ),
                 ],
-                if (s['reason'] != null)
-                  RequestFact('Lý do', s['reason'].toString()),
+                if (preorderReason(s) != null)
+                  RequestFact('Lý do', preorderReason(s)!),
                 if (_expanded.contains(s['id'])) ...[
                   const Divider(height: 20),
                   RequestFact('Mã yêu cầu', s['id'].toString()),
                   if (s['createdAt'] != null)
                     RequestFact('Đã tạo', requestDate(s['createdAt'])),
-                  if (s['details']?['notes'] != null)
-                    RequestFact('Ghi chú', s['details']['notes'].toString()),
+                  if (preorderNote(s) != null)
+                    RequestFact('Ghi chú', preorderNote(s)!),
                 ],
                 if (s['details']?['receivedAt'] != null && widget.api != null)
                   ConnectionFeedback(
@@ -472,20 +692,38 @@ class _PreorderSessionsState extends State<PreorderSessions> {
                     ],
                     if (s['customerId'] == widget.actor &&
                         s['status'] == 'READY' &&
-                        s['details']?['receivedAt'] == null)
+                        s['details']?['receivedAt'] == null) ...[
                       FilledButton.tonal(
                         onPressed: _busy
                             ? null
                             : () => _act(s, 'confirmReceived'),
                         child: const Text('Đã lấy món'),
                       ),
+                      if (widget.onRequestDelivery != null)
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => widget.onRequestDelivery!(s),
+                          icon: const Icon(
+                            Icons.local_shipping_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Nhờ giao hộ'),
+                        ),
+                    ],
                     if (s['providerId'] == widget.actor &&
-                        s['status'] == 'ACCEPTED')
+                        s['status'] == 'ACCEPTED') ...[
                       FilledButton.tonalIcon(
                         onPressed: _busy ? null : () => _act(s, 'ready'),
                         icon: const Icon(Icons.check, size: 18),
                         label: const Text('Món đã sẵn sàng'),
                       ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _act(s, 'cancel'),
+                        icon: const Icon(Icons.close, size: 18),
+                        label: const Text('Hủy đơn'),
+                      ),
+                    ],
                   ],
                 ),
               ],

@@ -25,7 +25,7 @@ describe('registered service location source', () => {
       onlinePresence:{heartbeat:async()=>{},visibleIds:async()=>['service']},
     });
     await service.updatePresence('service','owner',{latitude:10,longitude:105,locationSharingEnabled:true});
-    expect(query.mock.calls[0][0]).toContain('profile.base_location IS NULL AND service.base_location IS NULL');
+    expect(query).not.toHaveBeenCalled();
     expect(updateLocation).not.toHaveBeenCalled();expect(broadcastServiceMoved).not.toHaveBeenCalled();
   });
 });

@@ -332,7 +332,7 @@ class ServiceMovementFieldsState extends State<ServiceMovementFields> {
           const SizedBox(height: 12),
           Text(
             vehicleType == 'boat'
-                ? 'Đường thủy nối các điểm theo thứ tự. Thêm điểm để vạch đúng luồng đi.'
+                ? 'Đường thủy hiển thị mũi tên hướng di chuyển giữa các điểm (chỉ cần chọn điểm đầu, điểm cuối hoặc các bến chính).'
                 : 'Chọn nhiều điểm để dựng đúng đường đi mong muốn.',
           ),
           DropdownButtonFormField<String>(
@@ -351,7 +351,7 @@ class ServiceMovementFieldsState extends State<ServiceMovementFields> {
               if (vehicleType == 'boat')
                 const DropdownMenuItem(
                   value: 'boat',
-                  child: Text('Đường thủy · Nối điểm'),
+                  child: Text('Đường thủy · Hướng di chuyển'),
                 ),
             ],
             onChanged: enabled
@@ -385,6 +385,8 @@ class ServiceMovementFieldsState extends State<ServiceMovementFields> {
                 vehiclePosition: coordinates.first,
                 vehicleBearing: 0,
                 routePoints: coordinates,
+                waterwayServiceRoute:
+                    vehicleType == 'boat' || route['vehicle'] == 'boat',
                 routeOrigin: RouteMapPoint(coordinates.first, 'Xuất phát'),
                 routeDestination: RouteMapPoint(coordinates.last, 'Kết thúc'),
                 onServiceTap: (_) {},

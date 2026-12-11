@@ -12,6 +12,14 @@ import {subscribeConnectionUpdates} from '../../services/connection-updates';
 import {feedbackOutcomes} from "../../utils/feedback";
 import {api} from '../../services/api';
 import {publicRequestNotice,type RequestNoticeState} from '../../utils/public-request-notices';
+import {
+  decisionNotificationId,
+  loadSeenNotificationIds,
+  loadToastedNotificationIds,
+  markNotificationsSeen,
+  saveSeenNotificationIds,
+  saveToastedNotificationIds,
+} from '../../utils/user-notifications';
 const requestVersions=new Map<string,RequestNoticeState>();
 let requestTime=0,identityEpoch=0;
 const auth = useAuthStore();
@@ -53,7 +61,10 @@ async function sync() {
       for(const r of snapshot.requests){
         if(r.customerId!==identity && !snapshot.services.some((s:any)=>s.id===r.serviceId && s.mine))continue;
         if(r.status!=='PENDING_ACCEPTANCE' || r.expiresAt<=snapshot.serverTime)notices.value=notices.value.filter(n=>n.id!==r.id||n.category!=='request');
-        const state={requestKind:r.requestKind,status:r.status,progress:r.progress,...snapshot.bookings.find((b:any)=>b.requestId===r.id)};
+        const offerCount = Array.isArray(snapshot.offers)
+          ? snapshot.offers.filter((o: any) => o.requestId === r.id && o.status === 'PENDING').length
+          : 0;
+        const state={requestKind:r.requestKind,status:r.status,progress:r.progress,offerCount,...snapshot.bookings.find((b:any)=>b.requestId===r.id)};
         const text=r.status==='PENDING_ACCEPTANCE' && r.expiresAt<=snapshot.serverTime ? '' : publicRequestNotice(state,requestVersions.get(r.id),r.customerId===identity);
         if(text)notices.value=[{id:r.id,text,kind:'PUBLIC_REQUEST',category:r.status==='PENDING_ACCEPTANCE'?'request':workflowNoticeCategory({status:r.status,offers:[]})},...notices.value.filter(n=>n.id!==r.id)].slice(0,3);
         requestVersions.set(r.id,state);
@@ -64,15 +75,56 @@ async function sync() {
     if (Date.now() >= decisionsAt) {
       decisionsAt = Date.now() + 30000;
       try {
-        const decisions = await api.get<{ id: string; sourceId: string; sourceKind: string; type: string; at: string; outcome: string }[]>('/feedback/decisions');
+        const decisions = await api.get<{
+          id: string;
+          sourceId: string;
+          sourceKind: string;
+          type: string;
+          at: string;
+          outcome?: string | null;
+          target?: string;
+          serviceName?: string;
+        }[]>('/feedback/decisions');
         if (auth.user?.id !== identity || epoch !== identityEpoch) return;
+        const persistedSeen = loadSeenNotificationIds(identity);
+        const persistedToasted = loadToastedNotificationIds(identity);
+        const newlyToasted: string[] = [];
+        let hasNewDecision = false;
         for (const decision of [...decisions].reverse()) {
-          const id = decision.id + ':' + decision.type;
+          const id = decisionNotificationId(decision);
           if (decisionSeen.has(id)) continue;
           decisionSeen.add(id);
+          if (persistedSeen.has(id) || persistedToasted.has(id)) continue;
+          hasNewDecision = true;
+          newlyToasted.push(id);
           if (Date.now() - Date.parse(decision.at) > 86400000) continue;
-          const text = (decision.type === 'reviewAppeal' ? 'Kết quả kháng cáo' : 'Kết quả báo cáo') + ' · ' + feedbackOutcomes[decision.outcome];
-          notices.value = [{ id, text, kind: 'FEEDBACK', category: 'system' as const, sourceId: decision.sourceId, sourceKind: decision.sourceKind }, ...notices.value].slice(0, 3);
+          if (decision.type === 'filed') {
+            const text = decision.target === 'SERVICE'
+              ? `${decision.serviceName ? `Dịch vụ "${decision.serviceName}"` : 'Dịch vụ của bạn'} có báo cáo mới đang chờ xem xét`
+              : 'Tài khoản của bạn có báo cáo mới đang chờ xem xét';
+            notices.value = [{ id, text, kind: 'FEEDBACK', category: 'issue' as const, sourceId: decision.sourceId, sourceKind: decision.sourceKind }, ...notices.value].slice(0, 3);
+          } else {
+            const outcomeText = (decision.outcome && feedbackOutcomes[decision.outcome]) || decision.outcome || '';
+            const appealAccepted =
+              decision.type === 'reviewAppeal' &&
+              (decision.outcome === 'UNSUBSTANTIATED' || decision.outcome === 'INSUFFICIENT_EVIDENCE');
+            const heading = appealAccepted
+              ? 'Kháng cáo được chấp thuận'
+              : decision.type === 'reviewAppeal'
+                ? 'Kết quả kháng cáo'
+                : 'Kết quả báo cáo';
+            const text = heading + (outcomeText ? ' · ' + outcomeText : '');
+            notices.value = [{ id, text, kind: 'FEEDBACK', category: 'system' as const, sourceId: decision.sourceId, sourceKind: decision.sourceKind }, ...notices.value].slice(0, 3);
+          }
+        }
+        if (newlyToasted.length) {
+          saveToastedNotificationIds(
+            identity,
+            markNotificationsSeen(persistedToasted, newlyToasted),
+          );
+        }
+        if (hasNewDecision && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('loca-notifications-refresh'));
         }
       } catch { /* Report decisions remain available in their history. */ }
     }
@@ -86,7 +138,20 @@ async function sync() {
     if (auth.user?.id !== identity || epoch!==identityEpoch) return;
     for (const s of result.sessions) {
       const old = versions.get(s.id);
-      if (initialized && (old === undefined || old.version < s.version)) {
+      const pendingPreorderForProvider =
+        s.kind === "PREORDER" &&
+        s.providerId === identity &&
+        s.status === "PENDING" &&
+        (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
+      if (s.kind === "PREORDER" && !pendingPreorderForProvider) {
+        notices.value = notices.value.filter(
+          (n) => n.id !== s.id || n.category !== "request",
+        );
+      }
+      if (
+        (initialized && (old === undefined || old.version < s.version)) ||
+        (!initialized && pendingPreorderForProvider)
+      ) {
         const text = connectionNotice(s, identity, old);
         if (text)
           notices.value = [
@@ -118,8 +183,20 @@ watch(
 let stopSocket:(()=>void)|undefined;
 watch(()=>auth.accessToken,token=>{stopSocket?.();if(token)stopSocket=subscribeConnectionUpdates(token,()=>void sync())},{immediate:true});
 function readNotice(event:Event){const id=(event as CustomEvent).detail?.sessionId;notices.value=notices.value.filter(n=>n.id!==id||n.category!=='message')}
+function handleNotificationsSeen(event:Event){const ids=(event as CustomEvent).detail?.ids;if(!Array.isArray(ids)||!ids.length)return;const seen=new Set<string>(ids);notices.value=notices.value.filter(n=>n.kind!=='FEEDBACK'||!seen.has(n.id));}
+function openNotice(n:{id:string;kind:string}){
+  notices.value=notices.value.filter((x)=>x.id!==n.id);
+  if(n.kind==='FEEDBACK' && auth.user?.id){
+    const next=markNotificationsSeen(loadSeenNotificationIds(auth.user.id),[n.id]);
+    saveSeenNotificationIds(auth.user.id,next);
+    if(typeof window!=='undefined' && typeof window.dispatchEvent==='function' && typeof CustomEvent==='function'){
+      window.dispatchEvent(new CustomEvent('loca-notifications-refresh'));
+    }
+  }
+}
 onMounted(() => {
   window.addEventListener('connection-chat-read',readNotice);
+  window.addEventListener('loca-notifications-seen',handleNotificationsSeen);
   void sync();
   timer = setInterval(sync, 5000);
   window.addEventListener("online", sync);
@@ -127,6 +204,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   stopSocket?.();window.removeEventListener('connection-chat-read',readNotice);
+  window.removeEventListener('loca-notifications-seen',handleNotificationsSeen);
   if (timer) clearInterval(timer);
   window.removeEventListener("online", sync);
   document.removeEventListener("visibilitychange", sync);
@@ -144,7 +222,7 @@ onUnmounted(() => {
         <span class="notice-kind">{{noticeKinds[n.category].label}}</span><p>{{ n.text }}</p>
         <RouterLink
           :to="n.kind === 'FEEDBACK' ? {path:'/',query:{layers:'services',feedback:'1',sourceId:n.sourceId,sourceKind:n.sourceKind}} : n.kind === 'PUBLIC_REQUEST' ? {path:'/',query:{layers:'services',request:n.id}} : n.kind === 'PREORDER' ? { path: '/services', query: { preorder: n.id } } : { path: '/', query: { layers:'services', delivery: n.id,...(n.category==='message'?{channel:'chat'}:{}) } }"
-          @click="notices = notices.filter((x) => x.id !== n.id)"
+          @click="openNotice(n)"
           >{{n.kind === 'FEEDBACK' ? 'Xem kết quả' : n.category==='message'?'Mở kênh chat':'Xem kết nối'}}</RouterLink
         >
       </div>

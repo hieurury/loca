@@ -178,6 +178,7 @@ function mount(initialProps: Record<string,any> = {}, focusExisting = true) {
         onWaitingMap: (v: any) => events.push(["waiting", v]),
         onEnded: () => events.push(["ended"]),
         onMapSession: (v: any) => {events.push(["session", v]);session.value=v;},
+        onMapFocus: (v: any) => events.push(["mapFocus", v]),
       }), session.value ? h(ConnectionNavigation, {session:session.value,
         onScene:(v:any)=>events.push(["navigation",v]),
         onConfirm:()=>panel.value.confirmActive(),onCancel:(reason:string)=>panel.value.cancelActive(reason)
@@ -278,9 +279,12 @@ describe("Product map booking safety", () => {
     const root=node('root'),progress=vi.fn(),confirm=vi.fn();
     const session=reactive<any>({request:{id:'public',customerId:'customer',categoryId:'food'},actorId:'provider',category:{slug:'an-uong'},booking:{},service:{name:'Quán'},online:true,busy:false});
     const app=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session,onProgress:progress,onConfirm:confirm})});app.mount(root);await flush();
+    expect(button(root,'Xác nhận hoàn tất')).toBeUndefined();
     await button(root,'Đã chuẩn bị xong món').props.onClick();await flush();expect(progress).not.toHaveBeenCalled();
     const accept=()=>all(root).find(n=>n.type==='button' && text(n).trim()==='Xác nhận')!;
     await accept().props.onClick();await flush();expect(progress).toHaveBeenCalledWith('READY');
+    session.request.progress='READY';await flush();
+    expect(button(root,'Đã chuẩn bị xong món')).toBeUndefined();
     await button(root,'Xác nhận hoàn tất').props.onClick();await flush();expect(confirm).not.toHaveBeenCalled();
     session.online=false;await flush();await accept().props.onClick();await flush();expect(confirm).not.toHaveBeenCalled();
     session.online=true;await button(root,'Xác nhận hoàn tất').props.onClick();await flush();session.request.id='different-request';await flush();expect(accept()).toBeUndefined();expect(confirm).not.toHaveBeenCalled();app.unmount();
@@ -1174,6 +1178,7 @@ it('keeps direct accepted assistance in the shared non-locking session with cate
  await flush();
  expect(text(sessionRoot)).toContain('Đường 30/4, Ninh Kiều');
  expect(text(sessionRoot)).toContain('Đã đến chỗ khách');
+ expect(button(sessionRoot,'Xác nhận đã gặp nhau')).toBeUndefined();
  await button(sessionRoot,'Xem vị trí trên bản đồ').props.onClick();
  expect(focus).toHaveBeenCalledWith(state.requests[0].pickup);
  sessionApp.unmount();
@@ -1386,10 +1391,10 @@ it('coalesces overlapping refresh calls so initial categories populate and rejec
 });
 it('keeps PublicRequestSession confirmation dialog and cancel draft open across session snapshot refreshes',async()=>{
  const root=node('root'),confirm=vi.fn();
- const session=ref<any>({request:{id:'req-1',status:'ACCEPTED',customerId:'cust-1',categoryId:'ride'},actorId:'cust-1',category:{slug:'di-chuyen'},booking:{},service:{name:'Xe thử'},serverTime:1000,online:true,busy:false});
+ const session=ref<any>({request:{id:'req-1',status:'ACCEPTED',progress:'ARRIVED',customerId:'cust-1',categoryId:'ride'},actorId:'cust-1',category:{slug:'di-chuyen'},booking:{},service:{name:'Xe thử'},serverTime:1000,online:true,busy:false});
  const app=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session:session.value,onConfirm:confirm})});
  app.mount(root);await flush();
- await button(root,'Xác nhận hoàn tất').props.onClick();await flush();
+ await button(root,'Xác nhận đã gặp nhau').props.onClick();await flush();
  const accept=()=>all(root).find(n=>n.type==='button'&&text(n).trim()==='Xác nhận');
  expect(accept()).toBeDefined();
  session.value={...session.value,serverTime:4000,address:'Đường 30 Tháng 4',routePreview:{durationText:'3 phút',distanceText:'1.13 km'}};
@@ -1406,5 +1411,67 @@ it('keeps PublicRequestSession confirmation dialog and cancel draft open across 
  session.value={...session.value,request:{...session.value.request,status:'COMPLETED'}};
  await flush();
  expect(all(root).find(n=>n.type==='textarea')).toBeUndefined();
+ app.unmount();
+});
+
+it('highlights milestone progress notice prominently without client-side confirmation blocking and displays server errors in footer',async()=>{
+ const root=node('root'),confirm=vi.fn(),progress=vi.fn();
+ const pickup={lat:10.0299,lng:105.7706};
+ const far={lat:10.045,lng:105.785};
+ const session=ref<any>({
+  request:{id:'req-prox',status:'ACCEPTED',customerId:'cust-1',requestKind:'ASSISTANCE',pickup},
+  actorId:'cust-1',
+  category:{slug:'sua-chua-cuu-ho'},
+  booking:{},
+  service:{name:'Cứu hộ 24h',point:far},
+  positions:{},
+  online:true,
+  busy:false,
+ });
+ const app=renderer.createApp({setup:()=>()=>h(PublicRequestSession,{session:session.value,onConfirm:confirm,onProgress:progress})});
+ app.mount(root);await flush();
+ // Customer must wait for ARRIVED before meeting confirmation appears
+ expect(button(root,'Xác nhận đã gặp nhau')).toBeUndefined();
+ expect(text(root)).toContain('Đang chờ người hỗ trợ xác nhận đã đến chỗ khách.');
+
+ // Once ARRIVED + peer confirmed, milestones show prominently and confirm appears
+ session.value={
+  ...session.value,
+  request:{...session.value.request,progress:'ARRIVED'},
+  booking:{providerConfirmedAt:1000},
+ };
+ await flush();
+ const milestones=all(root).filter(n=>String(n.props.class||'').includes('public-session-milestone'));
+ expect(milestones).toHaveLength(2);
+ expect(text(milestones[0])).toContain('Người hỗ trợ đã xác nhận đến chỗ khách.');
+ expect(text(milestones[1])).toContain('Dịch vụ đã xác nhận gặp nhau.');
+ expect(text(root)).not.toContain('phạm vi 100 m');
+ expect(button(root,'Xác nhận đã gặp nhau').props.disabled).toBe(false);
+ session.value={...session.value,error:'Hệ thống xác nhận vị trí hiện tại của bạn không hợp lệ để hoàn thành thao tác này.'};
+ await flush();
+ const errorBox=all(root).find(n=>String(n.props.class||'').includes('public-session-error'));
+ expect(errorBox).toBeDefined();
+ expect(errorBox!.props.role).toBe('alert');
+ expect(text(errorBox!)).toContain('Hệ thống xác nhận vị trí hiện tại của bạn không hợp lệ');
+ app.unmount();
+});
+
+it('emits map-focus with the connected serviceId when viewing a connection detail and emits null when closed', async () => {
+ const activeSnapshot = snapshot('ACCEPTED');
+ mocks.get.mockResolvedValue(activeSnapshot);
+ const { app, panel, events } = mount({ embedded: true }, false);
+ await flush();
+ expect(events.filter(([name]) => name === 'mapFocus').at(-1)).toEqual(['mapFocus', null]);
+
+ await panel.value.openHubRequest('request');
+ await flush();
+ expect(events.filter(([name]) => name === 'mapFocus').at(-1)?.[1]).toMatchObject({
+  active: true,
+  serviceIds: ['service'],
+ });
+
+ panel.value.closePanel();
+ await flush();
+ expect(events.filter(([name]) => name === 'mapFocus').at(-1)).toEqual(['mapFocus', null]);
  app.unmount();
 });

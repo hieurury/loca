@@ -50,13 +50,14 @@ function harness(
       )
     )
       return [{ total: reports.length }];
-    if (sql.startsWith('SELECT r.data,')) return reports;
     if (
+      sql.includes('WHERE (r.reporter_id=$1 OR r.subject_id=$1)') ||
       sql.startsWith(
         'SELECT data FROM connection_workflows.reports WHERE (reporter_id',
       )
     )
-      return reports.map((data) => ({ data }));
+      return reports.map((data) => ({ data, serviceName: 'Dịch vụ' }));
+    if (sql.startsWith('SELECT r.data,')) return reports;
     throw new Error('Unexpected query: ' + sql.slice(0, 100));
   });
   return {
@@ -187,12 +188,10 @@ describe('administrative report listing', () => {
     const { service, query } = harness();
     await service.reports(CUSTOMER);
     const list = query.mock.calls.find(([sql]) =>
-      sql.startsWith(
-        'SELECT data FROM connection_workflows.reports WHERE (reporter_id',
-      ),
+      sql.includes('WHERE (r.reporter_id=$1 OR r.subject_id=$1)'),
     )!;
-    expect(list[0]).toContain('WHERE (reporter_id=$1 OR (subject_id=$1');
-    expect(list[0]).toContain("status<>'OPEN'");
+    expect(list[0]).toContain('WHERE (r.reporter_id=$1 OR r.subject_id=$1)');
+    expect(list[0]).not.toContain("status<>'OPEN'");
     expect(list[1]).toEqual([CUSTOMER, null]);
     expect(
       query.mock.calls.some(([sql]) => sql.includes('LEFT JOIN user_profiles')),

@@ -33,6 +33,7 @@ export function bookingUpdate(
     REJECTED: 'Dịch vụ đã từ chối yêu cầu',
     CANCELLED: 'Yêu cầu đã bị hủy',
     COMPLETED: 'Yêu cầu đã hoàn tất',
+    EXPIRED: 'Yêu cầu đã hết hạn',
   };
   let notice = before.status !== request.status ? statusMessages[request.status] : undefined;
   if (!notice && before.progress !== request.progress) {

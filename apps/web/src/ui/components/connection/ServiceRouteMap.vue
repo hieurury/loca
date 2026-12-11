@@ -22,6 +22,11 @@ import {
   routeMarkers,
   type DeclaredRouteStop,
 } from "../../../utils/service-route-stops";
+import {
+  ensureWaterwayChevronImage,
+  isWaterwayRoute,
+  WATERWAY_CHEVRON_IMAGE_ID,
+} from "../../../utils/waterway-route-chevron";
 const props = defineProps<{
   modelValue?: Record<string, any>;
   readonly?: boolean;
@@ -306,6 +311,7 @@ function draw() {
     );
   });
   const geometry = props.modelValue?.geometry;
+  const waterway = vehicle.value === "boat" || isWaterwayRoute(props.modelValue);
   const data = {
     type: "Feature",
     properties: {},
@@ -325,6 +331,41 @@ function draw() {
       layout: { "line-join": "round", "line-cap": "round" },
       paint: { "line-color": "#0f766e", "line-width": 5 },
     });
+  }
+  if (waterway) {
+    ensureWaterwayChevronImage(map);
+    if (!map.getLayer("service-area-route-waterway-arrows")) {
+      map.addLayer({
+        id: "service-area-route-waterway-arrows",
+        type: "symbol",
+        source: "service-area-route",
+        layout: {
+          "symbol-placement": "line",
+          "symbol-spacing": 22,
+          "icon-image": WATERWAY_CHEVRON_IMAGE_ID,
+          "icon-size": 1,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-rotation-alignment": "map",
+          "icon-pitch-alignment": "map",
+          "icon-keep-upright": false,
+        },
+      });
+    }
+  }
+  if (map.getLayer("service-area-route")) {
+    map.setLayoutProperty(
+      "service-area-route",
+      "visibility",
+      waterway ? "none" : "visible",
+    );
+  }
+  if (map.getLayer("service-area-route-waterway-arrows")) {
+    map.setLayoutProperty(
+      "service-area-route-waterway-arrows",
+      "visibility",
+      waterway ? "visible" : "none",
+    );
   }
 }
 function fit() {
@@ -535,7 +576,7 @@ onBeforeUnmount(() => {
         Chọn 2–64 điểm theo thứ tự đi qua.
         {{
           vehicle === "boat"
-            ? "Đường thủy nối lần lượt các điểm bạn chọn. Thêm điểm để bám sát luồng di chuyển."
+            ? "Đường thủy hiển thị mũi tên hướng di chuyển giữa các điểm bạn chọn (chỉ cần chọn điểm đầu, điểm cuối hoặc các bến chính)."
             : "Đường tự cập nhật theo đường giao thông sau mỗi thay đổi."
         }}
       </p>
@@ -550,7 +591,7 @@ onBeforeUnmount(() => {
             v-if="waterway || modelValue?.vehicle === 'boat'"
             value="boat"
           >
-            Đường thủy · nối điểm
+            Đường thủy · hướng di chuyển
           </option>
         </select></label
       >

@@ -58,7 +58,14 @@ import {
   geolocationErrorFeedback,
   resolveServiceSearchCenter,
 } from '../utils/map-discovery'
-import { Store, Bell, X, ArrowLeft, Car, UtensilsCrossed, Plus, Clock, ClipboardList, MessageSquare, Route } from 'lucide-vue-next'
+import {
+  resolveConnectionMapFocus,
+  selectDisplayedMapServices,
+  selectPrivateConnectionMarkers,
+  toFallbackMapService,
+  type ConnectionMapFocus,
+} from '../utils/connection-map-focus'
+import { Store, Bell, X, ArrowLeft, Car, Package, Wrench, UtensilsCrossed, Plus, Clock, ClipboardList, MessageSquare, Route } from 'lucide-vue-next'
 
 defineOptions({name:'MapWorkspace'})
 const router = useRouter()
@@ -86,6 +93,9 @@ const pickingConnectionPoint=ref<'pickup'|'destination'|null>(null)
 const privateSession=ref<any>(null)
 const connectionScene=ref<any>(null)
 const rideSessionFocused=computed(()=>false)
+const serviceConnectionFocus = ref<ConnectionMapFocus | null>(null)
+const deliveryConnectionFocus = ref<ConnectionMapFocus | null>(null)
+const preorderConnectionFocus = ref<ConnectionMapFocus | null>(null)
 const requestHubOpen=ref(false)
 type HubSection = 'current'|'processing'|'new'|'history'
 const requestHubSection=ref<HubSection>('current')
@@ -284,14 +294,57 @@ function clearDeepLinkQuery() {
 
 function changeDiscoveryMode(mode:'tourism'|'services'|'both'){clearSearchDebounce();closeRequestHub();discoveryMode.value=mode;const {place:_p,service:_s,...restQuery}=route.query;router.replace({path:'/',query:{...restQuery,layers:mode}});connectionPanel.value?.closePanel();preorderPanel.value?.close();preorderPanelOpen.value=false;handleCloseDetailBottomPanel();handleStopNavigation();isDrawerOpen.value=false;tourismExplorer.value?.clearSelection();mapRef.value?.clearSelectedService(false);aiTargetedService.value=null;aiActiveEntityId.value=null;if(!deliveryGps.value&&displayedUserCoords.value&&currentRadius.value!==null){mapRef.value?.showCoverageCircle(displayedUserCoords.value,currentRadius.value)}if(mode==='tourism'){tourismSearch.value=searchKeyword.value;if(tourismSearch.value.trim())nextTick(()=>tourismExplorer.value?.openList())}else{searchKeyword.value=tourismSearch.value;if(searchKeyword.value.trim())isDrawerOpen.value=true;fetchNearbyServices(true)}}
 watch(()=>route.query.layers,mode=>{if(mode!==undefined)discoveryMode.value=validDiscoveryMode(mode)},{immediate:true})
-onActivated(()=>{workspaceActive.value=true;nextTick(()=>workspaceMap.value?.resize())})
+onActivated(()=>{workspaceActive.value=true;nextTick(()=>{workspaceMap.value?.resize();tourismExplorer.value?.syncMap?.()})})
 onDeactivated(()=>{workspaceActive.value=false})
 const waitingMap=ref<any>(null)
 let focusedWaitingKey=""
+const connectionMapFocus = computed(() => {
+  const privateSessionFallback = (() => {
+    const session = privateSession.value
+    if (!session) return null
+    const targetId = session.request?.serviceId || session.service?.id || ''
+    const fallback = toFallbackMapService(
+      session.service && targetId
+        ? {
+            id: targetId,
+            name: session.service.name,
+            latitude: session.service.point?.lat,
+            longitude: session.service.point?.lng,
+            categoryId: session.service.categoryId,
+            categorySlug: session.service.categorySlug,
+            operatingStatus: session.service.operatingStatus,
+          }
+        : null,
+    )
+    return {
+      active: true,
+      serviceIds: targetId ? [targetId] : [],
+      fallbackServices: fallback ? [fallback] : [],
+    }
+  })()
+  const waitingMapFallback = (() => {
+    const waiting = waitingMap.value
+    if (!waiting) return null
+    const targetId = waiting.request?.serviceId || waiting.service?.id || ''
+    const fallback = toFallbackMapService(waiting.service)
+    return {
+      active: true,
+      serviceIds: targetId ? [targetId] : [],
+      fallbackServices: fallback ? [fallback] : [],
+    }
+  })()
+  return resolveConnectionMapFocus([
+    serviceConnectionFocus.value,
+    deliveryConnectionFocus.value,
+    preorderConnectionFocus.value,
+    privateSessionFallback,
+    waitingMapFallback,
+  ])
+})
 const connectionPanelOpen=ref(false)
 const preorderPanel=ref<InstanceType<typeof MapPreorderPanel>|null>(null)
 watch([connectionPanelOpen,preorderPanelOpen],([connection,preorder])=>{if(connection||preorder){requestHubOpen.value=!directTarget.value&&!routeRequestKind.value;requestHubContent.value=true;}else if(!deliveryOpen.value)requestHubContent.value=false})
-function startPreorder(service:NearbyServiceItem){routeRequestKind.value=null;deliveryPanel.value?.close();clearRequestLink();directTarget.value={id:service.id,name:service.name};requestHubSection.value='processing';connectionPanel.value?.closePanel();handleCloseDetailBottomPanel();handleStopNavigation();preorderPanel.value?.start(service)}
+function startPreorder(service:NearbyServiceItem){if(!authStore.isAuthenticated){void router.push({path:'/login',query:{redirect:route.fullPath}});return}routeRequestKind.value=null;deliveryPanel.value?.close();clearRequestLink();directTarget.value={id:service.id,name:service.name};requestHubSection.value='processing';connectionPanel.value?.closePanel();handleCloseDetailBottomPanel();handleStopNavigation();preorderPanel.value?.start(service)}
 watch(preorderPanelOpen,open=>{if(open){connectionPanel.value?.closePanel();isDetailBottomPanelOpen.value=false;isDrawerOpen.value=false;mapRef.value?.clearSelectedService(false)}})
 watch(connectionPanelOpen,open=>{if(open)preorderPanel.value?.close()})
 const bookingServices=ref<any[]>([])
@@ -387,13 +440,8 @@ function focusWaitingMap(){
 watch(waitingMarkers,()=>{if(!waitingMap.value){focusedWaitingKey="";return} focusWaitingMap()})
 const privateMarkers=computed(()=>{
  const aiDraft = aiDraftLocationMarker.value && isAiPanelOpen.value ? [aiDraftLocationMarker.value] : []
- if(waitingMap.value)return waitingMarkers.value
-
- if(deliveryOpen.value)return [...deliveryMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
- if(!privateSession.value)return [...aiDraft,...draftConnectionMarkers.value,...publicRequestMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
- if(draftConnectionMarkers.value.length)return [...aiDraft,...draftConnectionMarkers.value,...publicRequestMarkers.value,...publicFreightMarkers.value].filter(m=>!DUPLICATE_CONNECTION_SERVICE_IDS.has(m.id))
- const {request}=privateSession.value
- const markers:any[]=[{
+ const {request}=privateSession.value ?? {}
+ const privateSessionFallbackMarkers:any[]=request?[{
    id:'pickup-'+request.id,
    name:request.requestKind==='ASSISTANCE'?'Điểm đến hỗ trợ':request.categoryId?'Vị trí yêu cầu':'Điểm hẹn',
    activityLabel:request.categoryId?'Vị trí đã công khai':'Điểm đón đã chọn',
@@ -401,19 +449,29 @@ const privateMarkers=computed(()=>{
    longitude:request.pickup.lng,
    role:'customer',
    markerKind:request.requestKind==='ASSISTANCE'?'destination':'pickup',
- }]
- if(Number.isFinite(request.destination?.lat)&&Number.isFinite(request.destination?.lng)){
-   markers.push({
-     id:'destination-'+request.id,
-     name:'Điểm đến',
-     activityLabel:'Điểm đến đã chọn',
-     latitude:request.destination.lat,
-     longitude:request.destination.lng,
-     role:'customer',
-     markerKind:'destination',
-   })
- }
- return markers
+ }, ...(Number.isFinite(request.destination?.lat)&&Number.isFinite(request.destination?.lng)?[{
+   id:'destination-'+request.id,
+   name:'Điểm đến',
+   activityLabel:'Điểm đến đã chọn',
+   latitude:request.destination.lat,
+   longitude:request.destination.lng,
+   role:'customer',
+   markerKind:'destination',
+ }]:[])]:[]
+ return selectPrivateConnectionMarkers({
+   waitingMap: waitingMap.value,
+   waitingMarkers: waitingMarkers.value,
+   deliveryOpen: deliveryOpen.value,
+   deliveryMarkers: deliveryMarkers.value,
+   privateSession: privateSession.value,
+   draftConnectionMarkers: draftConnectionMarkers.value,
+   privateSessionFallbackMarkers,
+   publicRequestMarkers: publicRequestMarkers.value,
+   publicFreightMarkers: publicFreightMarkers.value,
+   aiDraftMarkers: aiDraft,
+   connectionFocusActive: connectionMapFocus.value.active,
+   duplicateServiceIds: DUPLICATE_CONNECTION_SERVICE_IDS,
+ })
 })
 const bookingPreviewRoutes=ref<any[]>([])
 let previewViewportKey = ''
@@ -454,7 +512,7 @@ watch(()=>privateSession.value?.request.id,id=>{
  focusPrivateConnection()
 })
 function pickConnectionPoint(point:{lat:number;lng:number}){if(pickingConnectionPoint.value)connectionPanel.value?.pickPoint({lat:point.lat,lng:point.lng})}
-watch(()=>route.query.request,async id=>{if(typeof id!=='string')return;await nextTick();requestHubSection.value='processing';requestHubOpen.value=true;requestHubContent.value=false;connectionPanel.value?.openHubRequest(id)},{immediate:true})
+watch(()=>route.query.request,async id=>{if(typeof id!=='string')return;await nextTick();deliveryPanel.value?.close();preorderPanel.value?.close();directTarget.value=null;routeRequestKind.value=null;requestHubSection.value='processing';requestHubOpen.value=true;requestHubContent.value=true;connectionPanel.value?.openHubRequest(id)},{immediate:true})
 watch(()=>route.query.connections,()=>{if(route.query.connections)connectionPanel.value?.openActivity()})
 
 const mapConfig = ref<MapConfigResponse | null>(null)
@@ -529,19 +587,6 @@ const activeTourMsgId = computed<string | null>(
 )
 const PENDING_TOUR_DRAFT_KEY = 'loca_pending_tour_draft'
 const displayedMapServices = computed(() => {
-  const list = [...nearbyServices.value]
-  if (aiMapStage.value.active && aiMapStage.value.services.length > 0) {
-    for (const staged of aiMapStage.value.services) {
-      if (
-        staged?.id &&
-        Number.isFinite(staged.latitude) &&
-        Number.isFinite(staged.longitude) &&
-        !list.some((s) => s.id === staged.id)
-      ) {
-        list.push(staged)
-      }
-    }
-  }
   const targeted = aiTargetedService.value
   const isActivelyTargeted = Boolean(
     targeted?.id &&
@@ -549,25 +594,14 @@ const displayedMapServices = computed(() => {
         (navigationSession.value.isActive &&
           navigationSession.value.service?.id === targeted.id)),
   )
-  if (
-    targeted?.id &&
-    isActivelyTargeted &&
-    Number.isFinite(targeted.latitude) &&
-    Number.isFinite(targeted.longitude) &&
-    !list.some((s) => s.id === targeted.id)
-  ) {
-    list.push(targeted)
-  }
-  const extra = waitingMap.value?.service
-  if (
-    extra?.id &&
-    Number.isFinite(extra.latitude) &&
-    Number.isFinite(extra.longitude) &&
-    !list.some((s) => s.id === extra.id)
-  ) {
-    list.push(extra)
-  }
-  return list
+  return selectDisplayedMapServices({
+    nearbyServices: nearbyServices.value,
+    aiStagedServices: aiMapStage.value.active ? aiMapStage.value.services : [],
+    aiTargetedService: targeted,
+    isActivelyTargeted,
+    waitingService: waitingMap.value?.service ?? null,
+    connectionFocus: connectionMapFocus.value,
+  })
 })
 const isLoadingServices = ref<boolean>(false)
 const nearbyError = ref<string | null>(null)
@@ -668,22 +702,39 @@ function startGeolocationTracking(
   const generation = ++developmentLocationGeneration
   const actor = authStore.user?.id
   isLocating.value = true
-  navigator.geolocation.getCurrentPosition(async position => {
+  let lastWatchSentAt = 0
+  const handlePositionFix = async (position: GeolocationPosition, isInitial: boolean) => {
     if (generation !== developmentLocationGeneration || actor !== authStore.user?.id) return
+    const nowMs = Date.now()
+    if (!isInitial && nowMs - lastWatchSentAt < 10_000) return
+    lastWatchSentAt = nowMs
     const sample = { lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, capturedAt: position.timestamp }
     try {
       const point = actor ? await accountLocation.save(sample) : { ...sample, source: 'gps' as const }
       if (generation !== developmentLocationGeneration || actor !== authStore.user?.id) return
       if (point) {
         locationNotice.value = ''
-        applyAccountLocation(point, flyOnFirstFix && !privateSession.value)
-        isAtUserLocation.value = true
-        onLocated?.()
+        applyAccountLocation(point, isInitial && flyOnFirstFix && !privateSession.value)
+        if (isInitial) {
+          isAtUserLocation.value = true
+          onLocated?.()
+        }
       }
     } catch {
-      if (generation === developmentLocationGeneration && !userCoords.value) gpsQualityLabel.value = 'Chưa đồng bộ được GPS. Hãy thử lại.'
+      if (isInitial && generation === developmentLocationGeneration && !userCoords.value) gpsQualityLabel.value = 'Chưa đồng bộ được GPS. Hãy thử lại.'
     } finally {
-      if (generation === developmentLocationGeneration) isLocating.value = false
+      if (isInitial && generation === developmentLocationGeneration) isLocating.value = false
+    }
+  }
+  navigator.geolocation.getCurrentPosition(async position => {
+    await handlePositionFix(position, true)
+    if (generation === developmentLocationGeneration && actor === authStore.user?.id && typeof navigator.geolocation.watchPosition === 'function') {
+      if (watchPositionId !== null) navigator.geolocation.clearWatch(watchPositionId)
+      watchPositionId = navigator.geolocation.watchPosition(
+        pos => { void handlePositionFix(pos, false) },
+        () => {},
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 },
+      )
     }
   }, err => {
     if (generation !== developmentLocationGeneration) return
@@ -704,15 +755,12 @@ function startGeolocationTracking(
       return
     }
     if (reason === 'locate' && !userCoords.value) {
-      // Ngay cả khi chưa có vị trí trước đó và thiết bị từ chối/lỗi GPS, neo về tọa độ khám phá mặc định để người dùng luôn có marker 'Bạn' và quay về vị trí trung tâm được
-      userCoords.value = [...FIXED_USER_COORDS]
-      userAccuracy.value = null
-      gpsQualityLabel.value = 'Vị trí mặc định (chưa cấp quyền GPS)'
-      syncMapUserPosition(flyOnFirstFix && !privateSession.value, flyOnFirstFix)
-      if (flyOnFirstFix && currentRadius.value !== null && !deliveryGps.value) {
-        mapRef.value?.showCoverageCircle(userCoords.value, currentRadius.value)
+      // Không gán tọa độ mặc định vào userCoords thật khi bị chặn GPS (KT63); chỉ bay khung nhìn bản đồ về trung tâm mặc định.
+      if (flyOnFirstFix && !privateSession.value) {
+        mapRef.value?.flyTo(FIXED_USER_COORDS, 14)
       }
-      isAtUserLocation.value = true
+      gpsQualityLabel.value = 'Chưa cấp quyền GPS'
+      isAtUserLocation.value = false
       const feedback = geolocationErrorFeedback(err?.code, reason, false)
       locationNotice.value = feedback.notice
       return
@@ -726,11 +774,18 @@ function startGeolocationTracking(
 
 let developmentLocationGeneration = 0
 let accountGpsExpiresAt = 0
+let accountGpsCapturedAt = 0
 function applyAccountLocation(point: AccountLocation, fly = false) {
   userCoords.value = [point.lng, point.lat]
   userAccuracy.value = point.source === 'gps' ? point.accuracy : null
   accountGpsExpiresAt = point.source === 'gps' && authStore.user?.id ? point.capturedAt + 60_000 : 0
-  gpsQualityLabel.value = point.source === 'gps' ? 'GPS của bạn' : 'Vị trí dịch vụ của bạn · mô phỏng'
+  accountGpsCapturedAt = point.source === 'gps' ? point.capturedAt : 0
+  const hasOwnService = (authStore.user?.services || []).some((s: any) => String(s.approvalStatus || '').toUpperCase() === 'APPROVED')
+  gpsQualityLabel.value = point.source === 'gps'
+    ? 'GPS của bạn'
+    : hasOwnService
+      ? 'Vị trí dịch vụ của bạn · mô phỏng'
+      : 'Vị trí của bạn · mô phỏng'
   if (point.source === 'gps') locationNotice.value = ''
   if (!deliveryGps.value?.fix) syncMapUserPosition(fly && !deliveryGps.value, fly)
   if (fly && currentRadius.value !== null) mapRef.value?.showCoverageCircle(userCoords.value, currentRadius.value)
@@ -775,14 +830,18 @@ let accountPositionTimer: ReturnType<typeof setInterval> | undefined
 
 async function refreshAccountPosition() {
   if (!authStore.user?.id || !workspaceActive.value || isLocating.value || deliveryGps.value?.fix) return
-  if (accountGpsExpiresAt > Date.now()) return
   const generation = developmentLocationGeneration
   try {
     const point = await accountLocation.read()
     if (generation !== developmentLocationGeneration || isLocating.value || deliveryGps.value?.fix) return
-    if (point && (point.lat !== userCoords.value?.[1] || point.lng !== userCoords.value?.[0] || accountGpsExpiresAt)) {
-      applyAccountLocation(point)
-    } else if (!point && accountGpsExpiresAt) {
+    if (point) {
+      if (point.source === 'gps' && accountGpsExpiresAt > Date.now() && point.capturedAt <= accountGpsCapturedAt) {
+        return
+      }
+      if (point.lat !== userCoords.value?.[1] || point.lng !== userCoords.value?.[0] || point.source !== 'gps' || accountGpsExpiresAt) {
+        applyAccountLocation(point)
+      }
+    } else if (accountGpsExpiresAt && accountGpsExpiresAt <= Date.now()) {
       accountGpsExpiresAt = 0
       userCoords.value = null
       userAccuracy.value = null
@@ -1216,7 +1275,7 @@ watch([()=>route.query.place,()=>route.path,workspaceMap,tourismExplorer],([id,p
     clearDeepLinkQuery()
     void explorer.openPlace(id.trim())
   }
-},{flush:'post'})
+},{flush:'post',immediate:true})
 
 watch([()=>route.query.service,()=>route.path,workspaceMap],async ([id,path,map])=>{
   if(path!=='/' || typeof id!=='string' || !id.trim() || !map) return
@@ -1230,7 +1289,7 @@ watch([()=>route.query.service,()=>route.path,workspaceMap],async ([id,path,map]
   } catch {
     // Bỏ qua nếu dịch vụ không còn khả dụng
   }
-},{flush:'post'})
+},{flush:'post',immediate:true})
 
 function handleTabNavigate(tabId: string) {
    connectionPanel.value?.closePanel()
@@ -2340,7 +2399,7 @@ watch(
       :center="FIXED_USER_COORDS"
       :zoom="12"
       :map-type="currentMapType"
-      :show-services="showServices"
+      :show-services="showServices || connectionMapFocus.active"
       :active-own-services="activeOwnServices"
       :approved-own-services="approvedOwnServices"
       :is-authenticated="authStore.isAuthenticated"
@@ -2362,7 +2421,7 @@ watch(
       :active-tour-stop-key="activeTourStopKey"
       :tour-origin="displayedUserCoords"
       :tour-vehicle="tourRouteVehicle"
-      :hide-tour-overlay="navigationSession.isActive"
+      :hide-tour-overlay="navigationSession.isActive || connectionMapFocus.active"
       @select-tour-stop="handleSelectTourStop"
       @select-tour-leg="handleSelectTourLeg"
       @detail-tour-stop="handleDetailTourStop"
@@ -2390,6 +2449,7 @@ watch(
             @clear-search="searchWorkspace('')"
             @change-language="handleLanguageChange"
             @user-action="handleUserAction"
+            @open-feedback="feedbackHistory?.open($event)"
           />
 
           <div class="workspace-filter-row">
@@ -2725,7 +2785,7 @@ watch(
           <p v-if="!authStore.isAuthenticated">Đăng nhập để xem yêu cầu của bạn.</p>
           <div v-else-if="!hubRequests.length" class="hub-empty"><ClipboardList :size="28"/><h3>{{requestHubSection==='current'?'Bạn chưa có yêu cầu công khai':requestHubSection==='processing'?'Chưa có yêu cầu đang xử lý':'Chưa có lịch sử yêu cầu'}}</h3><p>{{requestHubSection==='current'?'Tạo yêu cầu mới để cho dịch vụ quanh bạn biết bạn đang cần gì.':'Các yêu cầu phù hợp sẽ xuất hiện tại đây.'}}</p></div>
           <p v-else-if="!visibleHubRequests.length">Không có yêu cầu phù hợp với bộ lọc.</p>
-          <button v-for="request in visibleHubRequests" :key="request.kind+request.id" type="button" class="hub-request-item" @click="openHubRequest(request)"><div class="hub-item-top"><span class="hub-request-status" :data-request-tone="requestStatusTone(request.status)">{{hubStatus(request)}}</span><span v-if="request.unreadChat" class="hub-request-status" data-request-tone="active">{{request.unreadChat}} tin mới</span><span class="hub-item-detail">Chi tiết <ArrowLeft :size="14" style="transform:rotate(180deg)"/></span></div><strong><component :is="request.kind==='food'?UtensilsCrossed:Car" :size="17"/>{{request.title}}</strong><p v-if="request.kind!=='delivery'&&request.summary!==request.title">{{request.summary}}</p><small>{{new Date(request.createdAt).toLocaleString('vi-VN')}}</small><RequestCountdown v-if="request.kind==='food' && request.status==='PENDING' && request.expiresAt"
+          <button v-for="request in visibleHubRequests" :key="request.kind+request.id" type="button" class="hub-request-item" @click="openHubRequest(request)"><div class="hub-item-top"><span class="hub-request-status" :data-request-tone="requestStatusTone(request.status)">{{hubStatus(request)}}</span><span v-if="request.unreadChat" class="hub-request-status" data-request-tone="active">{{request.unreadChat}} tin mới</span><span class="hub-item-detail">Chi tiết <ArrowLeft :size="14" style="transform:rotate(180deg)"/></span></div><strong><component :is="request.kind==='food'?UtensilsCrossed:request.kind==='delivery'?Package:(/cứu hộ|sửa chữa/i.test(request.title||'')?Wrench:Car)" :size="17"/>{{request.title}}</strong><p v-if="request.kind!=='delivery'&&request.summary!==request.title">{{request.summary}}</p><small>{{new Date(request.createdAt).toLocaleString('vi-VN')}}</small><RequestCountdown v-if="request.kind==='food' && request.status==='PENDING' && request.expiresAt"
             class="hub-request-countdown" compact label="Chờ quán xác nhận"
             :seconds="responseSeconds(new Date(request.createdAt).toISOString(), request.expiresAt, requestClock)"
             :duration="responseDuration(new Date(request.createdAt).toISOString(), request.expiresAt)" /></button>
@@ -2742,7 +2802,7 @@ watch(
       <footer v-if="showsRequestList && requestHubSection==='current'" class="request-hub-create"><button type="button" @click="hubSection('new')"><Plus :size="18"/>Tạo yêu cầu mới</button></footer>
     </aside>
     <aside v-show="(directTarget || routeRequestKind) && (deliveryOpen || connectionPanelOpen || preorderPanelOpen) && !deliveryPicking && !pickingConnectionPoint" class="request-hub direct-service-sidebar" aria-label="Đặt trực tiếp với dịch vụ">
-      <header v-if="!deliveryChatOpen && !preorderPanelOpen && !connectionPanelOpen" class="request-hub-header">
+      <header v-if="!deliveryOpen && !deliveryChatOpen && !preorderPanelOpen && !connectionPanelOpen" class="request-hub-header">
         <div class="request-hub-screen-heading">
           <button type="button" aria-label="Quay lại danh sách yêu cầu" @click="backToHubList">
             <ArrowLeft :size="20" aria-hidden="true"/>
@@ -2752,8 +2812,8 @@ watch(
       </header>
       <div id="direct-service-body" class="request-hub-body"></div>
     </aside>
-    <Teleport defer :to="(directTarget||routeRequestKind)?'#direct-service-body':'#request-hub-body'"><div v-show="!deliveryOpen && connectionPanelOpen && !privateSession" class="request-hub-panel-slot"><ServiceConnectionPanel embedded @back="backToHubList" @ended="hubSection('history')" @freight-request="startPublicFreight" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['ACCEPTED','PENDING_ACCEPTANCE'].includes($event)?'processing':'history'" @hub-requests="hubConnectionRequests=$event" ref="connectionPanel" :radar-km="currentRadius" @public-requests="publicRequestMarkers=$event" @booking-services="bookingServices=$event" @waiting-map="waitingMap=$event" :current-location="currentUserPoint" :service-locations="nearbyServices" @preview-routes="previewConnectionRoutes" @panel-state="connectionPanelOpen=$event" @pick-point="pickingConnectionPoint=$event" @focus-meeting="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @draft-points="handleDraftPoints" @map-session="privateSession=$event" @route="connectionRoute" /></div>
-    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" /></Teleport>
+    <Teleport defer :to="(directTarget||routeRequestKind)?'#direct-service-body':'#request-hub-body'"><div v-show="!deliveryOpen && connectionPanelOpen && !privateSession" class="request-hub-panel-slot"><ServiceConnectionPanel embedded @back="backToHubList" @ended="hubSection('history')" @freight-request="startPublicFreight" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['ACCEPTED','PENDING_ACCEPTANCE'].includes($event)?'processing':'history'" @hub-requests="hubConnectionRequests=$event" ref="connectionPanel" :radar-km="currentRadius" @public-requests="publicRequestMarkers=$event" @booking-services="bookingServices=$event" @waiting-map="waitingMap=$event" :current-location="currentUserPoint" :service-locations="nearbyServices" @preview-routes="previewConnectionRoutes" @panel-state="connectionPanelOpen=$event" @pick-point="pickingConnectionPoint=$event" @focus-meeting="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @draft-points="handleDraftPoints" @map-session="privateSession=$event" @map-focus="serviceConnectionFocus=$event" @route="connectionRoute" /></div>
+    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @map-focus="preorderConnectionFocus=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @map-focus="deliveryConnectionFocus=$event" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" @send-message="connectionPanel?.sendMessageActive($event)" @refresh="connectionPanel?.refreshActive()" @share-location="connectionPanel?.shareActive()" @stop-sharing="connectionPanel?.stopSharingActive()" /></Teleport>
     <ActionModal :is-open="!!deliveryUnavailable" type="info" title="Dịch vụ đã tạm ngừng trực tuyến" :message="deliveryUnavailable" confirm-text="Đã hiểu" @confirm="deliveryUnavailable=''" @close="deliveryUnavailable=''"/>
     <ActionModal :is-open="newRequestWarning" type="confirm" title="Tạo thêm yêu cầu?" message="Bạn còn yêu cầu đang xử lý. Tạo yêu cầu mới sẽ không hủy hoặc thay thế kết nối hiện tại; hãy kiểm tra để tránh yêu cầu trùng." confirm-text="Tiếp tục tạo" cancel-text="Quay lại" @confirm="hubSection('new',true)" @cancel="newRequestWarning=false" @close="newRequestWarning=false"/>
 
