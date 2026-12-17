@@ -21,6 +21,13 @@ const props = defineProps<{
   searchKeyword: string;
   userLocation?: [number, number] | null;
   radarRadiusKm?: number | null;
+  stagedPlaces?: Array<{
+    id: string;
+    name: string;
+    address?: string | null;
+    categoryName?: string | null;
+    coordinates?: [number, number] | null;
+  }>;
 }>();
 const emit = defineEmits<{
   (e: "select"): void;
@@ -78,7 +85,7 @@ function getFeatureDistanceMeters(feature: any): number | null {
 }
 
 function isFeatureOutOfRadar(feature: any): boolean {
-  if (!q.value.trim()) return false;
+  if (!q.value.trim() && !feature?.properties?._aiStaged) return false;
   const meters = getFeatureDistanceMeters(feature);
   if (meters === null) return false;
   return meters > effectiveRadiusKm.value * 1000;
@@ -164,24 +171,67 @@ function clearSpiderfy() {
 
 function buildTourismGeoJson() {
   const hiddenIds = spiderCluster.value?.hiddenIds;
+  const stagedIds = new Set(
+    (props.stagedPlaces ?? []).map((p) => p.id).filter(Boolean),
+  );
+  const mergedFeatures = features.value.map((f) =>
+    stagedIds.has(f.id)
+      ? { ...f, properties: { ...f.properties, _aiStaged: true } }
+      : f,
+  );
+  const seenIds = new Set(mergedFeatures.map((f) => f.id));
+  for (const place of props.stagedPlaces ?? []) {
+    if (
+      !place?.id ||
+      seenIds.has(place.id) ||
+      !Array.isArray(place.coordinates) ||
+      place.coordinates.length < 2 ||
+      !Number.isFinite(place.coordinates[0]) ||
+      !Number.isFinite(place.coordinates[1])
+    ) {
+      continue;
+    }
+    seenIds.add(place.id);
+    mergedFeatures.push({
+      type: "Feature",
+      id: place.id,
+      geometry: {
+        type: "Point",
+        coordinates: [place.coordinates[0], place.coordinates[1]],
+      },
+      properties: {
+        name: place.name || "",
+        address: place.address || "",
+        categories: place.categoryName ? [{ name: place.categoryName }] : [],
+        _aiStaged: true,
+      },
+    });
+  }
   const baseFeatures =
-    selected.value && !features.value.some((f) => f.id === selected.value.id)
-      ? [...features.value, selected.value]
-      : features.value;
+    selected.value && !mergedFeatures.some((f) => f.id === selected.value.id)
+      ? [...mergedFeatures, selected.value]
+      : mergedFeatures;
   const visibleFeatures =
     hiddenIds && !selected.value
       ? baseFeatures.filter((f) => !hiddenIds.has(f.id))
       : baseFeatures;
   return {
     type: "FeatureCollection",
-    features: visibleFeatures.map((f) => ({
-      ...f,
-      properties: {
-        name: f.properties.name,
-        place_id: f.id,
-        out_of_radar: isFeatureOutOfRadar(f),
-      },
-    })),
+    features: visibleFeatures.map((f) => {
+      const outOfRadar = isFeatureOutOfRadar(f);
+      const name = f.properties?.name || "";
+      const aiStaged = Boolean(f.properties?._aiStaged);
+      return {
+        ...f,
+        properties: {
+          name,
+          label: outOfRadar ? `${name}\nNgoài phạm vi của bạn` : name,
+          place_id: f.id,
+          out_of_radar: outOfRadar,
+          ai_staged: aiStaged,
+        },
+      };
+    }),
   };
 }
 
@@ -415,7 +465,13 @@ function install() {
           "icon-anchor": "bottom",
           // Basemap POI labels must not suppress an actual LOCA destination.
           "icon-allow-overlap": true,
-          "text-field": ["step", ["zoom"], "", 14, ["get", "name"]],
+          "text-field": [
+            "step",
+            ["zoom"],
+            ["case", ["boolean", ["get", "ai_staged"], false], ["get", "label"], ""],
+            14,
+            ["get", "label"],
+          ],
           "text-size": 12,
           "text-anchor": "top",
           "text-offset": [0, 0.4],
@@ -753,6 +809,11 @@ watch(
   },
 );
 watch(selected, install);
+watch(
+  () => [props.stagedPlaces, props.userLocation, props.radarRadiusKm],
+  install,
+  { deep: true },
+);
 let placeSequence=0
 async function openPlace(id:string){
   const n=++placeSequence

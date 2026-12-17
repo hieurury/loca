@@ -16,16 +16,31 @@ class MobileHttpError extends MobileError {
   final int status;
   final Object? code;
 
-  MobileHttpError(this.status, {String? path, this.code})
-    : super(_message(status, path, code));
+  MobileHttpError(this.status, {String? path, this.code, String? serverMessage})
+    : super(_message(status, path, code, serverMessage));
 
-  static String _message(int status, String? path, Object? code) {
+  static String _message(
+    int status,
+    String? path,
+    Object? code,
+    String? serverMessage,
+  ) {
     if (status == 429) {
       return 'Bạn thao tác quá nhiều lần. Vui lòng đợi rồi thử lại.';
     }
     if (status == 408 || status == 504) return _timeout;
     if (status >= 500) {
       return 'Hệ thống tạm thời chưa phản hồi. Vui lòng thử lại sau.';
+    }
+
+    if ((path == '/connections/commands' ||
+            path == '/service-connections/commands') &&
+        (status == 400 || status == 403 || status == 409) &&
+        serverMessage != null &&
+        serverMessage.trim().isNotEmpty &&
+        !serverMessage.contains('<') &&
+        !serverMessage.contains('http')) {
+      return serverMessage.trim();
     }
 
     switch (path) {

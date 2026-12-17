@@ -183,7 +183,7 @@ const preorderChatPeer = computed(() =>
   provider.value
     ? "Khách hàng"
     : selected.value
-      ? serviceName(selected.value.serviceId)
+      ? serviceNameFor(selected.value)
       : "Cửa hàng",
 );
 watch(
@@ -830,7 +830,7 @@ defineExpose({ start, close, openSettings, openHubRequest, own });
             :error="error"
             @update:draft="chatDraft = $event"
             @back="chatOpen = false"
-            @refresh="refresh()"
+            @refresh="sync()"
             @send="sendPreorderMessage"
           />
         </template>

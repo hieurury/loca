@@ -425,8 +425,9 @@ void main() {
           };
           dynamic data = {};
           if (r.url.path.endsWith('/services')) data = {'services': []};
-          if (r.url.path.endsWith('/s'))
+          if (r.url.path.endsWith('/s')) {
             data = {'session': current(), 'events': []};
+          }
           if (r.url.path.endsWith('/commands')) {
             final command = jsonDecode(r.body);
             commands.add(command['type']);
@@ -456,7 +457,7 @@ void main() {
                 sessionId: 's',
                 pickPoint: (_) async => null,
                 onRoutes: (_) {},
-                onPoints: (_, __) {},
+                onPoints: (_, _) {},
                 onClose: () {},
                 onChanged: () {},
               ),
@@ -497,7 +498,7 @@ void main() {
         client: MockClient((r) async {
           dynamic body = {};
           if (r.url.path.endsWith('/services')) body = {'services': []};
-          if (r.url.path.endsWith('/s'))
+          if (r.url.path.endsWith('/s')) {
             body = {
               'session': {
                 'id': 's',
@@ -521,6 +522,7 @@ void main() {
                 },
               ],
             };
+          }
           return http.Response(
             jsonEncode(body),
             200,
@@ -538,7 +540,7 @@ void main() {
                 sessionId: 's',
                 pickPoint: (_) async => null,
                 onRoutes: (_) {},
-                onPoints: (_, __) {},
+                onPoints: (_, _) {},
                 onClose: () {},
                 onChanged: () {},
               ),

@@ -93,6 +93,19 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
       _gps ||
       (_resolvedLocation?['source'] == 'admin_simulation' &&
           _resolvedLocation?['navigationEligible'] == true);
+  bool get _needsFreshNavigationGps {
+    if (_routeEndpoints?.origin.isUser != true ||
+        _resolvedLocation?['source'] == 'admin_simulation') {
+      return false;
+    }
+    if (_gpsStream == null) return true;
+    final acc = (_resolvedLocation?['accuracy'] as num?)?.toDouble();
+    final cap = (_resolvedLocation?['capturedAt'] as num?)?.toInt();
+    if (!_gps || acc == null || !acc.isFinite || acc > 20 || cap == null) {
+      return true;
+    }
+    return DateTime.now().millisecondsSinceEpoch - cap >= 45000;
+  }
   int _tourismVersion = 0;
 
   void _resetLocationActor() {
@@ -871,10 +884,13 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         unawaited(_api.syncBookingPush());
         await _syncAccountLocation();
         if (!mounted) return;
-        if (_gpsStream == null &&
-            !_locating &&
+        if (!_locating &&
             _foreground &&
-            rows(_api.user?['services']).any((s) => s['isMobile'] == true)) {
+            ((_gpsStream == null &&
+                    rows(
+                      _api.user?['services'],
+                    ).any((s) => s['isMobile'] == true)) ||
+                _needsFreshNavigationGps)) {
           unawaited(_locate(center: !_hasLocation));
         }
         if (!_api.authenticated) {
@@ -1532,6 +1548,9 @@ class _MobileWorkspaceState extends State<MobileWorkspace>
         destination: RouteMapPoint(destination, destinationLabel),
       );
     });
+    if (startsAtUser && _needsFreshNavigationGps && !_locating && _foreground) {
+      unawaited(_locate(center: false));
+    }
     final route = await MobileApiService.getDirections(
       origin: origin,
       destination: destination,

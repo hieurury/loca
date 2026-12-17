@@ -43,6 +43,7 @@ import {
   type AiRenderedFlowItem,
 } from '../../utils/ai-markdown.js'
 import { buildTourDraftFromAi } from '../../utils/tour-map.js'
+import { distanceM } from '../../utils/map-markers.js'
 import AiFocusedEntityCard from './AiFocusedEntityCard.vue'
 import AiPublicRequestDraftCard from './AiPublicRequestDraftCard.vue'
 import TourItineraryTimeline, {
@@ -300,11 +301,15 @@ function getMapVisibleRefsWithCoords(
   structured?: AiStructuredPayload,
 ): AiReferenceItem[] {
   if (!structured?.references?.length) return []
-  return structured.references.filter(
-    (r) =>
-      isValidCoordinates(r.coordinates) &&
-      (r.entityType === 'tourism' || r.currentlyOnline === true),
-  )
+  return structured.references.filter((r) => isValidCoordinates(r.coordinates))
+}
+
+function isRefOutOfRadar(refItem: AiReferenceItem): boolean {
+  const origin = props.userLocation
+  if (!origin || !isValidCoordinates(refItem.coordinates)) return false
+  const radiusKm = props.radarRadiusKm ?? 3
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0) return false
+  return distanceM(origin, [refItem.coordinates[0], refItem.coordinates[1]]) > radiusKm * 1000
 }
 
 function stopToReferenceItem(
@@ -1210,6 +1215,12 @@ onUnmounted(() => {
                               {{ entityBadgeLabel(flowItem.ref) }}
                             </span>
                             <span
+                              v-if="isRefOutOfRadar(flowItem.ref)"
+                              class="ai-out-of-radar-tag"
+                            >
+                              Ngoài phạm vi của bạn
+                            </span>
+                            <span
                               v-if="flowItem.ref.entityType === 'service' && flowItem.ref.categoryName"
                               class="ai-type-tag"
                             >
@@ -1529,6 +1540,12 @@ onUnmounted(() => {
                                   aria-hidden="true"
                                 />
                                 {{ entityBadgeLabel(refItem) }}
+                              </span>
+                              <span
+                                v-if="isRefOutOfRadar(refItem)"
+                                class="ai-out-of-radar-tag"
+                              >
+                                Ngoài phạm vi của bạn
                               </span>
                               <span
                                 v-if="refItem.entityType === 'service' && refItem.categoryName"
@@ -2216,6 +2233,7 @@ onUnmounted(() => {
 
 .ai-period-tag,
 .ai-type-tag,
+.ai-out-of-radar-tag,
 .ai-status-pill,
 .ai-distance-tag,
 .ai-rating-tag {
@@ -2237,6 +2255,18 @@ onUnmounted(() => {
 .ai-status-pill[data-tone='offline'] {
   background: var(--bg-surface-subtle);
   color: var(--text-muted);
+}
+
+.ai-out-of-radar-tag {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.dark .ai-out-of-radar-tag {
+  background: #451a03;
+  color: #fde68a;
+  border-color: #92400e;
 }
 
 .ai-distance-tag {

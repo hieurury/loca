@@ -43,7 +43,7 @@ void main() {
             isA<MobileHttpError>().having(
               mobileErrorMessage,
               'text shown to user',
-              'Không thể đăng nhập. Hãy kiểm tra email và mật khẩu. Nếu cần, dùng Quên mật khẩu hoặc Xác thực email.',
+              'Không thể đăng nhập. Hãy kiểm tra email và mật khẩu. Nếu cần, dùng Quên mật khẩu.',
             ),
           ),
         );

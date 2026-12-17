@@ -48,6 +48,11 @@ process.on('unhandledRejection', (reason) => {
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Tang gioi han kich thuoc body JSON/urlencoded (mac dinh Express la 100kb,
+  // khong du cho payload nhap du lieu du lich toi da 5 MB / 200 dong).
+  app.useBodyParser('json', { limit: '10mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '10mb' });
+
   // Serve static files tu thu muc uploads/ tai path /uploads/*
   // Them security headers: ngan MIME sniffing va Content-Type injection
   const uploadsDir = path.resolve(process.cwd(), 'uploads');

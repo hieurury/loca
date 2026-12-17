@@ -150,7 +150,8 @@ async function mount(component: any = ConnectionFeedback) {
 }
 function button(root: Host, label: string) {
   const result = all(root).find(
-    (host) => host.type === "button" && text(host).trim() === label,
+    (host) => host.type === "button" &&
+      (host.text + host.children.filter(child => child.props.class !== "fb-tab-count").map(text).join("")).trim() === label,
   );
   expect(result, `button ${label}`).toBeTruthy();
   return result!;
@@ -360,7 +361,10 @@ describe("administrative feedback safeguards", () => {
     ];
     const root = await mount(AdminFeedbackPage);
     await click(root, "Đánh giá");
-    expect(button(root, "Ẩn đánh giá").props.disabled).toBe(true);
+    const row = all(root).find(host => host.type === "tr" && text(host).includes("Nội dung cần xem xét"));
+    await row!.props.onClick();
+    await flush();
+    expect(button(root, "Xác nhận ẩn đánh giá").props.disabled).toBe(true);
     await model(
       root,
       "textarea",
@@ -370,7 +374,7 @@ describe("administrative feedback safeguards", () => {
     admin.post.mockRejectedValueOnce(
       new AdminApiError(409, "Đánh giá đã thay đổi, tải lại để kiểm tra."),
     );
-    await click(root, "Ẩn đánh giá");
+    await submit(root);
     expect(admin.post).toHaveBeenCalledWith(
       "/feedback/reviews/review-1/moderation",
       {
@@ -381,8 +385,8 @@ describe("administrative feedback safeguards", () => {
       { adminPrefix: false },
     );
     expect(text(root)).toContain("Đánh giá đã thay đổi");
-    expect(button(root, "Ẩn đánh giá").props.disabled).toBe(false);
-    await click(root, "Ẩn đánh giá");
+    expect(button(root, "Xác nhận ẩn đánh giá").props.disabled).toBe(false);
+    await submit(root);
     expect(admin.post.mock.calls[1]![1]).toMatchObject({
       expectedHidden: false,
       reason: "Nội dung tiết lộ thông tin cá nhân của bên liên quan.",
@@ -394,12 +398,12 @@ describe("administrative feedback safeguards", () => {
     const root = await mount(AdminFeedbackPage);
     const row = all(root).find(
       (host) =>
-        host.type === "button" &&
+        host.type === "tr" &&
         text(host).includes("Không thực hiện đúng nội dung"),
     )!;
     await row.props.onClick();
     await flush();
-    expect(text(root)).toContain("Bạn là bên liên quan.");
+    expect(text(root)).toContain("Bạn là bên liên quan trong hồ sơ này.");
     expect(
       all(root).some(
         (host) =>

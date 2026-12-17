@@ -48,7 +48,7 @@ import { useAuthStore } from '../store/auth'
 import { toastSuccess, toastError, toastInfo } from '../utils/toast'
 import { resolveDevelopmentLocation } from '../utils/development-location'
 import { accountLocation, type AccountLocation, type GpsSample } from '../services/account-location.service'
-import { activeOwnedMapServices, approvedOwnedMapServices } from '../utils/map-markers'
+import { activeOwnedMapServices, approvedOwnedMapServices, distanceM } from '../utils/map-markers'
 import { servingRoute } from '../utils/serving-route'
 import { useThemeStore } from '../store/theme'
 import { defaultGpsStabilizer } from '../utils/gps-filter'
@@ -564,12 +564,14 @@ const aiMapStage = ref<{
   active: boolean
   label: string
   services: NearbyServiceItem[]
+  tourismPlaces: AiReferenceItem[]
   routeService: NearbyServiceItem | null
   revealTick: number
 }>({
   active: false,
   label: '',
   services: [],
+  tourismPlaces: [],
   routeService: null,
   revealTick: 0,
 })
@@ -586,17 +588,39 @@ const activeTourMsgId = computed<string | null>(
   () => activeTourOverlay.value?.sourceMsgId ?? null,
 )
 const PENDING_TOUR_DRAFT_KEY = 'loca_pending_tour_draft'
+function isPointOutOfRadar(lng: number, lat: number): boolean {
+  const origin = activeSearchOrigin.value
+  const radiusKm = currentRadius.value ?? 3
+  if (!origin || !Number.isFinite(lng) || !Number.isFinite(lat) || !Number.isFinite(radiusKm) || radiusKm <= 0) {
+    return false
+  }
+  return distanceM(origin, [lng, lat]) > radiusKm * 1000
+}
 const displayedMapServices = computed(() => {
   const targeted = aiTargetedService.value
+    ? {
+        ...aiTargetedService.value,
+        outOfRadar: isPointOutOfRadar(
+          aiTargetedService.value.longitude,
+          aiTargetedService.value.latitude,
+        ),
+      }
+    : null
   const isActivelyTargeted = Boolean(
     targeted?.id &&
       (selectedServiceId.value === targeted.id ||
         (navigationSession.value.isActive &&
           navigationSession.value.service?.id === targeted.id)),
   )
+  const stagedServices = aiMapStage.value.active
+    ? aiMapStage.value.services.map((svc) => ({
+        ...svc,
+        outOfRadar: isPointOutOfRadar(svc.longitude, svc.latitude),
+      }))
+    : []
   return selectDisplayedMapServices({
     nearbyServices: nearbyServices.value,
-    aiStagedServices: aiMapStage.value.active ? aiMapStage.value.services : [],
+    aiStagedServices: stagedServices,
     aiTargetedService: targeted,
     isActivelyTargeted,
     waitingService: waitingMap.value?.service ?? null,
@@ -1617,10 +1641,7 @@ async function handleFocusAllAiEntities(refs: AiReferenceItem[]): Promise<void> 
       Array.isArray(r.coordinates) &&
       r.coordinates.length >= 2 &&
       Number.isFinite(r.coordinates[0]) &&
-      Number.isFinite(r.coordinates[1]) &&
-      (r.entityType === 'tourism' ||
-        r.currentlyOnline === true ||
-        nearbyServices.value.some((s) => s.id === r.id)),
+      Number.isFinite(r.coordinates[1]),
   )
 
   const points: [number, number][] = mapVisibleRefs.map((r) => [
@@ -1637,8 +1658,30 @@ async function handleFocusAllAiEntities(refs: AiReferenceItem[]): Promise<void> 
     discoveryMode.value = 'both'
   }
 
+  const stagedServices: NearbyServiceItem[] = []
+  const stagedTourism: AiReferenceItem[] = []
+  for (const r of mapVisibleRefs) {
+    if (r.entityType === 'tourism') {
+      stagedTourism.push(r)
+      continue
+    }
+    const resolved = await resolveAiServiceItem(r)
+    if (resolved) stagedServices.push(resolved)
+  }
+
   resetStaleEntityContext()
   aiActiveEntityId.value = null
+  aiMapStage.value = {
+    active: mapVisibleRefs.length > 0,
+    label:
+      mapVisibleRefs.length === 1
+        ? mapVisibleRefs[0]!.name
+        : `${mapVisibleRefs.length} điểm gợi ý`,
+    services: stagedServices,
+    tourismPlaces: stagedTourism,
+    routeService: null,
+    revealTick: aiMapStage.value.revealTick + 1,
+  }
 
   if (typeof window !== 'undefined' && window.innerWidth < 768) {
     isAiPanelOpen.value = false
@@ -1707,6 +1750,7 @@ function exitAiMapStage(): void {
     active: false,
     label: '',
     services: [],
+    tourismPlaces: [],
     routeService: null,
     revealTick: aiMapStage.value.revealTick,
   }
@@ -1737,6 +1781,7 @@ async function handleAiCoordinateMap(payload: {
       active: true,
       label: `${payload.tourDraft.days.length} ngày`,
       services: [],
+      tourismPlaces: [],
       routeService: null,
       revealTick: aiMapStage.value.revealTick + 1,
     }
@@ -1772,6 +1817,7 @@ async function handleAiCoordinateMap(payload: {
             active: true,
             label: `Tuyến ${stagedSvc.name}`,
             services: [stagedSvc],
+            tourismPlaces: [],
             routeService: stagedSvc,
             revealTick: aiMapStage.value.revealTick + 1,
           }
@@ -1809,7 +1855,12 @@ async function handleAiCoordinateMap(payload: {
   if (hasService && discoveryMode.value === 'tourism') discoveryMode.value = 'both'
 
   const stagedServices: NearbyServiceItem[] = []
+  const stagedTourism: AiReferenceItem[] = []
   for (const r of refsWithCoords) {
+    if (r.entityType === 'tourism') {
+      stagedTourism.push(r)
+      continue
+    }
     if (r.entityType !== 'service') continue
     const resolved = await resolveAiServiceItem(r)
     if (resolved) stagedServices.push(resolved)
@@ -1823,6 +1874,7 @@ async function handleAiCoordinateMap(payload: {
         ? refsWithCoords[0]!.name
         : `${refsWithCoords.length} điểm gợi ý`,
     services: stagedServices,
+    tourismPlaces: stagedTourism,
     routeService: null,
     revealTick: aiMapStage.value.revealTick + 1,
   }
@@ -1864,6 +1916,7 @@ function handleCloseAiPanel(): void {
       active: false,
       label: '',
       services: [],
+      tourismPlaces: [],
       routeService: null,
       revealTick: aiMapStage.value.revealTick,
     }
@@ -2575,7 +2628,7 @@ watch(
     </GoongMap>
 
     <div class="map-secondary-ui" :class="{'point-pick-hidden':isPickingPoint}" :inert="isPickingPoint" :aria-hidden="isPickingPoint || undefined">
-    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :suppress-markers="Boolean(activeTourOverlay) && !navigationSession.isActive" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" :user-location="activeSearchOrigin" :radar-radius-km="currentRadius" @update:search-keyword="searchWorkspace" @change-radius="handleChangeRadius" @select="selectTourism" @close="clearDeepLinkQuery" @navigate-place="handleStartNavigateTourism" @add-to-tour="handleAddTourismToTour" @state-change="tourismUiState = $event; if ($event.listOpen) isDrawerOpen = false"/>
+    <TourismExplorer ref="tourismExplorer" :map="workspaceMap" :map-api="mapRef" :active="showTourism" :suppress-markers="Boolean(activeTourOverlay) && !navigationSession.isActive" :show-filters="showTourism" :compact-filters="discoveryMode==='both'" :filter-host="tourismFilterHost" :search-keyword="tourismSearch" :user-location="activeSearchOrigin" :radar-radius-km="currentRadius" :staged-places="aiMapStage.active ? aiMapStage.tourismPlaces : []" @update:search-keyword="searchWorkspace" @change-radius="handleChangeRadius" @select="selectTourism" @close="clearDeepLinkQuery" @navigate-place="handleStartNavigateTourism" @add-to-tour="handleAddTourismToTour" @state-change="tourismUiState = $event; if ($event.listOpen) isDrawerOpen = false"/>
     <div
       v-if="activeTourOverlay && !isPickingPoint && !navigationSession.isActive"
       class="tour-map-banner"
@@ -2813,7 +2866,7 @@ watch(
       <div id="direct-service-body" class="request-hub-body"></div>
     </aside>
     <Teleport defer :to="(directTarget||routeRequestKind)?'#direct-service-body':'#request-hub-body'"><div v-show="!deliveryOpen && connectionPanelOpen && !privateSession" class="request-hub-panel-slot"><ServiceConnectionPanel embedded @back="backToHubList" @ended="hubSection('history')" @freight-request="startPublicFreight" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['ACCEPTED','PENDING_ACCEPTANCE'].includes($event)?'processing':'history'" @hub-requests="hubConnectionRequests=$event" ref="connectionPanel" :radar-km="currentRadius" @public-requests="publicRequestMarkers=$event" @booking-services="bookingServices=$event" @waiting-map="waitingMap=$event" :current-location="currentUserPoint" :service-locations="nearbyServices" @preview-routes="previewConnectionRoutes" @panel-state="connectionPanelOpen=$event" @pick-point="pickingConnectionPoint=$event" @focus-meeting="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @draft-points="handleDraftPoints" @map-session="privateSession=$event" @map-focus="serviceConnectionFocus=$event" @route="connectionRoute" /></div>
-    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @map-focus="preorderConnectionFocus=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @map-focus="deliveryConnectionFocus=$event" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" @send-message="connectionPanel?.sendMessageActive($event)" @refresh="connectionPanel?.refreshActive()" @share-location="connectionPanel?.shareActive()" @stop-sharing="connectionPanel?.stopSharingActive()" /></Teleport>
+    <div v-show="!deliveryOpen && preorderPanelOpen" class="request-hub-panel-slot"><MapPreorderPanel :now="requestClock" @back="backToHubList" @hub-list="hubSection('processing')" @hub-focus="requestHubSection=['PENDING','ACCEPTED','READY'].includes($event)?'processing':'history'" @hub-requests="hubFoodRequests=$event" ref="preorderPanel" @panel-state="preorderPanelOpen=$event" @map-focus="preorderConnectionFocus=$event" @request-delivery="startDeliveryFromPreorder" /></div><MapDeliveryPanel embedded :show-close="Boolean(directTarget || routeRequestKind)" @close="closeRequestHub" @public-requests="publicFreightMarkers=$event" @draft-unavailable="handleDeliveryUnavailable" @courier-gps="deliveryGps=$event" @chat-state="deliveryChatOpen=$event" @chat-close="router.replace({path:'/',query:{...route.query,channel:undefined}})" @ended="hubSection('history')" :service-locations="nearbyServices" ref="deliveryPanel" :direct-service="directTarget?.id" :current-location="currentUserPoint" @panel-state="deliveryState" @pick-point="deliveryPicking=$event" @points="deliveryMarkers=$event" @routes="previewConnectionRoutes" @route-summary="deliveryRouteSummary=$event" @hub-requests="hubDeliveryRequests=$event" @session-id="router.replace({path:'/',query:{...route.query,delivery:$event,...(directTarget?{direct:'1',serviceId:directTarget.id,serviceName:directTarget.name}:{serviceId:undefined})}})" @hub-focus="requestHubSection=$event==='PENDING_OFFERS'?'current':['COMPLETED','CANCELLED','REJECTED','EXPIRED','RESOLVED'].includes($event)?'history':'processing'" @map-focus="deliveryConnectionFocus=$event" @focus="mapRef?.flyTo([$event.lng,$event.lat],16)" /><PublicRequestSession v-if="privateSession" :session="privateSession" @focus="mapRef?.focusDetailLocation([$event.lng,$event.lat],false)" @confirm="connectionPanel?.confirmActive()" @cancel="connectionPanel?.cancelActive($event)" @progress="connectionPanel?.progressActive($event)" @send-message="connectionPanel?.sendMessageActive($event)" @refresh="connectionPanel?.refreshActive()" @share-location="connectionPanel?.shareActive()" @stop-sharing="connectionPanel?.stopSharingActive()" /></Teleport>
     <ActionModal :is-open="!!deliveryUnavailable" type="info" title="Dịch vụ đã tạm ngừng trực tuyến" :message="deliveryUnavailable" confirm-text="Đã hiểu" @confirm="deliveryUnavailable=''" @close="deliveryUnavailable=''"/>
     <ActionModal :is-open="newRequestWarning" type="confirm" title="Tạo thêm yêu cầu?" message="Bạn còn yêu cầu đang xử lý. Tạo yêu cầu mới sẽ không hủy hoặc thay thế kết nối hiện tại; hãy kiểm tra để tránh yêu cầu trùng." confirm-text="Tiếp tục tạo" cancel-text="Quay lại" @confirm="hubSection('new',true)" @cancel="newRequestWarning=false" @close="newRequestWarning=false"/>
 

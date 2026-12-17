@@ -58,6 +58,9 @@ class CompassSensor(private val activity: Activity) : EventChannel.StreamHandler
     @Suppress("DEPRECATION")
     override fun onSensorChanged(event: SensorEvent) {
         val now = SystemClock.elapsedRealtime()
+        if (event.accuracy != SensorManager.SENSOR_STATUS_NO_CONTACT) {
+            accuracy = event.accuracy
+        }
         if (now - lastSent < 100) return
         lastSent = now
         SensorManager.getRotationMatrixFromVector(rotation, event.values)

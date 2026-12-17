@@ -588,4 +588,19 @@ describe('own public delivery requests before connection',()=>{
   m.instance.close();await flush();
   expect(mock.mapFocus.mock.lastCall?.[0]).toBeNull();
  });
+ it('shows a close button when embedded with showClose and emits close on expired/cancelled sessions',async()=>{
+  mock.mine.mockResolvedValue({sessions:[]});mock.services.mockResolvedValue({services:[{id:'ship',name:'Shipper',ownerId:'provider',enabledModules:['delivery']}]});mock.discovery.mockResolvedValue({sessions:[]});
+  const onClose=vi.fn(),onPanelState=vi.fn();
+  const root=node('root');let instance:any;
+  app=renderer.createApp({render:()=>h(Panel,{embedded:true,showClose:true,directService:'ship',onClose,onPanelState,ref:(v:any)=>{instance=v}})});
+  app.mount(root);await flush();
+  const expired={...publicSession(),serviceId:'ship',providerId:'provider',status:'CANCELLED',details:{...publicSession().details,expiredAt:new Date().toISOString()}};
+  mock.detail.mockResolvedValue({session:expired,events:[]});
+  await instance.openHubRequest(expired.id);await flush();
+  const closeBtn=all(root).find(n=>n.type==='button'&&n.props['aria-label']==='Đóng giao hàng');
+  expect(closeBtn).toBeDefined();
+  closeBtn!.props.onClick();await flush();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onPanelState).toHaveBeenLastCalledWith(false);
+ });
 });

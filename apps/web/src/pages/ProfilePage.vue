@@ -678,7 +678,6 @@ async function handleModalConfirm() {
       <div class="profile-header-inner">
         <router-link to="/" class="profile-back"><Compass :size="20" /><span>Về bản đồ</span></router-link>
         <nav aria-label="Tài khoản" class="profile-toolbar">
-          <router-link to="/?layers=services&delivery=1" class="profile-back">Giao hàng trên bản đồ</router-link>
           <button type="button" :aria-label="themeStore.isDark ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" @click="themeStore.toggleTheme"><Sun v-if="themeStore.isDark" :size="18" /><Moon v-else :size="18" /></button>
           <button type="button" aria-label="Làm mới hồ sơ" @click="handleRefreshData"><RotateCcw :size="18" :class="{ 'animate-spin': isRefreshing }" /></button>
           <button type="button" aria-label="Đăng xuất" @click="handleLogout"><LogOut :size="18" /><span>Đăng xuất</span></button>

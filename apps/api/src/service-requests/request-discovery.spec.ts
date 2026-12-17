@@ -34,6 +34,13 @@ describe('Public request visibility',()=>{
   await expect(service.command('driver','radar_test_123',{type:'offer',requestId:id,serviceId:sid,radarKm:3})).rejects.toMatchObject({status:403});
   expect(state.offers).toEqual({});
  });
+ it('allows an offer within max radar when radarKm is omitted by an older client',async()=>{
+  const state=emptyBookingState();const id='11111111-1111-4111-8111-111111111111',sid='22222222-2222-4222-8222-222222222222';
+  state.requests[id]={...request,id};state.services[sid]={...car,id:sid,point:{lat:10.0625,lng:105.77}};
+  const service=new BookingService({transaction:action=>action(state,1000,DEFAULT_POLICY,{query:async(sql:string)=>sql.includes('booking.restrictions')?[]:[{id:'driver'}]})} as any);
+  const created:any=await service.command('driver','offer_no_radar_123',{type:'offer',requestId:id,serviceId:sid});
+  expect(created.status).toBe('PENDING');
+ });
  it('validates module-granted type, content and 5/10/15 minute public lifetime',async()=>{
   const typeId='33333333-3333-4333-8333-333333333333';const state=emptyBookingState();
   const service=new BookingService({transaction:action=>action(state,1000,DEFAULT_POLICY,{query:async(sql:string)=>sql.includes('SELECT DISTINCT st.id')?[{id:typeId,categoryId:'travel'}]:sql.includes('booking.restrictions')?[]:[{id:'customer'}]})} as any);

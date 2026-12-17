@@ -450,7 +450,7 @@ export class ServicesService {
           AND (o.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000
           AND (r.data->>'expiresAt')::numeric>extract(epoch FROM clock_timestamp())*1000)
         OR EXISTS(SELECT 1 FROM connection_workflows.sessions cs
-          WHERE cs.kind='COLLECTION' AND cs.service_id=$1
+          WHERE cs.kind='COLLECTION' AND cs.service_id::text=$1
           AND cs.status='PENDING'
           AND COALESCE((cs.data->>'expiresAt')::timestamptz, cs.created_at + interval '60 seconds') > clock_timestamp())
         OR EXISTS(SELECT 1 FROM connection_workflows.sessions cs

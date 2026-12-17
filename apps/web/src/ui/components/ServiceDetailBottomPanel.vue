@@ -9,7 +9,7 @@ import FieldHelp from "./FieldHelp.vue";
 import { menuDishes } from "../../utils/menu-display";
 import { servingRoute } from "../../utils/serving-route";
 // Service details: left panel on desktop, bottom sheet on small screens.
-import { computed, ref, watch, nextTick } from "vue";
+import { computed, ref, watch, nextTick, onActivated, onUnmounted } from "vue";
 import {
   X,
   MapPin,
@@ -101,32 +101,78 @@ const isOwner = computed(
 );
 const connectionModules = ref<string[]>([]);
 let capabilityGeneration = 0;
-watch(
-  () => [props.isOpen, props.service?.id, auth.isAuthenticated],
-  async () => {
-    const generation = ++capabilityGeneration;
+let loadedModulesServiceId = "";
+let modulesRetryTimer: ReturnType<typeof setTimeout> | undefined;
+async function loadConnectionModules(allowRetry = true) {
+  if (modulesRetryTimer) {
+    clearTimeout(modulesRetryTimer);
+    modulesRetryTimer = undefined;
+  }
+  const generation = ++capabilityGeneration;
+  if (
+    !props.isOpen ||
+    !props.service ||
+    !auth.isAuthenticated ||
+    isOwner.value
+  ) {
+    loadedModulesServiceId = "";
     connectionModules.value = [];
-    if (
-      !props.isOpen ||
-      !props.service ||
-      !auth.isAuthenticated ||
-      isOwner.value
-    )
+    return;
+  }
+  const id = props.service.id;
+  if (loadedModulesServiceId !== id) {
+    connectionModules.value = [];
+  }
+  try {
+    const c = await localConnections.capabilities();
+    if (generation !== capabilityGeneration) return;
+    if (!c.schemaReady) {
+      loadedModulesServiceId = id;
+      connectionModules.value = [];
       return;
-    const id = props.service.id;
-    try {
-      const c = await localConnections.capabilities();
-      if (!c.schemaReady) return;
-      const catalog = await localConnections.services();
-      if (generation === capabilityGeneration)
-        connectionModules.value =
-          catalog.services.find((s) => s.id === id)?.enabledModules || [];
-    } catch {
-      /* Contact and ride remain usable while the optional workflow is unavailable. */
     }
+    const catalog = await localConnections.services();
+    if (generation === capabilityGeneration) {
+      loadedModulesServiceId = id;
+      connectionModules.value =
+        catalog.services.find((s) => s.id === id)?.enabledModules || [];
+    }
+  } catch {
+    if (generation === capabilityGeneration && allowRetry) {
+      modulesRetryTimer = setTimeout(() => {
+        if (generation === capabilityGeneration) {
+          void loadConnectionModules(false);
+        }
+      }, 1500);
+    }
+  }
+}
+watch(
+  () => [
+    props.isOpen,
+    props.service?.id,
+    props.service?.operatingStatus,
+    props.service?.online,
+    props.service?.isActive,
+    auth.isAuthenticated,
+    auth.user?.id,
+    isOwner.value,
+  ],
+  () => {
+    void loadConnectionModules();
   },
   { immediate: true },
 );
+onActivated(() => {
+  if (props.isOpen && props.service) void loadConnectionModules();
+});
+onUnmounted(() => {
+  capabilityGeneration++;
+  if (modulesRetryTimer) {
+    clearTimeout(modulesRetryTimer);
+    modulesRetryTimer = undefined;
+  }
+});
 
 const mobile = computed(
   () =>

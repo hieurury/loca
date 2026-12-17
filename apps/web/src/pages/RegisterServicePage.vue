@@ -872,14 +872,26 @@ async function loadExistingService(id: string) {
 function promptCancelService() {
   const isRevisionOnly =
     existingApprovalStatus.value === 'APPROVED' && Boolean(existingPendingProfileId.value)
+  const isDeleteApproved =
+    existingApprovalStatus.value === 'APPROVED' && !existingPendingProfileId.value
   modalState.value = {
     isOpen: true,
     type: 'danger',
-    title: isRevisionOnly ? 'Hủy đề xuất cập nhật hồ sơ' : 'Hủy yêu cầu đăng ký dịch vụ',
+    title: isRevisionOnly
+      ? 'Hủy đề xuất cập nhật hồ sơ'
+      : isDeleteApproved
+        ? 'Xóa dịch vụ'
+        : 'Hủy yêu cầu đăng ký dịch vụ',
     message: isRevisionOnly
       ? `Bạn có chắc chắn muốn hủy bản đề xuất chỉnh sửa đang chờ duyệt của cơ sở "${name.value || 'này'}" không? Cơ sở đang hoạt động của bạn vẫn sẽ được giữ nguyên.`
-      : `Bạn có chắc chắn muốn hủy yêu cầu đăng ký cho cơ sở "${name.value || 'này'}" không? Hồ sơ đang chờ duyệt sẽ bị xóa hoàn toàn khỏi hệ thống.`,
-    confirmText: isRevisionOnly ? 'Hủy bản cập nhật' : 'Xác nhận hủy yêu cầu',
+      : isDeleteApproved
+        ? `Bạn có chắc chắn muốn xóa dịch vụ "${name.value || 'này'}" không? Dịch vụ sẽ ngừng hoạt động và bị gỡ khỏi bản đồ.`
+        : `Bạn có chắc chắn muốn hủy yêu cầu đăng ký cho cơ sở "${name.value || 'này'}" không? Hồ sơ đang chờ duyệt sẽ bị xóa hoàn toàn khỏi hệ thống.`,
+    confirmText: isRevisionOnly
+      ? 'Hủy bản cập nhật'
+      : isDeleteApproved
+        ? 'Xác nhận xóa dịch vụ'
+        : 'Xác nhận hủy yêu cầu',
     cancelText: 'Giữ lại hồ sơ',
     action: isRevisionOnly ? 'cancel-revision-confirm' : 'delete-confirm',
   }
@@ -919,26 +931,29 @@ async function handleModalConfirm() {
   }
 
   if (modalState.value.action === 'delete-confirm' && editServiceId.value) {
-    if (existingApprovalStatus.value === 'APPROVED') {
+    if (existingApprovalStatus.value === 'APPROVED' && existingPendingProfileId.value) {
       modalState.value.isOpen = false
-      errorMsg.value = 'Không thể xóa dịch vụ đang hoạt động từ màn hình hủy đề xuất.'
+      errorMsg.value = 'Dịch vụ đang có bản đề xuất chỉnh sửa chờ duyệt; hãy hủy bản đề xuất trước khi xóa dịch vụ.'
       return
     }
+    const isDeleteApproved = existingApprovalStatus.value === 'APPROVED'
     modalState.value.isLoading = true
     try {
       await serviceApiService.deleteService(editServiceId.value)
       modalState.value = {
         isOpen: true,
         type: 'success',
-        title: 'Đã hủy yêu cầu thành công',
-        message: 'Hồ sơ yêu cầu đăng ký dịch vụ đã được hủy bỏ và gỡ bỏ khỏi hệ thống.',
+        title: isDeleteApproved ? 'Đã xóa dịch vụ thành công' : 'Đã hủy yêu cầu thành công',
+        message: isDeleteApproved
+          ? 'Dịch vụ đã ngừng hoạt động và được gỡ khỏi bản đồ.'
+          : 'Hồ sơ yêu cầu đăng ký dịch vụ đã được hủy bỏ và gỡ bỏ khỏi hệ thống.',
         confirmText: 'Về trang cá nhân',
         action: 'delete-success',
         isLoading: false,
       }
     } catch (err: any) {
       modalState.value.isLoading = false
-      errorMsg.value = `Hủy yêu cầu thất bại: ${err.message}`
+      errorMsg.value = `${isDeleteApproved ? 'Xóa dịch vụ' : 'Hủy yêu cầu'} thất bại: ${err.message}`
     }
   }
 }
@@ -1109,10 +1124,22 @@ onBeforeUnmount(() => {
             type="button"
             @click="promptCancelService"
             class="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 transition cursor-pointer"
-            title="Hủy hồ sơ đang chờ xét duyệt"
+            :title="
+              existingApprovalStatus === 'APPROVED' && existingPendingProfileId
+                ? 'Hủy bản đề xuất chỉnh sửa đang chờ duyệt'
+                : existingApprovalStatus === 'APPROVED'
+                  ? 'Xóa dịch vụ này khỏi hệ thống'
+                  : 'Hủy hồ sơ đang chờ xét duyệt'
+            "
           >
             <Trash2 class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">Hủy yêu cầu</span>
+            <span class="hidden sm:inline">{{
+              existingApprovalStatus === 'APPROVED' && existingPendingProfileId
+                ? 'Hủy đề xuất'
+                : existingApprovalStatus === 'APPROVED'
+                  ? 'Xóa dịch vụ'
+                  : 'Hủy yêu cầu'
+            }}</span>
           </button>
 
           <div class="text-xs font-semibold text-[var(--text-main)] font-mono px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50">

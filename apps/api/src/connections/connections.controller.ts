@@ -23,6 +23,7 @@ export class ConnectionsController {
     private readonly connections: ConnectionsService,
     @Inject(ConnectionUpdatesGateway) private readonly updates:ConnectionUpdatesGateway,
   ) {}
+  @Header('Cache-Control', 'no-store')
   @Get('capabilities') capabilities(@CurrentUser('id') actor: string) {
     return this.connections.capabilities(actor);
   }
@@ -33,6 +34,7 @@ export class ConnectionsController {
   ) {
     return this.connections.configurePolicy(actor, module, policy);
   }
+  @Header('Cache-Control', 'no-store')
   @Get('services') services(@CurrentUser('id') actor: string) {
     return this.connections.services(actor);
   }

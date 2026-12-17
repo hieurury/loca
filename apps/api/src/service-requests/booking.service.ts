@@ -152,7 +152,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     }
     if(cmd.type==='offer' && !s.commands[actor+':'+key]){
      const request=s.requests[String(cmd.requestId)],service=s.services[String(cmd.serviceId)];
-     if(!request||!service||service.ownerId!==actor||!withinRequestRadar(request,service,this.radius(cmd.radarKm)))throw new ForbiddenException('Yêu cầu ngoài radar hoặc dịch vụ không đủ điều kiện');
+     if(!request||!service||service.ownerId!==actor||!withinRequestRadar(request,service,this.radius(cmd.radarKm ?? 50)))throw new ForbiddenException('Yêu cầu ngoài radar hoặc dịch vụ không đủ điều kiện');
     }
     const command = cmd as BookingCommand;
     if (!this.push || s.commands[actor+':'+key] ||

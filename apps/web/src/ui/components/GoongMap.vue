@@ -3089,8 +3089,12 @@ function renderServicePopupHtml(service: NearbyServiceItem): string {
   const distance = !own && service.distanceMeters != null ? ` · ${escapeHtml(formatDistanceLabel(service.distanceMeters))}` : ''
   const stack = nearbyMarkerEntries(service.id).map(entry => entry.service)
   const stackHtml = stack.length>1 ? `<div class="loca-marker-stack"><p>${stack.length} dịch vụ gần nhau</p>${stack.map(other=>`<button type="button" data-action="detail" data-service-id="${escapeHtml(other.id)}">${escapeHtml(other.name)}</button>`).join('')}</div>` : ''
+  const outOfRadarHtml = service.outOfRadar
+    ? '<span class="service-preview-out-of-radar">Ngoài phạm vi của bạn</span>'
+    : ''
   return `<div class="service-preview">${stackHtml}
     <p class="service-preview-category">${escapeHtml(category.shortName)}${distance}</p>
+    ${outOfRadarHtml}
     <h4>${escapeHtml(service.name)}</h4>
     <p class="service-preview-status">${own ? 'Dịch vụ của bạn · ' : ''}${escapeHtml(state.label)}</p>
     ${ratingHtml}
@@ -3106,16 +3110,25 @@ ${own && service.locationType === 'mobile' ? '' : `<button type="button" class="
  * Đặt nhãn tên ở phía dưới chân ghim chuẩn AuthMapPanel.vue
  * Hỗ trợ Toggle: Click lại marker đang chọn sẽ đóng popover & untarget
  */
+function renderServiceLabelPillHtml(service: NearbyServiceItem): string {
+  const outTag = service.outOfRadar
+    ? '<span class="loca-svc-out-of-radar">Ngoài phạm vi của bạn</span>'
+    : ''
+  return `<span class="loca-svc-label-text">${escapeHtml(truncateString(service.name, 18))}</span>${outTag}`
+}
+
 function createServiceMarkerElement(service: NearbyServiceItem, isSelected: boolean): HTMLElement {
   const catConfig = getCategoryConfig(service.categorySlug)
   const offline = isServiceOffline(service)
+  const outOfRadar = Boolean(service.outOfRadar)
   const root = document.createElement('div')
   root.className = 'loca-map-marker-anchor loca-svc-marker-root'
   root.style.setProperty('--marker-color', servicePinColor(service))
   root.setAttribute('data-service-id', service.id)
-  accessibleMarker(root, `${service.name} (${catConfig.shortName})`)
+  accessibleMarker(root, `${service.name} (${catConfig.shortName})${outOfRadar ? ' · Ngoài phạm vi của bạn' : ''}`)
   root.classList.toggle('is-mobile', !!(service.isLiveLocation || service.locationType === 'mobile'))
   root.classList.toggle('is-offline', offline)
+  root.classList.toggle('is-out-of-radar', outOfRadar)
 
   const inner = document.createElement('div')
   inner.className = `loca-svc-marker-inner is-visible ${isSelected ? 'is-target-focus' : ''}`
@@ -3126,7 +3139,7 @@ function createServiceMarkerElement(service: NearbyServiceItem, isSelected: bool
       ${renderServicePinSvg(service, isSelected)}
     </div>
     <div class="loca-svc-label-pill ${isSelected ? 'is-target-label' : ''}">
-      <span class="loca-svc-label-text">${escapeHtml(truncateString(service.name, 18))}</span>
+      ${renderServiceLabelPillHtml(service)}
     </div>
   `
 
@@ -3383,11 +3396,18 @@ function updateServiceMarkers() {
       entry.service = service
       const wasOffline = entry.el.classList.contains('is-offline')
       const offline = isServiceOffline(service)
+      const wasOutOfRadar = entry.el.classList.contains('is-out-of-radar')
+      const outOfRadar = Boolean(service.outOfRadar)
       entry.el.classList.toggle('is-offline', offline)
+      entry.el.classList.toggle('is-out-of-radar', outOfRadar)
       entry.el.style.setProperty('--marker-color', servicePinColor(service))
       if (wasOffline !== offline) {
         const pinWrap = entry.el.querySelector('.loca-svc-pin-wrap')
         if (pinWrap) pinWrap.innerHTML = renderServicePinSvg(service, isSelected)
+      }
+      if (wasOutOfRadar !== outOfRadar) {
+        const pill = entry.el.querySelector('.loca-svc-label-pill')
+        if (pill) pill.innerHTML = renderServiceLabelPillHtml(service)
       }
       const changed = entry.motion && (entry.motion.point[0] !== coords[0] || entry.motion.point[1] !== coords[1])
       if (changed || service.locationSampleAt && service.locationSampleAt !== entry.sampleAt) {
@@ -4461,6 +4481,11 @@ defineExpose({
 .loca-svc-marker-root.is-target .loca-mobile-disc { box-shadow:0 0 0 2px var(--text-main),var(--shadow-card); }
 .loca-svc-marker-root.is-offline .loca-svc-label-pill { color:var(--text-muted);border:1px solid var(--border-subtle); }
 .loca-svc-marker-root.is-offline .loca-svc-pin-svg { opacity:.92; }
+.loca-svc-marker-root.is-out-of-radar .loca-svc-label-pill { display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;border:1px solid #f59e0b; }
+.loca-svc-out-of-radar { display:inline-block;font-size:10px;line-height:1.25;font-weight:700;color:#b45309;background:#fffbeb;padding:1px 6px;border-radius:999px; }
+.dark .loca-svc-out-of-radar { color:#fde68a;background:#451a03; }
+.service-preview-out-of-radar { display:inline-block;margin:2px 0 4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#b45309;background:#fffbeb;border:1px solid #fcd34d; }
+.dark .service-preview-out-of-radar { color:#fde68a;background:#451a03;border-color:#92400e; }
 .is-label-hidden .loca-svc-label-pill { visibility:hidden; }
 .loca-serving-badge{position:absolute;left:-5px;top:-7px;width:19px;height:19px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg-surface);border-radius:50%;background:var(--bg-surface);color:var(--text-main);pointer-events:none}.loca-serving-badge[hidden]{display:none}
 .is-self-represented { display:none!important; }

@@ -185,6 +185,9 @@ class WorkspaceApi {
         response.statusCode,
         path: path.split('?').first,
         code: data is Map ? data['code'] : null,
+        serverMessage: data is Map && data['message'] is String
+            ? data['message'] as String
+            : null,
       );
     }
     return data;

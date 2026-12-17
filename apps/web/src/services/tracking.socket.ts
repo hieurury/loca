@@ -45,7 +45,7 @@ class TrackingSocketService {
     if (this.socket && this.socket.connected) return;
 
     // Lấy URL từ biến môi trường hoặc mặc định backend API localhost:3000
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+    const apiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
     const socketUrl = apiUrl.replace(/\/api\/?$/, '');
 
     this.socket = io(`${socketUrl}/tracking`, {

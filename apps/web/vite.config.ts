@@ -1,10 +1,10 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     tailwindcss(),
@@ -18,9 +18,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/uploads': {
-        target: 'http://localhost:3000',
+        target: loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
     },
   },
-})
+}))
