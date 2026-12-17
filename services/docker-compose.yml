@@ -14,8 +14,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       # Chay init.sql khi khoi tao container lan dau (init-once)
-      - ./apps/api/src/database/schema/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
-      - ./apps/api/src/database/migrations/20260925_add_service_revisions.sql:/docker-entrypoint-initdb.d/02_migration_20260925.sql:ro
+      - ../apps/api/src/database/schema/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-loca_db}"]
       interval: 10s

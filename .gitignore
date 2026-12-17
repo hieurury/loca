@@ -32,6 +32,9 @@ service-account*.json
 .aws/
 .codex/
 /uploads/
+/apps/api/uploads/
+/apps/admin/vite.config.js
+coverage/
 
 # Backups & temporary files
 backup/
