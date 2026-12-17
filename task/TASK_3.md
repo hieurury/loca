@@ -133,7 +133,7 @@ Ghi chú xử lý:
      - Pha 4: Kết nối Backend Goong Directions API (`GET /directions?origin=...&destination=...&vehicle=bike`), giải mã overview polyline và vẽ tuyến đường điều hướng chuyển động mượt mà dọc theo các tuyến phố thực tế bằng dải Teal 600.
      - Pha 5: Hiển thị Thẻ thông số ETA ở VỊ TRÍ TRÊN CÙNG của khung bản đồ với thời gian và khoảng cách thực tế từ Goong API.
   3. Tuân thủ nghiêm ngặt Design System LOCA:
-     - Tuyệt đối KHÔNG sử dụng emoji trong UI (thay thế emoji 🛵, 🥖 bằng SVG vector chuẩn Lucide: xe máy/xe đạp, đồng hồ, ghim tọa độ).
+     - Tuyệt đối KHÔNG sử dụng emoji trong UI (thay thế emoji xe máy và bánh mì bằng SVG vector chuẩn Lucide: xe máy/xe đạp, đồng hồ, ghim tọa độ).
      - Dời thẻ thông tin ETA lên phía trên đỉnh khung bản đồ (`top: 24px; left: 50%; transform: translateX(-50%)`) với giao diện Frosted Glass sang trọng (`rgba(11, 17, 32, 0.94)`, viền Teal 600, bo góc 14px, bóng đổ `shadow.md`).
      - Khắc phục triệt để lỗi markers không hiển thị: tuân thủ kiến trúc marker của Goong JS, thiết lập `position: absolute !important; top: 0 !important; left: 0 !important; z-index: 20; will-change: transform;`, chỉ can thiệp animate vào inner container để không xung đột với ma trận tính toán tọa độ `transform` của Goong JS.
   4. Nâng cao mức độ zoom (`ZOOM_SCENE = 17.3`) để người dùng nhìn rõ từng chi tiết đường phố, tên đường và khối nhà.

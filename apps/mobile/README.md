@@ -1,49 +1,83 @@
-# LOCA Mobile Client
+# LOCA Mobile
 
-Đây là thư mục dành cho ứng dụng di động của hệ thống **LOCA – Hệ thống bản đồ thời gian thực hỗ trợ khám phá và kết nối dịch vụ địa phương**.
+Ứng dụng Flutter dùng MapLibre để khám phá dịch vụ và điểm du lịch. Người dùng có thể xem chi tiết, gửi yêu cầu, theo dõi kết nối và chia sẻ vị trí trong phiên. Hướng dẫn dưới đây tập trung vào Android, gồm cách chạy trên điện thoại thật qua USB hoặc Wi-Fi.
 
-## Định hướng công nghệ đề xuất
-- **Framework**: React Native (Expo) hoặc Flutter
-- **Tính năng chính**:
-  - Bản đồ thời gian thực (Mapbox / Google Maps SDK)
-  - Định vị GPS & Geofencing (bán kính khám phá dịch vụ)
-  - Kết nối thời gian thực qua WebSocket/Socket.io
-  - Khám phá dịch vụ địa phương, chỉ đường và tương tác tức thì
+## 1. Chuẩn bị
 
-## Cấu trúc dự kiến khi triển khai
-```text
-mobile/
-├── src/
-│   ├── components/     # UI components dùng chung
-│   ├── screens/        # Màn hình (Bản đồ, Dịch vụ, Hồ sơ, Cài đặt)
-│   ├── navigation/     # Điều hướng Navigation
-│   ├── services/       # API, Location & WebSocket service
-│   ├── store/          # Quản lý state
-│   └── assets/         # Hình ảnh, fonts, icons
-├── package.json
-└── README.md
-```
+Cài Flutter đi kèm Dart tương thích `^3.13.0` theo [pubspec.yaml](pubspec.yaml), Android SDK, Platform Tools và trình điều khiển thiết bị nếu máy yêu cầu. Bật USB debugging và xác nhận máy tính trên điện thoại. Chạy [API](../api/README.md) trên cổng 3000.
 
-## Native map workspace (Task147)
-
-Entrypoint dùng Flutter/MapLibre native. Có khám phá/lọc dịch vụ, tài khoản đăng nhập, Direct/Public request, đề nghị/chọn, từ chối có lý do, hủy/chỉnh sửa, chia sẻ GPS trong phiên, hai xác nhận và cấu hình booking chủ dịch vụ. Public lấy danh mục có module từ API; không thông báo trực tiếp nhà cung cấp. Không có simulator trong workspace mới.
-
-Kết nối điện thoại đã cấp quyền ADB, API development đang chạy3000:
-
-```bash
+~~~bash
+cd apps/mobile
+flutter doctor -v
+flutter pub get
+flutter devices
 adb devices -l
-tools/mobile/install-dev.sh DEVICE_SERIAL
-```
+~~~
 
-Script chạy từ repository; build ARM64 cho Redmi Note8Pro, không đổi DB, credential hoặc cấu hình ghép đôi điện thoại. API đi qua ADB reverse; mất kết nối debugging cần nối lại/reverse lại. Build môi trường khác truyền `--dart-define=API_BASE_URL=https://...`.
+Xử lý lỗi Android toolchain mà Flutter báo. Thiết bị cần hiện trạng thái device. Nếu thấy unauthorized, mở khóa điện thoại và xác nhận quyền gỡ lỗi.
 
-Token chỉ ở bộ nhớ, không đóng gói tài khoản vào APK. Đăng nhập lại sau khi đóng tiến trình; request server vẫn được khôi phục. GPS cần quyền vị trí và dịch vụ vị trí của Android. Trước khi có GPS, bản đồ chỉ lấy Cần Thơ làm vùng khám phá, không giả đó là vị trí người dùng. Địa chỉ dịch vụ di động reverse theo điểm hiện tại, không dùng địa chỉ đăng ký thay thế.
+## 2. Chọn cách kết nối
 
-Phạm vi chưa chuyển trong Task147: đăng ký/chỉnh sửa hồ sơ dịch vụ và upload ảnh, quản trị, persistent secure session, WebSocket native, điều hướng turn-by-turn bằng GPS với reroute/thông báo hệ thống nền. Tuyến hiện tại là Goong polyline/ETA; polling5s foreground, dừng background.
+### Điện thoại Android qua USB
 
+Trong apps/mobile, thay DEVICE_SERIAL bằng mã thiết bị của adb. Lệnh reverse cho phép app gọi API trên máy phát triển qua địa chỉ loopback của điện thoại.
 
-## Thiết kế mobile (Task150)
+~~~bash
+S=DEVICE_SERIAL
+adb -s "$S" reverse tcp:3000 tcp:3000
+flutter run -d "$S" --dart-define=API_BASE_URL=http://127.0.0.1:3000
+~~~
 
-Áp dụng Taste Skill cho quy tắc UI và Sleek design-mobile-apps cho bản thiết kế tham chiếu. Giữ Flutter/MapLibre và API nghiệp vụ hiện hành; không chuyển sang React Native. HTML/ảnh/version thiết kế: [mobile-design-150](../../docs/reviews/mobile-design-150/manifest.json). Dữ liệu trong mockup là minh họa, app lấy dữ liệu API thật.
+Sau khi rút cáp hoặc khởi động lại thiết bị, kiểm tra `adb -s "$S" reverse --list` và thiết lập lại nếu cần. Khi kết thúc, có thể gỡ riêng đường chuyển tiếp bằng `adb -s "$S" reverse --remove tcp:3000`.
 
-Màn khám phá có danh sách thu gọn; chi tiết phân biệt khoảng cách gần đúng và quãng đường khi có tuyến; form tài khoản nhãn tách biệt với field và cuộn khi mở bàn phím. Shared tokens hỗ trợ sáng/tối, hệ thống Android theo theme. Giữ password6ký tự và mã xác thực email theo API thay vì nội dung giả định trong mockup. Không nhúng khóa Sleek trong app/repository.
+### Máy ảo Android Studio
+
+Khởi động máy ảo rồi dùng mã từ flutter devices. Địa chỉ 10.0.2.2 trỏ về máy chủ phát triển trong Android Emulator.
+
+~~~bash
+flutter run -d EMULATOR_ID --dart-define=API_BASE_URL=http://10.0.2.2:3000
+~~~
+
+### Điện thoại đã ghép đôi qua Wi-Fi
+
+Dùng địa chỉ kết nối trong Wireless debugging. Thay IP:PORT bằng địa chỉ của thiết bị. Các lệnh này mở bản đã cài với API loopback.
+
+~~~bash
+S=IP:PORT
+adb connect "$S" && adb -s "$S" reverse tcp:3000 tcp:3000 && adb -s "$S" shell am start -n com.loca.loca_mobile/.MainActivity
+~~~
+
+Kết thúc bằng `adb disconnect "$S"` và tắt gỡ lỗi không dây khi không dùng.
+
+## 3. Cài bản demo và chiếu màn hình
+
+Các lệnh sau chạy từ **thư mục gốc repository** sau khi đã lấy phụ thuộc Flutter. Chọn một lệnh phù hợp. Công cụ build APK debug cho Android ARM64.
+
+~~~bash
+./tools/mobile/install-dev.sh DEVICE_SERIAL
+./tools/mobile/demo-mobile.sh usb
+./tools/mobile/demo-mobile.sh usb --build --serial DEVICE_SERIAL
+./tools/mobile/demo-mobile.sh wifi IP:PORT
+~~~
+
+[install-dev.sh](../../tools/mobile/install-dev.sh) phân tích mã, chạy test rồi build và cài APK. [demo-mobile.sh](../../tools/mobile/demo-mobile.sh) cần Bash, adb, curl và scrcpy. Script mở ứng dụng, duy trì chuyển tiếp cổng và chiếu màn hình. Dùng --build khi muốn cài lại mã mới. Chế độ wifi thiếu địa chỉ có thể bật ADB TCP/IP cổng 5555 qua USB. Ưu tiên truyền địa chỉ đã ghép đôi trên mạng tin cậy.
+
+## 4. Cấu hình và nghiệm thu
+
+[AppEnv](lib/core/constants/app_env.dart) đọc API_BASE_URL, GOONG_API_KEY và GOONG_MAPTILES_KEY tại lúc biên dịch. Dùng --dart-define cho từng biến cần thay đổi, sau đó chạy lại ứng dụng. Với máy chủ từ xa, dùng URL HTTPS truy cập được từ điện thoại. Không đóng gói khóa máy chủ hoặc thông tin đăng nhập vào APK.
+
+- Kiểm tra bản đồ tải được, sau đó bật dịch vụ vị trí và cấp quyền GPS. Tâm bản đồ mặc định ở Cần Thơ chưa xác nhận đã lấy được GPS.
+- Thử từ chối quyền rồi cấp lại. Kiểm tra hướng la bàn và vị trí khi di chuyển trên điện thoại thật.
+- Nếu app báo mất kết nối, kiểm tra [ping trên máy phát triển](http://localhost:3000/ping), thiết bị đang chọn và đường chuyển tiếp ADB trước khi thử lại.
+
+## 5. Kiểm thử
+
+Chạy từ apps/mobile sau khi cài phụ thuộc.
+
+~~~bash
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build apk --debug --dart-define=API_BASE_URL=http://127.0.0.1:3000
+~~~
+
+APK debug mặc định ở build/app/outputs/flutter-apk/app-debug.apk. Widget test kiểm tra giao diện và xử lý dữ liệu trong môi trường giả lập. GPS, thông báo đẩy và cảm biến cần nghiệm thu trên thiết bị. Xem thêm [bản thiết kế tham chiếu](../../docs/reviews/mobile-design-150/manifest.json).

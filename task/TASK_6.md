@@ -57,7 +57,7 @@ Ghi chú xử lý:
      - Trong danh sách `ServicesPage.vue`: Đối với hồ sơ đang chờ duyệt (`pending`) hoặc có bản sửa đổi (`hasPendingRevision`), hiển thị nút **Duyệt** (xanh Teal/Emerald) và **Từ chối** (đỏ Rose) to, rõ ràng kèm icon trực quan, không bắt người dùng phải tìm kiếm hay ẩn sau menu phụ.
      - Trong trang chi tiết `ServiceDetailPage.vue`: Bổ sung Khối hành động kiểm duyệt nổi bật (Approval Action Panel) ngay trên cùng và Thanh điều khiển cố định dưới đáy (Sticky Bottom Bar) giúp duyệt/từ chối tức thì khi cuộn trang xem xét hồ sơ.
   2. Hiển thị thông tin dịch vụ chi tiết và minh bạch 100%:
-     - Hiển thị đầy đủ Danh mục chính, Loại hình dịch vụ con chi tiết (`serviceTypeSlug` dịch chuẩn tiếng Việt qua `service-catalog.ts`), và Kiểu vị trí (📍 Cố định / 🚗 Di động).
+     - Hiển thị đầy đủ Danh mục chính, Loại hình dịch vụ con chi tiết (`serviceTypeSlug` dịch chuẩn tiếng Việt qua `service-catalog.ts`), và Kiểu vị trí (Cố định / Di động).
      - Hiển thị danh sách Module cấu hình dịch vụ đã kích hoạt (`serviceConfig` JSONB: Đặt trước, Gọi đến tiếp nhận cuộc gọi, Phục vụ tận nơi, Bật menu giá...).
      - Hiển thị Website / Mạng xã hội của cơ sở có link mở trực tiếp sang tab mới.
      - Hiển thị Tọa độ GPS chi tiết kèm liên kết mở nhanh Google Maps.

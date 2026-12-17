@@ -1,124 +1,65 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# LOCA API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API NestJS phục vụ Web, Admin và Mobile. Máy chủ xử lý đăng nhập, tìm dịch vụ theo vị trí, yêu cầu đặt dịch vụ, phản hồi, du lịch và cập nhật thời gian thực. TypeORM kết nối PostgreSQL có PostGIS.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Chạy lần đầu
 
-## Description
+Dùng Node.js 24, npm và Bash. Từ thư mục gốc, hoàn thành [bước chuẩn bị cơ sở dữ liệu](../../README.md#3-chọn-cơ-sở-dữ-liệu). Sau đó chạy các lệnh sau nếu chưa cài API.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+~~~bash
+cd apps/api
+npm ci
+cp -n .env.example .env
+~~~
 
-## Project setup
+Mở file vừa tạo trong trình soạn thảo cục bộ. Dùng [mẫu cấu hình](.env.example) để đối chiếu tên biến. Chạy lệnh Nest từ thư mục này để nạp đúng cấu hình và thư mục ảnh.
 
-```bash
-$ npm install
-```
+| Nhóm | Biến cần xem | Cách đặt |
+| --- | --- | --- |
+| Máy chủ | NODE_ENV, PORT | Dùng development và 3000 trên máy cá nhân |
+| PostgreSQL | DATABASE_HOST, DATABASE_PORT, DATABASE_USER, DATABASE_PASSWORD, DATABASE_NAME | Điền từng biến theo kết nối đã cấp. Module TypeORM đọc các trường này trực tiếp |
+| Phiên đăng nhập | JWT_ACCESS_SECRET, JWT_ACCESS_EXPIRATION, JWT_REFRESH_EXPIRATION_DAYS | Tạo chuỗi bí mật ngẫu nhiên riêng cho từng môi trường và chọn thời hạn phù hợp |
+| Trình duyệt | CORS_ORIGINS | Danh sách origin cách nhau bằng dấu phẩy, gồm giao thức và cổng. Môi trường phát triển cho phép localhost |
+| Goong | GOONG_API_KEY, GOONG_MAPTILES_KEY | Phân biệt khóa REST dùng cho tìm kiếm, chỉ đường với khóa hiển thị bản đồ |
+| Email | REQUIRE_EMAIL_VERIFICATION, SMTP | Đối chiếu [mẫu SMTP](smtp.env.example) và [hướng dẫn email](../../docs/api/email.md) trước khi thử gửi mã |
+| Trợ lý | AI_ENABLED, AI_PROVIDER_ORDER | Có thể đặt AI_ENABLED=false khi chưa có nhà cung cấp. Chỉ cấu hình khóa nhà cung cấp ở máy chủ |
 
-## Compile and run the project
+## Kiểm tra cơ sở dữ liệu
 
-```bash
-# development
-$ npm run start
+Từ thư mục services, kiểm tra trạng thái và các bảng của một môi trường Compose đang chạy bằng truy vấn chỉ đọc.
 
-# watch mode
-$ npm run start:dev
+~~~bash
+docker compose ps
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT PostGIS_Version();" -c "\dt public.*" -c "\dt booking.*"'
+~~~
 
-# production mode
-$ npm run start:prod
-```
+[Module cơ sở dữ liệu](src/database/database.module.ts) tắt đồng bộ schema tự động. [Schema ban đầu](src/database/schema/init.sql) đã có bảng service_revisions và chỉ mục cho trạng thái PENDING. Volume cũ giữ nguyên cấu trúc khi khởi động lại.
 
-## Run tests
+Để chạy đầy đủ nghiệp vụ, ưu tiên cơ sở dữ liệu phát triển đúng phiên bản. Nếu thiếu bảng, ghi lại tên bảng và đối chiếu [schema đặt dịch vụ](src/service-requests/persistence/schema.sql), [các thay đổi theo phiên bản](src/database/migrations/) và [quy trình chuyển đổi kết nối](../../docs/architecture/connection-rollout-158.md). Chỉ áp dụng thay đổi đã duyệt cho đúng phiên bản. Tìm kiếm vector cần thêm pgvector, xem [Compose tùy chọn](../../services/docker-compose.pgvector.yml).
 
-```bash
-# unit tests
-$ npm run test
+## Khởi động và xác minh
 
-# e2e tests
-$ npm run test:e2e
+Trong apps/api, chạy máy chủ theo dõi thay đổi.
 
-# test coverage
-$ npm run test:cov
-```
+~~~bash
+npm run start:dev
+~~~
 
-## Deployment
+Từ terminal khác, chạy `curl -fsS http://localhost:3000/ping`. Phản hồi có `status` là `ok`, `message` là `pong` và thời gian máy chủ. Mở [Swagger](http://localhost:3000/docs) để xem hợp đồng API. Ping xác nhận máy chủ trả lời HTTP. Kiểm tra riêng từng nghiệp vụ cần bảng dữ liệu hoặc dịch vụ ngoài.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Kiểm thử và biên dịch
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+~~~bash
+npm test
+npm run build
+npm run start:prod
+~~~
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+Dừng máy chủ phát triển trước khi chạy bản biên dịch trên cùng cổng. Lệnh cuối chạy mã trong dist với cấu hình của môi trường hiện tại. Dùng `npm run test:watch` khi sửa test.
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Xử lý lỗi thường gặp
 
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/overview) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- **Không kết nối được PostgreSQL** — Kiểm tra cổng máy chủ, trạng thái container và quyền của vai trò. Đổi thông số Compose sau khi tạo volume không tự đổi mật khẩu trong PostgreSQL.
+- **Thiếu JWT_ACCESS_SECRET** — Kiểm tra thư mục chạy và cấu hình máy chủ, sau đó khởi động lại.
+- **Ảnh trả về 404** — Đối chiếu đường dẫn /uploads với thư mục uploads trong apps/api. Khi chuyển máy, quản lý ảnh cùng bản dữ liệu tương ứng.
+- **Trình duyệt báo CORS** — Đối chiếu origin thực tế với CORS_ORIGINS, nhất là khi truy cập qua IP LAN hoặc HTTPS.
